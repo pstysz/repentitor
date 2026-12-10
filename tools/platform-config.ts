@@ -62,10 +62,11 @@ export function configValues(markdown: string): ModelSettings {
   const [burstPerMinute = 0] = groups(markdown, 'Burst limit', /^(\d+) model requests per learner per minute/);
   const [weekOneCost = 0, weekOneDays = 0] = groups(markdown, 'Week-one cap', /^([\d.]+) USD of interactive calls in the first (\d+) days/);
   const [learnerShare = 0] = groups(markdown, 'Learner share', /^([\d.]+) USD a month/);
+  const [inactiveDays = 0] = groups(markdown, 'Inactive learner pause', /in the last (\d+) days$/);
   return {
     prices,
     batchFactor,
-    limits: { dailyRequests, monthCost, burstPerMinute, weekOneCost, weekOneDays, learnerShare, callTimeoutMs },
+    limits: { dailyRequests, monthCost, burstPerMinute, weekOneCost, weekOneDays, learnerShare, callTimeoutMs, inactiveDays },
     taskClasses: {
       ...(Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((name) => [name, taskClassSettings(markdown, name, allowlist)])) as Record<
         InteractiveTaskClass,

@@ -55,7 +55,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 | Trigger | Function | Service account | What it does |
 |---|---|---|---|
-| sync check schedule | `syncSchedule`, scheduled | runtime | lists `docLinks` and enqueues one `schedule` task per entry. In `maintenance` it enqueues nothing. |
+| sync check schedule | `syncSchedule`, scheduled | runtime | lists `docLinks` and enqueues one `schedule` task per entry. It skips an account under the [inactive learner pause](platform.md#inactive-learners). In `maintenance` it enqueues nothing. |
 | "Refresh" | `refreshSync`, callable | runtime | enqueues one `refresh` task, per [Refresh](#refresh) |
 | Doc link | the Doc link callable of the [Claude integration stage spec](claude-integration.md#doc-link) | `doc-sync` | enqueues one `link` task after its transaction. In `maintenance` it enqueues nothing, as that spec sets out. |
 
@@ -229,7 +229,7 @@ Functions write structured JSON lines through `firebase-functions/logger`, per [
 
 | Event | Severity | Fields |
 |---|---|---|
-| `syncScheduled` | INFO | the count of enqueued tasks and of failed enqueues |
+| `syncScheduled` | INFO | the count of enqueued tasks, of failed enqueues and of accounts the inactive learner pause skipped |
 | `syncSkipped` | INFO | uid, sourceId, trigger, the reason: `noLearner`, `noSource`, `serviceState`, `leased` or `paused` |
 | `syncRun` | INFO | uid, sourceId, runId, trigger, result, cause, first import flag, the counts of the run report, the sent section ids, the batch state, duration in ms |
 | `syncDocFailed` | WARNING | uid, sourceId, runId, trigger, case, HTTP status of a `readError` |

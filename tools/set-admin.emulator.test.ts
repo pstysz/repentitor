@@ -24,7 +24,7 @@ describe('setAdmin on the emulator', () => {
   test('merges the claim into the existing claims', async () => {
     const { uid } = await auth.createUser({ email: 'admin@example.com' });
     await auth.setCustomUserClaims(uid, { tier: 'x' });
-    expect(await setAdmin(auth, 'admin@example.com', false)).toEqual({ uid, claims: { tier: 'x', admin: true } });
+    expect(await setAdmin(auth, 'admin@example.com', false)).toEqual({ uid, claims: { tier: 'x', admin: true }, lastRefreshTime: null });
     expect((await auth.getUser(uid)).customClaims).toEqual({ tier: 'x', admin: true });
   });
 
@@ -32,13 +32,13 @@ describe('setAdmin on the emulator', () => {
     const { uid } = await auth.createUser({ email: 'admin@example.com' });
     await auth.setCustomUserClaims(uid, { tier: 'x' });
     await setAdmin(auth, 'admin@example.com', false);
-    expect(await setAdmin(auth, 'admin@example.com', false)).toEqual({ uid, claims: { tier: 'x', admin: true } });
+    expect(await setAdmin(auth, 'admin@example.com', false)).toEqual({ uid, claims: { tier: 'x', admin: true }, lastRefreshTime: null });
     expect((await auth.getUser(uid)).customClaims).toEqual({ tier: 'x', admin: true });
   });
 
   test('check leaves the account unchanged', async () => {
     const { uid } = await auth.createUser({ email: 'admin@example.com' });
-    expect(await setAdmin(auth, 'admin@example.com', true)).toEqual({ uid, claims: {} });
+    expect(await setAdmin(auth, 'admin@example.com', true)).toEqual({ uid, claims: {}, lastRefreshTime: null });
     expect((await auth.getUser(uid)).customClaims).toBeUndefined();
   });
 

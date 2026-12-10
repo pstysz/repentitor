@@ -132,7 +132,7 @@ The stage that builds a function sets its timeout and `maxInstances`. The values
 | Function | Trigger | Service account | Secrets | App Check | Service state | Limits | Stage |
 |---|---|---|---|---|---|---|---|
 | `beforeUserCreated` | blocking Auth, per [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none | no client call | refuses new accounts in `maintenance` | set in [Stage 4](roadmap.md#stage-4-app-mvp) | [Stage 4](roadmap.md#stage-4-app-mvp), caps in [Stage 9](roadmap.md#stage-9-platform) |
-| `syncSchedule` | the [sync check schedule](parameters.md#project-limits). It enqueues one sync run per linked source, per the [Automation stage spec](specs/automation.md#sync-queue) | runtime | none | no client call | enqueues nothing in `maintenance`, paused in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
+| `syncSchedule` | the [sync check schedule](parameters.md#project-limits). It enqueues one sync run per linked source, per the [Automation stage spec](specs/automation.md#sync-queue). It skips the accounts of the [inactive learner pause](parameters.md#project-limits) | runtime | none | no client call | enqueues nothing in `maintenance`, paused in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
 | `syncSource` | Cloud Tasks, one task per sync run of the schedule, "Refresh" or a Doc link | `doc-sync` | model key, OAuth client | no client call | exits outside `normal` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
 | `refreshSync` | callable "Refresh". It enqueues one sync run, per the [Automation stage spec](specs/automation.md#refresh) | runtime | none | yes | refused in `maintenance` | [Project limits](parameters.md#project-limits) | [Stage 8](roadmap.md#stage-8-automation) |
 | Model calls | six callables, per [Task classes](specs/claude-integration.md#task-classes) | runtime | model key | yes | refused in `maintenance` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
@@ -215,7 +215,7 @@ sequenceDiagram
     participant G as Model client, packages/pipeline
     participant A as Anthropic API
     participant DB as Firestore
-    S->>Q: syncSchedule enqueues one run per linked source
+    S->>Q: syncSchedule enqueues one run per linked source of an active account
     Q->>F: Run sync for one learner
     F->>DB: Take the lease on the source
     F->>DB: Read source, stored hashes and profile

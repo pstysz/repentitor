@@ -4,6 +4,7 @@ import { main } from './set-admin.ts';
 
 const USAGE = 'usage: node tools/set-admin.ts --email <email> --project <id> [--check]';
 const EMAIL = 'a@example.com';
+const NEVER = { lastRefreshTime: null };
 
 function setup(getUserByEmail: ReturnType<typeof vi.fn>) {
   const setCustomUserClaims = vi.fn();
@@ -35,7 +36,7 @@ describe('set-admin main', () => {
   });
 
   test('sets the claim on an account without claims', async () => {
-    const { auth, log, setCustomUserClaims } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: undefined }));
+    const { auth, log, setCustomUserClaims } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: undefined, metadata: NEVER }));
     expect(await main(['--email', EMAIL, '--project', 'p'], { auth, log })).toBe(0);
     expect(auth).toHaveBeenCalledWith('p');
     expect(setCustomUserClaims).toHaveBeenCalledWith('u1', { admin: true });
@@ -45,25 +46,47 @@ describe('set-admin main', () => {
   });
 
   test('keeps the existing claims', async () => {
-    const { auth, log, setCustomUserClaims } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: { tier: 'x' } }));
+    const { auth, log, setCustomUserClaims } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: { tier: 'x' }, metadata: NEVER }));
     expect(await main(['--email', EMAIL, '--project', 'p'], { auth, log })).toBe(0);
     expect(setCustomUserClaims).toHaveBeenCalledWith('u1', { tier: 'x', admin: true });
     expect(logged(log)).not.toContain(EMAIL);
   });
 
   test('writes nothing when the claim is already set', async () => {
-    const { auth, log, setCustomUserClaims } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: { admin: true } }));
+    const { auth, log, setCustomUserClaims } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: { admin: true }, metadata: NEVER }));
     expect(await main(['--email', EMAIL, '--project', 'p'], { auth, log })).toBe(0);
     expect(setCustomUserClaims).not.toHaveBeenCalled();
     expect(logged(log)).not.toContain(EMAIL);
   });
 
   test('check never writes', async () => {
-    const { auth, log, setCustomUserClaims } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: { tier: 'x' } }));
+    const { auth, log, setCustomUserClaims } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: { tier: 'x' }, metadata: NEVER }));
     expect(await main(['--email', EMAIL, '--project', 'p', '--check'], { auth, log })).toBe(0);
     expect(setCustomUserClaims).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith('claims: {"tier":"x"}');
     expect(logged(log)).not.toContain(EMAIL);
+  });
+
+  test('logs the last refresh time of the account', async () => {
+    const metadata = { lastRefreshTime: 'Thu, 10 Dec 2026 09:00:00 GMT' };
+    const { auth, log } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: {}, metadata }));
+    expect(await main(['--email', EMAIL, '--project', 'p'], { auth, log })).toBe(0);
+    expect(log).toHaveBeenCalledWith('lastRefreshTime: Thu, 10 Dec 2026 09:00:00 GMT');
+    expect(logged(log)).not.toContain(EMAIL);
+  });
+
+  test('logs none for an account that never refreshed', async () => {
+    const { auth, log } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: {}, metadata: NEVER }));
+    expect(await main(['--email', EMAIL, '--project', 'p'], { auth, log })).toBe(0);
+    expect(log).toHaveBeenCalledWith('lastRefreshTime: none');
+  });
+
+  test('check logs the last refresh time and never writes', async () => {
+    const metadata = { lastRefreshTime: 'Thu, 10 Dec 2026 09:00:00 GMT' };
+    const { auth, log, setCustomUserClaims } = setup(vi.fn().mockResolvedValue({ uid: 'u1', customClaims: {}, metadata }));
+    expect(await main(['--email', EMAIL, '--project', 'p', '--check'], { auth, log })).toBe(0);
+    expect(log).toHaveBeenCalledWith('lastRefreshTime: Thu, 10 Dec 2026 09:00:00 GMT');
+    expect(setCustomUserClaims).not.toHaveBeenCalled();
   });
 
   test('returns 1 for an unknown email', async () => {
