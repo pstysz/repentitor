@@ -1,10 +1,11 @@
+import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import { type BatchRunInput, collectBatch, isStale, releaseBatch, runBatch } from './batch.ts';
 import type { CheckCounts } from './failure.ts';
 import { CODE_KEYS } from './request.ts';
 import { isFirstImport, type RunReport, type RunResult, runSource, type SourceState } from './run.ts';
 import { type SingleCallDeps, singleCalls } from './single.ts';
 
-export type Trigger = 'schedule' | 'link' | 'refresh';
+export type Trigger = SyncTask['trigger'];
 
 export type PathInput = BatchRunInput & { trigger: Trigger; single: SingleCallDeps };
 

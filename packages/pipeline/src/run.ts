@@ -12,7 +12,14 @@ type Section = ReturnType<typeof splitSections>['sections'][number];
 
 export const HOLD_AFTER = 3;
 
-export type SectionState = { hash?: string; notImported?: true; failures?: { hash: string; count: number }; short?: true };
+export type SectionState = {
+  hash?: string;
+  notImported?: true;
+  failures?: { hash: string; count: number };
+  short?: true;
+  missing?: true;
+  inOtherSource?: true;
+};
 
 export type BatchSection = { hash: string; fields: CodeFields; change: 'new' | 'changed' };
 
@@ -37,12 +44,14 @@ export type Plan = {
   notImported: string[];
   held: string[];
   short: string[];
+  inOtherSource: string[];
   state: SourceState;
 };
 
-type Skip = 'unchanged' | 'empty' | 'notImported' | 'held' | 'short';
+type Skip = 'unchanged' | 'empty' | 'notImported' | 'held' | 'short' | 'inOtherSource';
 
 const skipOf = (section: Section, stored: SectionState | undefined, hash: string, threshold: number): Skip | undefined => {
+  if (stored?.inOtherSource) return 'inOtherSource';
   if (stored?.notImported) return 'notImported';
   if (section.chars === 0) return 'empty';
   const failures = stored?.failures;
@@ -54,15 +63,22 @@ const skipOf = (section: Section, stored: SectionState | undefined, hash: string
 
 const recheck = (stored: SectionState | undefined, hash: string, short: boolean): SectionState | undefined => {
   if (stored === undefined) return undefined;
-  const { short: _unmarked, ...rest } = stored;
+  const { short: _unmarked, missing: _returned, ...rest } = stored;
   const { failures, ...kept } = rest;
   const next = failures !== undefined && failures.hash === hash ? rest : kept;
   return short ? { ...next, short: true } : next;
 };
 
 export const isFirstImport = (state: SourceState): boolean => {
-  const entries = Object.values(state.sections);
+  const entries = Object.values(state.sections).filter(({ inOtherSource }) => inOtherSource !== true);
   return entries.length === 0 || (state.firstImport === true && entries.every(({ hash }) => hash === undefined));
+};
+
+const markMissing = (next: SourceState['sections'], stored: SourceState['sections'], sections: readonly Section[]): void => {
+  const inDoc = new Set(sections.map(({ id }) => id));
+  for (const [id, state] of Object.entries(stored)) {
+    if (!inDoc.has(id) && state.inOtherSource !== true) next[id] = { ...state, missing: true };
+  }
 };
 
 export const planRun = async (
@@ -81,6 +97,7 @@ export const planRun = async (
     notImported: [],
     held: [],
     short: [],
+    inOtherSource: [],
     state: {
       ...(firstImport ? { firstImport: true as const } : {}),
       ...(state.batch === undefined ? {} : { batch: state.batch }),
@@ -97,6 +114,7 @@ export const planRun = async (
     if (skip !== undefined) plan[skip].push(section.id);
     else candidates.push({ section, fields: codeFields(sections, index), hash, change: stored?.hash === undefined ? 'new' : 'changed' });
   }
+  markMissing(plan.state.sections, state.sections, sections);
   if (!firstImport) {
     plan.send = candidates;
     return plan;
@@ -117,7 +135,7 @@ export type RunRequest = { id: string; sectionId: string; hash: string; call: Le
 export type SectionOutcome = { id: string; outcome: Outcome; differed?: readonly string[] };
 
 export type SendResult =
-  | { ok: true; outcomes: readonly SectionOutcome[] }
+  | { ok: true; outcomes: readonly SectionOutcome[]; stopped?: true }
   | { ok: false; remaining: number; outcomes: readonly SectionOutcome[] }
   | { ok: false; error: unknown; outcomes: readonly SectionOutcome[] };
 
@@ -131,6 +149,7 @@ export type RunReport = {
   notImported: string[];
   held: string[];
   short: string[];
+  inOtherSource: string[];
   failures: { sectionId: string; kind: Exclude<Outcome['kind'], 'lesson'> }[];
   written: string[];
   checks: CheckCounts;
@@ -147,7 +166,7 @@ export type RunInput = {
   date: string;
   runId: string;
   learner: string;
-  previous: (sectionId: string) => StoredLesson | undefined;
+  previous: (sectionId: string) => { lesson: Lesson } | undefined;
   send: SendPort;
   waiting?: readonly string[];
 };
@@ -206,7 +225,7 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
   const plan = await planRun(input.doc, input.state, input.settings);
   const waiting = new Set(input.waiting);
   const requests = plan.send.filter(({ section }) => !waiting.has(section.id)).map((planned) => requestOf(input, planned));
-  const { firstImport, unchanged, empty, notImported, held, short } = plan;
+  const { firstImport, unchanged, empty, notImported, held, short, inOtherSource } = plan;
   const report: RunReport = {
     firstImport,
     sent: requests.map(({ sectionId }) => sectionId),
@@ -215,6 +234,7 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
     notImported,
     held,
     short,
+    inOtherSource,
     failures: [],
     written: [],
     checks: countChecks([]),
@@ -224,7 +244,7 @@ export const runSource = async (input: RunInput): Promise<RunResult> => {
   const outcomes = new Map(sent.outcomes.map((outcome) => [outcome.id, outcome]));
   const finished = requests.flatMap(({ id, sectionId, hash }) => {
     const found = outcomes.get(id);
-    if (found === undefined && sent.ok) throw new Error(`no outcome for the request "${id}"`);
+    if (found === undefined && sent.ok && sent.stopped !== true) throw new Error(`no outcome for the request "${id}"`);
     return found === undefined ? [] : [{ sectionId, hash, found }];
   });
   report.sent = finished.map(({ sectionId }) => sectionId);

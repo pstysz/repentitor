@@ -321,6 +321,22 @@ describe('runBatch', () => {
     expect(second.report.written).toStrictEqual(['L03', 'H01']);
   });
 
+  test('a first import batch leaves out a section another source holds', async () => {
+    const h = harness();
+    const result = okOf(await runBatch(inputOf(h.deps, { doc: docOf(LINES), state: { sections: { L03: { inOtherSource: true } } } })));
+    expect(h.create.mock.calls[0]?.[0].requests.map(({ custom_id }) => custom_id)).toStrictEqual(['H01', 'L02']);
+    expect(result.report.inOtherSource).toStrictEqual(['L03']);
+    expect(result.report.notImported).toStrictEqual(['L01']);
+    expect(result.state.sections.L03).toStrictEqual({ inOtherSource: true });
+    expect(result.state.firstImport).toBe(true);
+  });
+
+  test('a collected batch reports no section of another source', async () => {
+    const { h, first } = await openRun();
+    const second = okOf(await runBatch(inputOf(h.deps, { state: first.state, runId: 'run2' })));
+    expect(second.report.inOtherSource).toStrictEqual([]);
+  });
+
   test('a prompt above the priced limit leaves the batch with the api outcome', async () => {
     const h = harness({ pricesOf: () => ({ ...PRICES, promptTokenLimit: 6000 }) });
     h.countTokens.mockResolvedValueOnce({ input_tokens: 7000 });
