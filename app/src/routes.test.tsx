@@ -66,6 +66,24 @@ test('the diagnostics route shows the loading status while the claim read is pen
   expect(location.hash).toBe('#/diagnostics');
 });
 
+test('the admin route opens the admin panel for the admin', async () => {
+  openAt('#/admin', admin);
+  expect(await screen.findByRole('heading', { level: 1, name: 'Admin' })).toBeDefined();
+  expect(location.hash).toBe('#/admin');
+});
+
+test('the admin route opens Training for an account without the admin claim', async () => {
+  openAt('#/admin');
+  expect(await screen.findByRole('heading', { level: 1, name: 'Training' })).toBeDefined();
+  expect(location.hash).toBe('#/training');
+});
+
+test('the admin route shows the loading status while the claim read is pending', () => {
+  openAt('#/admin', { ...signedIn, isAdmin: () => new Promise<boolean>(() => undefined) });
+  expect(screen.getByText('Loading…')).toBeDefined();
+  expect(location.hash).toBe('#/admin');
+});
+
 test('Settings shows Back to Profile', () => {
   openAt('#/settings');
   const band = screen.getByRole('banner');

@@ -819,17 +819,25 @@ test('the admin sees a Diagnostics row after Export and before Link Doc', async 
     within(list)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href')),
-  ).toEqual(['#/profile/removed', '#/profile/reports', '#/settings', '#/export', '#/diagnostics']);
+  ).toEqual(['#/profile/removed', '#/profile/reports', '#/settings', '#/export', '#/diagnostics', '#/admin']);
   expect(diagnostics.textContent).toBe('DiagnosticsSafe area and screen sizes');
   const items = within(list).getAllByRole('listitem');
-  expect(items.at(-2)?.contains(diagnostics)).toBe(true);
+  expect(items.at(-3)?.contains(diagnostics)).toBe(true);
+  expect(items.at(-2)?.contains(screen.getByRole('link', { name: /^Admin/ }))).toBe(true);
   expect(items.at(-1)?.contains(linkButton())).toBe(true);
+});
+
+test('the admin Admin row has its sub line', async () => {
+  mount(fakeProfile({ status: 'present', data: withUi }), undefined, { status: 'loading' }, idleModel(), admin);
+  const row = await screen.findByRole('link', { name: /^Admin/ });
+  expect(row.textContent).toBe('AdminStatistics, controls and accounts');
 });
 
 test('an account without the admin claim sees no Diagnostics row', async () => {
   open();
   await act(async () => undefined);
   expect(screen.queryByRole('link', { name: /^Diagnostics/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^Admin/ })).toBeNull();
 });
 
 describe('the Reports row', () => {

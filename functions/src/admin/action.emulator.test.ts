@@ -1,0 +1,181 @@
+import { ADMIN_ACTIONS, type AdminAction } from '@repentitor/core/platform/admin-actions';
+import { auditDetailsSchema } from '@repentitor/core/store/audit-log';
+import { platformConfigPath } from '@repentitor/core/store/paths';
+import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
+import { type Firestore, getFirestore, type Timestamp } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { type AdminRequest, createAdminHandler } from './action.ts';
+
+type ActionCase = { create: (deps: { db: Firestore }) => (request: AdminRequest) => Promise<unknown>; data: unknown };
+
+const CASES = {} satisfies Record<AdminAction, ActionCase>;
+
+const ADMIN_UID = 'audit-admin';
+const SUBJECT = 'audit-subject';
+const DETAILS = { mode: 'strict', count: 3 };
+const asAdmin = (data: unknown = DETAILS): AdminRequest => ({ auth: { uid: ADMIN_UID, token: { admin: true } }, data });
+
+let app: App;
+let db: Firestore;
+
+const entries = async (): Promise<Record<string, unknown>[]> => (await db.collection('auditLog').get()).docs.map((doc) => doc.data());
+
+const fixtureName = (name: string): AdminAction => name as AdminAction;
+
+const transactionFixture = (db: Firestore) =>
+  createAdminHandler(
+    {
+      name: fixtureName('fixtureTransaction'),
+      input: auditDetailsSchema,
+      run: ({ db, input, audit }) =>
+        db.runTransaction(async (tx) => {
+          tx.set(db.doc('fixtures/transaction'), { done: true });
+          audit.inTransaction(tx, { subjectUid: SUBJECT, details: input });
+          if (input.mode === 'rollback') throw new HttpsError('aborted', 'ROLLBACK');
+          return 'done';
+        }),
+    },
+    { db },
+  );
+
+const seen: { result?: unknown } = {};
+
+const pendingFixture = (db: Firestore) =>
+  createAdminHandler(
+    {
+      name: fixtureName('fixturePending'),
+      input: auditDetailsSchema,
+      run: async ({ db, input, audit }) => {
+        const settle = await audit.pending({ subjectUid: SUBJECT, details: input });
+        seen.result = (await db.collection('auditLog').get()).docs[0]?.get('result');
+        if (input.mode === 'fail') throw new HttpsError('not-found', 'GONE');
+        if (input.mode === 'crash') throw new Error('boom');
+        if (input.mode === 'failSettled') {
+          await settle({ failed: 'unavailable' }, { count: 9 });
+          throw new Error('after settle');
+        }
+        await settle('ok', { done: 1 });
+        return 'done';
+      },
+    },
+    { db },
+  );
+
+beforeAll(() => {
+  app = initializeApp({ projectId: 'demo-repentitor' }, 'admin-action');
+  db = getFirestore(app);
+});
+
+beforeEach(async () => {
+  await db.recursiveDelete(db.collection('auditLog'));
+  await db.recursiveDelete(db.collection('fixtures'));
+  await db.doc(platformConfigPath()).delete();
+  seen.result = undefined;
+});
+
+afterAll(async () => {
+  await db.recursiveDelete(db.collection('auditLog'));
+  await db.recursiveDelete(db.collection('fixtures'));
+  await db.doc(platformConfigPath()).delete();
+  await deleteApp(app);
+});
+
+describe('the actions of ADMIN_ACTIONS', () => {
+  test('have one case each', () => {
+    expect(Object.keys(CASES).toSorted()).toStrictEqual([...ADMIN_ACTIONS].toSorted());
+  });
+
+  describe.each(Object.entries(CASES) as [AdminAction, ActionCase][])('%s', (name, { create, data }) => {
+    test('writes one audit entry for an admin', async () => {
+      await create({ db })(asAdmin(data));
+      const written = await entries();
+      expect(written).toHaveLength(1);
+      expect(written[0]).toMatchObject({ action: name, actor: 'admin', actorUid: ADMIN_UID });
+    });
+
+    test('returns permission-denied without the claim and writes no entry', async () => {
+      await expect(create({ db })({ auth: { uid: ADMIN_UID, token: {} }, data })).rejects.toMatchObject({ code: 'permission-denied' });
+      expect(await entries()).toStrictEqual([]);
+    });
+  });
+});
+
+describe('an action that writes in a transaction', () => {
+  test('writes its change and exactly one entry with every field of the table', async () => {
+    const before = Date.now();
+    await expect(transactionFixture(db)(asAdmin())).resolves.toBe('done');
+    const written = await entries();
+    expect(written).toHaveLength(1);
+    expect(Object.keys(written[0] ?? {}).toSorted()).toStrictEqual(['action', 'actor', 'actorUid', 'at', 'details', 'result', 'subjectUid']);
+    expect(written[0]).toMatchObject({
+      action: 'fixtureTransaction',
+      actor: 'admin',
+      actorUid: ADMIN_UID,
+      subjectUid: SUBJECT,
+      details: DETAILS,
+      result: 'ok',
+    });
+    expect(Math.abs((written[0] as { at: Timestamp }).at.toMillis() - before)).toBeLessThan(60_000);
+    expect((await db.doc('fixtures/transaction').get()).exists).toBe(true);
+  });
+
+  test('rolls the entry back with the change', async () => {
+    await expect(transactionFixture(db)(asAdmin({ mode: 'rollback' }))).rejects.toMatchObject({ code: 'aborted' });
+    expect(await entries()).toStrictEqual([]);
+    expect((await db.doc('fixtures/transaction').get()).exists).toBe(false);
+  });
+});
+
+describe('an action with an effect outside Firestore', () => {
+  test('writes the entry as pending first and ends it ok with the merged details', async () => {
+    await expect(pendingFixture(db)(asAdmin())).resolves.toBe('done');
+    expect(seen.result).toBe('pending');
+    const written = await entries();
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ action: 'fixturePending', subjectUid: SUBJECT, details: { ...DETAILS, done: 1 }, result: 'ok' });
+  });
+
+  test.each([
+    ['an HttpsError', 'fail', 'not-found', 'GONE'],
+    ['another error', 'crash', 'internal', 'boom'],
+  ])('ends the entry failed with the code of %s', async (_name, mode, code, message) => {
+    await expect(pendingFixture(db)(asAdmin({ mode }))).rejects.toMatchObject({ message });
+    const written = await entries();
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ result: { failed: code } });
+  });
+
+  test('keeps a result the action settled itself', async () => {
+    await expect(pendingFixture(db)(asAdmin({ mode: 'failSettled' }))).rejects.toThrow('after settle');
+    const written = await entries();
+    expect(written[0]).toMatchObject({ result: { failed: 'unavailable' }, details: { mode: 'failSettled', count: 9 } });
+  });
+});
+
+describe('a call that is not allowed', () => {
+  test.each([
+    ['without auth', { data: DETAILS }],
+    ['without the claim', { auth: { uid: ADMIN_UID, token: {} }, data: DETAILS }],
+    ['with a false claim', { auth: { uid: ADMIN_UID, token: { admin: false } }, data: DETAILS }],
+  ])('returns permission-denied %s and writes no entry', async (_name, request) => {
+    await expect(transactionFixture(db)(request)).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(pendingFixture(db)(request)).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(await entries()).toStrictEqual([]);
+    expect((await db.doc('fixtures/transaction').get()).exists).toBe(false);
+  });
+
+  test('returns invalid-argument for a bad input and writes no entry', async () => {
+    await expect(transactionFixture(db)(asAdmin({ nested: { a: 1 } }))).rejects.toMatchObject({ code: 'invalid-argument' });
+    await expect(pendingFixture(db)(asAdmin('text'))).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(await entries()).toStrictEqual([]);
+  });
+});
+
+describe('in every service state', () => {
+  test.each(['normal', 'maintenance', 'hardStop'])('the action succeeds in %s', async (serviceState) => {
+    await db.doc(platformConfigPath()).set({ serviceState });
+    await expect(transactionFixture(db)(asAdmin())).resolves.toBe('done');
+    expect(await entries()).toHaveLength(1);
+  });
+});

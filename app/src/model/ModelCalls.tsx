@@ -96,3 +96,7 @@ export function useCallable(name: string, timeoutMs: number): { online: boolean;
     [online, port, name, timeoutMs],
   );
 }
+
+export function useOnline(): boolean {
+  return useContext(ModelContext).online;
+}

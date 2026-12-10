@@ -9,6 +9,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { type JSX, type ReactNode, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { firestoreAdminPort } from './admin/firestore-admin.ts';
 import { firebaseAuthPort } from './auth/firebase-auth.ts';
 import { BootError } from './boot/BootError.tsx';
 import { boot } from './boot/boot.ts';
@@ -86,6 +87,7 @@ function startApp(): JSX.Element {
         auth={firebaseAuthPort(app)}
         profile={firestoreProfilePort(app)}
         learner={learner}
+        admin={firestoreAdminPort(getFirestore(app))}
         perf={perf}
         model={model}
         push={push}

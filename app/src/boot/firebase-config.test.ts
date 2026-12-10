@@ -1,5 +1,5 @@
 import { deleteApp, getApps } from 'firebase/app';
-import { initializeAppCheck } from 'firebase/app-check';
+import { CustomProvider, initializeAppCheck } from 'firebase/app-check';
 import {
   CACHE_SIZE_UNLIMITED,
   connectFirestoreEmulator,
@@ -25,6 +25,9 @@ vi.mock('firebase/firestore', async (importOriginal) => {
 vi.mock('firebase/app-check', () => ({
   initializeAppCheck: vi.fn(),
   ReCaptchaEnterpriseProvider: vi.fn(function ReCaptchaEnterpriseProvider() {}),
+  CustomProvider: vi.fn(function CustomProvider(this: { options: unknown }, options: unknown) {
+    this.options = options;
+  }),
 }));
 
 afterEach(async () => {
@@ -101,9 +104,12 @@ test('a non-emulator boot without a site key throws BootError', () => {
   expect(() => boot({ VITE_FIREBASE_CONFIG: JSON.stringify(fakeConfig) })).toThrow(BootError);
 });
 
-test('an emulator build skips App Check', () => {
-  boot({ VITE_EMULATORS: '1' });
-  expect(initializeAppCheck).not.toHaveBeenCalled();
+test('an emulator build starts App Check with the custom provider and loads no reCAPTCHA script', () => {
+  const app = boot({ VITE_EMULATORS: '1' });
+  expect(CustomProvider).toHaveBeenCalledOnce();
+  const provider = vi.mocked(CustomProvider).mock.instances[0];
+  expect(initializeAppCheck).toHaveBeenCalledOnce();
+  expect(initializeAppCheck).toHaveBeenCalledWith(app, { provider, isTokenAutoRefreshEnabled: false });
   expect(recaptchaScripts()).toHaveLength(0);
 });
 

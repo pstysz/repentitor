@@ -1,11 +1,14 @@
 import type { FirebaseApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { afterEach, expect, test, vi } from 'vitest';
-import { RECAPTCHA_ENTERPRISE_SCRIPT, startAppCheck } from './app-check.ts';
+import { RECAPTCHA_ENTERPRISE_SCRIPT, startAppCheck, startEmulatorAppCheck } from './app-check.ts';
 
 vi.mock('firebase/app-check', () => ({
   initializeAppCheck: vi.fn(),
   ReCaptchaEnterpriseProvider: vi.fn(function ReCaptchaEnterpriseProvider() {}),
+  CustomProvider: vi.fn(function CustomProvider(this: { options: unknown }, options: unknown) {
+    this.options = options;
+  }),
 }));
 
 afterEach(() => {
@@ -91,4 +94,21 @@ test('a loaded loader whose ready never fires starts nothing', () => {
   provideRecaptcha();
   onlyScript().dispatchEvent(new Event('load'));
   expect(initializeAppCheck).not.toHaveBeenCalled();
+});
+
+test('the emulator build starts App Check once with a custom provider and no auto-refresh', () => {
+  startEmulatorAppCheck(app);
+  expect(CustomProvider).toHaveBeenCalledOnce();
+  const provider = vi.mocked(CustomProvider).mock.instances[0];
+  expect(initializeAppCheck).toHaveBeenCalledOnce();
+  expect(initializeAppCheck).toHaveBeenCalledWith(app, { provider, isTokenAutoRefreshEnabled: false });
+  expect(recaptchaScripts()).toHaveLength(0);
+});
+
+test('the emulator provider resolves a non-empty token that expires in the future', async () => {
+  startEmulatorAppCheck(app);
+  const [options] = vi.mocked(CustomProvider).mock.calls[0] as [{ getToken: () => Promise<{ token: string; expireTimeMillis: number }> }];
+  const result = await options.getToken();
+  expect(result.token).not.toBe('');
+  expect(result.expireTimeMillis).toBeGreaterThan(Date.now());
 });
