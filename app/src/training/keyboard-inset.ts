@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 
-const insetOf = (viewport: VisualViewport): number => Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+const zoomTolerance = 0.01;
+
+const zoomed = (viewport: VisualViewport): boolean => Math.abs(((viewport as Partial<VisualViewport>).scale ?? 1) - 1) > zoomTolerance;
+
+const insetOf = (viewport: VisualViewport): number =>
+  zoomed(viewport) ? 0 : Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
 
 export function useKeyboardInset(): number {
   const [inset, setInset] = useState(0);

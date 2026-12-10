@@ -67,6 +67,15 @@ test('a viewport that extends past the window gives 0', () => {
   expect(result.current).toBe(0);
 });
 
+test('a pinch zoom that shrinks the viewport gives 0', () => {
+  const { viewport, fire } = stubViewport(852);
+  const { result } = renderHook(() => useKeyboardInset());
+  viewport.height = 426;
+  Object.defineProperty(viewport, 'scale', { configurable: true, value: 2 });
+  act(() => fire('resize'));
+  expect(result.current).toBe(0);
+});
+
 test('unmounting removes the listeners', () => {
   const { count } = stubViewport(852);
   const { unmount } = renderHook(() => useKeyboardInset());

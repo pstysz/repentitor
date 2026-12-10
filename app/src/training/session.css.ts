@@ -97,7 +97,12 @@ export const end = style([
   },
 ]);
 
-export const stage = style({ ...lines, display: 'grid', gap: vars.space['space-4'] });
+export const stage = style({
+  ...lines,
+  display: 'grid',
+  gap: vars.space['space-4'],
+  scrollMarginBottom: `calc(${keyboardInset} + ${vars.layout['control-h']} + 2 * ${vars.space['space-4']} + ${vars.space['space-6']} + ${vars.space['space-1']})`,
+});
 
 export const cue = style({
   margin: 0,
@@ -178,7 +183,6 @@ export const field = style([
   input,
   {
     caretColor: lineColor,
-    scrollMarginBottom: `calc(${keyboardInset} + ${vars.layout['control-h']} + 2 * ${vars.space['space-4']} + ${vars.space['space-6']})`,
     selectors: {
       '[data-tone] > &': { borderBottom: `${verdictBorder} solid ${toneColor}`, paddingInlineEnd: vars.space['space-10'] },
     },

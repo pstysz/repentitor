@@ -114,6 +114,28 @@ for (const [name, insets] of [
   });
 }
 
+test(`the letter row of a hint sits above the action row with a ${keyboard} point keyboard`, async ({ page }) => {
+  await newLearner(page, admin, 'fit.hint@example.com');
+  await setInsets(page, phoneInsets);
+  await practiseExercises(page, 'H01');
+  await expect(gap(page)).toBeFocused();
+  await page.evaluate((px) => (window as unknown as { __keyboard: (px: number) => void }).__keyboard(px), keyboard);
+
+  await page.getByRole('button', { name: en['session.hint.start'] }).click();
+
+  const letters = page.locator('p', { hasText: en['session.hint.letters'] });
+  const rowTop = (await boxOf(rowOf(page.getByRole('button', { name: en['session.check'] })))).y;
+  await expect
+    .poll(
+      async () => {
+        const box = await boxOf(letters);
+        return box.y + box.height;
+      },
+      { timeout: 3000 },
+    )
+    .toBeLessThanOrEqual(rowTop - fade);
+});
+
 test('the verdict, the correct answer and the first explanation line sit above the action row', async ({ page }) => {
   await newLearner(page, admin, 'fit.feedback@example.com');
   await setInsets(page, phoneInsets);
