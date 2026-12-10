@@ -136,6 +136,28 @@ describe('alerts apply', () => {
     expect(lines.join('\n')).toContain('other.example.com');
   });
 
+  test.each([
+    ['a group check', { resourceGroup: { groupId: 'g1' } }],
+    ['a synthetic monitor', { syntheticMonitor: { name: 'fn' } }],
+    ['a resource without a host label', { monitoredResource: { labels: {} } }],
+  ])('%s with the display name returns 1 before any write', async (_, shape) => {
+    const listed = { name: 'projects/demo/uptimeCheckConfigs/1', displayName: 'App home page', ...shape };
+    const { deps, writes, lines } = setup({ uptime: [listed as never] });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(writes()).toEqual([]);
+    expect(lines.join('\n')).toContain('refused:');
+  });
+
+  test.each(['https://app.example.com', 'app.example.com/', 'app.example.com:443', 'a.example.com,b.example.com', 'app example.com', 'a=b'])(
+    'the host %j is refused before any gcloud call',
+    async (host) => {
+      const { deps, calls, lines } = setup();
+      expect(await main(['--project', 'demo', '--channel', '42', '--host', host], deps)).not.toBe(0);
+      expect(calls).toEqual([]);
+      expect(lines.join('\n')).toContain('--host');
+    },
+  );
+
   test('an uptime check name that only contains the display name is not matched', async () => {
     const { deps, writes } = setup({ uptime: [uptimeListed('App home page old', '1', 'other.example.com')] });
     expect(await main(ARGS, deps)).toBe(0);

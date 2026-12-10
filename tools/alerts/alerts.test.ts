@@ -173,6 +173,10 @@ describe('alert files', () => {
     expect(uptime.path).toBe('/');
   });
 
+  test('the uptime check validates the certificate', () => {
+    expect(uptime.validateSsl).toBe(true);
+  });
+
   test('the uptime check runs from at least 3 regions', () => {
     expect(uptime.regions.length).toBeGreaterThanOrEqual(3);
     for (const region of uptime.regions) expect(GCLOUD_REGIONS).toContain(region);

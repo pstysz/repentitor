@@ -22,7 +22,7 @@ interface UptimeCheck {
 interface ListedCheck {
   name: string;
   displayName: string;
-  monitoredResource: { labels: { host: string } };
+  monitoredResource?: { labels?: { host?: string } };
 }
 
 interface AlertFile {
@@ -71,12 +71,14 @@ const policyCommand = (existing: string | undefined, path: string, channelName: 
 
 const given = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
+const bareDomain = (value: string): boolean => /^[\w.-]+$/.test(value);
+
 const uptimeRefusal = (checks: ListedCheck[], uptime: UptimeCheck, host: string): string | undefined => {
   if (checks.length > 1) return `refused: ${checks.length} uptime checks are named "${uptime.displayName}". Delete the extra ones and run again.`;
-  const watched = checks[0]?.monitoredResource.labels.host;
-  if (watched !== undefined && watched !== host)
-    return `refused: the uptime check "${uptime.displayName}" watches ${watched}. Delete it and run again.`;
-  return undefined;
+  if (checks[0] === undefined) return undefined;
+  const watched = checks[0].monitoredResource?.labels?.host;
+  if (watched === host) return undefined;
+  return `refused: the uptime check "${uptime.displayName}" watches ${watched ?? 'no host'}. Delete it and run again.`;
 };
 
 const applyUptime = async (deps: Deps, existing: ListedCheck | undefined, uptime: UptimeCheck, host: string, project: string, common: string[]) => {
@@ -91,7 +93,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     options: { project: { type: 'string' }, channel: { type: 'string' }, host: { type: 'string' } },
   });
   const { project, channel, host } = values;
-  if (!given(project) || !given(channel) || !given(host)) {
+  if (!given(project) || !given(channel) || !given(host) || !bareDomain(host)) {
     deps.log(USAGE);
     return 2;
   }
