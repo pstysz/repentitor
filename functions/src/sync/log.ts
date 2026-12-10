@@ -1,6 +1,6 @@
 import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import { write } from 'firebase-functions/logger';
-import type { LogWrite } from '../model/log.ts';
+import { type LogWrite, MODEL_EVENTS } from '../model/log.ts';
 import type { DocCase } from './doc-read.ts';
 
 export const SYNC_EVENTS = {
@@ -10,6 +10,7 @@ export const SYNC_EVENTS = {
   docFailed: 'syncDocFailed',
   paused: 'syncPaused',
   error: 'syncError',
+  modelCall: MODEL_EVENTS.call,
 } as const;
 
 type SyncResult = 'ok' | 'noChanges' | 'waiting' | 'limited' | 'failed';
@@ -20,6 +21,7 @@ type BatchState = 'none' | 'open' | 'collected';
 
 type SyncIds = Pick<SyncTask, 'uid' | 'sourceId' | 'trigger'>;
 
+export type SyncScheduledLine = { enqueued: number; failed: number };
 export type SyncSkippedLine = SyncIds & { reason: SkipReason };
 export type SyncRunLine = SyncIds & {
   runId: string;
@@ -39,6 +41,9 @@ const REPORTED_ERROR = 'type.googleapis.com/google.devtools.clouderrorreporting.
 
 const defined = <T extends object>(fields: T): Partial<T> =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>;
+
+export const logSyncScheduled = ({ enqueued, failed }: SyncScheduledLine, out: LogWrite = write): void =>
+  out({ severity: 'INFO', message: SYNC_EVENTS.scheduled, enqueued, failed });
 
 export const logSyncSkipped = ({ uid, sourceId, trigger, reason }: SyncSkippedLine, out: LogWrite = write): void =>
   out({ severity: 'INFO', message: SYNC_EVENTS.skipped, uid, sourceId, trigger, reason });
