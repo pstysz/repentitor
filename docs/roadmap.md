@@ -236,22 +236,14 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 12: Publish the repository
 
-- Goal: the repository becomes public with its protections switched on.
-- Scope: the checklist that makes the repository public.
-  The [stage spec](specs/publish-repository.md) holds its mechanisms.
-  - A scan of every issue, PR, comment, title and commit message finds nothing left to fix.
-  - Rulesets and required checks protect `main`.
-  - Secret scanning and push protection are on.
-  - Keys are rotated.
-  - `SECURITY.md` points at private vulnerability reporting, which works only in a public repository.
-  - `CONTRIBUTING.md` points at `AGENTS.md`.
-  - The owner switches the repository visibility to public.
-  - CodeQL default setup is on.
-  - A workflow run of a fork PR waits for the owner's approval.
-  - The project board is public.
-  - The GitHub text scan is removed after the switch.
-- Exit criteria: every issue of the milestone is closed and the repository is public.
-- Dependencies: none.
+- Done: the repository is public since 2026-12-07. The keys and the GitHub token used during development are rotated.
+  A ruleset with required checks protects `main`.
+  Secret scanning, push protection, CodeQL default setup and private vulnerability reporting are on.
+  A workflow run of a fork PR waits for the owner's approval. The project board is public.
+  The GitHub text scan is removed.
+- Recorded results: the mechanisms and exit checks in the [Publish the repository stage spec](specs/publish-repository.md).
+  The key rotation is in #4 and #748, the switch in #174, the ruleset in #2 and secret scanning in #3.
+  The issues of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/12?closed=1).
 
 ## Stage 13: Quality gates
 
@@ -274,7 +266,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   A CLI run on a synthetic source sent only the changed section the second time.
 - Recorded results: the mechanisms, the Batch cost on the real notes and the exit checks in the [Lesson pipeline stage spec](specs/lesson-pipeline.md).
   The cost measurement is in #295 and the exit checks are in #296.
-  The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/26?closed=1).
+  The issues of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/26?closed=1).
 
 ## Stage 15: Error reports
 
