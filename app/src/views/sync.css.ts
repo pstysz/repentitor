@@ -1,0 +1,108 @@
+import { style, styleVariants } from '@vanilla-extract/css';
+import { chip } from '../lessons/chip.css.ts';
+import { focusOffset, focusRing, hairline, ruleMeasure } from '../theme/constants.ts';
+import { vars } from '../theme/theme.css.ts';
+
+export const lead = style({
+  margin: 0,
+  marginTop: vars.space['space-7'],
+  maxWidth: ruleMeasure,
+  color: vars.color['ink-2'],
+  fontFamily: vars.type['body-large'].fontFamily,
+  fontSize: vars.type['body-large'].fontSize,
+  fontWeight: vars.type['body-large'].fontWeight,
+  lineHeight: vars.type['body-large'].lineHeight,
+});
+
+export const lines = style({ selectors: { '&:not(:empty)': { marginTop: vars.space['space-4'] } } });
+
+export const list = style({
+  margin: 0,
+  marginTop: vars.space['space-6'],
+  padding: 0,
+  listStyle: 'none',
+  borderTop: `${hairline} solid ${vars.color.rule}`,
+});
+
+export const item = style({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: vars.space['space-1'],
+  paddingBlock: vars.space['space-6'],
+  borderBottom: `${hairline} solid ${vars.color.rule}`,
+});
+
+export const title = style({
+  margin: 0,
+  maxWidth: ruleMeasure,
+  overflowWrap: 'anywhere',
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
+});
+
+export const titleLink = style({
+  color: 'inherit',
+  textDecoration: 'underline',
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
+});
+
+export const titleIcon = style({ display: 'inline-flex', verticalAlign: 'middle', marginInlineStart: vars.space['space-1'] });
+
+const labelType = {
+  margin: 0,
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+};
+
+export const result = style({ ...labelType, display: 'flex', alignItems: 'center', gap: vars.space['space-2'], color: vars.color.ink });
+
+const resultIconBase = style({ display: 'inline-flex', flexShrink: 0 });
+
+export const resultIcon = styleVariants({
+  ok: [resultIconBase, { color: vars.color.ok }],
+  quiet: [resultIconBase, { color: vars.color['ink-2'] }],
+  warn: [resultIconBase, { color: vars.color.warn }],
+  bad: [resultIconBase, { color: vars.color.bad }],
+});
+
+export const meta = style({ ...labelType, display: 'flex', flexWrap: 'wrap', columnGap: vars.space['space-3'], color: vars.color['ink-2'] });
+
+export const counts = style({ ...labelType, color: vars.color['ink-3'] });
+
+const afterGap = (space: keyof typeof vars.space): string => `calc(${vars.space[space]} - ${vars.space['space-1']})`;
+
+export const notice = style({ alignSelf: 'stretch', maxWidth: ruleMeasure, marginTop: afterGap('space-3') });
+
+export const linkAgain = style({ columnGap: vars.space['space-2'], textDecoration: 'underline' });
+
+export const actions = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginTop: afterGap('space-3') });
+
+export const refresh = style({
+  columnGap: vars.space['space-2'],
+  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
+});
+
+export const sectionsLabel = style({ ...labelType, marginTop: afterGap('space-5'), color: vars.color['ink-2'] });
+
+export const chips = style({ display: 'flex', flexWrap: 'wrap', gap: vars.space['space-2'], margin: 0, padding: 0, listStyle: 'none' });
+
+export const chipLook = styleVariants({
+  plain: [chip.plain],
+  dashed: [chip.plain, { borderStyle: 'dashed' }],
+  held: [chip.plain, { background: vars.color['warn-bg'], borderColor: vars.color.warn }],
+  failed: [chip.bad],
+  missing: [chip.plain, { borderStyle: 'dashed', color: vars.color['ink-3'] }],
+  elsewhere: [chip.plain, { borderColor: vars.color.rule, color: vars.color['ink-3'] }],
+});
+
+export const mark = styleVariants({
+  plain: { display: 'inline-flex', marginInlineEnd: vars.space['space-1'] },
+  ok: { display: 'inline-flex', marginInlineEnd: vars.space['space-1'], color: vars.color.ok },
+  warn: { display: 'inline-flex', marginInlineEnd: vars.space['space-1'], color: vars.color.warn },
+});

@@ -10,7 +10,6 @@ import { ViewFrame } from './frame/ViewFrame.tsx';
 import { useT } from './i18n/LanguageProvider.tsx';
 import { LastLessonProvider } from './lessons/LastLesson.tsx';
 import { Nav } from './nav/Nav.tsx';
-import { ComingLater } from './views/ComingLater.tsx';
 import { Diagnostics } from './views/Diagnostics.tsx';
 import { ExplanationsProvider } from './views/Explain.tsx';
 import { Export } from './views/Export.tsx';
@@ -25,6 +24,7 @@ import { RemovedTasks } from './views/RemovedTasks.tsx';
 import { Reports } from './views/Reports.tsx';
 import { Review } from './views/Review.tsx';
 import { Settings } from './views/Settings.tsx';
+import { Sync } from './views/Sync.tsx';
 import { Training } from './views/Training.tsx';
 
 // The default wouter parser matches case-insensitively. Routes here are case-sensitive.
@@ -108,7 +108,7 @@ function Views(): JSX.Element {
           <Export />
         </Route>
         <Route path="/sync">
-          <ComingLater title={t('view.sync.title')} back="/profile" />
+          <Sync />
         </Route>
         <Route path="/diagnostics">
           <AdminOnly>

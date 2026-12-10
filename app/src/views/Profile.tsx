@@ -19,6 +19,7 @@ import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../prof
 import type { Level } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { newAnswers, useSeen } from '../reports/seen.ts';
+import { AlertIcon } from '../sync/icons.tsx';
 import { useSources } from '../sync/SourcesContext.tsx';
 import { docUrl, formatRunTime, type Source } from '../sync/source.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
@@ -114,26 +115,6 @@ function DocLinkRow({ config, call, storeGrant, online }: { config: PickerConfig
         {outcome !== null && <p className={styles.docLinkMessage}>{t(outcome)}</p>}
       </div>
     </li>
-  );
-}
-
-function AlertIcon(): JSX.Element {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width={16}
-      height={16}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 3l10 18H2z" />
-      <path d="M12 10v4" />
-      <path d="M12 17.5v.01" />
-    </svg>
   );
 }
 
