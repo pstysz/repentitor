@@ -28,17 +28,18 @@ type Clients = {
   isAdmin: (uid: string) => Promise<boolean>;
 };
 
-const seconds = (name: string, pattern: RegExp): number => {
+const numberOf = (name: string, pattern: RegExp): number => {
   const found = pattern.exec(parameterCell(parameters, name))?.[1];
   if (found === undefined) throw new Error(`docs/parameters.md "${name}" row does not parse`);
   return Number(found.replaceAll(',', ''));
 };
 
-const TIMEOUT_SECONDS = seconds('`syncSource` limits', /^timeout ([\d,]+) s/);
-const MARGIN_SECONDS = seconds('Sync run deadline', /^(\d+) s before/);
+const TIMEOUT_SECONDS = numberOf('`syncSource` limits', /^timeout ([\d,]+) s/);
+const MARGIN_SECONDS = numberOf('Sync run deadline', /^(\d+) s before/);
+const FAILURE_LIMIT = numberOf('Sync failure limit', /^(\d+) failed runs in a row/);
 
 export const syncDeps = (db: Firestore, clients: Clients): SyncRunDeps => ({
-  store: firestoreStore(db),
+  store: firestoreStore(db, FAILURE_LIMIT),
   learner: async (uid) => (await db.doc(learnerPath(uid)).get()).data(),
   sourceExists: async (uid, sourceId) => (await db.doc(sourcePath(uid, sourceId)).get()).exists,
   config: async () => (await db.doc(platformConfigPath()).get()).data(),
