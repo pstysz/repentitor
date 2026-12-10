@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncSkipped, SYNC_EVENTS, type SyncRunLine } from './log.ts';
+import { type LogWrite, logModelCall } from '../model/log.ts';
+import { logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncScheduled, logSyncSkipped, SYNC_EVENTS, type SyncRunLine } from './log.ts';
 
 const ids = { uid: 'uid-1', sourceId: 'src-1', trigger: 'refresh' } as const;
 
@@ -22,7 +23,121 @@ test('the event names live in one constant', () => {
     docFailed: 'syncDocFailed',
     paused: 'syncPaused',
     error: 'syncError',
+    modelCall: 'modelCall',
   });
+});
+
+type EventKey = keyof typeof SYNC_EVENTS;
+type Row = { severity: 'INFO' | 'WARNING' | 'ERROR'; fields: string[]; write: (out: LogWrite) => void };
+
+const leak = { title: 'My private Doc' };
+const LEAK_TEXT = 'My private Doc';
+const ENVELOPE = ['severity', 'message', '@type', 'stack_trace'];
+
+const rows: Record<EventKey, Row> = {
+  scheduled: {
+    severity: 'INFO',
+    fields: ['enqueued', 'failed'],
+    write: (out) => logSyncScheduled({ enqueued: 3, failed: 1, ...leak }, out),
+  },
+  skipped: {
+    severity: 'INFO',
+    fields: ['uid', 'sourceId', 'trigger', 'reason'],
+    write: (out) => logSyncSkipped({ ...ids, reason: 'leased', ...leak }, out),
+  },
+  run: {
+    severity: 'INFO',
+    fields: ['uid', 'sourceId', 'runId', 'trigger', 'result', 'cause', 'firstImport', 'counts', 'sent', 'batch', 'durationMs'],
+    write: (out) => logSyncRun({ ...run, cause: 'readError', ...leak }, out),
+  },
+  docFailed: {
+    severity: 'WARNING',
+    fields: ['uid', 'sourceId', 'runId', 'trigger', 'case', 'status'],
+    write: (out) => logSyncDocFailed({ ...ids, runId: 'run-1', case: 'readError', status: 403, ...leak }, out),
+  },
+  paused: {
+    severity: 'WARNING',
+    fields: ['uid', 'sourceId', 'failedRuns'],
+    write: (out) => logSyncPaused({ uid: 'uid-1', sourceId: 'src-1', failedRuns: 3, ...leak }, out),
+  },
+  error: {
+    severity: 'ERROR',
+    fields: ['uid', 'sourceId', 'runId', 'trigger', 'errorName'],
+    write: (out) => logSyncError({ ...ids, runId: 'run-1', error: new Error(LEAK_TEXT), ...leak }, out),
+  },
+  modelCall: {
+    severity: 'INFO',
+    fields: [
+      'uid',
+      'taskClass',
+      'model',
+      'effort',
+      'promptVersion',
+      'inputTokens',
+      'outputTokens',
+      'thinkingTokens',
+      'cacheWriteTokens',
+      'cacheReadTokens',
+      'durationMs',
+      'costUsd',
+      'result',
+    ],
+    write: (out) =>
+      logModelCall(
+        {
+          uid: 'uid-1',
+          taskClass: 'lesson',
+          model: 'model-1',
+          effort: 'low',
+          promptVersion: 1,
+          inputTokens: 100,
+          outputTokens: 50,
+          thinkingTokens: null,
+          cacheWriteTokens: 0,
+          cacheReadTokens: 0,
+          durationMs: 1200,
+          costUsd: 0.01,
+          result: 'ok',
+          ...leak,
+        },
+        out,
+      ),
+  },
+};
+
+const eventKeys = Object.keys(rows) as EventKey[];
+
+test('the field table has one row per event', () => {
+  expect(eventKeys.toSorted()).toEqual(Object.keys(SYNC_EVENTS).toSorted());
+});
+
+test.each(eventKeys)('the %s line holds only the fields of its row', (key) => {
+  const write = vi.fn();
+  const row = rows[key];
+  row.write(write);
+  expect(write).toHaveBeenCalledOnce();
+  const entry = write.mock.calls[0]?.[0];
+  const allowed = new Set([...ENVELOPE, ...row.fields]);
+  expect(Object.keys(entry).filter((field) => !allowed.has(field))).toEqual([]);
+  expect(entry.severity).toBe(row.severity);
+  expect(entry.message).toBe(SYNC_EVENTS[key]);
+  expect(JSON.stringify(entry)).not.toContain(LEAK_TEXT);
+});
+
+test('syncError is the only ERROR line', () => {
+  expect(eventKeys.filter((key) => rows[key].severity === 'ERROR')).toEqual(['error']);
+});
+
+test('a syncScheduled line holds the counts of enqueued and failed tasks', () => {
+  const write = vi.fn();
+  logSyncScheduled({ enqueued: 3, failed: 1 }, write);
+  expect(write).toHaveBeenCalledExactlyOnceWith({ severity: 'INFO', message: 'syncScheduled', enqueued: 3, failed: 1 });
+});
+
+test('a syncRun line holds the sent section ids', () => {
+  const write = vi.fn();
+  logSyncRun(run, write);
+  expect(write.mock.calls[0]?.[0].sent).toEqual(['L01', 'L02']);
 });
 
 test('a syncSkipped line holds the ids and the reason', () => {
