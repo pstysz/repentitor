@@ -14,7 +14,7 @@ export const SYNC_EVENTS = {
 
 type SyncResult = 'ok' | 'noChanges' | 'waiting' | 'limited' | 'failed';
 type SyncCause = DocCase | 'error' | 'pipeline';
-type SkipReason = 'noLearner' | 'noSource' | 'serviceState' | 'leased';
+type SkipReason = 'noLearner' | 'noSource' | 'serviceState' | 'leased' | 'paused';
 type SilentDocCase = Exclude<DocCase, 'duplicateHeadings'>;
 type BatchState = 'none' | 'open' | 'collected';
 
@@ -32,6 +32,7 @@ export type SyncRunLine = SyncIds & {
   durationMs: number;
 };
 export type SyncDocFailedLine = SyncIds & { runId: string; case: SilentDocCase; status?: number };
+export type SyncPausedLine = Pick<SyncTask, 'uid' | 'sourceId'> & { failedRuns: number };
 export type SyncErrorLine = Partial<SyncIds> & { runId?: string; error: unknown };
 
 const REPORTED_ERROR = 'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent';
@@ -67,6 +68,9 @@ export const logSyncDocFailed = (line: SyncDocFailedLine, out: LogWrite = write)
     message: SYNC_EVENTS.docFailed,
     ...defined({ uid: line.uid, sourceId: line.sourceId, runId: line.runId, trigger: line.trigger, case: line.case, status: line.status }),
   });
+
+export const logSyncPaused = ({ uid, sourceId, failedRuns }: SyncPausedLine, out: LogWrite = write): void =>
+  out({ severity: 'WARNING', message: SYNC_EVENTS.paused, uid, sourceId, failedRuns });
 
 const nameOf = (error: unknown): string => (error instanceof Error && error.name !== '' ? error.name : 'Error');
 
