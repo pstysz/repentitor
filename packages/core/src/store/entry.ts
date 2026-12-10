@@ -5,7 +5,7 @@ import { entryKey, epochMs } from './ids.ts';
 
 const ratedOutcome = z.enum(['correct', 'alt', 'typo', 'initials', 'hint', 'wrong']);
 const outcome = z.enum([...ratedOutcome.options, 'skip']);
-const count = z.int().nonnegative();
+export const count = z.int().nonnegative();
 
 export const entryStateSchema = z.strictObject({
   state: z.literal([0, 1, 2, 3]),
@@ -47,7 +47,7 @@ export const reviewLogRecordSchema = z
 
 const categoryCounters = z.strictObject({ n: z.int(), ok: z.int() }).readonly();
 
-const telemetrySchema = z
+export const telemetrySchema = z
   .strictObject({
     sessions: z
       .partialRecord(z.string().regex(/^[a-z]+$/), count)
