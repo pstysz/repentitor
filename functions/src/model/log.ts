@@ -1,7 +1,6 @@
 import type { TaskClass } from '@repentitor/core/store/platform-config';
+import type { FailureClass } from '@repentitor/core/store/usage';
 import { type LogEntry, write } from 'firebase-functions/logger';
-
-export type FailureClass = 'refusal' | 'truncated' | 'stopped' | 'schema' | 'api';
 
 export type ModelCallLine = {
   uid: string;

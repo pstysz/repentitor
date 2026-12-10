@@ -3,7 +3,7 @@ import { APIError } from '@anthropic-ai/sdk';
 import { buildParams, countPromptTokens, type MessagesApi, readUsage, type TokenUsage } from './client.ts';
 import { cost } from './cost.ts';
 import { apiFailure, type CheckCounts, checkResponse, countChecks, type Outcome, type ResponseContext } from './failure.ts';
-import { type CostGuard, guardEntry, reserveThen } from './guard.ts';
+import { type CostGuard, guardEntry, reserveThen, settleResult } from './guard.ts';
 import { sum } from './ledger.ts';
 import type { PipelineSettings } from './models.ts';
 import type { ModelPrices } from './prices.ts';
@@ -249,7 +249,10 @@ const pollAndCollect = async (
   let read: ReturnType<typeof readAll>;
   try {
     read = readAll(input, record, raw);
-    await deps.guard.settle({ learner, costs: read.results.map(({ id, cost }) => ({ id: `${record.runId}-${id}`, actual: cost })) });
+    await deps.guard.settle({
+      learner,
+      costs: read.results.map(({ id, cost, outcome }) => ({ id: `${record.runId}-${id}`, actual: cost, result: settleResult(outcome) })),
+    });
   } catch (error) {
     return { ok: false, error, state, lessons: [], report };
   }

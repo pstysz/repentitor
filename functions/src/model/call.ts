@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { platformConfigPath } from '@repentitor/core/store/paths';
 import { modelSettingsOf, serviceStateOf, type TaskClass } from '@repentitor/core/store/platform-config';
+import type { FailureClass } from '@repentitor/core/store/usage';
 import {
   type CallOutcome,
   countPromptTokens,
@@ -23,7 +24,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import parameters from '../../../docs/parameters.md?raw';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 import { firestoreGuard } from './guard.ts';
-import { type FailureClass, type LogWrite, logModelCall, logModelCallRejected, type RejectReason } from './log.ts';
+import { type LogWrite, logModelCall, logModelCallRejected, type RejectReason } from './log.ts';
 
 export type TaskClassDefinition<I, O> = {
   taskClass: TaskClass;
@@ -183,7 +184,7 @@ export const runModelCall = async <O>(run: ModelRun<O>, deps: ModelCallDeps): Pr
   const { outcome, actual } = settleOf(run.output, reserved.value, prices, entry.maxCost);
   if (!Number.isFinite(actual)) throw new Error(`the actual cost ${actual} is not finite`);
   await guard
-    .settle({ learner: uid, costs: [{ id: entry.id, actual }] })
+    .settle({ learner: uid, costs: [{ id: entry.id, actual, result: outcome.result }] })
     .finally(() => log(reserved.value.usage ?? NO_USAGE, actual, outcome.result));
   if (outcome.result !== 'ok') return { kind: 'failed', failure: outcome.result, paid: reserved.value.usage !== null };
   return { kind: 'ok', answer: outcome.answer };
