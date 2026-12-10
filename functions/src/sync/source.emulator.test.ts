@@ -291,6 +291,7 @@ describe('the first import pool', () => {
     await db.doc(sourcePath(UID, SOURCE)).set({ docId: 'sync-source-Doc_1', sections: {} });
     await db.doc(sourcePath(UID, SECOND)).set({ docId: 'sync-source-Doc_2', sections: {} });
     await db.doc(platformUsagePath()).set(drained);
+    await db.recursiveDelete(db.collection('docLinks'));
   });
 
   test('a first import over the drained pool becomes deferred with deferredAt and raises waiting', async () => {
