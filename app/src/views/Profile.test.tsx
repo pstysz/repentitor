@@ -724,7 +724,7 @@ test('a NO_GRANT refusal of storeGrant shows the no-grant message and calls no l
   openLink(model.port);
   await act(async () => fireEvent.click(linkButton()));
   expect(model.linkDoc).not.toHaveBeenCalled();
-  expect(linkStatus().textContent).toBe('Google did not give the app access to your Docs. Press Link Doc again and allow access.');
+  expect(linkStatus().textContent).toBe('Google did not give the app access. Try again and allow access.');
   expect(linkButton().disabled).toBe(false);
 });
 
