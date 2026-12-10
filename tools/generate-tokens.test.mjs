@@ -35,13 +35,14 @@ describe('parseLayout', () => {
     expect(parseLayout(markdown)).toEqual({ tap: '44px', 'card-max': '640px' });
   });
 
-  it('reads the five layout tokens of DESIGN.md', () => {
+  it('reads the six layout tokens of DESIGN.md', () => {
     expect(parseLayout(read('DESIGN.md'))).toEqual({
       tap: '44px',
       'control-h': '56px',
       'band-h': '64px',
       'rail-w': '104px',
       'card-max': '640px',
+      'admin-max': '960px',
     });
   });
 
