@@ -34,7 +34,7 @@ const seconds = (name: string, pattern: RegExp): number => {
   return Number(found.replaceAll(',', ''));
 };
 
-const TIMEOUT_SECONDS = seconds('`syncSource` limits', /^timeout ([\d,]+) s/);
+export const TIMEOUT_SECONDS = seconds('`syncSource` limits', /^timeout ([\d,]+) s/);
 const MARGIN_SECONDS = seconds('Sync run deadline', /^(\d+) s before/);
 
 export const syncDeps = (db: Firestore, clients: Clients): SyncRunDeps => ({
