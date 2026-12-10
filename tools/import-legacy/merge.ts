@@ -7,7 +7,7 @@ import { type Collection, type ImportDoc, listOf, mapOf } from './map.ts';
 
 type Json = Record<string, unknown>;
 
-type Counts = { added: number; replaced: number; keptDiffers: number; same: number; storedOnly: number };
+export type Counts = { added: number; replaced: number; keptDiffers: number; same: number; storedOnly: number };
 
 export type MergeBalance = {
   readonly lessons: { added: number; kept: number; keptDiffers: number; explanationsAdded: number };
@@ -69,7 +69,7 @@ export const emptyBalance = (): MergeBalance => ({
   stats: counts(),
 });
 
-const MAPS: Readonly<Record<Exclude<Collection, 'lessons'>, readonly string[]>> = {
+export const MAPS: Readonly<Record<Exclude<Collection, 'lessons'>, readonly string[]>> = {
   progress: ['items', 'exercises'],
   reviewLog: ['r'],
   stats: ['days'],
@@ -77,7 +77,7 @@ const MAPS: Readonly<Record<Exclude<Collection, 'lessons'>, readonly string[]>> 
 
 const lessonContent = ({ explanations: _explanations, updatedAt: _updatedAt, ...content }: Json): Json => content;
 
-const groupOf = (stored: Json, imported: Json, merged: Json, key: string): keyof Counts => {
+export const groupOf = (stored: Json, imported: Json, merged: Json, key: string): keyof Counts => {
   if (!Object.hasOwn(stored, key)) return 'added';
   if (!Object.hasOwn(imported, key)) return 'storedOnly';
   if (isDeepStrictEqual(stored[key], imported[key])) return 'same';

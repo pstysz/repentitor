@@ -290,7 +290,7 @@ The tool restores one live account from a restored database. It follows the rest
 | removal marks | a mark missing from the live document is added |
 | own word pages | a word missing from the live page is added with its review state and explanation. A missing page is copied |
 | lessons | a missing lesson is copied. An existing lesson gets only its missing `explanations` entries |
-| source | section states missing from the live source are added. A missing live source is not created, because its `docLinks` entry lives outside the learner tree. The lease, the batch and `sync` are never copied |
+| source | section states missing from the live source are added. A missing live source is not created, because its `docLinks` entry lives outside the learner tree. The lease, the batch and `sync` are never copied. A state whose id another live source holds is skipped, per [ADR 0023](../adr/0023-several-sources-per-account.md) |
 
 - The tool refuses `--from '(default)'`. It refuses a uid whose live `learners/{uid}` is absent, so it never brings back a deleted account, per [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps).
 - It never restores reports, the profile, account settings, consents or usage.
@@ -371,7 +371,6 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 | `onTaskDispatched` accepts a timeout of 1,800 s. The `TaskQueueOptions` reference says 0 to 540 in one place and 1,800 in another | The first deploy of `syncSource` | 540 s. A batch then lands at the next check more often |
 | `gcloud functions call` reaches a task queue function as the operator | The injected error row of [Exit checks](#exit-checks) | An owner question |
 | The grants of [Sync queue](#sync-queue) let the runtime account and `doc-sync` enqueue and invoke `syncSource`. The firebase-admin source signs a task with the enqueuing account, in `updateTaskPayload` of `functions-api-client-internal.js` | The first deploy of Sync queue | An owner question if a grant on `doc-sync` for the runtime account is needed, because it would break [Service accounts](../adr/0024-learner-grant-for-doc-reads.md#service-accounts) |
-| The Firestore emulator serves a second named database for the restore emulator test | The Restore tool PR | The test runs the merge on two in-memory copies |
 | Scheduled backups run on the Standard edition in `europe-west4` | Step 3 of [Backups](#backups) | An owner question |
 
 ## Handoffs
