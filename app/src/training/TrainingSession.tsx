@@ -164,7 +164,7 @@ function CardReport({ answered, line, open, onClose }: CardReportProps): JSX.Ele
       open={open}
       entryKey={answered.card.key}
       line={line === 'translations' ? 'grammar' : line}
-      answer={{ userAnswer: clip(answered.given, REPORT_TEXT_MAX.userAnswer), verdict: answered.verdict }}
+      answer={answered.gaveUp ? null : { userAnswer: clip(answered.given, REPORT_TEXT_MAX.userAnswer), verdict: answered.verdict }}
       onClose={onClose}
     />
   );

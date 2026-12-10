@@ -1907,6 +1907,64 @@ test("I don't know records a wrong answer, reveals the answer, calls no model an
   expect(screen.getByText('in an office.', { exact: false })).toBeDefined();
 });
 
+test('a double tap on the last Next letter does not give up and a later single tap does', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port);
+  await throughLetters(user, 2);
+  await user.dblClick(screen.getByRole('button', { name: 'Next letter' }));
+  expect(answerOutcomes(port)).toEqual([]);
+  expect(field().readOnly).toBe(false);
+  await user.click(iDontKnow());
+  expect(answerOutcomes(port)).toEqual(['wrong']);
+});
+
+test('a double tap on Describe with a cached hint does not give up', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port, false, undefined, described('Cached text.').port);
+  await throughLetters(user);
+  await user.click(describeButton());
+  await screen.findByText('Cached text.');
+  await user.type(field(), 'wrong{Enter}');
+  await user.click(nextButton());
+  await user.type(field(), 'have lived{Enter}');
+  await user.click(nextButton());
+  await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
+  await throughLetters(user);
+  const before = answerOutcomes(port);
+  await user.dblClick(describeButton());
+  expect(screen.getByText('Cached text.')).toBeDefined();
+  expect(answerOutcomes(port)).toEqual(before);
+  await user.click(iDontKnow());
+  expect(answerOutcomes(port)).toEqual([...before, 'wrong']);
+});
+
+test("a repeated key press on I don't know is ignored", async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  await throughLetters(user);
+  expect(fireEvent.keyDown(iDontKnow(), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(iDontKnow(), { key: 'Enter' })).toBe(true);
+});
+
+test("a report opened after I don't know has no answer and no verdict", async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port);
+  await throughLetters(user);
+  await user.click(iDontKnow());
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Report an error' }));
+  expect(screen.queryByText('A snapshot of this card and your answer is attached.')).toBeNull();
+  const send = await screen.findByRole<HTMLButtonElement>('button', { name: 'Send report' });
+  await waitFor(() => expect(send.disabled).toBe(false));
+  await user.click(send);
+  const report = vi
+    .mocked(port.write)
+    .mock.calls.flatMap(([ops]) => ops)
+    .find((op) => op.path === reportPath('learner-1', 1));
+  const sent = (name: string): unknown => report?.fields.find((each) => each.path.join('.') === name)?.value;
+  expect(sent('userAnswer')).toEqual({ kind: 'value', value: null });
+  expect(sent('verdict')).toEqual({ kind: 'value', value: null });
+});
+
 test("I don't know on a translate card starts no automatic check", async () => {
   const model = checkWithFailedHints(wrongCheck);
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, model.port);

@@ -1,5 +1,5 @@
 import type { HintStep } from '@repentitor/core/hint/ladder';
-import type { JSX } from 'react';
+import type { JSX, KeyboardEvent } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import type { ModelAvailability } from '../model/ModelCalls.tsx';
 import { spinner } from '../theme/button.css.ts';
@@ -52,8 +52,11 @@ export function HintButton({ shown, total, availability, description, spent, not
       </button>
     );
   }
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (event.repeat) event.preventDefault();
+  };
   return (
-    <button type="button" className={styles.hintButton} onClick={onGiveUp}>
+    <button type="button" className={styles.hintButton} onClick={(event) => event.detail < 2 && onGiveUp()} onKeyDown={onKeyDown}>
       {t('session.hint.giveUp')}
     </button>
   );
