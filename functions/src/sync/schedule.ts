@@ -1,10 +1,11 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { syncTaskSchema } from '@repentitor/core/platform/sync-task';
-import { platformConfigPath } from '@repentitor/core/store/paths';
+import { platformConfigPath, platformHealthPath } from '@repentitor/core/store/paths';
 import { inactiveDaysOf, serviceStateOf } from '@repentitor/core/store/platform-config';
+import { platformHealthSchema } from '@repentitor/core/store/platform-health';
 import { parameterCell } from '@repentitor/pipeline/models';
 import { type Auth, getAuth } from 'firebase-admin/auth';
-import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { type Firestore, getFirestore, type QueryDocumentSnapshot, type Timestamp } from 'firebase-admin/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import parameters from '../../../docs/parameters.md?raw';
 import type { LogWrite } from '../model/log.ts';
@@ -41,6 +42,34 @@ const inactiveUids = async (auth: Pick<Auth, 'getUsers'>, uids: string[], days: 
   return inactive;
 };
 
+const succeeded = (promise: Promise<unknown>): Promise<boolean> =>
+  promise.then(
+    () => true,
+    () => false,
+  );
+
+const oldestDeferred = async (db: Firestore): Promise<QueryDocumentSnapshot | undefined> =>
+  (await db.collectionGroup('sources').orderBy('sync.deferredAt').limit(1).get()).docs[0];
+
+const enqueueOldest = async (enqueue: Enqueue, oldest: QueryDocumentSnapshot): Promise<void> =>
+  enqueue(syncTaskSchema.parse({ uid: oldest.ref.parent.parent?.id, sourceId: oldest.id, trigger: 'deferred' }));
+
+const publishOldest = async (db: Firestore, oldest: QueryDocumentSnapshot | undefined): Promise<void> => {
+  const imports = oldest === undefined ? {} : { oldestDeferredAt: (oldest.get('sync.deferredAt') as Timestamp).toMillis() };
+  await db.doc(platformHealthPath()).set(platformHealthSchema.parse({ imports }), { mergeFields: ['imports'] });
+};
+
+const queueDeferred = async (db: Firestore, enqueue: Enqueue, normal: boolean, counts: Counts): Promise<void> => {
+  const [query] = await Promise.allSettled([oldestDeferred(db)]);
+  if (query.status === 'rejected') {
+    counts.failed += 1;
+    return;
+  }
+  const oldest = query.value;
+  if (normal && oldest !== undefined) counts[(await succeeded(enqueueOldest(enqueue, oldest))) ? 'enqueued' : 'failed'] += 1;
+  if (!(await succeeded(publishOldest(db, oldest)))) counts.failed += 1;
+};
+
 export const createSyncSchedule =
   ({
     db,
@@ -58,7 +87,9 @@ export const createSyncSchedule =
   async () => {
     const counts: Counts = { enqueued: 0, failed: 0, inactive: 0 };
     const config = (await db.doc(platformConfigPath()).get()).data();
-    if (serviceStateOf(config) === 'normal') {
+    const normal = serviceStateOf(config) === 'normal';
+
+    if (normal) {
       const links = await db.collection('docLinks').get();
       const parsed = links.docs.map((link) =>
         syncTaskSchema.safeParse({ uid: link.get('uid'), sourceId: link.get('sourceId'), trigger: 'schedule' }),
@@ -71,6 +102,7 @@ export const createSyncSchedule =
       const outcomes = await Promise.allSettled(tasks.filter(({ uid }) => !inactive.has(uid)).map(async (task) => enqueue(task)));
       for (const outcome of outcomes) counts[outcome.status === 'fulfilled' ? 'enqueued' : 'failed'] += 1;
     }
+    await queueDeferred(db, enqueue, normal, counts);
     logSyncScheduled(counts, write);
     return counts;
   };

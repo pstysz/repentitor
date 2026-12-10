@@ -4,13 +4,14 @@ import {
   platformDayPath,
   platformHealthPath,
   platformUsagePath,
+  sourcePath,
   statsMonthPath,
   usagePath,
 } from '@repentitor/core/store/paths';
 import { SCHEMA_VERSION } from '@repentitor/core/store/version';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Auth, getAuth } from 'firebase-admin/auth';
-import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CALL_TIMEOUT_MS } from '../model/call.ts';
 import { createDailySum, DAY_CAP, dailySum } from './daily-sum.ts';
@@ -277,5 +278,54 @@ describe('the daily sum', () => {
     await run();
     expect(log).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 1, learners: 2, invalid: 0 });
+  });
+});
+
+describe('the import queue recount', () => {
+  const pool = { day: '2026-12-10', cost: 1, waiting: 9 };
+
+  const seedPool = () =>
+    db.doc(platformUsagePath()).set({ current: { month: '2026-12', cost: 1.5, importPool: pool, reservations: reservations() } });
+
+  const importPoolOf = async () => (await db.doc(platformUsagePath()).get()).get('current.importPool');
+
+  const seedSources = async () => {
+    await db.doc(sourcePath('A', 'queued-1')).set({ sections: {}, sync: { deferredAt: Timestamp.fromMillis(NOW - DAY) } });
+    await db.doc(sourcePath('B', 'queued-2')).set({ sections: {}, sync: { deferredAt: Timestamp.fromMillis(NOW - 2 * DAY) } });
+    await db.doc(sourcePath('B', 'imported')).set({ sections: {}, sync: { failedRuns: 0 } });
+  };
+
+  test('waiting becomes the number of sources with deferredAt', async () => {
+    await seedPool();
+    await seedSources();
+    await run();
+    expect(await importPoolOf()).toStrictEqual({ ...pool, waiting: 2 });
+  });
+
+  test('a platform/usage without importPool gets no block', async () => {
+    await seedUsage();
+    await seedSources();
+    await run();
+    expect(await importPoolOf()).toBeUndefined();
+  });
+
+  test('a rejected recount still releases the stale reservation and writes the day documents', async () => {
+    await seedPool();
+    await seedSources();
+    const original = db.collectionGroup.bind(db);
+    const spy = vi.spyOn(db, 'collectionGroup').mockImplementation((id) => {
+      if (id === 'sources') throw new Error('recount refused');
+      return original(id);
+    });
+    try {
+      await run();
+    } finally {
+      spy.mockRestore();
+    }
+    const { batch, fresh } = reservations();
+    expect(await reservationsOf()).toStrictEqual({ batch, fresh });
+    expect(await importPoolOf()).toStrictEqual(pool);
+    for (const day of WINDOW) expect((await db.doc(platformDayPath(day)).get()).exists).toBe(true);
+    expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 1, learners: 0, invalid: 0 });
   });
 });

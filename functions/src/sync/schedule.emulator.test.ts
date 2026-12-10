@@ -1,5 +1,5 @@
 import type { SyncTask } from '@repentitor/core/platform/sync-task';
-import { docLinkPath, learnerPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
+import { docLinkPath, learnerPath, platformConfigPath, platformHealthPath, sourcePath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Auth, getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -60,6 +60,7 @@ const reset = async (): Promise<void> => {
   await db.recursiveDelete(db.collection('docLinks'));
   await Promise.all([A, B, ...created].map((uid) => db.recursiveDelete(db.doc(learnerPath(uid)))));
   await auth.deleteUsers([...created, IMPORTED]);
+  await db.doc(platformHealthPath()).delete();
   created = [];
 };
 
@@ -251,5 +252,88 @@ describe('the inactive learner pause', () => {
     const { run } = recorder({ auth: { getUsers }, now: Date.now() + 100 * DAY });
     expect(await run()).toStrictEqual({ enqueued: 1, failed: 1, inactive: 0 });
     expect(getUsers.mock.calls).toStrictEqual([[[{ uid: GHOST }]]]);
+  });
+});
+
+describe('the deferred first imports', () => {
+  const OLDEST = Date.parse('2026-12-09T08:00:00+01:00');
+
+  const defer = (uid: string, sourceId: string, at: number): Promise<unknown> =>
+    db.doc(sourcePath(uid, sourceId)).set({ sections: {}, sync: { deferredAt: Timestamp.fromMillis(at) } });
+
+  const healthOf = async () => (await db.doc(platformHealthPath()).get()).data();
+
+  test('enqueues one deferred task for the oldest of two queued sources', async () => {
+    await defer(A, KEYS[0] as string, OLDEST + 1000);
+    await defer(B, KEYS[1] as string, OLDEST);
+    const { tasks, lines, run } = recorder();
+    expect(await run()).toStrictEqual({ enqueued: 1, failed: 0, inactive: 0 });
+    expect(lines).toStrictEqual(scheduled(1, 0));
+    expect(tasks).toStrictEqual([{ uid: B, sourceId: KEYS[1], trigger: 'deferred' }]);
+  });
+
+  test('the task of an account past the inactive pause is still enqueued', async () => {
+    const uid = await signUp();
+    await defer(uid, KEYS[0] as string, OLDEST);
+    await setConfig('normal', 7);
+    const { tasks, run } = recorder({ now: (await refreshOf(uid)) + 8 * DAY });
+    expect(await run()).toStrictEqual({ enqueued: 1, failed: 0, inactive: 0 });
+    expect(tasks).toStrictEqual([{ uid, sourceId: KEYS[0], trigger: 'deferred' }]);
+  });
+
+  test('it writes the oldest deferredAt to platform/health', async () => {
+    await defer(A, KEYS[0] as string, OLDEST + 1000);
+    await defer(B, KEYS[1] as string, OLDEST);
+    await recorder().run();
+    expect(await healthOf()).toStrictEqual({ imports: { oldestDeferredAt: OLDEST } });
+  });
+
+  test('an empty queue leaves imports empty and keeps dailySumAt', async () => {
+    await db.doc(platformHealthPath()).set({ dailySumAt: 123, imports: { oldestDeferredAt: OLDEST } });
+    const { tasks, run } = recorder();
+    expect(await run()).toStrictEqual({ enqueued: 0, failed: 0, inactive: 0 });
+    expect(tasks).toStrictEqual([]);
+    expect(await healthOf()).toStrictEqual({ dailySumAt: 123, imports: {} });
+  });
+
+  test('a source without deferredAt is not queued', async () => {
+    await db.doc(sourcePath(A, KEYS[0] as string)).set({ sections: {}, sync: { failedRuns: 1 } });
+    const { tasks, run } = recorder();
+    await run();
+    expect(tasks).toStrictEqual([]);
+    expect(await healthOf()).toStrictEqual({ imports: {} });
+  });
+
+  test('maintenance enqueues no deferred task and still writes the health figure', async () => {
+    await defer(A, KEYS[0] as string, OLDEST);
+    await setConfig('maintenance');
+    const { tasks, lines, run } = recorder();
+    expect(await run()).toStrictEqual({ enqueued: 0, failed: 0, inactive: 0 });
+    expect(lines).toStrictEqual(scheduled(0, 0));
+    expect(tasks).toStrictEqual([]);
+    expect(await healthOf()).toStrictEqual({ imports: { oldestDeferredAt: OLDEST } });
+  });
+
+  test('a rejected deferral query counts as failed and every schedule task is still enqueued', async () => {
+    await Promise.all([link(KEYS[0] as string, A), link(KEYS[1] as string, B)]);
+    await defer(A, KEYS[2] as string, OLDEST);
+    const spy = vi.spyOn(db, 'collectionGroup').mockImplementation(() => {
+      throw new Error('query refused');
+    });
+    try {
+      const { tasks, lines, run } = recorder();
+      expect(await run()).toStrictEqual({ enqueued: 2, failed: 1, inactive: 0 });
+      expect(lines).toStrictEqual(scheduled(2, 1));
+      expect(tasks.map((task) => task.trigger)).toStrictEqual(['schedule', 'schedule']);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('a rejected deferred enqueue counts as failed', async () => {
+    await defer(A, KEYS[0] as string, OLDEST);
+    const { tasks, run } = recorder({ reject: (task) => task.trigger === 'deferred' });
+    expect(await run()).toStrictEqual({ enqueued: 0, failed: 1, inactive: 0 });
+    expect(tasks).toStrictEqual([]);
   });
 });
