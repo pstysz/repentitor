@@ -85,7 +85,7 @@ One branch ruleset protects `main`. It is created after the [Switch](#switch).
 | `required_status_checks` | the required checks below, `strict_required_status_checks_policy` false |
 
 - The required checks are the jobs of `.github/workflows/` that run on each PR on the day of #2. Each is pinned to GitHub Actions, integration id 15368. The CodeQL check of the default setup is not one of them.
-  On 2026-12-10 the only one is `check` of `CI`. `checks` of `Pull request` runs on title edits only. `build` of `preview-build` runs only with the `preview` label.
+  On 2026-12-10 the only one is `check` of `CI`. `checks` of `Pull request` runs only on an edit of the title, the body or the base branch. `build` of `preview-build` runs only with the `preview` label.
 - A required check whose workflow a path filter skips stays pending and blocks the merge.
   So `e2e` of workflow `Gates` keeps its [path filter](quality-gates.md#path-filter) and is not a required check, per #2.
 - No bypass actor means the owner's token is bound too. The owner keeps the right to edit the ruleset.
