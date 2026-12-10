@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { PROJECT_ITEM_QUERY } from './adapters/github.mjs';
 import { loadLayers } from './config.mjs';
 import { claim, listSlots, listTabs, pausePath, slotsDir, updateSlot, writePause } from './flow.mjs';
 import {
@@ -302,12 +303,18 @@ describe('start', () => {
       'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
       'gh api user --jq .login': 'me',
       'gh api repos/o/r/issues/12/dependencies/blocked_by?per_page=100': '[]',
-      'gh project list --owner o --format json': JSON.stringify({ projects: [{ number: 1, id: 'PVT_1', title: 'Board' }] }),
-      'gh project item-list 1 --owner o --format json --limit 1000': JSON.stringify({
-        items: [{ id: 'I_12', content: { number: 12, repository: 'o/r' } }],
-      }),
-      'gh project field-list 1 --owner o --format json': JSON.stringify({
-        fields: [{ id: 'F_stage', name: 'Stage', options: [{ id: 'o_doing', name: 'Doing' }] }],
+      [`gh api graphql -f query=${PROJECT_ITEM_QUERY} -f owner=o -f name=r -F number=12 -f field=Stage`]: JSON.stringify({
+        data: {
+          repository: {
+            issue: {
+              projectItems: {
+                nodes: [
+                  { id: 'I_12', project: { id: 'PVT_1', title: 'Board', field: { id: 'F_stage', options: [{ id: 'o_doing', name: 'Doing' }] } } },
+                ],
+              },
+            },
+          },
+        },
       }),
     };
     /** @type {Record<string, () => string>} */
