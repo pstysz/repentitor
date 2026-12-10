@@ -151,7 +151,7 @@ describe('singleCalls', () => {
     expect(h.signals[0]?.aborted).toBe(true);
     expect(result).toStrictEqual({ ok: true, outcomes: [{ id: 'A', outcome: { kind: 'api', type: 'timeout' } }] });
     expect(h.events).toStrictEqual(['reserve', 'stream', 'settle']);
-    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 1234 + 32000 }]);
+    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 1234 + 32000, result: 'api' }]);
   });
 
   test('a passing response gives a lesson outcome and settles its cost', async () => {
@@ -160,7 +160,7 @@ describe('singleCalls', () => {
     expect(result.outcomes).toHaveLength(1);
     expect(result.outcomes[0]?.id).toBe('A');
     expect(result.outcomes[0]?.outcome.kind).toBe('lesson');
-    expect(h.settles).toStrictEqual([{ learner: 'learner-1', costs: [{ id: 'A', actual: 10 + 500 + 2000 + 3000 }] }]);
+    expect(h.settles).toStrictEqual([{ learner: 'learner-1', costs: [{ id: 'A', actual: 10 + 500 + 2000 + 3000, result: 'ok' }] }]);
   });
 
   test('a failed stream after the response started settles the full reservation and goes on', async () => {
@@ -174,7 +174,7 @@ describe('singleCalls', () => {
       ['A', 'api'],
       ['B', 'lesson'],
     ]);
-    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 1234 + 32000 }]);
+    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 1234 + 32000, result: 'api' }]);
     expect(h.stream).toHaveBeenCalledTimes(2);
   });
 
@@ -185,7 +185,15 @@ describe('singleCalls', () => {
     });
     const result = await run(h.send, ['A']);
     expect(result.outcomes[0]?.outcome).toStrictEqual({ kind: 'api', type: 'Error' });
-    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 0 }]);
+    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 0, result: 'api' }]);
+  });
+
+  test('a response that fails the schema settles its cost with the schema result', async () => {
+    const h = harness();
+    h.finalMessages.push(async () => message({ content: [{ type: 'text', text: '{}' }] as Anthropic.Message['content'] }));
+    const result = await run(h.send, ['A']);
+    expect(result.outcomes[0]?.outcome.kind).toBe('schema');
+    expect(h.settles[0]?.costs).toStrictEqual([{ id: 'A', actual: 10 + 500 + 2000 + 3000, result: 'schema' }]);
   });
 
   test('a thrown value that is not an Error gives the api outcome', async () => {

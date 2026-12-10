@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { closedMonthSchema, learnerReservationSchema, learnerUsageSchema, platformUsageSchema } from './usage.ts';
+import { closedMonthSchema, FAILURE_CLASSES, learnerReservationSchema, learnerUsageSchema, platformUsageSchema } from './usage.ts';
 
 const reservation = { key: 'a1b2', maxCost: 0.5, at: 1_767_225_600_000, budget: 'sync', batch: false };
 
@@ -97,5 +97,68 @@ describe('closedMonthSchema', () => {
 
   test('rejects a negative admin cost', () => {
     expect(closedMonthSchema.safeParse({ cost: 3.2, adminCost: -1 }).success).toBe(false);
+  });
+});
+
+const bucket = { cost: 0.5, adminCost: 0.25, requests: 3, failed: { schema: 1, api: 2 } };
+
+const hoursOfDecember = (): Record<string, typeof bucket> => {
+  const keys: string[] = [];
+  for (let day = 1; day <= 31; day++) {
+    for (let hour = 0; hour < 24; hour++) {
+      keys.push(`2026-12-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}`);
+    }
+  }
+  return Object.fromEntries(keys.map((key) => [key, bucket]));
+};
+
+const withHours = (hours: unknown) => ({ current: { ...platformUsage.current, hours } });
+
+describe('hours of platform usage', () => {
+  test('lists the failure classes of a model call', () => {
+    expect(FAILURE_CLASSES).toStrictEqual(['refusal', 'truncated', 'stopped', 'schema', 'api']);
+  });
+
+  test('accepts a bucket in current', () => {
+    const input = withHours({ '2026-11-30T09': bucket, '2026-11-30T10': { ...bucket, failed: {} } });
+    expect(platformUsageSchema.parse(input)).toEqual(input);
+  });
+
+  test('keeps a platform usage without hours', () => {
+    expect(platformUsageSchema.parse(platformUsage)).toEqual(platformUsage);
+  });
+
+  test('accepts a closed month with hours', () => {
+    const input = { cost: 3.2, adminCost: 1.1, hours: { '2026-11-30T09': bucket } };
+    expect(closedMonthSchema.parse(input)).toEqual(input);
+  });
+
+  test('accepts 744 hours in current and in a closed month', () => {
+    const hours = hoursOfDecember();
+    expect(Object.keys(hours)).toHaveLength(744);
+    expect(platformUsageSchema.safeParse(withHours(hours)).success).toBe(true);
+    expect(closedMonthSchema.safeParse({ cost: 1, hours }).success).toBe(true);
+  });
+
+  test('rejects 745 hours in current and in a closed month', () => {
+    const hours = { ...hoursOfDecember(), '2027-01-01T00': bucket };
+    expect(platformUsageSchema.safeParse(withHours(hours)).success).toBe(false);
+    expect(closedMonthSchema.safeParse({ cost: 1, hours }).success).toBe(false);
+  });
+
+  test.each([
+    ['hour 24', { '2026-11-30T24': bucket }],
+    ['a date that does not exist', { '2026-02-30T01': bucket }],
+    ['a key without an hour', { '2026-11-30': bucket }],
+    ['a negative cost', { '2026-11-30T09': { ...bucket, cost: -1 } }],
+    ['a negative admin cost', { '2026-11-30T09': { ...bucket, adminCost: -1 } }],
+    ['a fractional request count', { '2026-11-30T09': { ...bucket, requests: 1.5 } }],
+    ['an unknown failure class', { '2026-11-30T09': { ...bucket, failed: { timeout: 1 } } }],
+    ['a failure count of 0', { '2026-11-30T09': { ...bucket, failed: { api: 0 } } }],
+    ['a bucket without requests', { '2026-11-30T09': { cost: 0.5, adminCost: 0, failed: {} } }],
+    ['a bucket with a uid', { '2026-11-30T09': { ...bucket, uid: 'u1' } }],
+  ])('rejects %s', (_name, hours) => {
+    expect(platformUsageSchema.safeParse(withHours(hours)).success).toBe(false);
+    expect(closedMonthSchema.safeParse({ cost: 1, hours }).success).toBe(false);
   });
 });

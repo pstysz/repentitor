@@ -1,7 +1,8 @@
 import { expect, test, vi } from 'vitest';
 import { maxCost } from './cost.ts';
+import type { Outcome } from './failure.ts';
 import type { CostGuard, GuardEntry, Reservation, ReserveCall } from './guard.ts';
-import { guardEntry, requestCounts, reserveThen } from './guard.ts';
+import { guardEntry, requestCounts, reserveThen, settleResult } from './guard.ts';
 import type { ModelPrices } from './prices.ts';
 
 const prices: ModelPrices = { input: 2, output: 10, cacheWrite5m: 2.5, cacheRead: 0.1 };
@@ -130,4 +131,15 @@ test('reserveThen calls no port on an empty reservation', async () => {
   const { guard, reserves } = fakeGuard({ ok: true });
   await expect(reserveThen(guard, { learner: 'u1', budget: 'sync', entries: [] }, async () => 'done')).rejects.toThrow();
   expect(reserves).toEqual([]);
+});
+
+test.each<[Outcome, string]>([
+  [{ kind: 'lesson', lesson: {} as never, cleaned: false }, 'ok'],
+  [{ kind: 'refusal', category: null }, 'refusal'],
+  [{ kind: 'truncated', outputTokens: 10, thinkingTokens: null }, 'truncated'],
+  [{ kind: 'stopped', stopReason: 'pause_turn' }, 'stopped'],
+  [{ kind: 'schema', paths: ['items'] }, 'schema'],
+  [{ kind: 'api', type: 'overloaded_error' }, 'api'],
+])('settleResult maps the %j outcome to %s', (outcome, result) => {
+  expect(settleResult(outcome)).toBe(result);
 });

@@ -224,6 +224,7 @@ const ledgerGuard = (initial: Ledger = []) => {
 };
 
 const zeros = (runId: string, ids: string[]): ActualCost[] => ids.map((id) => ({ id: `${runId}-${id}`, actual: 0 }));
+const failedZeros = (runId: string, ids: string[]): ActualCost[] => ids.map((id) => ({ id: `${runId}-${id}`, actual: 0, result: 'api' }));
 
 const recordOf = (patch: Partial<BatchRecord> = {}): BatchRecord => ({
   runId: 'run0',
@@ -307,7 +308,7 @@ describe('runBatch', () => {
     const { h, first } = await openRun();
     const second = okOf(await runBatch(inputOf(h.deps, { state: first.state, prompt: { version: 4, body: 'Build it.' }, runId: 'run2' })));
     expect(second.lessons.map(({ sectionId, stored }) => [sectionId, stored.promptVersion])).toStrictEqual([['L02', 3]]);
-    expect(h.settles).toStrictEqual([[{ id: 'run1-L02', actual: BATCH_COST }]]);
+    expect(h.settles).toStrictEqual([[{ id: 'run1-L02', actual: BATCH_COST, result: 'ok' }]]);
   });
 
   test('a first import batch collected by a later run leaves the older sections not imported', async () => {
@@ -346,8 +347,8 @@ describe('runBatch', () => {
     await runBatch(inputOf(h.deps, { doc: docOf(WITH_L04), state: await storedState() }));
     expect(h.settles).toStrictEqual([
       [
-        { id: 'run1-L02', actual: BATCH_COST },
-        { id: 'run1-L04', actual: BATCH_COST },
+        { id: 'run1-L02', actual: BATCH_COST, result: 'ok' },
+        { id: 'run1-L04', actual: BATCH_COST, result: 'ok' },
       ],
     ]);
   });
@@ -445,7 +446,7 @@ describe('runBatch', () => {
     const h = harness({ items: () => [errored('L02'), failed('L04', 'expired'), failed('L05', 'canceled')] });
     const doc = docOf([...WITH_L04, '# Lesson 5', 'fig']);
     const result = okOf(await runBatch(inputOf(h.deps, { doc, state })));
-    expect(h.settles).toStrictEqual([zeros('run1', ['L02', 'L04', 'L05'])]);
+    expect(h.settles).toStrictEqual([failedZeros('run1', ['L02', 'L04', 'L05'])]);
     expect(result.state.sections.L02).toStrictEqual(state.sections.L02);
     expect(result.state.sections.L04).toBeUndefined();
     expect(result.state.sections.L05).toBeUndefined();
@@ -461,6 +462,19 @@ describe('runBatch', () => {
       ['L04', 'new'],
       ['L05', 'new'],
     ]);
+  });
+
+  test('a succeeded result that fails the schema settles its cost with the schema result', async () => {
+    const content = [{ type: 'text', text: '{}' }] as Anthropic.Message['content'];
+    const h = harness({ items: () => [succeeded('L02', { content })] });
+    okOf(await runBatch(inputOf(h.deps, { state: await storedState() })));
+    expect(h.settles).toStrictEqual([[{ id: 'run1-L02', actual: BATCH_COST, result: 'schema' }]]);
+  });
+
+  test('a release settle carries no result', async () => {
+    const { guard, settles } = harness();
+    await releaseBatch({ sections: {}, batch: recordOf() }, guard, 'learner1');
+    expect(settles.flat().some((cost) => 'result' in cost)).toBe(false);
   });
 
   test('a 4xx create error releases the reservation and removes the pending batch', async () => {
@@ -580,7 +594,7 @@ describe('runBatch', () => {
     expect(second.lessons).toStrictEqual([]);
     const third = okOf(await runBatch(inputOf(h.deps, { state: second.state, runId: 'run3' })));
     expect(third.report.written).toStrictEqual(['L02']);
-    expect(h.settles).toStrictEqual([[{ id: 'run1-L02', actual: BATCH_COST }]]);
+    expect(h.settles).toStrictEqual([[{ id: 'run1-L02', actual: BATCH_COST, result: 'ok' }]]);
   });
 
   test('a lost state save after a settle lets the next run collect', async () => {
@@ -680,7 +694,7 @@ describe('runBatch', () => {
     const state = await storedState();
     const { h, first } = await openRun({ state }, { items: () => [errored('L02')] });
     const second = okOf(await runBatch(inputOf(h.deps, { state: first.state, runId: 'run2', previous: () => undefined })));
-    expect(h.settles).toStrictEqual([zeros('run1', ['L02'])]);
+    expect(h.settles).toStrictEqual([failedZeros('run1', ['L02'])]);
     expect(second.state.sections.L02).toStrictEqual(state.sections.L02);
     expect(second.state.batch).toBeUndefined();
   });
@@ -712,8 +726,8 @@ describe('runBatch', () => {
     const result = okOf(await runBatch(inputOf(h.deps, { doc: docOf(WITH_L04), state })));
     expect(h.settles).toStrictEqual([
       [
-        { id: 'run1-L02', actual: 0 },
-        { id: 'run1-L04', actual: BATCH_COST },
+        { id: 'run1-L02', actual: 0, result: 'api' },
+        { id: 'run1-L04', actual: BATCH_COST, result: 'ok' },
       ],
     ]);
     expect(result.state.sections.L02).toStrictEqual(state.sections.L02);

@@ -1,7 +1,7 @@
 import { APIError } from '@anthropic-ai/sdk';
 import { buildParams, countPromptTokens, type MessagesApi, streamCall, type TokenUsage } from './client.ts';
 import { apiFailure, checkResponse, type Outcome, timedOut } from './failure.ts';
-import { type CostGuard, reserveThen } from './guard.ts';
+import { type CostGuard, reserveThen, settleResult } from './guard.ts';
 import type { RunRequest, SectionOutcome, SendPort } from './run.ts';
 
 export const SETTLE_MARGIN_MS = 10_000;
@@ -49,7 +49,7 @@ export const singleCalls =
         if (!reserved.ok) return { ok: false, remaining: reserved.remaining, outcomes };
         const section = settleOutcome(request, reserved.value, controller.signal.aborted, cost, ceiling);
         outcomes.push(section.outcome);
-        await guard.settle({ learner, costs: [{ id, actual: section.actual }] });
+        await guard.settle({ learner, costs: [{ id, actual: section.actual, result: settleResult(section.outcome.outcome) }] });
       } catch (error) {
         return { ok: false, error, outcomes };
       }

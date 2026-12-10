@@ -1,4 +1,6 @@
+import type { FailureClass } from '@repentitor/core/store/usage';
 import { maxCost } from './cost.ts';
+import type { Outcome } from './failure.ts';
 import type { ModelPrices } from './prices.ts';
 
 export type Budget = 'firstImport' | 'sync' | 'interactive';
@@ -7,7 +9,7 @@ export type RequestCounts = { daily: number; burst: number };
 export type ReserveCall = { learner: string; budget: Budget; entries: readonly GuardEntry[]; counts: RequestCounts };
 export type Refusal = { ok: false; remaining: number; limit?: string; retryAt?: number };
 export type Reservation = { ok: true } | Refusal;
-export type ActualCost = { id: string; actual: number };
+export type ActualCost = { id: string; actual: number; result?: 'ok' | FailureClass };
 export type CostGuard = {
   readonly callTimeoutMs: number;
   reserve(call: ReserveCall): Promise<Reservation>;
@@ -38,6 +40,8 @@ export function requestCounts(budget: Budget, entries: readonly GuardEntry[]): R
   if (budget === 'firstImport') return { daily: 0, burst: 0 };
   return singles === 0 ? { daily: entries.length, burst: 0 } : { daily: 1, burst: 1 };
 }
+
+export const settleResult = (outcome: Outcome): 'ok' | FailureClass => (outcome.kind === 'lesson' ? 'ok' : outcome.kind);
 
 export async function reserveThen<T>(
   guard: CostGuard,
