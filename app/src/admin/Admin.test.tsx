@@ -1,0 +1,102 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { App } from '../App.tsx';
+import * as frame from '../frame/frame.css.ts';
+import { admin } from '../test-auth.ts';
+import { fakeLearner } from '../test-learner.ts';
+import { fakeProfile, presentData } from '../test-profile.ts';
+import type { AdminPort } from './port.ts';
+
+const TABS = ['Statistics', 'Telemetry', 'Health', 'Reports', 'Accounts', 'Controls', 'Audit log'];
+
+const port: AdminPort = { auditLog: vi.fn(async () => ({ entries: [], next: null })) };
+
+async function open(): Promise<void> {
+  history.replaceState(null, '', '#/admin');
+  render(
+    <App learner={fakeLearner({ status: 'loading' })} auth={admin} profile={fakeProfile({ status: 'present', data: presentData })} admin={port} />,
+  );
+  await screen.findByRole('heading', { level: 1, name: 'Admin' });
+}
+
+beforeEach(() => {
+  vi.mocked(port.auditLog).mockClear();
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  vi.restoreAllMocks();
+});
+
+test('the band holds the title and Back to Profile', async () => {
+  await open();
+  const band = screen.getByRole('banner');
+  expect(within(band).getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('#/profile');
+});
+
+test('the seven tabs follow in order with Audit log selected', async () => {
+  await open();
+  const tabs = screen.getAllByRole('tab');
+  expect(tabs.map((tab) => tab.textContent)).toEqual(TABS);
+  expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'false', 'false', 'false', 'false', 'false', 'true']);
+});
+
+test('the Audit log tab shows its section', async () => {
+  await open();
+  expect(await screen.findByText('No audit entries yet.')).toBeDefined();
+  expect(screen.queryByText('Coming later')).toBeNull();
+});
+
+test.each(TABS.slice(0, 6))('the %s tab shows the coming later notice', async (name) => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name }));
+  expect(screen.getByRole('tab', { name }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByText('Coming later')).toBeDefined();
+  expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+});
+
+test('returning to the Audit log tab does not load it again', async () => {
+  await open();
+  await screen.findByText('No audit entries yet.');
+  await userEvent.click(screen.getByRole('tab', { name: 'Health' }));
+  await userEvent.click(screen.getByRole('tab', { name: 'Audit log' }));
+  expect(screen.getByText('No audit entries yet.')).toBeDefined();
+  expect(port.auditLog).toHaveBeenCalledTimes(1);
+});
+
+test('a tap on a tab scrolls it into view', async () => {
+  const scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Controls' }));
+  expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole('tab', { name: 'Controls' }));
+});
+
+test('the view uses the wide column', async () => {
+  await open();
+  expect(document.getElementsByClassName(frame.columnWide)).toHaveLength(1);
+  expect(document.getElementsByClassName(frame.bandInnerWide)).toHaveLength(1);
+});
+
+test('online shows no offline line', async () => {
+  await open();
+  expect(screen.queryByText('The admin panel needs a connection.')).toBeNull();
+});
+
+test('offline shows the offline line under the tabs', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await open();
+  const line = screen.getByText('The admin panel needs a connection.');
+  expect(screen.getByRole('tablist').compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test('the line follows the connection', async () => {
+  await open();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.getByText('The admin panel needs a connection.')).toBeDefined();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(screen.queryByText('The admin panel needs a connection.')).toBeNull();
+});

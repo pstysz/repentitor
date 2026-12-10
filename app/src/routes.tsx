@@ -1,6 +1,7 @@
 import type { JSX, ReactNode } from 'react';
 import { Redirect, Route, Router, Switch, useLocation } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
+import { Admin } from './admin/Admin.tsx';
 import { Loading, useAdmin } from './auth/auth.tsx';
 import { ErrorBoundary, ErrorNotice } from './errors/ErrorBoundary.tsx';
 import { useReport } from './errors/ReportContext.tsx';
@@ -112,6 +113,11 @@ function Views(): JSX.Element {
         <Route path="/diagnostics">
           <AdminOnly>
             <Diagnostics />
+          </AdminOnly>
+        </Route>
+        <Route path="/admin">
+          <AdminOnly>
+            <Admin />
           </AdminOnly>
         </Route>
         <Route>

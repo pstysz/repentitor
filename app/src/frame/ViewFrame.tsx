@@ -15,15 +15,16 @@ type Props = {
   line?: Line;
   roundel?: Pick<LessonDoc, 'kind' | 'number'>;
   action?: ReactNode;
+  wide?: boolean;
   children?: ReactNode;
 };
 
-export function ViewFrame({ title, back, line = 'items', roundel, action, children }: Props): JSX.Element {
+export function ViewFrame({ title, back, line = 'items', roundel, action, wide = false, children }: Props): JSX.Element {
   const t = useT();
   return (
     <>
       <header className={styles.band} data-line={line}>
-        <div className={styles.bandInner}>
+        <div className={wide ? `${styles.bandInner} ${styles.bandInnerWide}` : styles.bandInner}>
           {back && (
             <Link href={back} className={styles.back}>
               <BackIcon />
@@ -36,7 +37,7 @@ export function ViewFrame({ title, back, line = 'items', roundel, action, childr
         </div>
       </header>
       <FlashSlot />
-      <div className={styles.column}>{children}</div>
+      <div className={wide ? `${styles.column} ${styles.columnWide}` : styles.column}>{children}</div>
     </>
   );
 }

@@ -340,17 +340,30 @@ export function Profile(): JSX.Element {
             </Link>
           </li>
           {isAdmin && (
-            <li>
-              <Link href="/diagnostics" className={styles.dataRow}>
-                <span>
-                  <span className={library.title}>{t('view.diagnostics.title')}</span>
-                  <span className={library.sub}>{t('profile.data.diagnosticsSub')}</span>
-                </span>
-                <span className={library.chevron}>
-                  <ChevronIcon />
-                </span>
-              </Link>
-            </li>
+            <>
+              <li>
+                <Link href="/diagnostics" className={styles.dataRow}>
+                  <span>
+                    <span className={library.title}>{t('view.diagnostics.title')}</span>
+                    <span className={library.sub}>{t('profile.data.diagnosticsSub')}</span>
+                  </span>
+                  <span className={library.chevron}>
+                    <ChevronIcon />
+                  </span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/admin" className={styles.dataRow}>
+                  <span>
+                    <span className={library.title}>{t('view.admin.title')}</span>
+                    <span className={library.sub}>{t('profile.data.adminSub')}</span>
+                  </span>
+                  <span className={library.chevron}>
+                    <ChevronIcon />
+                  </span>
+                </Link>
+              </li>
+            </>
           )}
           {docLinkConfig !== null && linkDoc.call !== null && storeGrant.call !== null && (
             <DocLinkRow config={docLinkConfig} call={linkDoc.call} storeGrant={storeGrant.call} online={linkDoc.online} />

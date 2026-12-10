@@ -46,6 +46,12 @@ export const bandInner = style({
   height: '100%',
 });
 
+export const bandInnerWide = style({
+  '@media': {
+    [wide]: { maxWidth: vars.layout['admin-max'] },
+  },
+});
+
 export const title = style({
   margin: 0,
   minWidth: 0,
@@ -93,4 +99,10 @@ export const column = style({
   flexDirection: 'column',
   gap: vars.space['space-6'],
   paddingBlock: vars.space['space-6'],
+});
+
+export const columnWide = style({
+  '@media': {
+    [wide]: { maxWidth: vars.layout['admin-max'] },
+  },
 });
