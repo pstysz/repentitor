@@ -147,11 +147,17 @@ export const planRestore = (input: {
   const { uid, serverTime, live, recovered } = input;
   const prefix = `learners/${uid}/`;
   const own = (tree: Tree): [string, Json][] => Object.entries(tree).filter(([path]) => path.startsWith(prefix));
-  const liveSources = Object.fromEntries(own(live).filter(([path]) => nameOf(path) === 'sources'));
+  const liveSources: Record<string, Json> = Object.fromEntries(own(live).filter(([path]) => nameOf(path) === 'sources'));
   const balance = emptyRestoreBalance();
   const writes = own(recovered).flatMap(([path, data]) => {
     const write = planDoc(path, live[path], data, { serverTime, liveSources, balance });
-    return write === null ? [] : [write];
+    if (write === null) return [];
+    if (nameOf(path) === 'sources' && 'update' in write) {
+      for (const [[, id = ''], value] of write.update) {
+        liveSources[path] = { ...liveSources[path], sections: { ...mapOf(liveSources[path]?.sections), [id]: value } };
+      }
+    }
+    return [write];
   });
   return { writes, balance };
 };

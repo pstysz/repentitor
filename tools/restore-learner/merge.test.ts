@@ -303,6 +303,13 @@ describe('sources', () => {
     const live = { [sourceA]: { sections: { s1: state('live') } } };
     expect(writesOf(live, { [sourceA]: { sections: { s1: state('1') } } })).toEqual([]);
   });
+
+  test('an id two live sources both lack is added to the first source only', () => {
+    const live = { [sourceA]: { sections: {} }, [sourceB]: { sections: {} } };
+    const result = restore(live, { [sourceA]: { sections: { s1: state('1') } }, [sourceB]: { sections: { s1: state('1') } } });
+    expect(result.writes.map(({ path }) => path)).toEqual([sourceA]);
+    expect(result.balance.sources).toEqual({ ...none, added: 1, notCreated: 0, heldElsewhere: 1 });
+  });
 });
 
 describe('what the tool never writes', () => {
