@@ -190,7 +190,14 @@ const sync = async (leased: Leased): Promise<void> => {
     );
   }
   const outcome = outcomeOf(result);
-  const finished = await store.finish({ state: result.state, lessons: result.lessons, title: read.title, docIds: read.ids, outcome });
+  const finished = await store.finish({
+    state: result.state,
+    leased: lease.state.sections,
+    lessons: result.lessons,
+    title: read.title,
+    docIds: read.ids,
+    outcome,
+  });
   if (finished === false) return;
   logSyncRun(
     {

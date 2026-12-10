@@ -546,6 +546,24 @@ describe('the request', () => {
     expect(JSON.stringify(h.streams[0]?.messages)).toContain(JSON.stringify(`Previous JSON:\n${JSON.stringify(imported)}`).slice(1, -1));
   });
 
+  test('a section copied from a missing state of another source sends its stored lesson as the previous JSON', async () => {
+    const { L02: _moved, ...sections } = (await storedState()).sections;
+    const imported = { ...LESSON, title: 'Imported' };
+    const h = await harness({
+      lease: { kind: 'taken', docId: 'doc-1', state: { sections } },
+      others: [{ L02: { hash: await hashSection('# Lesson 2\nbanana'), missing: true } }],
+      stored: { L02: imported, L03: LESSON },
+    });
+    await h.run(TASK);
+    expect(h.store.storedLessons.mock.calls[0]?.[0]).toContain('L02');
+    const request = h.streams.find((params) => JSON.stringify(params.messages).includes('blueberry'));
+    expect(JSON.stringify(request?.messages)).toContain(JSON.stringify(`Previous JSON:\n${JSON.stringify(imported)}`).slice(1, -1));
+    expect(h.lines('syncRun')).toMatchObject([{ firstImport: false }]);
+    const finished = h.store.finish.mock.calls[0]?.[0];
+    expect(finished?.state.sections.L02).toStrictEqual({ hash: await hashSection('# Lesson 2\nblueberry') });
+    expect(finished?.leased).toStrictEqual(sections);
+  });
+
   test('the run reads the other sources and marks a section held elsewhere before it plans', async () => {
     const h = await harness({ read: { document: documentOf([...CHANGED, '# Lesson 4', 'date']) }, others: [{ L04: { hash: 'other' } }] });
     await h.run(TASK);

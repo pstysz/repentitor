@@ -14,6 +14,7 @@ type FailCause = DocCase | 'error';
 export type Outcome = { result: 'ok' | 'noChanges' | 'waiting' | 'limited' } | { result: 'failed'; cause: 'pipeline' };
 type Finish = {
   state: SourceState;
+  leased: Sections;
   lessons: readonly { sectionId: string; stored: StoredLesson }[];
   title: string | undefined;
   docIds: readonly string[];
@@ -169,7 +170,7 @@ export const firestoreStore =
         db.runTransaction(async (tx) => {
           const data = (await tx.get(source)).data();
           if (!leaseHeld(data, runId)) return false;
-          const { sections, taken } = markTaken(input.state.sections, sectionsOf(data), othersOf(await tx.get(sources), sourceId));
+          const { sections, taken } = markTaken(input.state.sections, input.leased, othersOf(await tx.get(sources), sourceId));
           const writes = input.lessons
             .filter(({ sectionId }) => !taken.has(sectionId))
             .map(({ sectionId, stored }) => ({ ref: db.doc(lessonPath(uid, sectionId)), stored }));

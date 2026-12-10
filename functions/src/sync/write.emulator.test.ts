@@ -37,8 +37,9 @@ const setSource = (data: Record<string, unknown>, id = SOURCE): Promise<unknown>
 const leased = (runId = RUN): Record<string, unknown> => ({ docId: DOC_ID, sections: {}, lease: { runId, at: T } });
 
 const lessonWith = (title: string): Lesson => ({ ...LESSON, title });
-const finishInput = (state: SourceState, lessons: Lesson[] = [], docIds: string[] = ['L01']) => ({
+const finishInput = (state: SourceState, lessons: Lesson[] = [], docIds: string[] = ['L01'], leasedSections: SourceState['sections'] = {}) => ({
   state,
+  leased: leasedSections,
   lessons: lessons.map((lesson) => ({ sectionId: lesson.id, stored: { lesson, hash: 'h-new', promptVersion: 5 } })),
   title: 'Notes 2026',
   docIds,
@@ -159,15 +160,19 @@ describe('finish', () => {
   });
 
   test('writes the lessons, the section states, the batch record and the sync status and removes the lease', async () => {
+    const leasedSections = { L01: { hash: 'h0' }, L02: { hash: 'h2' }, L03: {} };
     await setSource({
       ...leased(),
-      sections: { L01: { hash: 'h0' }, L02: { hash: 'h2' }, L03: {} },
+      sections: leasedSections,
       firstImport: true,
       batch: BATCH,
       sync: { title: 'Old title', requestedAt: REQUESTED, result: 'failed', cause: 'error', failedRuns: 2 },
     });
     const state: SourceState = { sections: { L01: { hash: 'h-new' }, L02: { hash: 'h2', missing: true }, L03: {}, L04: { notImported: true } } };
-    await expect(store.finish(finishInput(state, [LESSON], ['L01', 'L03', 'L04']))).resolves.toStrictEqual({ result: 'ok', taken: [] });
+    await expect(store.finish(finishInput(state, [LESSON], ['L01', 'L03', 'L04'], leasedSections))).resolves.toStrictEqual({
+      result: 'ok',
+      taken: [],
+    });
     const { sync, ...source } = (await sourceOf()) ?? {};
     expect(source).toStrictEqual({ docId: DOC_ID, sections: state.sections });
     const { lastRunAt, ...status } = sync as Record<string, unknown>;
@@ -213,7 +218,7 @@ describe('finish', () => {
     await setSource({ ...leased(), sections: { H02: { hash: 'h0' } } });
     await setSource({ docId: 'sync-write-Doc_2', sections: { L01: { hash: 'h-other' }, H02: { hash: 'h-other' } } }, OTHER);
     const state: SourceState = { sections: { L01: { hash: 'h-new' }, H02: { hash: 'h-new' } } };
-    const input = { ...finishInput(state, [LESSON, homework], ['L01', 'H02']), outcome: { result: 'noChanges' as const } };
+    const input = { ...finishInput(state, [LESSON, homework], ['L01', 'H02'], { H02: { hash: 'h0' } }), outcome: { result: 'noChanges' as const } };
     await expect(store.finish(input)).resolves.toStrictEqual({ result: 'ok', taken: ['L01'] });
     const source = await sourceOf();
     expect(source?.sections).toStrictEqual({ L01: { inOtherSource: true }, H02: { hash: 'h-new' } });
@@ -225,6 +230,18 @@ describe('finish', () => {
   test('writes no lesson and reads none when the only lesson was taken meanwhile', async () => {
     await setSource(leased());
     await setSource({ docId: 'sync-write-Doc_2', sections: { L01: { notImported: true } } }, OTHER);
+    await expect(store.finish(finishInput({ sections: { L01: { hash: 'h-new' } } }, [LESSON]))).resolves.toStrictEqual({
+      result: 'ok',
+      taken: ['L01'],
+    });
+    expect((await sourceOf())?.sections).toStrictEqual({ L01: { inOtherSource: true } });
+    expect(await dataOf(lessonPath(UID, 'L01'))).toBeUndefined();
+  });
+
+  test('a section the run held first in a mid-run save and another source holds is a take', async () => {
+    await setSource(leased());
+    await store.save({ sections: { L01: { hash: 'h0' } } });
+    await setSource({ docId: 'sync-write-Doc_2', sections: { L01: { hash: 'h-other' } } }, OTHER);
     await expect(store.finish(finishInput({ sections: { L01: { hash: 'h-new' } } }, [LESSON]))).resolves.toStrictEqual({
       result: 'ok',
       taken: ['L01'],

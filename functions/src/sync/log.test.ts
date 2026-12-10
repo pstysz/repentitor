@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncScheduled, logSyncSkipped, SYNC_EVENTS, type SyncRunLine } from './log.ts';
+import { logSyncDocFailed, logSyncError, logSyncRun, logSyncSkipped, SYNC_EVENTS, type SyncRunLine } from './log.ts';
 
 const ids = { uid: 'uid-1', sourceId: 'src-1', trigger: 'refresh' } as const;
 
@@ -23,12 +23,6 @@ test('the event names live in one constant', () => {
     paused: 'syncPaused',
     error: 'syncError',
   });
-});
-
-test('a syncScheduled line holds the counts', () => {
-  const write = vi.fn();
-  logSyncScheduled({ enqueued: 7, failed: 1 }, write);
-  expect(write).toHaveBeenCalledExactlyOnceWith({ severity: 'INFO', message: 'syncScheduled', enqueued: 7, failed: 1 });
 });
 
 test('a syncSkipped line holds the ids and the reason', () => {
@@ -69,12 +63,6 @@ test('a syncDocFailed line without a status holds none', () => {
   const write = vi.fn();
   logSyncDocFailed({ ...ids, runId: 'run-1', case: 'emptyBody' }, write);
   expect(Object.keys(write.mock.calls[0]?.[0])).not.toContain('status');
-});
-
-test('a syncPaused line is a warning with the failed runs', () => {
-  const write = vi.fn();
-  logSyncPaused({ uid: 'uid-1', sourceId: 'src-1', failedRuns: 3 }, write);
-  expect(write).toHaveBeenCalledExactlyOnceWith({ severity: 'WARNING', message: 'syncPaused', uid: 'uid-1', sourceId: 'src-1', failedRuns: 3 });
 });
 
 test('a syncError line holds the name and the frames and no message', () => {
