@@ -20,7 +20,7 @@ The legacy app runs on its own database. Its data becomes the operator's account
    It copies the stored legacy days from 2026-11-02 on into the stats months.
 7. The import keeps the legacy lesson and item ids, so imported progress stays attached to its items.
 8. The import reads the operator's Doc from a saved `documents.get` response, flattens it with `flattenDoc` and splits it with the core splitter.
-   It reads the Doc's Drive `modifiedTime` from a saved `files.get` response. The operator saves both on the cutover day, per the [Cutover stage spec](specs/cutover.md#source-seed).
+   It reads the Doc's Drive `modifiedTime` from a saved `files.get` response. The operator saves both on the import day, per the [Cutover stage spec](specs/cutover.md#source-seed).
    Each section maps to its imported lesson by its heading text, not by its number.
    `# Lesson N` and `# HOMEWORK N` share numbers, so a number alone is ambiguous.
    The import seeds hashes only when the Doc's Drive `modifiedTime` lies at least 1 hour before `sync.lastSyncAt` of the legacy export and `sync.lastResult` is `ok` or `no-changes`.
@@ -45,13 +45,16 @@ The legacy app runs on its own database. Its data becomes the operator's account
     The import also drops a hard flag on an entry with no answers, per the [legacy mapping](specs/core-logic.md#legacy-mapping).
     The dry run reports how many flags it dropped.
     The verify mode expects no flag on such an entry.
-11. Point-in-time recovery and the daily backup schedule of [ADR 0007](adr/0007-data-model.md#bounds) are on early enough that a scheduled backup exists on the cutover day.
+11. Point-in-time recovery and the daily backup schedule of [ADR 0007](adr/0007-data-model.md#bounds) are on early enough that a scheduled backup exists on the import day.
 12. A replay function in core rebuilds the memory state from the review log, per [ADR 0014](adr/0014-repetition-algorithm.md#review-log).
     A test covers it.
 13. The import has a verify mode. Step 3 of [Cutover](#cutover) runs it.
 
 ## Cutover
-All steps run on one day.
+The cutover runs on two days.
+The import day runs steps 0 to 4 and closes on steps 3 and 4. It needs no stage.
+The link day runs steps 5 and 6 after the "Automation" stage deploys. It closes on step 6.
+Until the link day, new tutor lessons do not reach the new app. Doc edits made meanwhile reach it at the first sync of step 6.
 
 0. Check that point-in-time recovery is on and that at least one scheduled backup exists.
    Check that the operator's account holds no lesson, progress, stats, review log or source and that the Doc is not linked.
@@ -75,23 +78,24 @@ All steps run on one day.
    Take from the new count the imported new entries whose due date is still ahead.
 5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
    The link fills the seeded source document, which keeps its hashes per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
-   So the first sync skips every seeded section.
+   So the first sync skips every seeded section. The seeded source stays unlinked until the link day.
 6. Run the first sync. Check that it sends only the sections without a seeded hash and the sections the tutor changed after the export.
    The list of sent sections is fixed before the first model call. So the check does not wait for the batch to end.
-7. If step 3 reports zero differences, the due counts of step 4 match and the sync sent only those sections, cut over the same day.
-   Disable the legacy scheduled jobs.
-   The legacy app becomes read-only, as [Read-only legacy app](#read-only-legacy-app) describes.
+7. Close each day.
+   The import day closes when step 3 reports zero differences and the due counts of step 4 match.
+   Then disable the legacy scheduled jobs. The legacy app becomes read-only, as [Read-only legacy app](#read-only-legacy-app) describes.
+   The link day closes when the sync of step 6 sent only the sections named there.
 
 Steps 3 and 4 compare one snapshot. This one comparison replaces a dual run.
 Both apps read the same data, so a mismatch points at the import or the port, not at later answers.
 A dual run would need the operator to answer every card in two apps.
 
 ## Rollback
-Rollback is possible only within the first day after cutover.
+Rollback is possible only within the first day after the import day closes.
 It restores the legacy data from the final export of step 1 and re-enables the legacy jobs. The operator answers in the legacy app again.
-It also deletes the imported data and the Doc link of the operator's account in the new app, as step 0 does. So the sync stops, and a retry starts from an empty account.
-The legacy app comes back first. The delete waits until the source holds no batch and runs right after a sync run, so no cost reservation stays open.
-Answers given in the new app after cutover are lost, so a later rollback costs more than it saves.
+It also deletes the imported data of the operator's account in the new app, and its Doc link when the link day has run, as step 0 does. So the sync stops, and a retry starts from an empty account.
+The legacy app comes back first. With a Doc link, the delete waits until the source holds no batch and runs right after a sync run, so no cost reservation stays open.
+Answers given in the new app after the import are lost, so a later rollback costs more than it saves.
 After the first day the new app is the only source of truth.
 
 ### Final export
@@ -105,11 +109,11 @@ So the [retention table](adr/0011-privacy-and-data-rights.md#retention) of ADR 0
 After the first day, a mapping fault is fixed forward.
 The corrected mapping runs again on the final export.
 Then the review log records written after the import are replayed.
-The fix rewrites only the memory state of each entry. Hard flags, own words and stats written after cutover stay.
+The fix rewrites only the memory state of each entry. Hard flags, own words and stats written after the import stay.
 The limits of the replay are in [ADR 0014](adr/0014-repetition-algorithm.md#review-log).
 
 ### Read-only legacy app
-The legacy app stays read-only for 30 days after cutover.
+The legacy app stays read-only for 30 days after the import day closes.
 Its scheduled jobs are off.
 The operator opens it only to compare schedules, never to answer.
 Then it retires. Its error reports are saved beside the final export, which does not hold them.
