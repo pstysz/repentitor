@@ -23,7 +23,8 @@ A stage gets its issues when every issue that the Order of work of its spec name
 The exit checks of a stage wait for the closed milestones of its dependencies.
 So stages without a dependency between them run in parallel.
 
-- Release A, the operator's cutover from the legacy app: stages 2, 3, 4, 5, 6, 7, 8, 13, 14 and 15, then stage 10.
+- Release A, the operator's cutover from the legacy app: stages 2, 3, 4, 5, 6, 7, 8, 13, 14 and 15, and stage 10 on two days.
+  The import day of stage 10 depends on no stage. Its link day follows stage 8.
   Registration stays closed to all but the operator.
 - Release B, other learners: stages 9 and 11.
   Registration opens to everyone when it ships, with the protections of [ADR 0006](adr/0006-auth-open-signup-and-admin.md) and [ADR 0008](adr/0008-claude-api-cost-guards.md).
@@ -202,14 +203,15 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 - Goal: the operator's legacy data becomes the first account, and the legacy app retires.
 - Scope:
-  - Every step of [Cutover](migration.md#cutover) in [migration.md](migration.md).
+  - Every step of [Cutover](migration.md#cutover) in [migration.md](migration.md), on its import day and its link day.
     The [stage spec](specs/cutover.md) holds its mechanisms.
   - The [Rollback](migration.md#rollback) path.
-- Exit criteria: every step of [Cutover](migration.md#cutover) is done, and the condition of its step 7 held.
+- Exit criteria: every step of [Cutover](migration.md#cutover) is done.
+  Each day closed on its condition of step 7.
   The milestone's cleanup issues are closed.
 - Cleanup issues: one for step 7 of [Cutover](migration.md#cutover).
   One that removes `legacy/index.html`, `sync/*.md` and the one-time tools of the stage spec when the [Rollback](migration.md#rollback) window ends.
-- Dependencies: the "Automation", "App complete", "Quality gates" and "Error reports" stages.
+- Dependencies: the import day depends on no stage. The link day depends on the "Automation" stage.
 
 ## Stage 11: Public launch
 

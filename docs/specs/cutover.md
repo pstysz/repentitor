@@ -16,14 +16,15 @@ Each section below that has repository files ships in one PR.
 
 1. At the stage start, the main session runs step 9 of [Before cutover](../migration.md#before-cutover) on the real legacy export. No issue.
 2. Source seed and Due count. These two have no order between them.
-3. Cutover day, after both and after the milestones of the stage dependencies close.
-4. Legacy retirement and Reference removal, after Cutover day. These two have no order between them.
+3. Import day, after both. It waits for no stage.
+4. Link day, after Import day and after the milestone of the "Automation" stage closes.
+5. Legacy retirement and Reference removal, after Import day. These two have no order between them.
 
 - The Order of work names no issue of another milestone.
-- Cutover day holds operator steps only. It closes at the step 7 decision. Rollback runs inside it.
-- A rollback within the window after the decision reopens the Cutover day issue and is recorded there. A retry runs in the same issue.
+- Import day and Link day hold operator steps only. Import day closes at the step 7 decision on steps 3 and 4. Link day closes on step 6. Rollback runs inside Import day.
+- A rollback within the window after the Import day decision reopens the Import day issue and is recorded there. A retry runs in the same issue.
 - #7 is the Legacy retirement issue. #6 is the Reference removal issue. `/create-issues 10` edits their bodies to the scope of their sections and adds their blockers.
-- Handoffs, Tests, Exit checks and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the Cutover day issue.
+- Handoffs, Tests, Exit checks and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the issue of its day.
 
 ## Source seed
 
@@ -80,13 +81,15 @@ It reads only the export and prints four numbers:
 
 ## Cutover day
 
-All steps run on one day, per [Cutover](../migration.md#cutover).
+The cutover runs on an import day and a link day, per [Cutover](../migration.md#cutover).
+
+### Import day
 
 Before the day:
-- The [Open checks](#open-checks) are done.
+- The [Open checks](#open-checks) of the import day are done.
 - The operator runs `gcloud auth application-default login --impersonate-service-account=<admin-tools email>`, per the [App MVP stage spec](app-mvp.md#admin-claim-script).
 - The operator runs `firebase login` with the account that holds the Owner role of the project.
-- The Cutover day issue gets native "blocked by" links to #412 and #413 at its creation.
+- The Import day issue gets native "blocked by" links to #412 and #413 at its creation.
 
 Step 0:
 1. `gcloud firestore databases describe --database='(default)' --project <project> --format='value(pointInTimeRecoveryEnablement)'` prints `POINT_IN_TIME_RECOVERY_ENABLED`.
@@ -114,6 +117,18 @@ Step 3: the same command with `--verify` instead of `--dry-run` prints `differen
 
 Step 4: the operator reads both apps and runs [Due count](#due-count). Legacy due matches the badge, and expected matches the new app.
 
+Step 7:
+- When steps 3 and 4 hold, the import day stands. The Import day issue records the output of steps 0 to 4 and closes.
+- The pause of the legacy jobs and the read-only period follow in [Legacy retirement](#legacy-retirement), on the same day.
+- When a step fails, [Rollback](#rollback) runs.
+
+### Link day
+
+Before the day:
+- The "Automation" stage is deployed.
+- The [Open checks](#open-checks) of the link day are done.
+- The Link day issue gets native "blocked by" links to the Import day issue and #777.
+
 Step 5: the operator links the Doc with "Link Doc" in the Data section of Profile. The link fills the seeded source, per [Doc link](claude-integration.md#doc-link).
 
 Step 6:
@@ -122,9 +137,8 @@ Step 6:
 - Each sent section is a section without a hash in the step 2 dry run, or the Doc's `modifiedTime` now lies after the step 1 read.
 
 Step 7:
-- When steps 3, 4 and 6 hold, the cutover stands. The Cutover day issue records the output of each step and closes.
-- The pause of the legacy jobs and the read-only period follow in [Legacy retirement](#legacy-retirement), on the same day.
-- When a step fails, [Rollback](#rollback) runs.
+- When step 6 holds, the cutover stands. The Link day issue records the output of steps 5 and 6 and closes.
+- Inside the window of [Rollback](#rollback), a failed step 6 runs Rollback. After the window, Rollback and Clear the account do not run, because the new app is the only source of truth, per [Rollback](../migration.md#rollback). The failed check becomes an issue before the stage continues, per [Stage rules](../roadmap.md#stage-rules). The Link day issue stays open until then.
 
 ### Clear the account
 
@@ -153,10 +167,11 @@ firebase firestore:delete docLinks/<key> --project <project>
    The backup import writes the lessons, the student document, the entries, the hard flags and the days of the export.
 2. The main session resumes both triggers with `enabled: true`, after the owner's approval in the session, and reads them back.
 3. The operator answers in the legacy app again.
-4. Right after a sync run of the new app ends, the operator reads the source. When it holds no batch, the operator runs [Clear the account](#clear-the-account) before the next sync check. The sync of the new app stops with the source.
+4. Before the link day, the source has no Doc link, so it has no sync and no batch, per [Sync queue](automation.md#sync-queue). The operator runs [Clear the account](#clear-the-account) at once.
+   After the link day, right after a sync run of the new app ends, the operator reads the source. When it holds no batch, the operator runs [Clear the account](#clear-the-account) before the next sync check. The sync of the new app stops with the source.
    A run that collects a batch submits no new one, per [Request paths](lesson-pipeline.md#request-paths). Sync checks run at the interval of [parameters.md](../parameters.md). So the delete meets no new batch.
 
-- Until step 4, the new app keeps its sync. A tutor edit then sends one batch request per changed section and restarts the wait. Step 4 deletes the lessons it writes.
+- After the link day and until step 4, the new app keeps its sync. A tutor edit then sends one batch request per changed section and restarts the wait. Step 4 deletes the lessons it writes.
 - Each failed check becomes an issue before a retry, per [Stage rules](../roadmap.md#stage-rules).
 - A retry starts from step 0.
 
@@ -164,7 +179,7 @@ firebase firestore:delete docLinks/<key> --project <project>
 
 Step 7 of [Cutover](../migration.md#cutover) and [Read-only legacy app](../migration.md#read-only-legacy-app) hold the rules. This section holds operator steps only.
 
-1. On the cutover day, the main session pauses the legacy sync and reports triggers with the remote-trigger API `update` and `enabled: false`, after the owner's approval in the session.
+1. On the import day, once steps 3 and 4 hold, the main session pauses the legacy sync and reports triggers with the remote-trigger API `update` and `enabled: false`, after the owner's approval in the session.
    A `get` of each trigger then shows `enabled: false`.
 2. When the API call fails, the operator pauses them by hand, per [Open checks](#open-checks).
 3. For 30 days the operator opens the legacy app only to compare schedules.
@@ -177,13 +192,13 @@ Step 7 of [Cutover](../migration.md#cutover) and [Read-only legacy app](../migra
 
 ## Reference removal
 
-The window of [Rollback](../migration.md#rollback) ends one day after step 7. Then the issue removes:
+The window of [Rollback](../migration.md#rollback) ends one day after the import day closes. Then the issue removes:
 - `legacy/index.html` and `sync/*.md`, and the text of `docs/legacy-app.md` that points at them.
 - The `test/legacy/` handling that the comments of #6 describe.
 - The one-time tools: the `--doc` and `--doc-meta` flags of the import with their code, and `tools/cutover/`.
 
 - The mapping, the import and the verify mode stay for the [Forward fix](../migration.md#forward-fix).
-- The issue keeps the `parked` label until the day after step 7. The main session removes the label then.
+- The issue keeps the `parked` label until the day after the import day closes. The main session removes the label then.
 
 ## Handoffs
 
@@ -211,17 +226,17 @@ Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stag
 
 | Criterion | Check |
 |---|---|
-| Every step of Cutover is done | The Cutover day issue records the output of steps 0 to 6. Legacy retirement records the paused triggers. |
-| The condition of step 7 held | The Cutover day issue records zero differences in step 3, matching counts in step 4 and the sent list of step 6. |
+| Every step of Cutover is done | The Import day issue records the output of steps 0 to 4. The Link day issue records steps 5 and 6. Legacy retirement records the paused triggers. |
+| Each day closed on its condition of step 7 | The Import day issue records zero differences in step 3 and matching counts in step 4. The Link day issue records the sent list of step 6. |
 | The cleanup issues are closed | #6 and #7 are closed. |
 
 ## Open checks
 
-- Before the cutover day, the operator confirms that the legacy reminder does not run, or turns it off with the switch on the legacy page.
+- Before the import day, the operator confirms that the legacy reminder does not run, or turns it off with the switch on the legacy page.
   `docs/legacy-app.md` names a daily reminder. The remote-trigger list of 2026-11-30 holds no reminder trigger.
-- Before the cutover day, the owner names the claude.ai click path that pauses and resumes a trigger. It is the fallback of step 7 and of Rollback.
+- Before the import day, the owner names the claude.ai click path that pauses and resumes a trigger. It is the fallback of step 7 and of Rollback.
 - The production legacy app differs from `legacy/index.html`, per [Notes](../legacy-app.md#notes). Step 1 and Rollback rely on its Export view and backup import.
-- Where the operator reads the sent sections of a sync run comes from the Stage 8 spec, per [Handoffs](#handoffs). Step 6 names that place before the cutover day.
+- Where the operator reads the sent sections of a sync run comes from the Stage 8 spec, per [Handoffs](#handoffs). Step 6 names that place before the link day.
 
 ## Sources
 
