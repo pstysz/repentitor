@@ -1,7 +1,7 @@
 # 0009. Google Doc access
 
 ## Status
-Proposed
+Accepted
 
 Date: 2026-11-05
 
@@ -124,3 +124,10 @@ The [Claude integration stage spec](../specs/claude-integration.md#doc-link-fall
 
 - 2026-12-08: [ADR 0023](0023-several-sources-per-account.md) lets an account link several Docs. The [Link invariants](#link-invariants) stay. Each link passes them on its own.
 - 2026-12-09: [ADR 0024](0024-learner-grant-for-doc-reads.md) supersedes [Sync access](#sync-access), the link invariant that `doc-sync` can read the Doc, the sentences 'No learner token is stored.' and 'The check assumes the Doc lets editors share.' and the Consequences on the share with `doc-sync` and `writersCanShare`. The owner rejected the share on 2026-12-09 in #413. The Link check and the other Link invariants stay.
+- 2026-12-09: the Doc link proof ran on the review site after release 0.8.0, which carries the link check of #840. The operator account owns the three test Docs. A second account in the operator's domain is the learner. Case 4 used the operator's real notes Doc. The operator account was the learner for that case. The four cases of the [stage spec](../specs/claude-integration.md#doc-link-proof) all passed.
+  - Case 1, a named editor: the link passed with the message "Doc linked."
+  - Case 2, link access only: the link failed with the `notEditor` refusal.
+  - Case 3, a Doc whose editors cannot share: the link passed.
+  - Case 4, the operator's own notes Doc: the link passed.
+  - Follow-up item 1 holds. A `drive.file` token reads the permissions and tells a named editor from link access.
+  - Follow-up item 2 holds. The Google account email matches the email the tutor added.
