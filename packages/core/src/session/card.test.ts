@@ -61,6 +61,24 @@ const inlineFix: Lesson = {
   ],
 };
 
+const inlineVocab: Lesson = {
+  ...lesson,
+  items: [
+    {
+      id: 'L01-v09',
+      kind: 'vocab',
+      native: 'NATIVE: to rent',
+      en: 'to rent',
+      accept: ['to rent'],
+      alt: [],
+      note: 'regular verb',
+      tags: [],
+      source: 'tutor',
+    },
+  ],
+  exercises: [],
+};
+
 describe('lessonCards', () => {
   test('lists items then exercises in lesson order', () => {
     expect(cards.map((card) => card.key)).toEqual([
@@ -71,6 +89,10 @@ describe('lessonCards', () => {
       exerciseKey('L01', 'L01-e03'),
       exerciseKey('L01', 'L01-e04'),
     ]);
+  });
+
+  test('builds a vocab card without a context', () => {
+    expect(lessonCards(inlineVocab)[0]).toMatchObject({ type: 'vocab', reveal: null });
   });
 
   test('builds a translate card from a translate exercise', () => {

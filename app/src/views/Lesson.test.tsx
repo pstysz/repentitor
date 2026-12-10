@@ -232,6 +232,22 @@ test('a vocabulary row expands with its context and source', async () => {
   expect(screen.getByText('Claude')).toBeDefined();
 });
 
+test('a vocabulary row without a context shows no example', async () => {
+  const user = userEvent.setup();
+  const bare: LessonDoc = {
+    ...lesson,
+    id: 'L02',
+    number: 2,
+    items: [{ id: 'v02', kind: 'vocab', native: 'wynajmować', en: 'rent', accept: ['rent'], alt: [], note: '', tags: [], source: 'claude' }],
+    exercises: [],
+  };
+  openAt('#/lesson/L02', fakeLearner({ status: 'fresh', data: data({ L02: bare }) }));
+  await user.click(screen.getByRole('tab', { name: /Vocabulary/ }));
+  await user.click(rowButton(/rent/));
+  expect(screen.queryByText('Example')).toBeNull();
+  expect(screen.getByText('Claude')).toBeDefined();
+});
+
 test('an exercise row shows its result chip collapsed', async () => {
   const user = userEvent.setup();
   openAt('#/lesson/L01', fresh());

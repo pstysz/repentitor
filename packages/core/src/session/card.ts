@@ -48,7 +48,7 @@ const itemCard = (lessonId: string, item: Item): SessionCard => {
       answer: item.en,
       target,
       options: null,
-      reveal: item.context,
+      reveal: item.context ?? null,
       explain: item.note,
       linkedKey: null,
       category,

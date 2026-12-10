@@ -20,7 +20,7 @@ const line = (frontHtml: string, backHtml: string, tags: readonly string[]): str
 
 const itemLine = (lessonId: string, item: Lesson['items'][number]): string => {
   const tags = [`repentitor::${lessonId}`, `type::${item.kind}`, `source::${item.source}`, ...item.tags.map((tag) => `tag::${tag}`)];
-  if (item.kind === 'vocab') return line(front(item.native), back(item.en, item.context, item.note), tags);
+  if (item.kind === 'vocab') return line(front(item.native), back(item.en, item.context ?? '', item.note), tags);
   return line(front(item.native, item.cloze ?? item.wrong), back(item.answer, item.full, item.note), tags);
 };
 

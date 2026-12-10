@@ -142,7 +142,7 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 | Object | Required | Optional |
 |---|---|---|
 | lesson | `schemaVersion`, `id`, `kind`, `number`, `title`, `topic`, `date`, `dateApprox`, `order`, `items`, `grammar`, `exercises` | none |
-| `vocab` item | `id`, `kind`, `native`, `en`, `accept`, `alt`, `context`, `note`, `tags`, `source` | `strictPunct`, `strictSpelling` |
+| `vocab` item | `id`, `kind`, `native`, `en`, `accept`, `alt`, `note`, `tags`, `source` | `context`, `strictPunct`, `strictSpelling` |
 | `correction` item | `id`, `kind`, `native`, `full`, `answer`, `accept`, `alt`, `note`, `tags`, `source`, and exactly one of `cloze` or `wrong` | `context`, `strictPunct`, `strictSpelling` |
 | grammar | `id`, `title`, `rule`, `examples` of `{en, ok}`, `source` | none |
 | `gap` and `fix` exercise | `id`, `type`, `prompt`, `sentence`, `answer`, `accept`, `alt`, `explain` | `itemId`, `strictPunct`, `strictSpelling` |
@@ -170,6 +170,7 @@ The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
 - `lessonJsonSchema` is the schema the model gets. `toStructuredSchema` builds it from `lessonShape`.
 - Each union of tagged objects merges into one object with the tag as an enum. The API rejected the unions, per [Results](pipeline-spike.md#results).
 - Every property is required. `cleanStructuredLesson` removes keys of another kind and empty optional values before `lessonSchema`.
+- A vocab `context` is optional in `lessonSchema` but required in the model schema. `cleanStructuredLesson` removes an empty one, so the item passes without it.
 - The model schema requires at least 1 `accept` entry. A merged object takes the first branch's `accept`, so a `choice` exercise also gets 1 entry.
 - The model sets `strictPunct` on exercises only. The item strict flags come from the legacy import. The legacy export holds no exercise `strictSpelling`.
 - A regenerated section keeps the strict flags the model schema leaves out. The pipeline copies them from the previous JSON to the entry with the same id. The copy runs after `keepEntryIds`, so the same id is the final id.
