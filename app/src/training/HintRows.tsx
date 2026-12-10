@@ -1,10 +1,12 @@
 import type { HintStep } from '@repentitor/core/hint/ladder';
-import type { JSX, KeyboardEvent } from 'react';
+import { type JSX, type KeyboardEvent, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import type { ModelAvailability } from '../model/ModelCalls.tsx';
 import { spinner } from '../theme/button.css.ts';
 import { canAsk, useAvailabilityNote } from './availability-note.ts';
 import * as styles from './session.css.ts';
+
+const GIVE_UP_GUARD_MS = 400;
 
 export type Description = { status: 'loading' } | { status: 'shown'; text: string } | { status: 'failed' };
 
@@ -52,11 +54,20 @@ export function HintButton({ shown, total, availability, description, spent, not
       </button>
     );
   }
+  return <GiveUpButton onGiveUp={onGiveUp} />;
+}
+
+function GiveUpButton({ onGiveUp }: { onGiveUp: () => void }): JSX.Element {
+  const t = useT();
+  const [shownAt] = useState(Date.now);
+  const onClick = (): void => {
+    if (Date.now() - shownAt >= GIVE_UP_GUARD_MS) onGiveUp();
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.repeat) event.preventDefault();
   };
   return (
-    <button type="button" className={styles.hintButton} onClick={(event) => event.detail < 2 && onGiveUp()} onKeyDown={onKeyDown}>
+    <button type="button" className={styles.hintButton} onClick={onClick} onKeyDown={onKeyDown}>
       {t('session.hint.giveUp')}
     </button>
   );

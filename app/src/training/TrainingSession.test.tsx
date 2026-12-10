@@ -864,6 +864,11 @@ const describeButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonEleme
 
 const iDontKnow = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: "I don't know" });
 
+const waitOutGiveUpGuard = (): void => {
+  if (!vi.isFakeTimers()) vi.useFakeTimers({ toFake: ['Date'] });
+  vi.advanceTimersByTime(1000);
+};
+
 const statusTexts = (): string[] => screen.getAllByRole('status').map((region) => region.textContent ?? '');
 
 test('Describe follows the last letter step, sends the card and shows the hint under Description', async () => {
@@ -1890,6 +1895,7 @@ test("I don't know records a wrong answer, reveals the answer, calls no model an
   const model = checkWithFailedHints(acceptableCheck);
   const user = await startSession(port, false, undefined, model.port);
   await toTheEndOfTheLadder(user);
+  waitOutGiveUpGuard();
   await user.click(iDontKnow());
   const verdict = screen.getByRole('region', { name: 'Not quite' });
   expect(verdict.getAttribute('data-tone')).toBe('bad');
@@ -1907,20 +1913,7 @@ test("I don't know records a wrong answer, reveals the answer, calls no model an
   expect(screen.getByText('in an office.', { exact: false })).toBeDefined();
 });
 
-test('a double tap on the last Next letter does not give up and a later single tap does', async () => {
-  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
-  const user = await startSession(port);
-  await throughLetters(user, 2);
-  await user.dblClick(screen.getByRole('button', { name: 'Next letter' }));
-  expect(answerOutcomes(port)).toEqual([]);
-  expect(field().readOnly).toBe(false);
-  await user.click(iDontKnow());
-  expect(answerOutcomes(port)).toEqual(['wrong']);
-});
-
-test('a double tap on Describe with a cached hint does not give up', async () => {
-  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
-  const user = await startSession(port, false, undefined, described('Cached text.').port);
+const toTheCachedDescribe = async (user: UserEvent): Promise<void> => {
   await throughLetters(user);
   await user.click(describeButton());
   await screen.findByText('Cached text.');
@@ -1930,12 +1923,61 @@ test('a double tap on Describe with a cached hint does not give up', async () =>
   await user.click(nextButton());
   await user.click(screen.getByRole('button', { name: 'Redo wrong' }));
   await throughLetters(user);
+};
+
+test('a double tap on the last Next letter does not give up and a later single tap does', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port);
+  await throughLetters(user, 2);
+  await user.dblClick(screen.getByRole('button', { name: 'Next letter' }));
+  expect(answerOutcomes(port)).toEqual([]);
+  expect(field().readOnly).toBe(false);
+  waitOutGiveUpGuard();
+  await user.click(iDontKnow());
+  expect(answerOutcomes(port)).toEqual(['wrong']);
+});
+
+test('two single-count taps on the last Next letter inside the guard window record nothing and a tap after it records wrong', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port);
+  await throughLetters(user, 2);
+  fireEvent.click(screen.getByRole('button', { name: 'Next letter' }), { detail: 1 });
+  fireEvent.click(iDontKnow(), { detail: 1 });
+  expect(answerOutcomes(port)).toEqual([]);
+  expect(field().readOnly).toBe(false);
+  waitOutGiveUpGuard();
+  fireEvent.click(iDontKnow(), { detail: 1 });
+  await waitFor(() => expect(answerOutcomes(port)).toEqual(['wrong']));
+});
+
+test('a double tap on Describe with a cached hint does not give up', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port, false, undefined, described('Cached text.').port);
+  await toTheCachedDescribe(user);
   const before = answerOutcomes(port);
   await user.dblClick(describeButton());
   expect(screen.getByText('Cached text.')).toBeDefined();
   expect(answerOutcomes(port)).toEqual(before);
+  waitOutGiveUpGuard();
   await user.click(iDontKnow());
   expect(answerOutcomes(port)).toEqual([...before, 'wrong']);
+});
+
+test('two single-count taps on Describe with a cached hint inside the guard window record nothing and a tap after it records wrong', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port, false, undefined, described('Cached text.').port);
+  await toTheCachedDescribe(user);
+  const before = answerOutcomes(port);
+  fireEvent.click(describeButton(), { detail: 1 });
+  fireEvent.click(iDontKnow(), { detail: 1 });
+  expect(answerOutcomes(port)).toEqual(before);
+  waitOutGiveUpGuard();
+  fireEvent.click(iDontKnow(), { detail: 1 });
+  await waitFor(() => expect(answerOutcomes(port)).toEqual([...before, 'wrong']));
 });
 
 test("a repeated key press on I don't know is ignored", async () => {
@@ -1949,6 +1991,7 @@ test("a report opened after I don't know has no answer and no verdict", async ()
   const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
   const user = await startSession(port);
   await throughLetters(user);
+  waitOutGiveUpGuard();
   await user.click(iDontKnow());
   await user.click(screen.getByRole('button', { name: 'More' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Report an error' }));
@@ -1969,6 +2012,7 @@ test("I don't know on a translate card starts no automatic check", async () => {
   const model = checkWithFailedHints(wrongCheck);
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, model.port);
   await toTheEndOfTheLadder(user);
+  waitOutGiveUpGuard();
   await user.click(iDontKnow());
   expect(screen.getByRole('region', { name: 'Not quite' }).textContent).toContain('I work from home.');
   await act(async () => undefined);
@@ -1983,6 +2027,7 @@ test("I don't know after a shown description records a wrong answer", async () =
   await throughLetters(user);
   await user.click(describeButton());
   await screen.findByText('Something about living in a place.');
+  waitOutGiveUpGuard();
   await user.click(iDontKnow());
   expect(screen.getByRole('region', { name: 'Not quite' }).textContent).toContain('They HAVE LIVED here for years.');
   expect(answerOutcomes(port)).toEqual(['wrong']);
