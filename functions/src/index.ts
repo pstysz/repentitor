@@ -18,4 +18,6 @@ export { dailySum } from './platform/daily-sum.ts';
 export { reminders } from './reminders.ts';
 export { reportRetry } from './reports/retry.ts';
 export { reportTrigger } from './reports/trigger.ts';
+export { refreshSync } from './sync/refresh.ts';
+export { syncSchedule } from './sync/schedule.ts';
 export { syncSource } from './sync/source.ts';

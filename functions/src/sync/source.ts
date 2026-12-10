@@ -34,7 +34,7 @@ const numberOf = (name: string, pattern: RegExp): number => {
   return Number(found.replaceAll(',', ''));
 };
 
-const TIMEOUT_SECONDS = numberOf('`syncSource` limits', /^timeout ([\d,]+) s/);
+export const TIMEOUT_SECONDS = numberOf('`syncSource` limits', /^timeout ([\d,]+) s/);
 const MARGIN_SECONDS = numberOf('Sync run deadline', /^(\d+) s before/);
 const FAILURE_LIMIT = numberOf('Sync failure limit', /^(\d+) failed runs in a row/);
 

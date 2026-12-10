@@ -7,6 +7,7 @@ import { FieldValue, type Firestore, getFirestore } from 'firebase-admin/firesto
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import parameters from '../../docs/parameters.md?raw';
 import { DOC_SYNC_ACCOUNT } from './service-accounts.ts';
+import { type Enqueue, syncQueue } from './sync/enqueue.ts';
 
 type Permission = { type?: string; role?: string; emailAddress?: string };
 type PermissionPage = { nextPageToken?: string; permissions?: Permission[] };
@@ -128,16 +129,27 @@ const editableTitle = async (drive: Drive, docId: string, token: string, email: 
 };
 
 export const createLinkDoc =
-  ({ db, drive }: { db: Firestore; drive: Drive }): ((caller: Caller | undefined, data: unknown) => Promise<{ sourceId: string }>) =>
+  ({
+    db,
+    drive,
+    enqueue,
+  }: {
+    db: Firestore;
+    drive: Drive;
+    enqueue: Enqueue;
+  }): ((caller: Caller | undefined, data: unknown) => Promise<{ sourceId: string }>) =>
   async (caller, data) => {
     if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
     const input = inputOf(data);
     if (input === undefined) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
     const email = emailOf(caller);
-    if (serviceStateOf(await readConfig(db)) === 'hardStop') throw new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
+    const state = serviceStateOf(await readConfig(db));
+    if (state === 'hardStop') throw new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
     const { docId, token } = input;
     const title = await editableTitle(drive, docId, token, email);
-    return { sourceId: await writeDocLink(db, caller.uid, docId, title) };
+    const sourceId = await writeDocLink(db, caller.uid, docId, title);
+    if (state === 'normal') await enqueue({ uid: caller.uid, sourceId, trigger: 'link' }).catch(() => undefined);
+    return { sourceId };
   };
 
 let handler: ReturnType<typeof createLinkDoc> | undefined;
@@ -151,7 +163,7 @@ export const linkDoc = onCall(
     enforceAppCheck: true,
   },
   (request) => {
-    handler ??= createLinkDoc({ db: getFirestore(), drive: createDrive(fetch) });
+    handler ??= createLinkDoc({ db: getFirestore(), drive: createDrive(fetch), enqueue: syncQueue() });
     return handler(request.auth, request.data);
   },
 );
