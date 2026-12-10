@@ -71,7 +71,7 @@ export const clientError = onCall(
     timeoutSeconds: 10,
     maxInstances: 2,
     serviceAccount: RUNTIME_ACCOUNT,
-    enforceAppCheck: false,
+    enforceAppCheck: true,
   },
   (request) => sink(request.auth?.uid, request.data),
 );

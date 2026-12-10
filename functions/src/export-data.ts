@@ -104,7 +104,7 @@ export const exportData = onCall(
     timeoutSeconds: 60,
     maxInstances: 2,
     serviceAccount: RUNTIME_ACCOUNT,
-    enforceAppCheck: false,
+    enforceAppCheck: true,
   },
   (request) => {
     handler ??= createExportData({ db: getFirestore(), auth: getAuth(), now: Date.now });

@@ -1,15 +1,8 @@
 import { write } from 'firebase-functions/logger';
-import { onCall } from 'firebase-functions/v2/https';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createClientErrorSink } from './client-error.ts';
 
 vi.mock('firebase-functions/logger', () => ({ write: vi.fn() }));
-vi.mock('firebase-functions/v2/https', async (importOriginal) => {
-  const original = await importOriginal<typeof import('firebase-functions/v2/https')>();
-  return { ...original, onCall: vi.fn(original.onCall) };
-});
-
-const onCallCalls = [...vi.mocked(onCall).mock.calls];
 
 const payload = { name: 'TypeError', frames: ['    at f (https://x/app.js:1:2)'], route: '/lesson/L01', version: '0.2.0' };
 
@@ -83,8 +76,4 @@ test('does not cache a failed read', async () => {
   await report('uid-1', payload);
   expect(readConfig).toHaveBeenCalledTimes(2);
   expect(write).toHaveBeenCalledOnce();
-});
-
-test('the callable does not enforce App Check', () => {
-  expect(onCallCalls).toContainEqual([expect.objectContaining({ enforceAppCheck: false }), expect.any(Function)]);
 });

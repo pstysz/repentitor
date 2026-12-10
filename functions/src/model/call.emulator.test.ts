@@ -185,7 +185,7 @@ describe('modelCallable', () => {
       region: FUNCTIONS_REGION,
       timeoutSeconds: 300,
       maxInstances: 2,
-      enforceAppCheck: false,
+      enforceAppCheck: true,
       secrets: [expect.objectContaining({ name: 'ANTHROPIC_API_KEY' })],
     });
     expect((options.serviceAccount as Expression<string>).toCEL()).toBe('functions-runtime@{{ params.PROJECT_ID }}.iam.gserviceaccount.com');
