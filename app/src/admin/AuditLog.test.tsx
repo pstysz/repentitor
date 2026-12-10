@@ -157,6 +157,32 @@ test('Show older is disabled while it loads', async () => {
   expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
 });
 
+test('Show older shows a spinner while it loads', async () => {
+  let release: (page: AuditPage) => void = () => undefined;
+  const port: AdminPort = {
+    auditLog: vi
+      .fn()
+      .mockResolvedValueOnce(first)
+      .mockReturnValueOnce(new Promise<AuditPage>((resolve) => (release = resolve))),
+  };
+  open(port);
+  await view().findByRole('list');
+  const button = (): HTMLElement => screen.getByRole('button', { name: 'Show older' });
+  expect(button().querySelector('[aria-hidden="true"]')).toBeNull();
+  await userEvent.click(button());
+  expect(button().getAttribute('aria-busy')).toBe('true');
+  expect(button().querySelector('[aria-hidden="true"]')).not.toBeNull();
+  await act(async () => release(second));
+});
+
+test('focus moves to the first new entry after Show older', async () => {
+  open(pages(first, second));
+  await view().findByRole('list');
+  await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+  await screen.findByText('deleteAccount');
+  expect(document.activeElement).toBe(rows()[3]);
+});
+
 test('a failed older page keeps the list and shows the error', async () => {
   const port: AdminPort = { auditLog: vi.fn().mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline')) };
   open(port);

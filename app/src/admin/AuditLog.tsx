@@ -1,11 +1,11 @@
 import type { AuditResult } from '@repentitor/core/store/audit-log';
-import { type JSX, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type JSX, type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { CheckIcon, OfflineIcon } from '../nav/icons.tsx';
-import { textButton } from '../theme/button.css.ts';
+import { spinner, textButton } from '../theme/button.css.ts';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
 import { useAdminPort } from './AdminData.tsx';
@@ -65,11 +65,11 @@ function ResultChip({ result }: { result: AuditResult }): JSX.Element {
   );
 }
 
-function Entry({ row, format }: { row: AuditRow; format: Intl.DateTimeFormat }): JSX.Element {
+function Entry({ row, format, focusRef }: { row: AuditRow; format: Intl.DateTimeFormat; focusRef?: Ref<HTMLLIElement> | undefined }): JSX.Element {
   const t = useT();
   const pairs = Object.entries(row.details);
   return (
-    <li className={styles.row}>
+    <li className={styles.row} ref={focusRef} tabIndex={focusRef === undefined ? undefined : -1}>
       <span className={`${library.title} ${styles.action}`}>{row.action}</span>
       <span className={styles.chips}>
         <span className={styles.actor}>{t(`admin.audit.actor.${row.actor}`)}</span>
@@ -111,6 +111,8 @@ export function AuditLog(): JSX.Element | null {
   const online = useOnline();
   const [loaded, setLoaded] = useState<AuditPage | 'failed' | null>(null);
   const [older, setOlder] = useState<Older>('idle');
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const focusTarget = useRef<HTMLLIElement>(null);
   const format = useMemo(() => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone }), [language, timeZone]);
 
   useEffect(() => {
@@ -129,6 +131,10 @@ export function AuditLog(): JSX.Element | null {
     };
   }, [port, online, loaded]);
 
+  useEffect(() => {
+    if (focusId !== null) focusTarget.current?.focus();
+  }, [focusId]);
+
   async function showOlder(after: Cursor): Promise<void> {
     if (port === undefined) return;
     setOlder('busy');
@@ -137,6 +143,7 @@ export function AuditLog(): JSX.Element | null {
       setLoaded((current) =>
         current === null || current === 'failed' ? current : { entries: [...current.entries, ...page.entries], next: page.next },
       );
+      setFocusId(page.entries[0]?.id ?? null);
       setOlder('idle');
     } catch {
       setOlder('failed');
@@ -162,7 +169,7 @@ export function AuditLog(): JSX.Element | null {
       </div>
       <ul className={styles.list}>
         {loaded.entries.map((row) => (
-          <Entry key={row.id} row={row} format={format} />
+          <Entry key={row.id} row={row} format={format} focusRef={row.id === focusId ? focusTarget : undefined} />
         ))}
       </ul>
       {(next !== null || older === 'failed') && (
@@ -171,11 +178,12 @@ export function AuditLog(): JSX.Element | null {
           {next !== null && (
             <button
               type="button"
-              className={textButton}
+              className={`${textButton} ${styles.older}`}
               disabled={!online || older === 'busy'}
               aria-busy={older === 'busy' ? true : undefined}
               onClick={() => void showOlder(next)}
             >
+              {older === 'busy' && <span className={spinner} aria-hidden="true" />}
               {t('admin.audit.older')}
             </button>
           )}

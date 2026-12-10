@@ -1,6 +1,6 @@
 import { style, styleVariants } from '@vanilla-extract/css';
 import { chip } from '../lessons/chip.css.ts';
-import { controlBorder, hairline } from '../theme/constants.ts';
+import { controlBorder, googleGap, hairline, listRowMin } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
@@ -45,6 +45,7 @@ export const row = style({
   display: 'grid',
   rowGap: vars.space['space-1'],
   boxSizing: 'border-box',
+  minHeight: listRowMin,
   padding: `${vars.space['space-3']} ${vars.space['space-2']} ${vars.space['space-3']} ${vars.space['space-1']}`,
   borderBottom: `${hairline} solid ${vars.color.rule}`,
   color: vars.color.ink,
@@ -78,10 +79,16 @@ export const actor = style([chip.plain, cell(3)]);
 
 const resultBox = { gap: vars.space['space-1'], ...cell(5) } as const;
 
+const failedBox = style({
+  '@media': {
+    [wide]: { maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' },
+  },
+});
+
 export const result = styleVariants({
   ok: [chip.ok, resultBox],
   pending: [chip.plain, resultBox],
-  failed: [chip.bad, resultBox],
+  failed: [chip.bad, resultBox, failedBox],
 });
 
 export const details = style({
@@ -105,3 +112,5 @@ export const more = style({
   gap: vars.space['space-2'],
   marginTop: vars.space['space-3'],
 });
+
+export const older = style({ columnGap: googleGap });

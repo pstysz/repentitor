@@ -1,5 +1,5 @@
 import { Tabs } from '@base-ui/react/tabs';
-import { type JSX, useState } from 'react';
+import { type JSX, useEffect, useRef, useState } from 'react';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
@@ -18,18 +18,19 @@ export function Admin(): JSX.Element {
   const t = useT();
   const online = useOnline();
   const [selected, setSelected] = useState<Tab>('audit');
+  const selectedTab = useRef<HTMLElement>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the scroll follows the selected tab
+  useEffect(() => {
+    selectedTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [selected]);
 
   return (
     <ViewFrame title={t('view.admin.title')} back="/profile" wide>
       <Tabs.Root value={selected} onValueChange={(value: Tab) => setSelected(value)}>
         <Tabs.List className={lesson.tabs}>
           {TABS.map((tab) => (
-            <Tabs.Tab
-              key={tab}
-              value={tab}
-              className={lesson.tab}
-              onClick={(event) => event.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })}
-            >
+            <Tabs.Tab key={tab} value={tab} className={lesson.tab} ref={tab === selected ? selectedTab : undefined}>
               {t(`admin.tab.${tab}`)}
             </Tabs.Tab>
           ))}

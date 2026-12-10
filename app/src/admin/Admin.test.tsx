@@ -73,6 +73,13 @@ test('a tap on a tab scrolls it into view', async () => {
   expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole('tab', { name: 'Controls' }));
 });
 
+test('the Audit log tab is scrolled into view on mount', async () => {
+  const scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
+  await open();
+  expect(scrollIntoView.mock.contexts).toContain(screen.getByRole('tab', { name: 'Audit log' }));
+});
+
 test('the view uses the wide column', async () => {
   await open();
   expect(document.getElementsByClassName(frame.columnWide)).toHaveLength(1);
