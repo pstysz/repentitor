@@ -1,0 +1,246 @@
+import { type SyncTask, syncTaskSchema } from '@repentitor/core/platform/sync-task';
+import { dayKey } from '@repentitor/core/stats/flush';
+import { learnerSchema } from '@repentitor/core/store/learner';
+import { type Limits, type ModelPricesConfig, modelSettingsOf, serviceStateOf } from '@repentitor/core/store/platform-config';
+import type { BatchesApi } from '@repentitor/pipeline/batch';
+import type { MessagesApi, TokenUsage } from '@repentitor/pipeline/client';
+import { cost, maxCost } from '@repentitor/pipeline/cost';
+import type { CostGuard } from '@repentitor/pipeline/guard';
+import type { PipelineSettings } from '@repentitor/pipeline/models';
+import { runPath } from '@repentitor/pipeline/path';
+import type { ModelPrices } from '@repentitor/pipeline/prices';
+import { toProfile } from '@repentitor/pipeline/request';
+import { type BatchRecord, isFirstImport, planRun, type RunReport, type RunResult, type SourceState } from '@repentitor/pipeline/run';
+import type { ReadDoc } from '../grant/read-doc.ts';
+import { type LogWrite, logModelCall, type ModelCallLine } from '../model/log.ts';
+import { type DocRead, docRead } from './doc-read.ts';
+import { logSyncDocFailed, logSyncError, logSyncRun, logSyncSkipped, type SyncRunLine } from './log.ts';
+import { type Lease, type Outcome, prepareState, type RunKey, type Store } from './write.ts';
+
+export type SyncRunDeps = {
+  store: (key: RunKey) => Store;
+  learner: (uid: string) => Promise<unknown>;
+  sourceExists: (uid: string, sourceId: string) => Promise<boolean>;
+  config: () => Promise<unknown>;
+  timezone: (uid: string) => Promise<string | undefined>;
+  isAdmin: (uid: string) => Promise<boolean>;
+  readDoc: (uid: string, docId: string) => Promise<ReadDoc>;
+  guard: (options: { limits: Limits; admin: boolean }) => CostGuard;
+  messages: () => MessagesApi;
+  batches: () => BatchesApi;
+  settings: PipelineSettings;
+  prompt: { version: number; body: string };
+  timeoutMs: number;
+  marginMs: number;
+  now: () => number;
+  wait: (ms: number) => Promise<void>;
+  newRunId: () => string;
+  write?: LogWrite;
+};
+
+type Ids = Pick<SyncTask, 'uid' | 'sourceId' | 'trigger'> & { runId: string };
+type Taken = Extract<Lease, { kind: 'taken' }>;
+type Leased = { deps: SyncRunDeps; ids: Ids; store: Store; lease: Taken; learner: unknown; config: unknown; start: number };
+type DocFailure = Extract<DocRead, { ok: false }>['failure'] | { case: 'readError' };
+
+const NO_USAGE: TokenUsage = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, thinking: null };
+
+const tokensOf = ({ input, output, thinking, cacheWrite, cacheRead }: TokenUsage) => ({
+  inputTokens: input,
+  outputTokens: output,
+  thinkingTokens: thinking,
+  cacheWriteTokens: cacheWrite,
+  cacheReadTokens: cacheRead,
+});
+
+const pricesFrom =
+  (prices: Record<string, ModelPricesConfig>) =>
+  (model: string): ModelPrices => {
+    const found = Object.hasOwn(prices, model) ? prices[model] : undefined;
+    if (found === undefined) throw new Error(`the model ${model} has no prices`);
+    return found;
+  };
+
+const quiet = (report: RunReport): boolean =>
+  report.stopped !== true && [report.sent, report.written, report.failures, report.held, report.inOtherSource].every((ids) => ids.length === 0);
+
+const outcomeOf = (result: RunResult): Outcome => {
+  if (!result.ok) {
+    if ('error' in result) return { result: 'failed', cause: 'pipeline' };
+    return 'remaining' in result ? { result: 'limited' } : { result: 'waiting' };
+  }
+  if (result.report.batchOpen !== undefined) return { result: 'waiting' };
+  return quiet(result.report) ? { result: 'noChanges' } : { result: 'ok' };
+};
+
+const batchStateOf = (state: SourceState, report?: RunReport): SyncRunLine['batch'] => {
+  if (state.batch !== undefined) return 'open';
+  return report?.batch === undefined ? 'none' : 'collected';
+};
+
+const countsOf = (report: RunReport, taken: readonly string[]): Record<string, number> => ({
+  sent: report.sent.length,
+  written: report.written.filter((id) => !taken.includes(id)).length,
+  unchanged: report.unchanged.length,
+  empty: report.empty.length,
+  notImported: report.notImported.length,
+  held: report.held.length,
+  short: report.short.length,
+  inOtherSource: report.inOtherSource.length + taken.length,
+  failures: report.failures.length,
+});
+
+const docFailed = async ({ deps, ids, store, lease, start }: Leased, failure: DocFailure): Promise<void> => {
+  const { write } = deps;
+  if (failure.case !== 'duplicateHeadings')
+    logSyncDocFailed({ ...ids, case: failure.case, ...('status' in failure ? { status: failure.status } : {}) }, write);
+  if (!(await store.fail(failure.case))) return;
+  const { state } = lease;
+  logSyncRun(
+    {
+      ...ids,
+      result: 'failed',
+      cause: failure.case,
+      firstImport: isFirstImport(state),
+      counts: {},
+      sent: [],
+      batch: batchStateOf(state),
+      durationMs: deps.now() - start,
+    },
+    write,
+  );
+};
+
+const changedIds = async (doc: Extract<DocRead, { ok: true }>['doc'], state: SourceState, settings: PipelineSettings): Promise<string[]> => {
+  const plan = await planRun(doc, state, settings);
+  const planned = plan.send.filter(({ change }) => change === 'changed').map(({ section }) => section.id);
+  const batched = Object.entries(state.batch?.sections ?? {}).flatMap(([id, { change }]) => (change === 'changed' ? [id] : []));
+  return [...new Set([...planned, ...batched])];
+};
+
+const sync = async (leased: Leased): Promise<void> => {
+  const { deps, ids, store, lease, start } = leased;
+  const { uid } = ids;
+  const { settings, prompt, write } = deps;
+  const others = await store.otherSources();
+  if (lease.docId === undefined) return docFailed(leased, { case: 'readError' });
+  const read = docRead(await deps.readDoc(uid, lease.docId));
+  if (!read.ok) return docFailed(leased, read.failure);
+  const state: SourceState = { ...lease.state, sections: prepareState(lease.state.sections, others, read.ids) };
+  const stored = await store.storedLessons(await changedIds(read.doc, state, settings));
+  const profile = toProfile(learnerSchema.parse(leased.learner));
+  const timeZone = await deps.timezone(uid);
+  if (timeZone === undefined) throw new Error('the account has no timezone');
+  const { prices, batchFactor, limits } = modelSettingsOf(leased.config);
+  const guard = deps.guard({ limits, admin: await deps.isAdmin(uid) });
+  const pricesOf = pricesFrom(prices);
+  const deadline = start + deps.timeoutMs - deps.marginMs;
+  const messages = deps.messages();
+  const line = { uid, taskClass: 'lesson', effort: settings.effort } as const;
+  let record: BatchRecord | undefined = state.batch;
+  const result = await runPath({
+    trigger: ids.trigger,
+    doc: read.doc,
+    state,
+    settings,
+    prompt,
+    profile,
+    date: dayKey(start, timeZone),
+    runId: ids.runId,
+    learner: uid,
+    previous: (sectionId) => stored.get(sectionId),
+    single: {
+      messages,
+      guard,
+      maxCost: (model, promptTokens, maxTokens) => maxCost(pricesOf(model), promptTokens, maxTokens),
+      cost: (model, usage) => cost(pricesOf(model), tokensOf(usage)),
+      deadline,
+      onCall: ({ model, usage, actual, durationMs, result }) =>
+        logModelCall({ ...line, model, promptVersion: prompt.version, ...tokensOf(usage ?? NO_USAGE), durationMs, costUsd: actual, result }, write),
+    },
+    batch: {
+      messages,
+      batches: deps.batches(),
+      guard,
+      pricesOf,
+      batchFactor,
+      now: deps.now,
+      wait: deps.wait,
+      deadline,
+      save: async (saved) => {
+        await store.save(saved);
+        record = saved.batch;
+      },
+    },
+  });
+  const { report } = result;
+  for (const entry of report.batch?.results ?? []) {
+    const callResult: ModelCallLine['result'] = entry.kind === 'lesson' ? 'ok' : entry.kind;
+    logModelCall(
+      {
+        ...line,
+        model: record?.model ?? settings.model,
+        promptVersion: record?.promptVersion ?? prompt.version,
+        ...tokensOf(entry.usage ?? NO_USAGE),
+        durationMs: report.batch?.runTimeMs ?? 0,
+        costUsd: entry.cost,
+        result: callResult,
+      },
+      write,
+    );
+  }
+  const outcome = outcomeOf(result);
+  const finished = await store.finish({
+    state: result.state,
+    leased: lease.state.sections,
+    lessons: result.lessons,
+    title: read.title,
+    docIds: read.ids,
+    outcome,
+  });
+  if (finished === false) return;
+  logSyncRun(
+    {
+      ...ids,
+      result: finished.result,
+      ...(outcome.result === 'failed' ? { cause: outcome.cause } : {}),
+      firstImport: report.firstImport,
+      counts: countsOf(report, finished.taken),
+      sent: report.sent,
+      batch: batchStateOf(result.state, report),
+      durationMs: deps.now() - start,
+    },
+    write,
+  );
+};
+
+export const createSyncRun =
+  (deps: SyncRunDeps) =>
+  async (data: unknown): Promise<void> => {
+    const { write } = deps;
+    const start = deps.now();
+    const parsed = syncTaskSchema.safeParse(data);
+    if (!parsed.success) {
+      logSyncError({ error: parsed.error }, write);
+      return;
+    }
+    const { uid, sourceId, trigger } = parsed.data;
+    const ids: Ids = { uid, sourceId, trigger, runId: deps.newRunId() };
+    const skip = (reason: Parameters<typeof logSyncSkipped>[0]['reason']): void => logSyncSkipped({ uid, sourceId, trigger, reason }, write);
+    let leased: Store | undefined;
+    try {
+      const learner = await deps.learner(uid);
+      if (learner === undefined) return skip('noLearner');
+      if (!(await deps.sourceExists(uid, sourceId))) return skip('noSource');
+      const config = await deps.config();
+      if (serviceStateOf(config) !== 'normal') return skip('serviceState');
+      const store = deps.store(ids);
+      const lease = await store.takeLease(start, deps.timeoutMs);
+      if (lease.kind !== 'taken') return skip(lease.kind);
+      leased = store;
+      await sync({ deps, ids, store, lease, learner, config, start });
+    } catch (error) {
+      await leased?.fail('error').catch(() => false);
+      logSyncError({ ...ids, error }, write);
+    }
+  };

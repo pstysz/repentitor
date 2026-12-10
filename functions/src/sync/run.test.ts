@@ -1,0 +1,573 @@
+import type { docs_v1 } from '@googleapis/docs';
+import { hashSection } from '@repentitor/core/lesson/hash';
+import { type Lesson, lessonSchema } from '@repentitor/core/lesson/schema';
+import { type Limits, type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
+import type { BatchesApi } from '@repentitor/pipeline/batch';
+import type { buildParams, CallOutcome, MessagesApi, readUsage } from '@repentitor/pipeline/client';
+import type { ActualCost, CostGuard, ReserveCall } from '@repentitor/pipeline/guard';
+import type { PipelineSettings } from '@repentitor/pipeline/models';
+import type { BatchRecord, SourceState } from '@repentitor/pipeline/run';
+import type { LogEntry } from 'firebase-functions/logger';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
+import type { ReadDoc } from '../grant/read-doc.ts';
+import { createSyncRun, type SyncRunDeps } from './run.ts';
+import type { Lease, Store } from './write.ts';
+
+type Usage = Parameters<typeof readUsage>[0];
+type Message = Extract<CallOutcome, { ok: true }>['message'];
+type Params = ReturnType<typeof buildParams>;
+
+const MODEL = 'claude-sonnet-5-5';
+const START = Date.parse('2026-12-10T00:30:00+01:00');
+const TIMEOUT_MS = 1_800_000;
+const MARGIN_MS = 60_000;
+const CALL_TIMEOUT_MS = 300_000;
+const TASK = { uid: 'learner-1', sourceId: 'source-1', trigger: 'refresh' } as const;
+const RUN_ID = 'run-1';
+const IDS = { ...TASK, runId: RUN_ID };
+const LESSON = lessonSchema.parse(lessonSeed);
+const PRICES = { input: 3, output: 15, cacheWrite5m: 3.75, cacheRead: 0.3 };
+
+const SETTINGS: PipelineSettings = {
+  allowlist: [MODEL],
+  model: MODEL,
+  effort: 'medium',
+  maxTokens: 32000,
+  firstImportSize: 2,
+  callTimeoutMs: CALL_TIMEOUT_MS,
+  pendingBatchLifetimeMs: 90_000_000,
+  resultRetentionMs: 2_505_600_000,
+  shortSectionThreshold: 0,
+};
+
+const LIMITS: Limits = {
+  dailyRequests: 200,
+  monthCost: 4,
+  burstPerMinute: 10,
+  weekOneCost: 1,
+  weekOneDays: 7,
+  learnerShare: 40,
+  callTimeoutMs: CALL_TIMEOUT_MS,
+};
+
+const CONFIG: { serviceState: string } & ModelSettings = {
+  serviceState: 'normal',
+  prices: { [MODEL]: PRICES, 'claude-opus-5-5': PRICES },
+  batchFactor: 0.5,
+  limits: LIMITS,
+  taskClasses: Object.fromEntries(
+    TASK_CLASSES.map((name) => [name, { model: MODEL, effort: 'low', maxTokens: 2048 }]),
+  ) as ModelSettings['taskClasses'],
+};
+
+const LEARNER = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['music'], openReports: 1, reportSeq: 3 };
+
+const LINES = ['# Lesson 1', 'apple', '# Lesson 2', 'banana', '# Lesson 3', 'cherry'];
+const CHANGED = ['# Lesson 1', 'apple', '# Lesson 2', 'blueberry', '# Lesson 3', 'cranberry'];
+
+const documentOf = (lines: string[]): docs_v1.Schema$Document => ({
+  title: 'Notes 2026',
+  body: {
+    content: lines.map((line) => ({
+      paragraph: { elements: [{ textRun: { content: `${line}\n`, textStyle: {} } }], paragraphStyle: {} },
+    })),
+  },
+});
+
+const storedState = async (): Promise<SourceState> => {
+  const texts = { L01: '# Lesson 1\napple', L02: '# Lesson 2\nbanana', L03: '# Lesson 3\ncherry' };
+  const sections: SourceState['sections'] = {};
+  for (const [id, text] of Object.entries(texts)) sections[id] = { hash: await hashSection(text) };
+  return { sections };
+};
+
+const usage = (): Usage => ({
+  cache_creation: null,
+  cache_creation_input_tokens: 2000,
+  cache_read_input_tokens: 3000,
+  inference_geo: null,
+  input_tokens: 10,
+  output_tokens: 500,
+  output_tokens_details: { thinking_tokens: 300 },
+  server_tool_use: null,
+  service_tier: 'standard',
+  speed: null,
+});
+
+const message = (): Message =>
+  ({
+    id: 'msg_1',
+    type: 'message',
+    role: 'assistant',
+    content: [{ type: 'text', text: JSON.stringify(lessonSeed) }],
+    stop_reason: 'end_turn',
+    stop_details: null,
+    usage: usage(),
+  }) as unknown as Message;
+
+const succeeded = (custom_id: string) => ({ custom_id, result: { type: 'succeeded', message: message() } });
+
+type Options = {
+  lease?: Lease;
+  read?: ReadDoc | (() => Promise<ReadDoc>);
+  learner?: unknown;
+  sourceExists?: boolean;
+  config?: unknown;
+  admin?: boolean;
+  others?: SourceState['sections'][];
+  stored?: Record<string, Lesson>;
+  statuses?: ('in_progress' | 'ended')[];
+  refuse?: boolean;
+  reserveError?: Error;
+  onStream?: () => void;
+  finish?: Awaited<ReturnType<Store['finish']>>;
+};
+
+const harness = async (options: Options = {}) => {
+  const state = await storedState();
+  const lease: Lease = options.lease ?? { kind: 'taken', docId: 'doc-1', state };
+  const writes: LogEntry[] = [];
+  const store = {
+    takeLease: vi.fn(async (_at: number, _timeoutMs: number) => lease),
+    otherSources: vi.fn(async () => options.others ?? []),
+    storedLessons: vi.fn(async (ids: readonly string[]) => {
+      const stored = options.stored ?? { L02: LESSON, L03: LESSON };
+      return new Map(ids.flatMap((id) => (stored[id] === undefined ? [] : [[id, { lesson: stored[id] }] as const])));
+    }),
+    save: vi.fn(async (_state: SourceState) => undefined),
+    finish: vi.fn(async (input: Parameters<Store['finish']>[0]) => options.finish ?? { result: input.outcome.result, taken: [] }),
+    fail: vi.fn(async (_cause: Parameters<Store['fail']>[0]) => true),
+  } satisfies Store;
+  const reserves: ReserveCall[] = [];
+  const settles: ActualCost[][] = [];
+  const guard: CostGuard = {
+    callTimeoutMs: CALL_TIMEOUT_MS,
+    reserve: async (call) => {
+      if (options.reserveError !== undefined) throw options.reserveError;
+      reserves.push(call);
+      return options.refuse === true ? { ok: false, remaining: 0.5 } : { ok: true };
+    },
+    settle: async ({ costs }) => {
+      settles.push([...costs]);
+    },
+  };
+  const streams: Params[] = [];
+  const messages = {
+    countTokens: vi.fn(async () => ({ input_tokens: 1234 })),
+    stream: vi.fn((params: Params) => {
+      streams.push(params);
+      options.onStream?.();
+      return { finalMessage: async () => message(), on: () => undefined, currentMessage: undefined };
+    }),
+  } as unknown as MessagesApi;
+  const statuses = [...(options.statuses ?? [])];
+  let submitted: string[] = [];
+  const batches = {
+    create: vi.fn(async (body: { requests: { custom_id: string }[] }) => {
+      submitted = body.requests.map(({ custom_id }) => custom_id);
+      return { id: 'msgbatch_1' };
+    }),
+    retrieve: vi.fn(async () => {
+      const status = statuses.shift() ?? 'in_progress';
+      return {
+        id: 'msgbatch_1',
+        processing_status: status,
+        created_at: '2026-12-10T00:30:00+01:00',
+        ended_at: status === 'ended' ? '2026-12-10T00:42:00+01:00' : null,
+      };
+    }),
+    results: vi.fn(async () =>
+      (async function* () {
+        yield* submitted.map(succeeded);
+      })(),
+    ),
+  };
+  const read = options.read ?? { document: documentOf(CHANGED) };
+  const guardOptions: { limits: Limits; admin: boolean }[] = [];
+  const wait = vi.fn(async (ms: number) => {
+    vi.setSystemTime(Date.now() + ms);
+  });
+  const deps: SyncRunDeps = {
+    store: vi.fn(() => store),
+    learner: async () => ('learner' in options ? options.learner : LEARNER),
+    sourceExists: async () => options.sourceExists ?? true,
+    config: async () => ('config' in options ? options.config : CONFIG),
+    timezone: async () => 'Europe/Berlin',
+    isAdmin: async () => options.admin ?? false,
+    readDoc: vi.fn(typeof read === 'function' ? read : async () => read),
+    guard: (chosen) => {
+      guardOptions.push(chosen);
+      return guard;
+    },
+    messages: () => messages,
+    batches: () => {
+      submitted = Object.keys(lease.kind === 'taken' ? (lease.state.batch?.sections ?? {}) : {});
+      return batches as unknown as BatchesApi;
+    },
+    settings: SETTINGS,
+    prompt: { version: 5, body: 'Build the lesson.' },
+    timeoutMs: TIMEOUT_MS,
+    marginMs: MARGIN_MS,
+    now: () => Date.now(),
+    wait,
+    newRunId: () => RUN_ID,
+    write: (entry) => {
+      writes.push(entry);
+    },
+  };
+  const lines = (name: string) => writes.filter((entry) => entry.message === name);
+  return { deps, store, guardOptions, reserves, settles, streams, batches, wait, lines, writes, run: createSyncRun(deps) };
+};
+
+const recordOf = (patch: Partial<BatchRecord> = {}): BatchRecord => ({
+  runId: 'run-0',
+  model: 'claude-opus-5-5',
+  promptVersion: 4,
+  submittedAt: new Date(START).toISOString(),
+  sections: { L02: { hash: 'h2', fields: { id: 'L02', kind: 'lesson', number: 2, title: 'Lesson 2', order: 2 }, change: 'changed' } },
+  ...patch,
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(START);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('payload and exits', () => {
+  test('an invalid payload writes one syncError line without ids and ends', async () => {
+    const h = await harness();
+    await h.run({ ...TASK, trigger: 'manual' });
+    expect(h.writes).toHaveLength(1);
+    expect(h.writes[0]).toMatchObject({ severity: 'ERROR', message: 'syncError' });
+    expect(Object.keys(h.writes[0] ?? {})).not.toContain('uid');
+    expect(h.deps.store).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['noLearner', { learner: undefined }],
+    ['noSource', { sourceExists: false }],
+    ['serviceState', { config: { ...CONFIG, serviceState: 'maintenance' } }],
+    ['leased', { lease: { kind: 'leased' } }],
+    ['noSource', { lease: { kind: 'noSource' } }],
+  ] as const)('exits with %s and reads no Doc and no stored lesson', async (reason, options) => {
+    const h = await harness(options);
+    await h.run(TASK);
+    expect(h.writes).toStrictEqual([{ severity: 'INFO', message: 'syncSkipped', ...TASK, reason }]);
+    expect(h.deps.readDoc).not.toHaveBeenCalled();
+    expect(h.store.storedLessons).not.toHaveBeenCalled();
+    expect(h.store.fail).not.toHaveBeenCalled();
+  });
+
+  test('the lease uses the run start and the task timeout', async () => {
+    const h = await harness({ read: { document: documentOf(LINES) } });
+    await h.run(TASK);
+    expect(h.deps.store).toHaveBeenCalledWith(IDS);
+    expect(h.store.takeLease).toHaveBeenCalledWith(START, TIMEOUT_MS);
+  });
+});
+
+describe('Doc read', () => {
+  test.each([
+    ['readError', { status: 403 }, 403],
+    ['emptyBody', { document: documentOf([' ']) }, undefined],
+    ['noSections', { document: documentOf(['just text']) }, undefined],
+  ] as const)('%s records failed with its cause and writes one syncDocFailed line', async (cause, read, status) => {
+    const h = await harness({ read });
+    await h.run(TASK);
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith(cause);
+    expect(h.lines('syncDocFailed')).toStrictEqual([
+      { severity: 'WARNING', message: 'syncDocFailed', ...IDS, case: cause, ...(status === undefined ? {} : { status }) },
+    ]);
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'failed', cause, sent: [], batch: 'none' }]);
+    expect(h.store.finish).not.toHaveBeenCalled();
+  });
+
+  test('duplicateHeadings records failed and writes no syncDocFailed line', async () => {
+    const h = await harness({ read: { document: documentOf(['# Lesson 1', 'a', '# Lesson 1', 'b']) } });
+    await h.run(TASK);
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('duplicateHeadings');
+    expect(h.lines('syncDocFailed')).toStrictEqual([]);
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'failed', cause: 'duplicateHeadings' }]);
+  });
+
+  test('a source without a docId records readError without a status and reads no Doc', async () => {
+    const h = await harness({ lease: { kind: 'taken', docId: undefined, state: await storedState() } });
+    await h.run(TASK);
+    expect(h.deps.readDoc).not.toHaveBeenCalled();
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError');
+    expect(h.lines('syncDocFailed')).toStrictEqual([{ severity: 'WARNING', message: 'syncDocFailed', ...IDS, case: 'readError' }]);
+  });
+
+  test('a lost lease at the failure write writes no syncRun line', async () => {
+    const h = await harness({ read: { status: 404 } });
+    h.store.fail.mockResolvedValueOnce(false);
+    await h.run(TASK);
+    expect(h.lines('syncDocFailed')).toHaveLength(1);
+    expect(h.lines('syncRun')).toStrictEqual([]);
+  });
+});
+
+describe('a thrown error', () => {
+  test('after the lease records failed with error, writes one syncError line without the message and resolves', async () => {
+    const h = await harness({
+      read: async () => {
+        throw new TypeError('Anna wrote secret text');
+      },
+    });
+    await expect(h.run(TASK)).resolves.toBeUndefined();
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error');
+    const errors = h.lines('syncError');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ ...IDS, errorName: 'TypeError' });
+    expect(JSON.stringify(h.writes)).not.toContain('secret text');
+    expect(h.lines('syncRun')).toStrictEqual([]);
+  });
+
+  test('before the lease writes one syncError line and no failure record', async () => {
+    const h = await harness();
+    h.deps.learner = async () => {
+      throw new Error('unavailable');
+    };
+    await expect(createSyncRun(h.deps)(TASK)).resolves.toBeUndefined();
+    expect(h.lines('syncError')).toHaveLength(1);
+    expect(h.store.fail).not.toHaveBeenCalled();
+  });
+
+  test('a failing failure record still writes the syncError line and resolves', async () => {
+    const h = await harness({
+      read: async () => {
+        throw new Error('read');
+      },
+    });
+    h.store.fail.mockRejectedValueOnce(new Error('write'));
+    await expect(h.run(TASK)).resolves.toBeUndefined();
+    expect(h.lines('syncError')).toHaveLength(1);
+  });
+
+  test('a throw of the save port records failed with error', async () => {
+    const stale = recordOf({ submittedAt: new Date(START - SETTINGS.pendingBatchLifetimeMs - 1).toISOString() });
+    const h = await harness({ lease: { kind: 'taken', docId: 'doc-1', state: { ...(await storedState()), batch: stale } } });
+    h.store.save.mockRejectedValueOnce(new Error('the source holds no lease'));
+    await h.run({ ...TASK, trigger: 'schedule' });
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error');
+    expect(h.store.finish).not.toHaveBeenCalled();
+  });
+});
+
+describe('the deadline', () => {
+  test.each([
+    [1_440_000, ['L02', 'L03']],
+    [1_440_001, ['L02']],
+  ])('a single call starts only while the call timeout fits before start + 1,800 s - 60 s (first call ends at +%i ms)', async (end, sent) => {
+    const h = await harness({ onStream: () => vi.setSystemTime(START + end) });
+    await h.run(TASK);
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'ok', sent }]);
+    expect(h.store.finish.mock.calls[0]?.[0].state.sections.L03).toStrictEqual(
+      sent.includes('L03') ? { hash: expect.any(String) } : (await storedState()).sections.L03,
+    );
+  });
+
+  test('batch polling stops at start + 1,800 s - 60 s', async () => {
+    const h = await harness();
+    await h.run({ ...TASK, trigger: 'schedule' });
+    expect(h.wait).toHaveBeenCalledTimes((TIMEOUT_MS - MARGIN_MS) / 60_000);
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'waiting', batch: 'open', sent: ['L02', 'L03'] }]);
+  });
+});
+
+describe('the sync result', () => {
+  test('written lessons give ok', async () => {
+    const h = await harness();
+    await h.run(TASK);
+    expect(h.store.finish.mock.calls[0]?.[0]).toMatchObject({ outcome: { result: 'ok' }, title: 'Notes 2026', docIds: ['L01', 'L02', 'L03'] });
+    expect(h.store.finish.mock.calls[0]?.[0].lessons.map(({ sectionId }) => sectionId)).toStrictEqual(['L02', 'L03']);
+    expect(h.lines('syncRun')).toStrictEqual([
+      {
+        severity: 'INFO',
+        message: 'syncRun',
+        ...IDS,
+        result: 'ok',
+        firstImport: false,
+        counts: { sent: 2, written: 2, unchanged: 1, empty: 0, notImported: 0, held: 0, short: 0, inOtherSource: 0, failures: 0 },
+        sent: ['L02', 'L03'],
+        batch: 'none',
+        durationMs: 0,
+      },
+    ]);
+  });
+
+  test('nothing changed gives noChanges', async () => {
+    const h = await harness({ read: { document: documentOf(LINES) } });
+    await h.run(TASK);
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'noChanges' });
+    expect(h.store.storedLessons).toHaveBeenCalledWith([]);
+  });
+
+  test('a held section gives ok with nothing sent', async () => {
+    const state = await storedState();
+    state.sections.L02 = { ...state.sections.L02, failures: { hash: await hashSection('# Lesson 2\nblueberry'), count: 3 } };
+    const lines = ['# Lesson 1', 'apple', '# Lesson 2', 'blueberry', '# Lesson 3', 'cherry'];
+    const h = await harness({ lease: { kind: 'taken', docId: 'doc-1', state }, read: { document: documentOf(lines) } });
+    await h.run(TASK);
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'ok' });
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'ok', sent: [], counts: { held: 1 } }]);
+  });
+
+  test('a section held by another source gives ok', async () => {
+    const h = await harness({ read: { document: documentOf([...LINES, '# Lesson 4', 'date']) }, others: [{ L04: { hash: 'other' } }] });
+    await h.run(TASK);
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'ok' });
+    expect(h.store.finish.mock.calls[0]?.[0].state.sections.L04).toStrictEqual({ inOtherSource: true });
+  });
+
+  test('a stop at the deadline before any call gives ok, not noChanges', async () => {
+    const h = await harness();
+    h.deps.timeoutMs = MARGIN_MS + CALL_TIMEOUT_MS - 1;
+    await createSyncRun(h.deps)(TASK);
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'ok' });
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'ok', sent: [] }]);
+  });
+
+  test('a refused reservation gives limited', async () => {
+    const h = await harness({ refuse: true });
+    await h.run(TASK);
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'limited' });
+  });
+
+  test('an open batch gives waiting', async () => {
+    const h = await harness();
+    await h.run({ ...TASK, trigger: 'schedule' });
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'waiting' });
+  });
+
+  test('a pending batch gives waiting', async () => {
+    const state = { ...(await storedState()), batch: recordOf() };
+    const h = await harness({ lease: { kind: 'taken', docId: 'doc-1', state } });
+    await h.run({ ...TASK, trigger: 'schedule' });
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'waiting' });
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'waiting', batch: 'open' }]);
+  });
+
+  test('a returned pipeline error gives failed with pipeline and writes no syncError line', async () => {
+    const h = await harness({ reserveError: new Error('guard down') });
+    await h.run(TASK);
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'failed', cause: 'pipeline' });
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'failed', cause: 'pipeline' }]);
+    expect(h.lines('syncError')).toStrictEqual([]);
+  });
+
+  test('the syncRun line follows the stored result and counts a section taken meanwhile as inOtherSource', async () => {
+    const h = await harness({ finish: { result: 'ok', taken: ['L03'] } });
+    await h.run(TASK);
+    expect(h.lines('syncRun')[0]).toMatchObject({ result: 'ok', counts: { written: 1, inOtherSource: 1 } });
+  });
+
+  test('a lost lease at the final write writes no syncRun line', async () => {
+    const h = await harness({ finish: false });
+    await h.run(TASK);
+    expect(h.lines('syncRun')).toStrictEqual([]);
+    expect(h.store.fail).not.toHaveBeenCalled();
+  });
+});
+
+describe('the batch state and the modelCall lines', () => {
+  test('each single call writes one modelCall line with the task class lesson', async () => {
+    const h = await harness();
+    await h.run(TASK);
+    const calls = h.lines('modelCall');
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toStrictEqual({
+      severity: 'INFO',
+      message: 'modelCall',
+      uid: TASK.uid,
+      taskClass: 'lesson',
+      model: MODEL,
+      effort: 'medium',
+      promptVersion: 5,
+      inputTokens: 10,
+      outputTokens: 500,
+      thinkingTokens: 300,
+      cacheWriteTokens: 2000,
+      cacheReadTokens: 3000,
+      durationMs: 0,
+      costUsd: (10 * 3 + 500 * 15 + 2000 * 3.75 + 3000 * 0.3) / 1e6,
+      result: 'ok',
+    });
+  });
+
+  test('a batch the run submits and collects writes collected and one modelCall line per result', async () => {
+    const h = await harness({ statuses: ['ended'] });
+    await h.run({ ...TASK, trigger: 'schedule' });
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'ok', batch: 'collected', sent: ['L02', 'L03'] }]);
+    const calls = h.lines('modelCall');
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({ taskClass: 'lesson', model: MODEL, promptVersion: 5, durationMs: 12 * 60_000, result: 'ok' });
+  });
+
+  test('a collected batch of an earlier run labels its lines with the model and prompt version of its record', async () => {
+    const state = { ...(await storedState()), batch: recordOf({ batchId: 'msgbatch_0' }) };
+    const h = await harness({ lease: { kind: 'taken', docId: 'doc-1', state }, statuses: ['ended'] });
+    await h.run({ ...TASK, trigger: 'schedule' });
+    expect(h.lines('modelCall')).toMatchObject([{ taskClass: 'lesson', model: 'claude-opus-5-5', promptVersion: 4 }]);
+    expect(h.store.storedLessons).toHaveBeenCalledWith(['L02', 'L03']);
+  });
+});
+
+describe('the request', () => {
+  test('the profile holds only the four profile fields', async () => {
+    const h = await harness();
+    await h.run(TASK);
+    const system = h.streams[0]?.system as { text: string }[];
+    expect(JSON.parse(system[1]?.text ?? '')).toStrictEqual({ firstName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['music'] });
+  });
+
+  test('the date is the day in the account timezone', async () => {
+    const h = await harness();
+    await h.run(TASK);
+    expect(JSON.stringify(h.streams[0]?.messages)).toContain('Today: 2026-12-10');
+  });
+
+  test.each([true, false])('the guard gets admin %s from the claim and the limits of the config', async (admin) => {
+    const h = await harness({ admin });
+    await h.run(TASK);
+    expect(h.guardOptions).toStrictEqual([{ limits: LIMITS, admin }]);
+  });
+
+  test('a changed seeded section sends the imported lesson as the previous JSON', async () => {
+    const imported = { ...LESSON, title: 'Imported' };
+    const h = await harness({ stored: { L02: imported, L03: imported } });
+    await h.run(TASK);
+    expect(h.store.storedLessons).toHaveBeenCalledWith(['L02', 'L03']);
+    expect(JSON.stringify(h.streams[0]?.messages)).toContain(JSON.stringify(`Previous JSON:\n${JSON.stringify(imported)}`).slice(1, -1));
+  });
+
+  test('a section copied from a missing state of another source sends its stored lesson as the previous JSON', async () => {
+    const { L02: _moved, ...sections } = (await storedState()).sections;
+    const imported = { ...LESSON, title: 'Imported' };
+    const h = await harness({
+      lease: { kind: 'taken', docId: 'doc-1', state: { sections } },
+      others: [{ L02: { hash: await hashSection('# Lesson 2\nbanana'), missing: true } }],
+      stored: { L02: imported, L03: LESSON },
+    });
+    await h.run(TASK);
+    expect(h.store.storedLessons.mock.calls[0]?.[0]).toContain('L02');
+    const request = h.streams.find((params) => JSON.stringify(params.messages).includes('blueberry'));
+    expect(JSON.stringify(request?.messages)).toContain(JSON.stringify(`Previous JSON:\n${JSON.stringify(imported)}`).slice(1, -1));
+    expect(h.lines('syncRun')).toMatchObject([{ firstImport: false }]);
+    const finished = h.store.finish.mock.calls[0]?.[0];
+    expect(finished?.state.sections.L02).toStrictEqual({ hash: await hashSection('# Lesson 2\nblueberry') });
+    expect(finished?.leased).toStrictEqual(sections);
+  });
+
+  test('the run reads the other sources and marks a section held elsewhere before it plans', async () => {
+    const h = await harness({ read: { document: documentOf([...CHANGED, '# Lesson 4', 'date']) }, others: [{ L04: { hash: 'other' } }] });
+    await h.run(TASK);
+    expect(h.store.otherSources).toHaveBeenCalledOnce();
+    expect(h.lines('syncRun')).toMatchObject([{ sent: ['L02', 'L03'], counts: { inOtherSource: 1 } }]);
+  });
+});

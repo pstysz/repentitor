@@ -29,6 +29,12 @@ test('a modelCall line holds only the fields of its row', () => {
   expect(JSON.stringify(entry)).not.toContain('Hello Anna');
 });
 
+test('a modelCall line of the lesson task class passes', () => {
+  const write = vi.fn();
+  logModelCall({ ...line, taskClass: 'lesson' }, write);
+  expect(write.mock.calls[0]?.[0]).toMatchObject({ message: 'modelCall', taskClass: 'lesson' });
+});
+
 test('a modelCallRejected line holds only the fields of its row', () => {
   const write = vi.fn();
   logModelCallRejected({ ...rejected, answer: 'Hello Anna' } as ModelCallRejectedLine, write);

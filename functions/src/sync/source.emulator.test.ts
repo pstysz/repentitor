@@ -1,0 +1,158 @@
+import type { docs_v1 } from '@googleapis/docs';
+import { hashSection } from '@repentitor/core/lesson/hash';
+import { accountPath, learnerPath, lessonPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
+import { type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
+import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
+import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import type { LogEntry } from 'firebase-functions/logger';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
+import { createSyncRun } from './run.ts';
+import { syncDeps } from './source.ts';
+import { firestoreStore } from './write.ts';
+
+const UID = 'sync-source-learner';
+const SOURCE = 'sync-source-source';
+const TASK = { uid: UID, sourceId: SOURCE, trigger: 'refresh' };
+const MODEL = 'claude-sonnet-5-5';
+const TIMEOUT_MS = 1_800_000;
+const LINES = ['# Lesson 1', 'apple', '# Lesson 2', 'banana', '# Lesson 3', 'cherry'];
+const LEARNER = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['music'], openReports: 0, reportSeq: 0 };
+const CONFIG: { serviceState: string } & ModelSettings = {
+  serviceState: 'normal',
+  prices: { [MODEL]: { input: 3, output: 15, cacheWrite5m: 3.75, cacheRead: 0.3 } },
+  batchFactor: 0.5,
+  limits: { dailyRequests: 200, monthCost: 4, burstPerMinute: 10, weekOneCost: 1, weekOneDays: 7, learnerShare: 40, callTimeoutMs: 300_000 },
+  taskClasses: Object.fromEntries(
+    TASK_CLASSES.map((name) => [name, { model: MODEL, effort: 'low', maxTokens: 2048 }]),
+  ) as ModelSettings['taskClasses'],
+};
+
+const documentOf = (lines: string[]): docs_v1.Schema$Document => ({
+  title: 'Notes 2026',
+  body: {
+    content: lines.map((line) => ({
+      paragraph: { elements: [{ textRun: { content: `${line}\n`, textStyle: {} } }], paragraphStyle: {} },
+    })),
+  },
+});
+
+let app: App;
+let db: Firestore;
+let sections: Record<string, { hash: string }>;
+
+const dataOf = async (path: string): Promise<Record<string, unknown> | undefined> => (await db.doc(path).get()).data();
+
+const harness = (lines: string[] = LINES) => {
+  const writes: LogEntry[] = [];
+  const model = { countTokens: vi.fn(), stream: vi.fn(), batches: { create: vi.fn(), retrieve: vi.fn(), results: vi.fn(), list: vi.fn() } };
+  const docsGet = vi.fn(async () => ({ data: documentOf(lines) }));
+  const storedLessons = vi.fn();
+  const deps = syncDeps(db, {
+    doc: { grantToken: async () => 'access-token', docs: () => ({ documents: { get: docsGet } }) },
+    sdk: () => ({ messages: model }) as unknown as ReturnType<Parameters<typeof syncDeps>[1]['sdk']>,
+    isAdmin: async () => false,
+  });
+  const run = createSyncRun({
+    ...deps,
+    store: (key) => {
+      const store = firestoreStore(db)(key);
+      return {
+        ...store,
+        storedLessons: (ids) => {
+          storedLessons(ids);
+          return store.storedLessons(ids);
+        },
+      };
+    },
+    write: (entry) => {
+      writes.push(entry);
+    },
+  });
+  return { run, writes, model, docsGet, storedLessons, lines: (name: string) => writes.filter((entry) => entry.message === name) };
+};
+
+const reset = async (): Promise<void> => {
+  for (const name of ['sources', 'lessons']) {
+    const docs = await db.collection(`${learnerPath(UID)}/${name}`).get();
+    await Promise.all(docs.docs.map((snapshot) => snapshot.ref.delete()));
+  }
+  await Promise.all([db.doc(learnerPath(UID)).delete(), db.doc(accountPath(UID)).delete(), db.doc(platformConfigPath()).delete()]);
+};
+
+beforeAll(async () => {
+  app = initializeApp({ projectId: 'demo-repentitor' }, 'sync-source');
+  db = getFirestore(app);
+  sections = {
+    L01: { hash: await hashSection('# Lesson 1\napple') },
+    L02: { hash: await hashSection('# Lesson 2\nbanana') },
+    L03: { hash: await hashSection('# Lesson 3\ncherry') },
+  };
+});
+
+beforeEach(async () => {
+  await reset();
+  await db.doc(learnerPath(UID)).set(LEARNER);
+  await db.doc(accountPath(UID)).set({ timezone: 'Europe/Berlin' });
+  await db.doc(platformConfigPath()).set(CONFIG);
+  await db.doc(sourcePath(UID, SOURCE)).set({ docId: 'sync-source-Doc_1', sections });
+  await Promise.all(['L01', 'L02', 'L03'].map((id) => db.doc(lessonPath(UID, id)).set({ ...lessonSeed, id, number: Number(id.slice(1)) })));
+});
+
+afterAll(async () => {
+  await reset();
+  await deleteApp(app);
+});
+
+describe('syncSource', () => {
+  test('a held lease exits with leased and reads no stored lesson and no Doc', async () => {
+    const lease = { runId: 'other-run', at: Date.now() - 1000 };
+    await db.doc(sourcePath(UID, SOURCE)).update({ lease });
+    const h = harness(['# Lesson 1', 'apple', '# Lesson 2', 'blueberry', '# Lesson 3', 'cherry']);
+    await h.run(TASK);
+    expect(h.writes).toStrictEqual([{ severity: 'INFO', message: 'syncSkipped', ...TASK, reason: 'leased' }]);
+    expect(h.storedLessons).not.toHaveBeenCalled();
+    expect(h.docsGet).not.toHaveBeenCalled();
+    expect((await dataOf(sourcePath(UID, SOURCE)))?.lease).toStrictEqual(lease);
+  });
+
+  test('an expired lease is taken, the run finishes and removes it', async () => {
+    await db.doc(sourcePath(UID, SOURCE)).update({ lease: { runId: 'other-run', at: Date.now() - TIMEOUT_MS - 1 } });
+    const h = harness();
+    await h.run(TASK);
+    const source = await dataOf(sourcePath(UID, SOURCE));
+    expect(source?.lease).toBeUndefined();
+    expect(source?.sync).toMatchObject({ title: 'Notes 2026', result: 'noChanges', sections: { inDoc: 3, withLesson: 3 } });
+    expect(h.lines('syncRun')).toMatchObject([{ ...TASK, result: 'noChanges', sent: [], batch: 'none' }]);
+    expect(h.model.stream).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['noLearner', () => db.doc(learnerPath(UID)).delete()],
+    ['serviceState', () => db.doc(platformConfigPath()).set({ ...CONFIG, serviceState: 'maintenance' })],
+  ])('exits with %s and leaves the source alone', async (reason, arrange) => {
+    await arrange();
+    const h = harness();
+    await h.run(TASK);
+    expect(h.writes).toStrictEqual([{ severity: 'INFO', message: 'syncSkipped', ...TASK, reason }]);
+    expect(await dataOf(sourcePath(UID, SOURCE))).toStrictEqual({ docId: 'sync-source-Doc_1', sections });
+  });
+
+  test('a section absent from the Doc keeps its lesson and gets missing', async () => {
+    const h = harness(LINES.slice(0, 4));
+    await h.run(TASK);
+    const source = await dataOf(sourcePath(UID, SOURCE));
+    expect(source?.sections).toStrictEqual({ ...sections, L03: { ...sections.L03, missing: true } });
+    expect(source?.sync).toMatchObject({ result: 'noChanges', sections: { inDoc: 2, withLesson: 2 } });
+    expect(await dataOf(lessonPath(UID, 'L03'))).toMatchObject({ id: 'L03' });
+  });
+
+  test('an invalid payload writes one syncError line and nothing else', async () => {
+    const h = harness();
+    await h.run({ uid: UID });
+    expect(h.writes).toHaveLength(1);
+    expect(h.writes[0]).toMatchObject({ severity: 'ERROR', message: 'syncError' });
+    expect(h.docsGet).not.toHaveBeenCalled();
+    expect(await dataOf(sourcePath(UID, SOURCE))).toStrictEqual({ docId: 'sync-source-Doc_1', sections });
+  });
+});

@@ -1,0 +1,101 @@
+import type { SectionState } from '@repentitor/pipeline/run';
+import { describe, expect, test } from 'vitest';
+import { keepExplanations, prepareState } from './write.ts';
+
+type Sections = Record<string, SectionState>;
+
+const lesson = (hash: string): SectionState => ({ hash });
+
+describe('prepareState', () => {
+  test('a Doc id that another source holds gets the mark alone', () => {
+    const next = prepareState({}, [{ L01: lesson('a') }], ['L01', 'L02']);
+    expect(next).toEqual({ L01: { inOtherSource: true } });
+  });
+
+  test('a not imported state of another source holds its id', () => {
+    expect(prepareState({}, [{ L01: { notImported: true } }], ['L01']).L01).toEqual({ inOtherSource: true });
+  });
+
+  test('an id that another source has only as missing copies its state', () => {
+    const next = prepareState({}, [{ L01: { hash: 'a', missing: true, short: true } }], ['L01']);
+    expect(next.L01).toEqual({ hash: 'a', short: true });
+  });
+
+  test('a seeded empty state of another source copies as an empty state', () => {
+    expect(prepareState({}, [{ L01: { missing: true } }], ['L01'])).toEqual({ L01: {} });
+  });
+
+  test('the copy replaces the own old state of that id', () => {
+    const own: Sections = { L01: { hash: 'old', missing: true } };
+    expect(prepareState(own, [{ L01: { hash: 'new', missing: true } }], ['L01']).L01).toEqual({ hash: 'new' });
+  });
+
+  test('a free id with an own mark loses the mark', () => {
+    expect(prepareState({ L01: { inOtherSource: true } }, [{}], ['L01'])).toEqual({});
+  });
+
+  test('a free id that only a mark of another source names is not held', () => {
+    expect(prepareState({ L01: { inOtherSource: true } }, [{ L01: { inOtherSource: true } }], ['L01'])).toEqual({});
+  });
+
+  test('an own mark of an id absent from the Doc goes', () => {
+    expect(prepareState({ L01: { inOtherSource: true }, L02: lesson('b') }, [{}], ['L02'])).toEqual({ L02: lesson('b') });
+  });
+
+  test('an own missing state goes once another source holds the id', () => {
+    const own: Sections = { L01: { hash: 'a', missing: true }, L02: { hash: 'b', missing: true } };
+    expect(prepareState(own, [{ L01: lesson('a') }], ['L03'])).toEqual({ L02: { hash: 'b', missing: true } });
+  });
+
+  test('an own missing state stays while no other source holds the id', () => {
+    const own: Sections = { L01: { hash: 'a', missing: true } };
+    expect(prepareState(own, [{ L01: { hash: 'a', missing: true } }], [])).toEqual(own);
+  });
+
+  test('an own lesson state stays and sections of the Doc without a state stay free', () => {
+    const own: Sections = { L01: lesson('a'), L02: { hash: 'b', failures: { hash: 'c', count: 1 } } };
+    expect(prepareState(own, [{ L03: lesson('c') }], ['L01', 'L02', 'L04'])).toEqual(own);
+  });
+
+  test('an own lesson state wins over another holder of the same id', () => {
+    expect(prepareState({ L01: lesson('a') }, [{ L01: lesson('b') }], ['L01']).L01).toEqual(lesson('a'));
+  });
+
+  test('the own states are left unchanged', () => {
+    const own: Sections = { L01: { inOtherSource: true } };
+    prepareState(own, [{}], ['L01']);
+    expect(own).toEqual({ L01: { inOtherSource: true } });
+  });
+
+  test('two sources with one heading keep one holder across two runs each', () => {
+    let a: Sections = {};
+    let b: Sections = {};
+    const ids = ['L01'];
+    for (let round = 0; round < 2; round += 1) {
+      a = prepareState(a, [b], ids);
+      if (a.L01 === undefined) a = { ...a, L01: lesson('a') };
+      b = prepareState(b, [a], ids);
+      if (b.L01 === undefined) b = { ...b, L01: lesson('b') };
+      expect(a.L01).toEqual(lesson('a'));
+      expect(b.L01).toEqual({ inOtherSource: true });
+    }
+  });
+});
+
+describe('keepExplanations', () => {
+  const lessonOf = { items: [{ id: 'i1' }, { id: 'i2' }], exercises: [{ id: 'e1' }] };
+
+  test('it keeps the entries whose id is in the new lesson and drops the rest', () => {
+    const stored = { items: { i1: { text: 'a' }, i9: { text: 'b' } }, exercises: { e1: { text: 'c' }, e9: { text: 'd' } } };
+    expect(keepExplanations(stored, lessonOf)).toEqual({ items: { i1: { text: 'a' } }, exercises: { e1: { text: 'c' } } });
+  });
+
+  test('it leaves out a map with no kept entry', () => {
+    expect(keepExplanations({ items: { i9: 1 }, exercises: { e1: 2 } }, lessonOf)).toEqual({ exercises: { e1: 2 } });
+  });
+
+  test('it gives nothing when no entry is kept or none is stored', () => {
+    expect(keepExplanations({ items: { i9: 1 } }, lessonOf)).toBeUndefined();
+    expect(keepExplanations(undefined, lessonOf)).toBeUndefined();
+  });
+});

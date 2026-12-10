@@ -11,6 +11,15 @@ export type SingleCallDeps = {
   guard: CostGuard;
   maxCost: (model: string, promptTokens: number, maxTokens: number) => number;
   cost: (model: string, usage: TokenUsage) => number;
+  deadline?: number;
+  onCall?: (call: {
+    id: string;
+    model: string;
+    usage: TokenUsage | null;
+    actual: number;
+    durationMs: number;
+    result: ReturnType<typeof settleResult>;
+  }) => void;
 };
 
 export const failureOf = (error: unknown): Outcome => {
@@ -19,10 +28,11 @@ export const failureOf = (error: unknown): Outcome => {
 };
 
 export const singleCalls =
-  ({ messages, guard, maxCost, cost }: SingleCallDeps): SendPort =>
+  ({ messages, guard, maxCost, cost, deadline, onCall }: SingleCallDeps): SendPort =>
   async ({ learner, budget, requests }) => {
     const outcomes: SectionOutcome[] = [];
     for (const request of requests) {
+      if (deadline !== undefined && Date.now() + guard.callTimeoutMs > deadline) return { ok: true, outcomes, stopped: true };
       const { id, call } = request;
       let ceiling: number;
       try {
@@ -49,7 +59,9 @@ export const singleCalls =
         if (!reserved.ok) return { ok: false, remaining: reserved.remaining, outcomes };
         const section = settleOutcome(request, reserved.value, controller.signal.aborted, cost, ceiling);
         outcomes.push(section.outcome);
-        await guard.settle({ learner, costs: [{ id, actual: section.actual, result: settleResult(section.outcome.outcome) }] });
+        const result = settleResult(section.outcome.outcome);
+        await guard.settle({ learner, costs: [{ id, actual: section.actual, result }] });
+        onCall?.({ id, model: call.model, usage: reserved.value.usage, actual: section.actual, durationMs: Date.now() - start, result });
       } catch (error) {
         return { ok: false, error, outcomes };
       }

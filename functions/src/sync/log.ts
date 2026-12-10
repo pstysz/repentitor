@@ -1,0 +1,90 @@
+import type { SyncTask } from '@repentitor/core/platform/sync-task';
+import { write } from 'firebase-functions/logger';
+import type { LogWrite } from '../model/log.ts';
+import type { DocCase } from './doc-read.ts';
+
+export const SYNC_EVENTS = {
+  scheduled: 'syncScheduled',
+  skipped: 'syncSkipped',
+  run: 'syncRun',
+  docFailed: 'syncDocFailed',
+  paused: 'syncPaused',
+  error: 'syncError',
+} as const;
+
+type SyncResult = 'ok' | 'noChanges' | 'waiting' | 'limited' | 'failed';
+type SyncCause = DocCase | 'error' | 'pipeline';
+type SkipReason = 'noLearner' | 'noSource' | 'serviceState' | 'leased';
+type SilentDocCase = Exclude<DocCase, 'duplicateHeadings'>;
+type BatchState = 'none' | 'open' | 'collected';
+
+type SyncIds = Pick<SyncTask, 'uid' | 'sourceId' | 'trigger'>;
+
+export type SyncSkippedLine = SyncIds & { reason: SkipReason };
+export type SyncRunLine = SyncIds & {
+  runId: string;
+  result: SyncResult;
+  cause?: SyncCause;
+  firstImport: boolean;
+  counts: Record<string, number>;
+  sent: string[];
+  batch: BatchState;
+  durationMs: number;
+};
+export type SyncDocFailedLine = SyncIds & { runId: string; case: SilentDocCase; status?: number };
+export type SyncErrorLine = Partial<SyncIds> & { runId?: string; error: unknown };
+
+const REPORTED_ERROR = 'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent';
+
+const defined = <T extends object>(fields: T): Partial<T> =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>;
+
+export const logSyncSkipped = ({ uid, sourceId, trigger, reason }: SyncSkippedLine, out: LogWrite = write): void =>
+  out({ severity: 'INFO', message: SYNC_EVENTS.skipped, uid, sourceId, trigger, reason });
+
+export const logSyncRun = (line: SyncRunLine, out: LogWrite = write): void =>
+  out({
+    severity: 'INFO',
+    message: SYNC_EVENTS.run,
+    ...defined({
+      uid: line.uid,
+      sourceId: line.sourceId,
+      runId: line.runId,
+      trigger: line.trigger,
+      result: line.result,
+      cause: line.cause,
+      firstImport: line.firstImport,
+      counts: line.counts,
+      sent: line.sent,
+      batch: line.batch,
+      durationMs: line.durationMs,
+    }),
+  });
+
+export const logSyncDocFailed = (line: SyncDocFailedLine, out: LogWrite = write): void =>
+  out({
+    severity: 'WARNING',
+    message: SYNC_EVENTS.docFailed,
+    ...defined({ uid: line.uid, sourceId: line.sourceId, runId: line.runId, trigger: line.trigger, case: line.case, status: line.status }),
+  });
+
+const nameOf = (error: unknown): string => (error instanceof Error && error.name !== '' ? error.name : 'Error');
+
+const framesOf = (error: unknown): string[] => {
+  if (!(error instanceof Error)) return [];
+  const stack = error.stack ?? '';
+  const frames = error.message === '' ? stack : stack.replace(error.message, '');
+  return frames.split('\n').filter((line) => /^\s+at /.test(line));
+};
+
+export const logSyncError = ({ uid, sourceId, runId, trigger, error }: SyncErrorLine, out: LogWrite = write): void => {
+  const name = nameOf(error);
+  out({
+    severity: 'ERROR',
+    message: SYNC_EVENTS.error,
+    '@type': REPORTED_ERROR,
+    stack_trace: [`${name}: [message removed]`, ...framesOf(error)].join('\n'),
+    ...defined({ uid, sourceId, runId, trigger }),
+    errorName: name,
+  });
+};

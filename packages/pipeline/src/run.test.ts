@@ -8,6 +8,7 @@ import type { PipelineSettings } from './models.ts';
 import {
   type BatchRecord,
   HOLD_AFTER,
+  isFirstImport,
   planRun,
   type RunInput,
   type RunRequest,
@@ -171,12 +172,78 @@ describe('planRun', () => {
     );
   });
 
-  test('a stored section missing from the doc stays in the state', async () => {
+  test('a stored section absent from the doc stays in the state with the missing mark', async () => {
     const state = await storedState();
     state.sections.L09 = { notImported: true };
+    const before = structuredClone(state);
     const plan = await planRun(docOf(LINES.slice(0, 4)), state, limitsOf(2));
-    expect(plan.state).toEqual(state);
+    expect(plan.state).toEqual({
+      sections: {
+        L01: state.sections.L01,
+        L02: state.sections.L02,
+        H01: { ...state.sections.H01, missing: true },
+        L03: { ...state.sections.L03, missing: true },
+        L09: { notImported: true, missing: true },
+      },
+    });
     expect(plan.unchanged).toEqual(['L01', 'L02']);
+    expect(state).toEqual(before);
+  });
+
+  test('the missing mark goes when the section returns', async () => {
+    const state = await storedState();
+    state.sections.L03 = { ...state.sections.L03, missing: true };
+    state.sections.L09 = { notImported: true, missing: true };
+    const plan = await planRun(docOf([...LINES, '# Lesson 9', 'grape']), state, limitsOf(2));
+    expect(plan.state.sections.L03).toEqual({ hash: await hashSection('# Lesson 3\ndate') });
+    expect(plan.state.sections.L09).toEqual({ notImported: true });
+    expect(plan.unchanged).toContain('L03');
+    expect(plan.notImported).toEqual(['L09']);
+  });
+
+  test('a section another source holds is skipped and listed', async () => {
+    const state = await storedState();
+    state.sections.L03 = { inOtherSource: true };
+    const plan = await planRun(docOf([...LINES.slice(0, 7), 'fig']), state, limitsOf(2));
+    expect(plan.inOtherSource).toEqual(['L03']);
+    expect(plan.send).toEqual([]);
+    expect(plan.state.sections.L03).toEqual({ inOtherSource: true });
+  });
+
+  test('a mark of another source absent from the doc gets no missing mark', async () => {
+    const state = await storedState();
+    state.sections.L09 = { inOtherSource: true };
+    const plan = await planRun(docOf(LINES), state, limitsOf(2));
+    expect(plan.state.sections.L09).toEqual({ inOtherSource: true });
+    expect(plan.inOtherSource).toEqual([]);
+  });
+
+  test('a section another source holds is outside the first import', async () => {
+    const plan = await planRun(docOf(LINES), { sections: { L03: { inOtherSource: true } } }, limitsOf(2));
+    expect(plan.firstImport).toBe(true);
+    expect(plan.send.map(({ section }) => section.id)).toEqual(['H01', 'L02']);
+    expect(plan.notImported).toEqual(['L01']);
+    expect(plan.inOtherSource).toEqual(['L03']);
+    expect(plan.state).toEqual({ firstImport: true, sections: { L03: { inOtherSource: true }, L01: { notImported: true } } });
+  });
+
+  test('a source whose only states are marks of another source is a first import', () => {
+    expect(isFirstImport({ sections: { L01: { inOtherSource: true }, L02: { inOtherSource: true } } })).toBe(true);
+    expect(isFirstImport({ firstImport: true, sections: { L01: { inOtherSource: true }, L02: {} } })).toBe(true);
+    expect(isFirstImport({ sections: { L01: { inOtherSource: true }, L02: { hash: 'h' } } })).toBe(false);
+  });
+
+  test('a copied state with the same hash is unchanged and drops the missing mark', async () => {
+    const hash = await hashSection('# Lesson 3\ndate');
+    const plan = await planRun(docOf(LINES), { sections: { L03: { hash, missing: true } } }, limitsOf(2));
+    expect(plan.firstImport).toBe(false);
+    expect(plan.unchanged).toEqual(['L03']);
+    expect(plan.send.map(({ section, change }) => [section.id, change])).toEqual([
+      ['L01', 'new'],
+      ['L02', 'new'],
+      ['H01', 'new'],
+    ]);
+    expect(plan.state.sections.L03).toEqual({ hash });
   });
 
   test('planRun keeps the batch record in the state', async () => {
@@ -319,10 +386,36 @@ describe('runSource', () => {
       notImported: [],
       held: [],
       short: [],
+      inOtherSource: [],
       failures: [],
       written: [],
       checks: { codeFields: { id: 0, kind: 0, number: 0, title: 0, order: 0 }, cleaned: 0 },
     });
+  });
+
+  test('a section another source holds sends no request and is listed', async () => {
+    const stub = stubSend();
+    const state = await storedState();
+    state.sections.L02 = { inOtherSource: true };
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+    expect(stub.calls).toEqual([]);
+    expect(result.report.inOtherSource).toEqual(['L02']);
+    expect(result.report.notImported).toEqual([]);
+    expect(result.state.sections.L02).toEqual({ inOtherSource: true });
+  });
+
+  test('a copied state with another hash sends the previous lesson', async () => {
+    const stub = stubSend();
+    const state: SourceState = { sections: { L02: { hash: await hashSection('# Lesson 2\nbanana'), missing: true } } };
+    const previous = (sectionId: string) => (sectionId === 'L02' ? { lesson } : undefined);
+    const doc = docOf(['# Lesson 2', 'blueberry']);
+    const result = okResult(await runSource(inputOf({ doc, state, send: stub.send, previous })));
+    const requests = stub.calls[0]?.requests ?? [];
+    expect(requests.map(({ sectionId }) => sectionId)).toEqual(['L02']);
+    expect(requests[0]?.context.previous).toEqual(lesson);
+    expect(JSON.stringify(requests[0]?.call.messages)).toContain('Previous JSON');
+    expect(stub.calls[0]?.budget).toBe('sync');
+    expect(result.state.sections.L02).toEqual({ hash: await hashSection('# Lesson 2\nblueberry') });
   });
 
   test('a short section sends nothing and is listed', async () => {
@@ -576,6 +669,35 @@ describe('runSource', () => {
     const input = inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send: stub.send, settings });
     await expect(runSource(input)).rejects.toThrow('the model "claude-opus-5-5" is not in the allowlist');
     expect(stub.calls).toEqual([]);
+  });
+
+  test('a run stopped at the deadline keeps the stored state of the unsent sections', async () => {
+    const state = await storedState();
+    const lines = ['# Lesson 1', 'apricot', '# Lesson 2', 'blueberry', '# HOMEWORK 1', 'cherry', '# Lesson 3', 'date'];
+    const send: SendPort = async ({ requests }) => ({
+      ok: true,
+      stopped: true,
+      outcomes: requests.slice(0, 1).map(({ id }) => ({ id, outcome: { kind: 'lesson', lesson, cleaned: false } })),
+    });
+    const result = okResult(await runSource(inputOf({ doc: docOf(lines), state, send })));
+    expect(result.report.sent).toEqual(['L01']);
+    expect(result.report.written).toEqual(['L01']);
+    expect(result.state.sections.L01).toEqual({ hash: await hashSection('# Lesson 1\napricot') });
+    expect(result.state.sections.L02).toEqual(state.sections.L02);
+    expect(result.report.stopped).toBe(true);
+  });
+
+  test('a run stopped before its first request reports the stop with nothing sent', async () => {
+    const send: SendPort = async () => ({ ok: true, stopped: true, outcomes: [] });
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send })));
+    expect(result.report.sent).toEqual([]);
+    expect(result.report.written).toEqual([]);
+    expect(result.report.stopped).toBe(true);
+  });
+
+  test('a run that sends every request reports no stop', async () => {
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state: await storedState(), send: stubSend().send })));
+    expect(result.report.stopped).toBeUndefined();
   });
 
   test('a request with no outcome throws', async () => {

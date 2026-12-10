@@ -58,7 +58,16 @@ type Event = string;
 const cost = (model: string, { input, output, cacheWrite, cacheRead }: TokenUsage): number =>
   model === MODEL ? input + output + cacheWrite + cacheRead : -1;
 
-const harness = (options: { refuseAt?: number; remaining?: number; onReserve?: () => void; cost?: SingleCallDeps['cost'] } = {}) => {
+const harness = (
+  options: {
+    refuseAt?: number;
+    remaining?: number;
+    onReserve?: () => void;
+    cost?: SingleCallDeps['cost'];
+    deadline?: number;
+    onCall?: SingleCallDeps['onCall'];
+  } = {},
+) => {
   const events: Event[] = [];
   const reserves: ReserveCall[] = [];
   const settles: { learner: string; costs: readonly ActualCost[] }[] = [];
@@ -94,7 +103,14 @@ const harness = (options: { refuseAt?: number; remaining?: number; onReserve?: (
   });
   const messages = { stream, countTokens } as unknown as MessagesApi;
   const maxCost = vi.fn((_model: string, promptTokens: number, maxTokens: number) => promptTokens + maxTokens);
-  const send = singleCalls({ messages, guard, maxCost, cost: options.cost ?? cost });
+  const send = singleCalls({
+    messages,
+    guard,
+    maxCost,
+    cost: options.cost ?? cost,
+    ...(options.deadline === undefined ? {} : { deadline: options.deadline }),
+    ...(options.onCall === undefined ? {} : { onCall: options.onCall }),
+  });
   return { send, events, reserves, settles, countTokens, stream, finalMessages, currents, signals, maxCost, guard };
 };
 
@@ -296,6 +312,71 @@ describe('singleCalls', () => {
     expect(result).toMatchObject({ ok: false, error });
     expect(result.outcomes.map(({ id }) => id)).toStrictEqual(['A']);
     expect(h.settles).toHaveLength(1);
+  });
+
+  test('no call starts when less than the call timeout is left before the deadline', async () => {
+    const h = harness({ deadline: Date.now() + CALL_TIMEOUT_MS + 1000, onReserve: () => void vi.setSystemTime(Date.now() + 2000) });
+    const result = await run(h.send, ['A', 'B', 'C']);
+    expect(result).toMatchObject({ ok: true, stopped: true });
+    expect(result.outcomes.map(({ id, outcome }) => [id, outcome.kind])).toStrictEqual([['A', 'lesson']]);
+    expect(h.countTokens).toHaveBeenCalledTimes(1);
+    expect(h.stream).toHaveBeenCalledTimes(1);
+    expect(h.settles).toHaveLength(1);
+  });
+
+  test('a call starts when exactly the call timeout is left before the deadline', async () => {
+    const h = harness({ deadline: Date.now() + CALL_TIMEOUT_MS });
+    const result = await run(h.send, ['A', 'B']);
+    expect(result).not.toHaveProperty('stopped');
+    expect(result.outcomes.map(({ id }) => id)).toStrictEqual(['A', 'B']);
+  });
+
+  test('a deadline already passed sends nothing', async () => {
+    const h = harness({ deadline: Date.now() - 1 });
+    const result = await run(h.send, ['A']);
+    expect(result).toStrictEqual({ ok: true, outcomes: [], stopped: true });
+    expect(h.countTokens).not.toHaveBeenCalled();
+    expect(h.reserves).toStrictEqual([]);
+  });
+
+  test('without a deadline every request is sent', async () => {
+    const h = harness({ onReserve: () => void vi.setSystemTime(Date.now() + 86_400_000) });
+    const result = await run(h.send, ['A', 'B', 'C']);
+    expect(result).toStrictEqual({ ok: true, outcomes: result.outcomes });
+    expect(result.outcomes.map(({ id }) => id)).toStrictEqual(['A', 'B', 'C']);
+  });
+
+  test('the call hook gets the usage, cost, duration and result of each settled call', async () => {
+    const calls: Parameters<NonNullable<SingleCallDeps['onCall']>>[0][] = [];
+    const h = harness({
+      onCall: (call) => {
+        h.events.push('call');
+        calls.push(call);
+      },
+    });
+    h.finalMessages.push(async () => {
+      vi.setSystemTime(Date.now() + 1500);
+      return message();
+    });
+    h.finalMessages.push(async () => {
+      vi.setSystemTime(Date.now() + 700);
+      throw new Error('boom');
+    });
+    h.countTokens.mockResolvedValueOnce({ input_tokens: 1234 }).mockResolvedValueOnce({ input_tokens: 1234 });
+    h.countTokens.mockRejectedValueOnce(new APIConnectionError({ message: 'x' }));
+    await run(h.send, ['A', 'B', 'C']);
+    expect(h.events).toStrictEqual(['reserve', 'stream', 'settle', 'call', 'reserve', 'stream', 'settle', 'call']);
+    expect(calls).toStrictEqual([
+      {
+        id: 'A',
+        model: MODEL,
+        usage: { input: 10, output: 500, cacheWrite: 2000, cacheRead: 3000, thinking: 300 },
+        actual: 10 + 500 + 2000 + 3000,
+        durationMs: 1500,
+        result: 'ok',
+      },
+      { id: 'B', model: MODEL, usage: null, actual: 0, durationMs: 700, result: 'api' },
+    ]);
   });
 
   test('the model call is the one of the request', async () => {
