@@ -5,7 +5,7 @@ export const SYNC_TIMEOUT_MS = 1_800_000;
 
 const GOOGLE_DOCS_ORIGIN = 'https://docs.google.com';
 
-const SYNC_RESULTS = ['ok', 'noChanges', 'waiting', 'limited', 'failed'] as const;
+const SYNC_RESULTS = ['ok', 'noChanges', 'waiting', 'limited', 'deferred', 'failed'] as const;
 const SYNC_CAUSES = ['readError', 'emptyBody', 'noSections', 'duplicateHeadings', 'error', 'pipeline'] as const;
 
 type SyncResult = (typeof SYNC_RESULTS)[number];
@@ -19,6 +19,7 @@ export type Source = {
   title?: string;
   lastRunAt?: number;
   requestedAt?: number;
+  deferredAt?: number;
   leaseAt?: number;
   result?: SyncResult;
   cause?: SyncCause;
@@ -70,6 +71,7 @@ export function sourceOf(id: string, data: DocumentData): Source {
   const title = typeof sync.title === 'string' ? sync.title : undefined;
   const lastRunAt = millisOf(sync.lastRunAt);
   const requestedAt = millisOf(sync.requestedAt);
+  const deferredAt = millisOf(sync.deferredAt);
   const leaseAt = recordOf(data.lease).at;
   const result = oneOf(SYNC_RESULTS, sync.result);
   const cause = oneOf(SYNC_CAUSES, sync.cause);
@@ -80,6 +82,7 @@ export function sourceOf(id: string, data: DocumentData): Source {
     ...(title === undefined ? {} : { title }),
     ...(lastRunAt === undefined ? {} : { lastRunAt }),
     ...(requestedAt === undefined ? {} : { requestedAt }),
+    ...(deferredAt === undefined ? {} : { deferredAt }),
     ...(typeof leaseAt === 'number' ? { leaseAt } : {}),
     ...(result === undefined ? {} : { result }),
     ...(cause === undefined ? {} : { cause }),

@@ -35,6 +35,7 @@ const RESULT_LINES: Record<ResultKey, { icon: ReactNode; tone: keyof typeof styl
   noChanges: { icon: <CheckIcon />, tone: 'ok' },
   waiting: { icon: <ClockIcon />, tone: 'quiet' },
   limited: { icon: <ClockIcon />, tone: 'quiet' },
+  deferred: { icon: <ClockIcon />, tone: 'quiet' },
   running: { icon: <span className={spinner} aria-hidden="true" />, tone: 'quiet' },
   failed: { icon: <AlertIcon />, tone: 'bad' },
   paused: { icon: <PauseIcon />, tone: 'warn' },
@@ -70,6 +71,8 @@ function LinkAgain(): JSX.Element {
   );
 }
 
+const isQueued = ({ deferredAt, paused }: Source): boolean => deferredAt !== undefined && !paused;
+
 function SourceNotice({ source }: { source: Source }): JSX.Element | null {
   const t = useT();
   const { cause, paused } = source;
@@ -79,6 +82,15 @@ function SourceNotice({ source }: { source: Source }): JSX.Element | null {
       <div className={styles.notice}>
         <Notice tone="warn" title={t('sync.paused.title')} actions={actions}>
           {t('sync.paused.text', { cause: t(`sync.cause.${cause ?? 'error'}.title`) })}
+        </Notice>
+      </div>
+    );
+  }
+  if (isQueued(source)) {
+    return (
+      <div className={styles.notice}>
+        <Notice tone="info" title={t('sync.queued.title')}>
+          {t('sync.queued.text')}
         </Notice>
       </div>
     );
@@ -96,6 +108,7 @@ function SourceNotice({ source }: { source: Source }): JSX.Element | null {
 function resultKeyOf(source: Source, running: boolean): ResultKey | undefined {
   if (running) return 'running';
   if (source.paused) return 'paused';
+  if (isQueued(source)) return 'deferred';
   return source.lastRunAt === undefined ? undefined : source.result;
 }
 
@@ -115,7 +128,8 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
   const language = useLanguage();
   const timeZone = useTimeZone();
   const labelId = useId();
-  const { docId, lastRunAt, counts, chips } = source;
+  const { docId, lastRunAt, deferredAt, counts, chips } = source;
+  const queued = isQueued(source);
   const name = source.title ?? t('profile.docLink.untitled');
   const resultKey = resultKeyOf(source, running);
   const line = resultKey === undefined ? undefined : RESULT_LINES[resultKey];
@@ -143,20 +157,25 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
           </p>
         )}
       </div>
-      {lastRunAt !== undefined && (
+      {queued && deferredAt !== undefined && (
+        <p className={styles.meta}>
+          <span>{t('sync.queuedAt', { time: formatRunTime(deferredAt, language, timeZone) })}</span>
+        </p>
+      )}
+      {!queued && lastRunAt !== undefined && (
         <p className={styles.meta}>
           <span>{t('sync.lastRun', { time: formatRunTime(lastRunAt, language, timeZone) })}</span>
           {source.result === 'failed' && source.failedRuns > 0 && <span>{t('sync.failedRuns', { count: source.failedRuns })}</span>}
         </p>
       )}
-      {lastRunAt !== undefined && counts !== undefined && <p className={styles.counts}>{boldFigures(t('sync.sections', counts))}</p>}
+      {!queued && lastRunAt !== undefined && counts !== undefined && <p className={styles.counts}>{boldFigures(t('sync.sections', counts))}</p>}
       <SourceNotice source={source} />
       {docId !== undefined && refreshable && (
         <div className={styles.actions}>
           <button
             type="button"
             className={`${secondary} ${styles.refresh}`}
-            disabled={disabled}
+            disabled={disabled || queued}
             aria-busy={busy ? true : undefined}
             aria-describedby={describedBy}
             onClick={onRefresh}
@@ -167,7 +186,7 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
           <div role="status">{failed && <p className={form.status}>{t('sync.refreshFailed')}</p>}</div>
         </div>
       )}
-      {chips.length > 0 && (
+      {!queued && chips.length > 0 && (
         <>
           <p id={labelId} className={styles.sectionsLabel}>
             {t('sync.sectionsLabel')}
