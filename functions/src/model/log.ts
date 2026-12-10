@@ -1,7 +1,6 @@
 import type { TaskClass } from '@repentitor/core/store/platform-config';
 import type { FailureClass } from '@repentitor/core/store/usage';
 import { type LogEntry, write } from 'firebase-functions/logger';
-import { SYNC_EVENTS } from '../sync/log.ts';
 
 export type ModelCallLine = {
   uid: string;
@@ -25,13 +24,15 @@ export type ModelCallRejectedLine = { uid: string; taskClass: TaskClass; reason:
 
 export type LogWrite = (entry: LogEntry) => void;
 
+export const MODEL_EVENTS = { call: 'modelCall', rejected: 'modelCallRejected' } as const;
+
 const pick = <T extends object>(line: T, keys: readonly (keyof T)[]): Partial<T> =>
   Object.fromEntries(keys.map((key) => [key, line[key]])) as Partial<T>;
 
 export const logModelCall = (line: ModelCallLine, out: LogWrite = write): void =>
   out({
     severity: 'INFO',
-    message: SYNC_EVENTS.modelCall,
+    message: MODEL_EVENTS.call,
     ...pick(line, [
       'uid',
       'taskClass',
@@ -50,4 +51,4 @@ export const logModelCall = (line: ModelCallLine, out: LogWrite = write): void =
   });
 
 export const logModelCallRejected = (line: ModelCallRejectedLine, out: LogWrite = write): void =>
-  out({ severity: 'WARNING', message: 'modelCallRejected', ...pick(line, ['uid', 'taskClass', 'reason']) });
+  out({ severity: 'WARNING', message: MODEL_EVENTS.rejected, ...pick(line, ['uid', 'taskClass', 'reason']) });

@@ -189,6 +189,7 @@ const harness = async (options: Options = {}) => {
   const wait = vi.fn(async (ms: number) => {
     vi.setSystemTime(Date.now() + ms);
   });
+  const level = vi.fn(async (_call: Parameters<SyncRunDeps['level']>[0]) => undefined);
   const deps: SyncRunDeps = {
     store: vi.fn(() => store),
     learner: async () => ('learner' in options ? options.learner : LEARNER),
@@ -213,12 +214,13 @@ const harness = async (options: Options = {}) => {
     now: () => Date.now(),
     wait,
     newRunId: () => RUN_ID,
+    level,
     write: (entry) => {
       writes.push(entry);
     },
   };
   const lines = (name: string) => writes.filter((entry) => entry.message === name);
-  return { deps, store, guardOptions, reserves, settles, streams, batches, wait, lines, writes, run: createSyncRun(deps) };
+  return { deps, store, level, guardOptions, reserves, settles, streams, batches, wait, lines, writes, run: createSyncRun(deps) };
 };
 
 const recordOf = (patch: Partial<BatchRecord> = {}): BatchRecord => ({
@@ -552,6 +554,85 @@ describe('the batch state and the modelCall lines', () => {
     await h.run({ ...TASK, trigger: 'schedule' });
     expect(h.lines('modelCall')).toMatchObject([{ taskClass: 'lesson', model: 'claude-opus-5-5', promptVersion: 4 }]);
     expect(h.store.storedLessons).toHaveBeenCalledWith(['L02', 'L03']);
+  });
+});
+
+describe('the level suggestion', () => {
+  const FIRST_IMPORT = { kind: 'taken', docId: 'doc-1', state: { sections: {} } } as const;
+  const SCHEDULE = { ...TASK, trigger: 'schedule' } as const;
+  const ENDED = ['in_progress', 'ended'] as const;
+
+  test('a first import that writes lessons runs it once after the final write and the syncRun line', async () => {
+    const h = await harness({ lease: FIRST_IMPORT, statuses: [...ENDED] });
+    let runLines = 0;
+    let at = 0;
+    h.level.mockImplementationOnce(async () => {
+      runLines = h.lines('syncRun').length;
+      at = Date.now();
+    });
+    await h.run(SCHEDULE);
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'ok', firstImport: true, counts: { written: 2 } }]);
+    expect(runLines).toBe(1);
+    expect(h.level).toHaveBeenCalledExactlyOnceWith({
+      uid: TASK.uid,
+      config: CONFIG,
+      admin: false,
+      timeoutMs: START + TIMEOUT_MS - MARGIN_MS - at,
+      write: h.deps.write,
+    });
+    expect(at).toBeGreaterThan(START);
+    expect(h.level.mock.invocationCallOrder[0]).toBeGreaterThan(h.store.finish.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY);
+  });
+
+  test('an admin learner passes admin true', async () => {
+    const h = await harness({ lease: FIRST_IMPORT, statuses: [...ENDED], admin: true });
+    await h.run(SCHEDULE);
+    expect(h.level).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ admin: true }));
+  });
+
+  test('a run that is not a first import and writes lessons runs none', async () => {
+    const h = await harness();
+    await h.run(TASK);
+    expect(h.lines('syncRun')).toMatchObject([{ firstImport: false, counts: { written: 2 } }]);
+    expect(h.level).not.toHaveBeenCalled();
+  });
+
+  test('a legacy-seeded state runs none', async () => {
+    const sections = { L01: {}, L02: {}, L03: {} };
+    const h = await harness({ lease: { kind: 'taken', docId: 'doc-1', state: { sections } }, statuses: [...ENDED] });
+    await h.run(SCHEDULE);
+    expect(h.lines('syncRun')).toMatchObject([{ firstImport: false }]);
+    expect(h.level).not.toHaveBeenCalled();
+  });
+
+  test('a first import whose batch stays open runs none', async () => {
+    const h = await harness({ lease: FIRST_IMPORT });
+    await h.run(SCHEDULE);
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'waiting', firstImport: true, counts: { written: 0 } }]);
+    expect(h.level).not.toHaveBeenCalled();
+  });
+
+  test('a first import whose written sections were all taken runs none', async () => {
+    const h = await harness({ lease: FIRST_IMPORT, statuses: [...ENDED], finish: { result: 'ok', taken: ['L01', 'L02', 'L03'] } });
+    await h.run(SCHEDULE);
+    expect(h.lines('syncRun')).toMatchObject([{ firstImport: true, counts: { written: 0 } }]);
+    expect(h.level).not.toHaveBeenCalled();
+  });
+
+  test('a lost lease at the final write runs none', async () => {
+    const h = await harness({ lease: FIRST_IMPORT, statuses: [...ENDED], finish: false });
+    await h.run(SCHEDULE);
+    expect(h.level).not.toHaveBeenCalled();
+  });
+
+  test('a failing level run writes one syncError line, keeps the ok run and records no failure', async () => {
+    const h = await harness({ lease: FIRST_IMPORT, statuses: [...ENDED] });
+    h.level.mockRejectedValueOnce(new TypeError('level down'));
+    await expect(h.run(SCHEDULE)).resolves.toBeUndefined();
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'ok' }]);
+    expect(h.lines('syncError')).toMatchObject([{ ...IDS, trigger: 'schedule', errorName: 'TypeError' }]);
+    expect(h.store.fail).not.toHaveBeenCalled();
+    expect(h.lines('syncPaused')).toStrictEqual([]);
   });
 });
 

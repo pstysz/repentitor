@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.9.0](https://github.com/pstysz/repentitor/compare/v0.8.0...v0.9.0) (2026-12-10)
+
+
+### Features
+
+* **functions:** enforce App Check on every callable ([#853](https://github.com/pstysz/repentitor/issues/853)) ([#897](https://github.com/pstysz/repentitor/issues/897)) ([d5de009](https://github.com/pstysz/repentitor/commit/d5de009b76668a0737540077b77142fac63a21ca))
+* **functions:** enqueue sync runs from three triggers ([#770](https://github.com/pstysz/repentitor/issues/770)) ([#909](https://github.com/pstysz/repentitor/issues/909)) ([4c68b47](https://github.com/pstysz/repentitor/commit/4c68b4764d3f0c914b136b68f6eb2052b1be727e))
+* **functions:** pause a source after failed sync runs ([#908](https://github.com/pstysz/repentitor/issues/908)) ([d27c1db](https://github.com/pstysz/repentitor/commit/d27c1dba399a3b1d33c6c7062cd7b411e897eebe)), closes [#769](https://github.com/pstysz/repentitor/issues/769)
+* **functions:** run one sync of a source in the syncSource task ([#904](https://github.com/pstysz/repentitor/issues/904)) ([92877a4](https://github.com/pstysz/repentitor/commit/92877a47b0cf6305902db7c2cd50818770d9bb08)), closes [#768](https://github.com/pstysz/repentitor/issues/768)
+* **functions:** store the learner's Doc grant and read the Doc with it ([#887](https://github.com/pstysz/repentitor/issues/887)) ([59e883e](https://github.com/pstysz/repentitor/commit/59e883eed3212b1d1fda4618de3dead1d12573d4)), closes [#839](https://github.com/pstysz/repentitor/issues/839)
+* **functions:** sum the active learners and telemetry per day ([#850](https://github.com/pstysz/repentitor/issues/850)) ([#901](https://github.com/pstysz/repentitor/issues/901)) ([310bbdf](https://github.com/pstysz/repentitor/commit/310bbdf137186bc0b0c6a5705df0cc28e96db4c0))
+* **pipeline:** skip a changed section below the short threshold ([#767](https://github.com/pstysz/repentitor/issues/767)) ([#872](https://github.com/pstysz/repentitor/issues/872)) ([c3a209e](https://github.com/pstysz/repentitor/commit/c3a209e6cd420435ac1531f68d3168f8ef2365cd))
+* **platform:** add the admin panel with admin actions and the audit log ([#905](https://github.com/pstysz/repentitor/issues/905)) ([a8b3661](https://github.com/pstysz/repentitor/commit/a8b3661b0fca47709a4c083599d5ec165916e4ce)), closes [#854](https://github.com/pstysz/repentitor/issues/854)
+* **platform:** book the model cost and requests of each UTC hour ([#892](https://github.com/pstysz/repentitor/issues/892)) ([a1e9ece](https://github.com/pstysz/repentitor/commit/a1e9ece390b750f7232d4c596cd7260cd67c288d)), closes [#849](https://github.com/pstysz/repentitor/issues/849)
+* **tools:** restore one account from a backup database ([#880](https://github.com/pstysz/repentitor/issues/880)) ([8ee2b17](https://github.com/pstysz/repentitor/commit/8ee2b1782356239c51dc2391276bfea4753d4741)), closes [#775](https://github.com/pstysz/repentitor/issues/775)
+
 ## [0.8.0](https://github.com/pstysz/repentitor/compare/v0.7.0...v0.8.0) (2026-12-09)
 
 

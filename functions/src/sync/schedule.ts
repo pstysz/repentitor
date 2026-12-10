@@ -6,8 +6,10 @@ import { parameterCell } from '@repentitor/pipeline/models';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import parameters from '../../../docs/parameters.md?raw';
+import type { LogWrite } from '../model/log.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 import { type Enqueue, syncQueue } from './enqueue.ts';
+import { logSyncScheduled } from './log.ts';
 
 const scheduleOf = (markdown: string): string => {
   const found = /^every (\d+) hours$/.exec(parameterCell(markdown, 'Sync check schedule'));
@@ -20,15 +22,17 @@ const SCHEDULE = scheduleOf(parameters);
 type Counts = { enqueued: number; failed: number };
 
 export const createSyncSchedule =
-  ({ db, enqueue }: { db: Firestore; enqueue: Enqueue }): (() => Promise<Counts>) =>
+  ({ db, enqueue, write }: { db: Firestore; enqueue: Enqueue; write?: LogWrite }): (() => Promise<Counts>) =>
   async () => {
     const counts: Counts = { enqueued: 0, failed: 0 };
-    if (serviceStateOf((await db.doc(platformConfigPath()).get()).data()) !== 'normal') return counts;
-    const links = await db.collection('docLinks').get();
-    const outcomes = await Promise.allSettled(
-      links.docs.map(async (link) => enqueue(syncTaskSchema.parse({ uid: link.get('uid'), sourceId: link.get('sourceId'), trigger: 'schedule' }))),
-    );
-    for (const outcome of outcomes) counts[outcome.status === 'fulfilled' ? 'enqueued' : 'failed'] += 1;
+    if (serviceStateOf((await db.doc(platformConfigPath()).get()).data()) === 'normal') {
+      const links = await db.collection('docLinks').get();
+      const outcomes = await Promise.allSettled(
+        links.docs.map(async (link) => enqueue(syncTaskSchema.parse({ uid: link.get('uid'), sourceId: link.get('sourceId'), trigger: 'schedule' }))),
+      );
+      for (const outcome of outcomes) counts[outcome.status === 'fulfilled' ? 'enqueued' : 'failed'] += 1;
+    }
+    logSyncScheduled(counts, write);
     return counts;
   };
 

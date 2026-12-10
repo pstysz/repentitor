@@ -14,6 +14,7 @@ import { type BatchRecord, isFirstImport, planRun, type RunReport, type RunResul
 import type { ReadDoc } from '../grant/read-doc.ts';
 import { type LogWrite, logModelCall, type ModelCallLine } from '../model/log.ts';
 import { type DocRead, docRead } from './doc-read.ts';
+import type { LevelRun } from './level.ts';
 import { logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncSkipped, type SyncRunLine } from './log.ts';
 import { type Lease, type Outcome, prepareState, type RunKey, type Store } from './write.ts';
 
@@ -35,6 +36,7 @@ export type SyncRunDeps = {
   now: () => number;
   wait: (ms: number) => Promise<void>;
   newRunId: () => string;
+  level: LevelRun;
   write?: LogWrite;
 };
 
@@ -78,7 +80,7 @@ const batchStateOf = (state: SourceState, report?: RunReport): SyncRunLine['batc
   return report?.batch === undefined ? 'none' : 'collected';
 };
 
-const countsOf = (report: RunReport, taken: readonly string[]): Record<string, number> => ({
+const countsOf = (report: RunReport, taken: readonly string[]) => ({
   sent: report.sent.length,
   written: report.written.filter((id) => !taken.includes(id)).length,
   unchanged: report.unchanged.length,
@@ -125,6 +127,16 @@ const changedIds = async (doc: Extract<DocRead, { ok: true }>['doc'], state: Sou
   return [...new Set([...planned, ...batched])];
 };
 
+const suggestLevel = async (
+  { deps, ids, config }: Leased,
+  { firstImport, written, admin, deadline }: { firstImport: boolean; written: number; admin: boolean; deadline: number },
+): Promise<void> => {
+  if (!firstImport || written === 0) return;
+  await deps
+    .level({ uid: ids.uid, config, admin, timeoutMs: deadline - deps.now(), write: deps.write })
+    .catch((error: unknown) => logSyncError({ ...ids, error }, deps.write));
+};
+
 const sync = async (leased: Leased): Promise<void> => {
   const { deps, ids, store, lease, start } = leased;
   const { uid } = ids;
@@ -139,7 +151,8 @@ const sync = async (leased: Leased): Promise<void> => {
   const timeZone = await deps.timezone(uid);
   if (timeZone === undefined) throw new Error('the account has no timezone');
   const { prices, batchFactor, limits } = modelSettingsOf(leased.config);
-  const guard = deps.guard({ limits, admin: await deps.isAdmin(uid) });
+  const admin = await deps.isAdmin(uid);
+  const guard = deps.guard({ limits, admin });
   const pricesOf = pricesFrom(prices);
   const deadline = start + deps.timeoutMs - deps.marginMs;
   const messages = deps.messages();
@@ -207,19 +220,21 @@ const sync = async (leased: Leased): Promise<void> => {
   });
   if (!result.ok && 'error' in result) logSyncError({ ...ids, error: result.error }, write);
   if (finished === false) return;
+  const counts = countsOf(report, finished.taken);
   logSyncRun(
     {
       ...ids,
       result: finished.result,
       ...(outcome.result === 'failed' ? { cause: outcome.cause } : {}),
       firstImport: report.firstImport,
-      counts: countsOf(report, finished.taken),
+      counts,
       sent: report.sent,
       batch: batchStateOf(result.state, report),
       durationMs: deps.now() - start,
     },
     write,
   );
+  await suggestLevel(leased, { firstImport: report.firstImport, written: counts.written, admin, deadline });
 };
 
 export const createSyncRun =
