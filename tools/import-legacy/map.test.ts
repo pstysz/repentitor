@@ -130,6 +130,18 @@ describe('mapExport', () => {
     expect(at(lesson.exercises, 0)).not.toHaveProperty('accept');
   });
 
+  test('drops an empty context of an item, as legacy reads it', () => {
+    const data = withExport((each) => {
+      at(at(each.lessons, 0).items, 0).context = '';
+      at(at(each.lessons, 0).items, 1).context = '';
+    });
+    expect(map(data).report.failures).toEqual({});
+    const lesson = lessonDocSchema.parse(docOf(data, 'lessons/L01'));
+    expect(at(lesson.items, 0)).not.toHaveProperty('context');
+    expect(at(lesson.items, 1)).not.toHaveProperty('context');
+    expect(docOf(data, 'lessons/H01')).toMatchObject({ items: [{ context: 'My luggage is heavy.' }] });
+  });
+
   test('reports a lesson outside the lesson schema as a failure kind', () => {
     const data = withExport((each) => {
       at(at(each.lessons, 0).items, 1).extra = SENTINEL;

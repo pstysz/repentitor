@@ -121,6 +121,12 @@ const withoutEmptyAccept = (exercise: Json): Json => {
   return rest;
 };
 
+const withoutEmptyContext = (item: Json): Json => {
+  if (item.context !== '') return item;
+  const { context: _context, ...rest } = item;
+  return rest;
+};
+
 const legacyExercise = (exercise: Json): Json => {
   if (exercise.type === 'translate') return withNative(exercise);
   return exercise.type === 'choice' ? withoutEmptyAccept(exercise) : exercise;
@@ -133,7 +139,7 @@ const legacyLesson = (raw: unknown): unknown =>
   isMap(raw)
     ? {
         ...raw,
-        items: mapList(raw.items, (item) => withSource(withNative(withAlt(item)))),
+        items: mapList(raw.items, (item) => withSource(withNative(withAlt(withoutEmptyContext(item))))),
         grammar: mapList(raw.grammar, withSource),
         exercises: mapList(raw.exercises, legacyExercise),
       }

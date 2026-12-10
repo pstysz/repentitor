@@ -407,7 +407,7 @@ Verify mode:
 - A unit test of the client write layer asserts field-path updates and never a whole-document `setDoc()`.
 - Emulator tests cover the queued update, the rejected `schemaVersion` drop and the orphan state.
 - They also cover a batch with two reports, which rules reject.
-- A unit test maps a synthetic export with the cases of step 5 of [Before cutover](../migration.md#before-cutover): the `pl` field, a `source` outside the lesson schema, an item without `alt`, a `choice` exercise with an empty `accept` and another format id.
+- A unit test maps a synthetic export with the cases of step 5 of [Before cutover](../migration.md#before-cutover): the `pl` field, a `source` outside the lesson schema, an item without `alt`, a `choice` exercise with an empty `accept`, an item with an empty `context` and another format id.
 - The stage that builds the consent callable adds its functions emulator test. The Stage 3 emulator tests do not run it.
 - That test checks that the callable keeps an existing consent key.
 - The [lesson schema](core-logic.md#lesson-schema) holds the schema changes the "Pipeline spike" stage recorded.
