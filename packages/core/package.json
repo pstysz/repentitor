@@ -46,6 +46,8 @@
     "./store/lesson": "./src/store/lesson.ts",
     "./store/paths": "./src/store/paths.ts",
     "./store/platform-config": "./src/store/platform-config.ts",
+    "./store/platform-day": "./src/store/platform-day.ts",
+    "./store/platform-health": "./src/store/platform-health.ts",
     "./store/progress": "./src/store/progress.ts",
     "./store/removed": "./src/store/removed.ts",
     "./store/report": "./src/store/report.ts",

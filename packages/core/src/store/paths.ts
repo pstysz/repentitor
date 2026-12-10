@@ -49,6 +49,8 @@ export const platformUsageMonthPath = (month: string): string => `platform/usage
 
 export const platformDayPath = (day: string): string => `platform/stats/days/${part(day, DAY_KEY, 'day key')}`;
 
+export const platformHealthPath = (): string => 'platform/health';
+
 export const adminReportPath = (uid: string, reportId: string): string =>
   `platform/admin/reports/${id(uid)}_${part(reportId, REPORT_ID, 'report id')}`;
 
