@@ -243,7 +243,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   The GitHub text scan is removed.
 - Recorded results: the mechanisms and exit checks in the [Publish the repository stage spec](specs/publish-repository.md).
   The key rotation is in #4 and #748, the switch in #174, the ruleset in #2 and secret scanning in #3.
-  The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/12?closed=1).
+  The issues of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/12?closed=1).
 
 ## Stage 13: Quality gates
 
@@ -266,7 +266,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   A CLI run on a synthetic source sent only the changed section the second time.
 - Recorded results: the mechanisms, the Batch cost on the real notes and the exit checks in the [Lesson pipeline stage spec](specs/lesson-pipeline.md).
   The cost measurement is in #295 and the exit checks are in #296.
-  The PRs of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/26?closed=1).
+  The issues of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/26?closed=1).
 
 ## Stage 15: Error reports
 
