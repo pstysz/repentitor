@@ -4,6 +4,7 @@ import {
   admitsSignUp,
   consentKeyOf,
   INTERACTIVE_TASK_CLASSES,
+  inactiveDaysOf,
   legalVersionsOf,
   modelSettingsOf,
   platformConfigSchema,
@@ -75,6 +76,11 @@ describe('modelSettingsOf', () => {
     expect(modelSettingsOf(fullSettings).limits.learnerShare).toBe(40);
   });
 
+  test('accepts limits with an inactive learner pause', () => {
+    const settings = { ...fullSettings, limits: { ...fullSettings.limits, inactiveDays: 7 } };
+    expect(modelSettingsOf(settings)).toEqual(settings);
+  });
+
   test.each([
     ['missing prices', without('prices')],
     ['missing batchFactor', without('batchFactor')],
@@ -92,9 +98,27 @@ describe('modelSettingsOf', () => {
     ['effort max', withTaskClass({ effort: 'max' })],
     ['maxTokens 0', withTaskClass({ maxTokens: 0 })],
     ['a fractional daily request limit', { ...fullSettings, limits: { ...fullSettings.limits, dailyRequests: 1.5 } }],
+    ['an inactive learner pause of 0 days', { ...fullSettings, limits: { ...fullSettings.limits, inactiveDays: 0 } }],
+    ['a fractional inactive learner pause', { ...fullSettings, limits: { ...fullSettings.limits, inactiveDays: 1.5 } }],
     ['an undefined document', undefined],
   ])('throws on %s', (_name, input) => {
     expect(() => modelSettingsOf(input)).toThrow('platform/config has no model settings');
+  });
+});
+
+describe('inactiveDaysOf', () => {
+  test('returns the days of the inactive learner pause', () => {
+    expect(inactiveDaysOf({ limits: { inactiveDays: 7 } })).toBe(7);
+  });
+
+  test.each([
+    ['an undefined document', undefined],
+    ['an empty config', {}],
+    ['empty limits', { limits: {} }],
+    ['a text value', { limits: { inactiveDays: 'x' } }],
+    ['a zero value', { limits: { inactiveDays: 0 } }],
+  ])('returns undefined for %s', (_name, input) => {
+    expect(inactiveDaysOf(input)).toBeUndefined();
   });
 });
 

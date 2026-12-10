@@ -37,8 +37,8 @@ const ENVELOPE = ['severity', 'message', '@type', 'stack_trace'];
 const rows: Record<EventKey, Row> = {
   scheduled: {
     severity: 'INFO',
-    fields: ['enqueued', 'failed'],
-    write: (out) => logSyncScheduled({ enqueued: 3, failed: 1, ...leak }, out),
+    fields: ['enqueued', 'failed', 'inactive'],
+    write: (out) => logSyncScheduled({ enqueued: 3, failed: 1, inactive: 2, ...leak }, out),
   },
   skipped: {
     severity: 'INFO',
@@ -128,10 +128,10 @@ test('syncError is the only ERROR line', () => {
   expect(eventKeys.filter((key) => rows[key].severity === 'ERROR')).toEqual(['error']);
 });
 
-test('a syncScheduled line holds the counts of enqueued and failed tasks', () => {
+test('a syncScheduled line holds the counts of enqueued and failed tasks and of inactive accounts', () => {
   const write = vi.fn();
-  logSyncScheduled({ enqueued: 3, failed: 1 }, write);
-  expect(write).toHaveBeenCalledExactlyOnceWith({ severity: 'INFO', message: 'syncScheduled', enqueued: 3, failed: 1 });
+  logSyncScheduled({ enqueued: 3, failed: 1, inactive: 2 }, write);
+  expect(write).toHaveBeenCalledExactlyOnceWith({ severity: 'INFO', message: 'syncScheduled', enqueued: 3, failed: 1, inactive: 2 });
 });
 
 test('a syncRun line holds the sent section ids', () => {

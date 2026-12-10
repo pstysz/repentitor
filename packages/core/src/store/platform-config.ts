@@ -47,6 +47,7 @@ const limitsSchema = z.object({
   weekOneDays: z.int().positive(),
   learnerShare: z.number().positive(),
   callTimeoutMs: z.int().positive(),
+  inactiveDays: z.int().positive().exactOptional(),
 });
 
 const taskClassSettingsSchema = z.object({
@@ -73,6 +74,13 @@ export const modelSettingsOf = (data: unknown): ModelSettings => {
   const settings = modelSettingsSchema.safeParse(data);
   if (!settings.success) throw new Error('platform/config has no model settings');
   return settings.data;
+};
+
+const inactiveDaysSchema = z.object({ limits: z.object({ inactiveDays: limitsSchema.shape.inactiveDays }) });
+
+export const inactiveDaysOf = (data: unknown): number | undefined => {
+  const config = inactiveDaysSchema.safeParse(data);
+  return config.success ? config.data.limits.inactiveDays : undefined;
 };
 
 export const serviceStateOf = (data: unknown): NonNullable<PlatformConfig['serviceState']> => {

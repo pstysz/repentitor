@@ -21,7 +21,7 @@ type BatchState = 'none' | 'open' | 'collected';
 
 type SyncIds = Pick<SyncTask, 'uid' | 'sourceId' | 'trigger'>;
 
-export type SyncScheduledLine = { enqueued: number; failed: number };
+export type SyncScheduledLine = { enqueued: number; failed: number; inactive: number };
 export type SyncSkippedLine = SyncIds & { reason: SkipReason };
 export type SyncRunLine = SyncIds & {
   runId: string;
@@ -42,8 +42,8 @@ const REPORTED_ERROR = 'type.googleapis.com/google.devtools.clouderrorreporting.
 const defined = <T extends object>(fields: T): Partial<T> =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>;
 
-export const logSyncScheduled = ({ enqueued, failed }: SyncScheduledLine, out: LogWrite = write): void =>
-  out({ severity: 'INFO', message: SYNC_EVENTS.scheduled, enqueued, failed });
+export const logSyncScheduled = ({ enqueued, failed, inactive }: SyncScheduledLine, out: LogWrite = write): void =>
+  out({ severity: 'INFO', message: SYNC_EVENTS.scheduled, enqueued, failed, inactive });
 
 export const logSyncSkipped = ({ uid, sourceId, trigger, reason }: SyncSkippedLine, out: LogWrite = write): void =>
   out({ severity: 'INFO', message: SYNC_EVENTS.skipped, uid, sourceId, trigger, reason });
