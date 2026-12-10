@@ -21,8 +21,9 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
+import { sourceOf } from '../sync/source.ts';
 import { DEFAULT_REMINDERS } from './fields.ts';
-import type { LevelSuggestion, LinkedDoc, ProfileFields, ProfilePort, ProfileState, Reminders, ReportRow } from './port.ts';
+import type { LevelSuggestion, ProfileFields, ProfilePort, ProfileState, Reminders, ReportRow } from './port.ts';
 
 export const REPORT_LIST_LENGTH = 40;
 
@@ -95,12 +96,6 @@ function reportRow(id: string, data: DocumentData): ReportRow | undefined {
           },
         }),
   };
-}
-
-function linkedDoc(id: string, data: DocumentData): LinkedDoc | undefined {
-  if (typeof data.docId !== 'string') return undefined;
-  const title: unknown = data.sync?.title;
-  return typeof title === 'string' ? { id, title } : { id };
 }
 
 function toSnap(snapshot: DocumentSnapshot): Snap {
@@ -186,10 +181,10 @@ export function firestoreProfilePort(app: FirebaseApp): ProfilePort {
       );
       return found.docs.flatMap((each) => reportRow(each.id, each.data()) ?? []);
     },
-    watchLinkedDocs: (uid, listener) =>
+    watchSources: (uid, listener) =>
       onSnapshot(
         collection(db, `${learnerPath(uid)}/sources`),
-        (snapshot) => listener(snapshot.docs.flatMap((each) => linkedDoc(each.id, each.data()) ?? [])),
+        (snapshot) => listener(snapshot.docs.map((each) => sourceOf(each.id, each.data()))),
         () => listener([]),
       ),
   };

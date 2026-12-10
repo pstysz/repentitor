@@ -12,8 +12,9 @@ import type { ModelPort } from '../model/ModelCalls.tsx';
 import { createPerfOptIn, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
 import { DEFAULT_REMINDERS } from '../profile/fields.ts';
 import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
-import type { LinkedDoc, ProfileData, ProfilePort } from '../profile/port.ts';
+import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { writeSeen } from '../reports/seen.ts';
+import { type Source, sourceOf } from '../sync/source.ts';
 import { admin, signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, liveProfile, presentData } from '../test-profile.ts';
@@ -566,16 +567,15 @@ test('the Link Doc button sits in the list of the Data section after Export', ()
   expect(linkButton().disabled).toBe(false);
 });
 
-function openLinked(linked: LinkedDoc[]): void {
+const linkedDoc = (id: string, title?: string): Source => sourceOf(id, { docId: `doc-${id}`, ...(title === undefined ? {} : { sync: { title } }) });
+
+function openLinked(linked: Source[]): void {
   vi.mocked(pickerConfig).mockReturnValue(linkConfig);
   mount(fakeProfile({ status: 'present', data: withUi }, linked), undefined, { status: 'loading' }, idleModel());
 }
 
 test('two linked Docs show their titles above the Link another Doc button', () => {
-  openLinked([
-    { id: 'a', title: 'Lesson notes' },
-    { id: 'b', title: 'Homework' },
-  ]);
+  openLinked([linkedDoc('a', 'Lesson notes'), linkedDoc('b', 'Homework')]);
   const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Link another Doc' });
   const row = button.closest('li') as HTMLElement;
   const first = within(row).getByText('Lesson notes');
@@ -589,9 +589,15 @@ test('two linked Docs show their titles above the Link another Doc button', () =
 });
 
 test('a linked Doc without a title shows the fallback text', () => {
-  openLinked([{ id: 'a' }]);
+  openLinked([linkedDoc('a')]);
   const row = screen.getByRole('button', { name: 'Link another Doc' }).closest('li') as HTMLElement;
   expect(within(row).getByText('Linked Doc')).toBeTruthy();
+});
+
+test('a source without a docId shows no title and the button reads Link Doc', () => {
+  openLinked([sourceOf('seed', { sync: { title: 'Seed notes' } })]);
+  const row = linkButton().closest('li') as HTMLElement;
+  expect(row.textContent).toBe('Link Doc');
 });
 
 test('without a linked Doc the button reads Link Doc and no title shows', () => {
@@ -603,16 +609,16 @@ test('without a linked Doc the button reads Link Doc and no title shows', () => 
 test('a new list from the listener shows the new title', async () => {
   vi.mocked(pickerConfig).mockReturnValue(linkConfig);
   const profile = fakeProfile({ status: 'present', data: withUi });
-  let push: (docs: LinkedDoc[]) => void = () => undefined;
+  let push: (sources: Source[]) => void = () => undefined;
   const unsubscribe = vi.fn();
-  vi.mocked(profile.watchLinkedDocs).mockImplementation((_uid, listener) => {
+  vi.mocked(profile.watchSources).mockImplementation((_uid, listener) => {
     push = listener;
     listener([]);
     return unsubscribe;
   });
   mount(profile, undefined, { status: 'loading' }, idleModel());
   expect(screen.queryByText('Fresh notes')).toBeNull();
-  await act(async () => push([{ id: 'a', title: 'Fresh notes' }]));
+  await act(async () => push([linkedDoc('a', 'Fresh notes')]));
   expect(screen.getByText('Fresh notes')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Link another Doc' })).toBeTruthy();
   cleanup();
@@ -622,15 +628,15 @@ test('a new list from the listener shows the new title', async () => {
 test('the Link Doc row shows no button and no title before the first list and then the list', async () => {
   vi.mocked(pickerConfig).mockReturnValue(linkConfig);
   const profile = fakeProfile({ status: 'present', data: withUi });
-  let push: (docs: LinkedDoc[]) => void = () => undefined;
-  vi.mocked(profile.watchLinkedDocs).mockImplementation((_uid, listener) => {
+  let push: (sources: Source[]) => void = () => undefined;
+  vi.mocked(profile.watchSources).mockImplementation((_uid, listener) => {
     push = listener;
     return () => undefined;
   });
   mount(profile, undefined, { status: 'loading' }, idleModel());
   expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
   expect(screen.queryByText('Linked Doc')).toBeNull();
-  await act(async () => push([{ id: 'a', title: 'Lesson notes' }]));
+  await act(async () => push([linkedDoc('a', 'Lesson notes')]));
   expect(screen.getByText('Lesson notes')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Link another Doc' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();
@@ -639,8 +645,8 @@ test('the Link Doc row shows no button and no title before the first list and th
 test('the Link Doc button shows once the first list is empty', async () => {
   vi.mocked(pickerConfig).mockReturnValue(linkConfig);
   const profile = fakeProfile({ status: 'present', data: withUi });
-  let push: (docs: LinkedDoc[]) => void = () => undefined;
-  vi.mocked(profile.watchLinkedDocs).mockImplementation((_uid, listener) => {
+  let push: (sources: Source[]) => void = () => undefined;
+  vi.mocked(profile.watchSources).mockImplementation((_uid, listener) => {
     push = listener;
     return () => undefined;
   });
@@ -654,7 +660,7 @@ test('the offline note shows while the first list is pending', () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   vi.mocked(pickerConfig).mockReturnValue(linkConfig);
   const profile = fakeProfile({ status: 'present', data: withUi });
-  vi.mocked(profile.watchLinkedDocs).mockImplementation(() => () => undefined);
+  vi.mocked(profile.watchSources).mockImplementation(() => () => undefined);
   mount(profile, undefined, { status: 'loading' }, idleModel());
   expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
   expect(screen.getByText('Linking a Doc needs a connection.')).toBeTruthy();

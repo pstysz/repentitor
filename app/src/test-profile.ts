@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import { DEFAULT_REMINDERS } from './profile/fields.ts';
-import type { LinkedDoc, ProfileData, ProfileFields, ProfilePort, ProfileState } from './profile/port.ts';
+import type { ProfileData, ProfileFields, ProfilePort, ProfileState } from './profile/port.ts';
+import type { Source } from './sync/source.ts';
 
 export const presentProfile: ProfileFields = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: ['travel'] };
 export const presentData: ProfileData = {
@@ -12,7 +13,7 @@ export const presentData: ProfileData = {
   reminders: DEFAULT_REMINDERS,
 };
 
-export function fakeProfile(state: ProfileState, linked: LinkedDoc[] = []): ProfilePort {
+export function fakeProfile(state: ProfileState, sources: Source[] = []): ProfilePort {
   return {
     watch: vi.fn((_uid, listener) => {
       listener(state);
@@ -24,8 +25,8 @@ export function fakeProfile(state: ProfileState, linked: LinkedDoc[] = []): Prof
     setReminders: vi.fn(async () => undefined),
     legalVersions: vi.fn(async () => undefined),
     reports: vi.fn(async () => []),
-    watchLinkedDocs: vi.fn((_uid, listener) => {
-      listener(linked);
+    watchSources: vi.fn((_uid, listener) => {
+      listener(sources);
       return () => undefined;
     }),
   };

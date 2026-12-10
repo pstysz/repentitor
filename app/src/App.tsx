@@ -18,6 +18,7 @@ import type { Push } from './push/register.ts';
 import { ReloadNotice, type ReloadNoticeProps } from './pwa/ReloadNotice.tsx';
 import { AppRoutes } from './routes.tsx';
 import { SessionProvider } from './session.tsx';
+import { SourcesProvider } from './sync/SourcesContext.tsx';
 
 export function App({
   update,
@@ -52,10 +53,12 @@ export function App({
                   <ProfileGate profile={profile}>
                     <PushStart />
                     <LearnerDataProvider port={learner}>
-                      <AdminDataProvider port={admin}>
-                        <AppRoutes />
-                        <ConsentDialog />
-                      </AdminDataProvider>
+                      <SourcesProvider>
+                        <AdminDataProvider port={admin}>
+                          <AppRoutes />
+                          <ConsentDialog />
+                        </AdminDataProvider>
+                      </SourcesProvider>
                     </LearnerDataProvider>
                   </ProfileGate>
                 </ModelCallsProvider>

@@ -16,9 +16,10 @@ import { SignOut } from '../offline/SignOut.tsx';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
-import type { Level, LinkedDoc } from '../profile/port.ts';
+import type { Level } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { newAnswers, useSeen } from '../reports/seen.ts';
+import { useSources } from '../sync/SourcesContext.tsx';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
@@ -52,14 +53,11 @@ function DocLinkRow({ config, call, storeGrant, online }: { config: PickerConfig
   const offlineId = useId();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<MessageKey | null>(null);
-  const { uid, port } = useProfile();
-  const [linked, setLinked] = useState<LinkedDoc[] | null>(null);
+  const linked = useSources()?.filter((source) => source.docId !== undefined) ?? null;
 
   useEffect(() => {
     preloadPicker().catch(() => undefined);
   }, []);
-
-  useEffect(() => port.watchLinkedDocs(uid, setLinked), [port, uid]);
 
   async function exchange(code: string): Promise<string> {
     const { token } = (await storeGrant({ code })) as { token?: unknown };

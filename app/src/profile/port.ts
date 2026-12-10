@@ -2,6 +2,7 @@ import type { Account } from '@repentitor/core/store/account';
 import type { Learner } from '@repentitor/core/store/learner';
 import type { LegalVersions } from '@repentitor/core/store/platform-config';
 import type { Report } from '@repentitor/core/store/report';
+import type { Source } from '../sync/source.ts';
 
 export type Reminders = Account['reminders'];
 
@@ -31,8 +32,6 @@ export type ReportRow = {
   resolution?: Pick<NonNullable<Report['resolution']>, 'at' | 'note' | 'code'>;
 };
 
-export type LinkedDoc = { id: string; title?: string };
-
 export type ProfileState = { status: 'loading' } | { status: 'absent' } | { status: 'present'; data: ProfileData } | { status: 'error' };
 
 export type ProfilePort = {
@@ -43,5 +42,5 @@ export type ProfilePort = {
   setReminders(uid: string, reminders: Reminders): Promise<void>;
   legalVersions(): Promise<LegalVersions | undefined>;
   reports(uid: string): Promise<ReportRow[]>;
-  watchLinkedDocs(uid: string, listener: (docs: LinkedDoc[]) => void): () => void;
+  watchSources(uid: string, listener: (sources: Source[]) => void): () => void;
 };
