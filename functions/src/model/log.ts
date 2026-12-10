@@ -4,7 +4,7 @@ import { type LogEntry, write } from 'firebase-functions/logger';
 
 export type ModelCallLine = {
   uid: string;
-  taskClass: TaskClass;
+  taskClass: TaskClass | 'lesson';
   model: string;
   effort: 'low' | 'medium' | 'high';
   promptVersion: number;
