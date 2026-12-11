@@ -1,0 +1,8 @@
+{
+  "displayName": "App home page",
+  "protocol": "https",
+  "path": "/",
+  "periodMinutes": 5,
+  "regions": ["europe", "usa-virginia", "usa-oregon"],
+  "validateSsl": true
+}

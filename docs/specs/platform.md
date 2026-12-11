@@ -286,6 +286,8 @@ The uptime check of [Observability](../architecture.md#observability) joins the 
 - `tools/alerts/apply.ts` creates or updates the check with `gcloud monitoring uptime`. It finds the check by its display name.
 - The check runs at the [uptime check period](../parameters.md#project-limits) from at least 3 checkers, the minimum of the API.
 - At that period and 3 checkers, a month runs about 27,000 executions. That is within the free executions of [Prices](../parameters.md#prices) at any learner count.
+- The host is the `--host` flag, and no tracked file holds it. A listed check with another host makes the script stop, and the operator deletes that check first.
+- The policy fires at the [uptime alert condition](../parameters.md#project-limits).
 - It needs the Alerts section of the Automation stage spec.
 - Operator step: run the apply script once more. Check: the Monitoring console lists the check as passing.
 

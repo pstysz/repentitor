@@ -1,0 +1,28 @@
+{
+  "displayName": "Uptime check failed",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "The home page uptime check failed from at least 2 of its 3 regions for 10 minutes. Open the app in a browser, then check the hosting site, the DNS record and the certificate."
+  },
+  "conditions": [
+    {
+      "displayName": "Uptime check failing in 2 of 3 regions",
+      "conditionThreshold": {
+        "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "1200s",
+            "perSeriesAligner": "ALIGN_NEXT_OLDER",
+            "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+            "groupByFields": ["resource.label.*"]
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 1,
+        "duration": "600s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ],
+  "combiner": "OR"
+}
