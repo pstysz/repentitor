@@ -100,8 +100,14 @@ jobs:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           VERSION: ${{ needs.release-please.outputs.version }}
         run: |
-          live=$(curl --fail --silent --show-error "https://$GCP_PROJECT_ID.web.app/version.json" | jq -r .version)
-          if [ "$live" != "$VERSION" ]; then
-            echo "Live version $live differs from release $VERSION"
-            exit 1
-          fi
+          for attempt in {1..10}; do
+            live=$(curl --fail --silent --show-error "https://$GCP_PROJECT_ID.web.app/version.json" | jq -r .version) || live=""
+            if [ "$live" = "$VERSION" ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 10 ]; then
+              sleep 30
+            fi
+          done
+          echo "Live version $live differs from release $VERSION"
+          exit 1
