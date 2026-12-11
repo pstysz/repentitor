@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { CLIENT_ERROR_CALLABLE, clientErrorSchema, FUNCTIONS_REGION } from './client-error.ts';
+import { CLIENT_ERROR_CALLABLE, clientErrorSchema, FUNCTIONS_REGION, TASK_QUEUE_REGION } from './client-error.ts';
 
 const payload = {
   name: 'TypeError',
@@ -9,8 +9,9 @@ const payload = {
 };
 
 describe('client error constants', () => {
-  test('name the region and the callable', () => {
+  test('name the regions and the callable', () => {
     expect(FUNCTIONS_REGION).toBe('europe-west4');
+    expect(TASK_QUEUE_REGION).toBe('europe-west1');
     expect(CLIENT_ERROR_CALLABLE).toBe('clientError');
   });
 });
