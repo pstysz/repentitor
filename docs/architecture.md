@@ -472,7 +472,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0023. Several sources per account](adr/0023-several-sources-per-account.md) | Proposed | several Docs per account up to a limit, lesson ids per account held by one source |
 | [0024. Learner grant for Doc reads](adr/0024-learner-grant-for-doc-reads.md) | Proposed | sync reads the Doc with the learner's own drive.file grant, a refresh token encrypted with a Cloud KMS key that only doc-sync uses, no share with a service account |
 | [0025. Consent to the Firebase heartbeat database](adr/0025-heartbeat-database-consent.md) | Accepted | a banner before Firebase starts, a refusal starts nothing, a withdrawal deletes the database. It supersedes two sentences of ADR 0010 |
-| [0026. Task queue function region](adr/0026-task-queue-region.md) | Accepted | every task queue function and its Cloud Tasks queue run in `europe-west1`. It supersedes one sentence of ADR 0002 for them |
+| [0026. Task queue function region](adr/0026-task-queue-region.md) | Accepted | every task queue function and its Cloud Tasks queue run in `europe-west1`. It supersedes two parts of ADR 0002 for them |
 
 ## Work plan
 
