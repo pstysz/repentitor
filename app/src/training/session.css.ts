@@ -40,7 +40,6 @@ const areaHeight = '112px';
 const areaMarkTop = '14px';
 const menuWidth = '232px';
 const compactText = '0.875rem';
-const verdictText = '1.0625rem';
 
 export const lineColor = createVar();
 const buttonFill = createVar();
@@ -395,11 +394,11 @@ export const plate = style({
   boxShadow: `0 0 0 ${bleed} ${plateColor}`,
   clipPath: `inset(0 -${bleed})`,
   color: onPlate,
-  fontFamily: vars.type.verdict.fontFamily,
-  fontSize: verdictText,
-  fontWeight: vars.type.verdict.fontWeight,
-  lineHeight: vars.type.verdict.lineHeight,
-  letterSpacing: vars.type.verdict.letterSpacing,
+  fontFamily: vars.type['verdict-plate'].fontFamily,
+  fontSize: vars.type['verdict-plate'].fontSize,
+  fontWeight: vars.type['verdict-plate'].fontWeight,
+  lineHeight: vars.type['verdict-plate'].lineHeight,
+  letterSpacing: vars.type['verdict-plate'].letterSpacing,
   animation: `${wipe} ${wipeTime} ease-out`,
   '@media': { '(prefers-reduced-motion: reduce)': { animation: 'none' } },
 });
@@ -410,10 +409,10 @@ globalStyle(`${plateMark} path`, { stroke: plateColor });
 
 export const reveal = style({
   margin: 0,
-  fontFamily: vars.type.verdict.fontFamily,
-  fontSize: verdictText,
-  fontWeight: vars.type.verdict.fontWeight,
-  lineHeight: vars.type.verdict.lineHeight,
+  fontFamily: vars.type['verdict-plate'].fontFamily,
+  fontSize: vars.type['verdict-plate'].fontSize,
+  fontWeight: vars.type['verdict-plate'].fontWeight,
+  lineHeight: vars.type['verdict-plate'].lineHeight,
 });
 
 export const explain = style({

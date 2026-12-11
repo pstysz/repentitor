@@ -147,6 +147,14 @@ export const tokens = {
       letterSpacing: '-0.015em',
       fontFeature: 'tnum',
     },
+    'verdict-plate': {
+      fontFamily: 'Archivo, Helvetica Neue, Arial, sans-serif',
+      fontSize: '1.0625rem',
+      fontWeight: 800,
+      lineHeight: 1.25,
+      letterSpacing: '-0.015em',
+      fontFeature: 'tnum',
+    },
     title: {
       fontFamily: 'Archivo, Helvetica Neue, Arial, sans-serif',
       fontSize: '1rem',

@@ -139,6 +139,13 @@ typography:
     lineHeight: 1.25
     letterSpacing: "-0.015em"
     fontFeature: "tnum"
+  verdict-plate:
+    fontFamily: "Archivo, Helvetica Neue, Arial, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 800
+    lineHeight: 1.25
+    letterSpacing: "-0.015em"
+    fontFeature: "tnum"
   title:
     fontFamily: "Archivo, Helvetica Neue, Arial, sans-serif"
     fontSize: "1rem"
@@ -254,17 +261,17 @@ components:
   verdict-plate-correct:
     backgroundColor: "{colors.ok-plate}"
     textColor: "{colors.on-ok}"
-    typography: "{typography.verdict}"
+    typography: "{typography.verdict-plate}"
     height: "44px"
   verdict-plate-wrong:
     backgroundColor: "{colors.bad-plate}"
     textColor: "{colors.on-bad}"
-    typography: "{typography.verdict}"
+    typography: "{typography.verdict-plate}"
     height: "44px"
   verdict-plate-warn:
     backgroundColor: "{colors.warn-plate}"
     textColor: "{colors.on-warn}"
-    typography: "{typography.verdict}"
+    typography: "{typography.verdict-plate}"
     height: "44px"
   chip:
     backgroundColor: "{colors.bg}"
@@ -535,7 +542,7 @@ The tricky suggestion sits directly under the plate, above the correct answer. I
 - **Line**: "You often miss this task lately." in bold 1rem. It holds no number, so the position label stays the only count on the card.
 - **Action**: "Mark as tricky" as an outlined Secondary under the line.
 - **Divider**: a 1 px `rule` separates the suggestion from the correct answer.
-- **Decline**: no "Not now" button. Next declines the suggestion only when the whole "Mark as tricky" button was visible above the action row.
+- **Decline**: no "Not now" button. Next declines the suggestion only when the whole "Mark as tricky" button was visible above the action row. On a low screen the button can sit below the bottom edge, and then Next does not decline.
 
 The action row follows the answer directly. It never pins to the bottom edge, so it stays above an open on-screen keyboard.
 

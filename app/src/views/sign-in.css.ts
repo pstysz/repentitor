@@ -1,5 +1,14 @@
 import { style } from '@vanilla-extract/css';
-import { controlBorder, googleGap, googleMarkSize, googleTileRadius, googleTileSize, googleTileWhite, hairline } from '../theme/constants.ts';
+import {
+  controlBorder,
+  googleGap,
+  googleMarkSize,
+  googleTileRadius,
+  googleTileSize,
+  googleTileWhite,
+  hairline,
+  signInTitleText,
+} from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const stopSize = '10px';
@@ -37,7 +46,7 @@ export const title = style({
   margin: 0,
   marginTop: vars.space['space-6'],
   fontFamily: vars.type.prompt.fontFamily,
-  fontSize: '2.125rem',
+  fontSize: signInTitleText,
   fontWeight: vars.type.prompt.fontWeight,
   lineHeight: vars.type.prompt.lineHeight,
   letterSpacing: vars.type.prompt.letterSpacing,

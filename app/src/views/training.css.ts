@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { controlBorder, focusOffset, focusRing, hairline } from '../theme/constants.ts';
+import { controlBorder, fineText, focusOffset, focusRing, hairline, switchSegmentMin } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 export const subhead = style({
@@ -97,7 +97,7 @@ export const length = style({
   flexDirection: 'column',
   alignItems: 'center',
   justifyContent: 'center',
-  minHeight: '48px',
+  minHeight: switchSegmentMin,
   paddingInline: vars.space['space-2'],
   color: vars.color.ink,
   textAlign: 'center',
@@ -128,7 +128,7 @@ export const minutes = style({
 
 export const cards = style({
   fontFamily: vars.type.small.fontFamily,
-  fontSize: '0.8125rem',
+  fontSize: fineText,
   fontWeight: vars.type.small.fontWeight,
   lineHeight: vars.type.small.lineHeight,
 });
