@@ -1,4 +1,4 @@
-import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
+import { TASK_QUEUE_REGION } from '@repentitor/core/platform/client-error';
 import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import { getFunctions } from 'firebase-admin/functions';
 import { TIMEOUT_SECONDS } from './source.ts';
@@ -12,4 +12,4 @@ export const createEnqueue =
   (task) =>
     queue.enqueue(task, { dispatchDeadlineSeconds: TIMEOUT_SECONDS });
 
-export const syncQueue = (): Enqueue => createEnqueue(getFunctions().taskQueue<SyncTask>(`locations/${FUNCTIONS_REGION}/functions/syncSource`));
+export const syncQueue = (): Enqueue => createEnqueue(getFunctions().taskQueue<SyncTask>(`locations/${TASK_QUEUE_REGION}/functions/syncSource`));

@@ -1,3 +1,4 @@
+import { FUNCTIONS_REGION, TASK_QUEUE_REGION } from '@repentitor/core/platform/client-error';
 import { Expression } from 'firebase-functions/params';
 import { onCall } from 'firebase-functions/v2/https';
 import { expect, test, vi } from 'vitest';
@@ -14,7 +15,12 @@ type Endpoint = {
   callableTrigger?: unknown;
   secretEnvironmentVariables?: unknown[];
   serviceAccountEmail?: string | Expression<string>;
+  taskQueueTrigger?: unknown;
+  region?: string[];
 };
+
+// https://cloud.google.com/tasks/docs/locations
+const CLOUD_TASKS_EUROPE_LOCATIONS: readonly string[] = ['europe-central2', 'europe-west1', 'europe-west2', 'europe-west3', 'europe-west6'];
 
 const FULL_EMAIL = /^[a-z][-a-z0-9]*@(\{\{ params\.PROJECT_ID \}\}|[a-z][-a-z0-9]*)\.iam\.gserviceaccount\.com$/;
 
@@ -36,6 +42,35 @@ test('every function with secrets sets a full service account email', () => {
     const email = endpoint.serviceAccountEmail;
     const value = email instanceof Expression ? email.toCEL() : email;
     expect(value, name).toMatch(FULL_EMAIL);
+  }
+});
+
+test('name a task queue region that Cloud Tasks offers', () => {
+  expect(CLOUD_TASKS_EUROPE_LOCATIONS).toContain(TASK_QUEUE_REGION);
+  expect(CLOUD_TASKS_EUROPE_LOCATIONS).not.toContain(FUNCTIONS_REGION);
+});
+
+const taskFunctions = () =>
+  Object.entries(functions)
+    .map(([name, fn]) => [name, (fn as { __endpoint: Endpoint }).__endpoint] as const)
+    .filter(([, endpoint]) => endpoint.taskQueueTrigger !== undefined);
+
+test('every task queue function runs in a Cloud Tasks location', () => {
+  const withQueue = taskFunctions();
+  expect(withQueue.length).toBeGreaterThan(0);
+  for (const [name, endpoint] of withQueue) {
+    expect(endpoint.region?.length, name).toBeGreaterThan(0);
+    for (const region of endpoint.region ?? []) {
+      expect(CLOUD_TASKS_EUROPE_LOCATIONS, name).toContain(region);
+    }
+  }
+});
+
+test('every task queue function runs in the task queue region', () => {
+  const withQueue = taskFunctions();
+  expect(withQueue.length).toBeGreaterThan(0);
+  for (const [name, endpoint] of withQueue) {
+    expect(endpoint.region, name).toEqual([TASK_QUEUE_REGION]);
   }
 });
 

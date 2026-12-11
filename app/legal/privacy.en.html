@@ -1,4 +1,4 @@
-<meta name="legal-version" content="2026-12-11">
+<meta name="legal-version" content="2026-12-12">
 <h2>Controller and contact</h2>
 <p>The controller of your personal data is %LEGAL_CONTROLLER_NAME%, who runs RepENtitor. This policy calls the controller the operator.</p>
 <p>Contact the operator about your data at %LEGAL_CONTACT_EMAIL%.</p>
@@ -36,7 +36,7 @@
 <h2>Data locations</h2>
 <ul>
 <li>Lessons, progress, profile, settings and reports: a Firestore database in the Netherlands, Google Cloud region europe-west4. Its backups stay in the same region.</li>
-<li>Functions: the same region, europe-west4.</li>
+<li>Functions: the same region, europe-west4. Background tasks from a queue, such as Doc sync, run in Belgium, Google Cloud region europe-west1.</li>
 <li>Email and sign-in identifiers: Firebase Authentication in the United States.</li>
 <li>Logs: a Cloud Logging bucket in the EU.</li>
 <li>Hosting, push messages, App Check and Performance Monitoring: global Google infrastructure.</li>

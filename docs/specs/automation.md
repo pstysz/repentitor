@@ -376,7 +376,7 @@ Each [exit criterion](../roadmap.md#stage-8-automation) has one check. The produ
 | The revoked grant response is recorded and raises the alert | The `readError` line of the revoked grant holds the HTTP status. It goes into [Open checks](#open-checks) as the result, and its email arrived in the row above. |
 | A source at the failure limit enters the dead-letter list and leaves the schedule | The emulator test of the 3 failed runs passes. The live row above also pauses the source. |
 | A restore test rebuilds progress from one scheduled backup | The test learner trains on day 1. After the next backup, the operator deletes one progress document of that account in the console. The steps of [Restore tool](#restore-tool) bring it back. The entries show their earlier due dates. |
-| An injected function error sends an alert email | `gcloud functions call syncSource --region=europe-west4 --data='{"data":{}}'` sends an invalid task payload. The function writes a `syncError` line, and the Function errors email arrives. |
+| An injected function error sends an alert email | `gcloud functions call syncSource --region=europe-west1 --data='{"data":{}}'` sends an invalid task payload. The function writes a `syncError` line, and the Function errors email arrives. |
 | Logs follow the logging rule | The log field unit test passes. The operator reads the `sync` lines of the check day in Logs Explorer and finds no title or text. |
 
 ## Open checks

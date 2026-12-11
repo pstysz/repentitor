@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const FUNCTIONS_REGION = 'europe-west4';
+export const TASK_QUEUE_REGION = 'europe-west1';
 export const CLIENT_ERROR_CALLABLE = 'clientError';
 
 export const MAX_NAME_LENGTH = 100;

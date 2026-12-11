@@ -1,4 +1,3 @@
-import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import { getFunctions } from 'firebase-admin/functions';
 import { describe, expect, test, vi } from 'vitest';
@@ -22,12 +21,12 @@ describe('createEnqueue', () => {
 });
 
 describe('syncQueue', () => {
-  test('targets the syncSource function in the functions region', async () => {
+  test('targets the syncSource function in the task queue region', async () => {
     const queue = { enqueue: vi.fn().mockResolvedValue(undefined) };
     const taskQueue = vi.fn().mockReturnValue(queue);
     vi.mocked(getFunctions).mockReturnValue({ taskQueue } as unknown as ReturnType<typeof getFunctions>);
     await syncQueue()(TASK);
-    expect(taskQueue).toHaveBeenCalledExactlyOnceWith(`locations/${FUNCTIONS_REGION}/functions/syncSource`);
+    expect(taskQueue).toHaveBeenCalledExactlyOnceWith('locations/europe-west1/functions/syncSource');
     expect(queue.enqueue).toHaveBeenCalledExactlyOnceWith(TASK, { dispatchDeadlineSeconds: 1800 });
   });
 });

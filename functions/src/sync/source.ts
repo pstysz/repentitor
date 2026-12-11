@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
+import { TASK_QUEUE_REGION } from '@repentitor/core/platform/client-error';
 import { accountPath, learnerPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
 import { createSdk } from '@repentitor/pipeline/client';
 import { parameterCell, parsePipelineSettings } from '@repentitor/pipeline/models';
@@ -90,7 +90,7 @@ const productionHandler = (): ((data: unknown) => Promise<void>) => {
 
 export const syncSource = onTaskDispatched(
   {
-    region: FUNCTIONS_REGION,
+    region: TASK_QUEUE_REGION,
     timeoutSeconds: TIMEOUT_SECONDS,
     maxInstances: 10,
     concurrency: 1,

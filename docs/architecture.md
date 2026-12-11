@@ -121,6 +121,7 @@ C4Container
 ## Functions
 
 Every function is 2nd gen in the region of [ADR 0002](adr/0002-firestore-location.md#decision).
+A task queue function runs in the region of [ADR 0026](adr/0026-task-queue-region.md#decision).
 The [source document](specs/data.md#fields-per-document) holds section hashes and no section text, so the load reads the Doc.
 Every function that calls the model imports the model client, the cost guard and the response check from the pipeline library of the [Lesson pipeline stage spec](specs/lesson-pipeline.md#layout). It reads the model key itself.
 No function calls another function to reach the model. A model function would have to proxy the Batch API of sync, and a server caller of a callable needs an App Check token.
@@ -447,7 +448,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | ADR | Status | Decision |
 |---|---|---|
 | [0001. Record architecture decisions](adr/0001-record-architecture-decisions.md) | Accepted | an ADR only for a decision that is hard to reverse, and the lifecycle of an ADR |
-| [0002. Database and functions location](adr/0002-firestore-location.md) | Accepted | the `(default)` Firestore database, Standard edition, and Functions 2nd gen in `europe-west4` |
+| [0002. Database and functions location](adr/0002-firestore-location.md) | Accepted | the `(default)` Firestore database, Standard edition, and Functions 2nd gen in `europe-west4`. ADR 0026 moves the task queue functions to `europe-west1` |
 | [0003. Firebase Hosting and Functions on Blaze](adr/0003-firebase-hosting-and-functions-on-blaze.md) | Superseded by 0013 | hosting, database, auth and functions on the pay-as-you-go plan |
 | [0004. React and Vite PWA](adr/0004-react-vite-pwa.md) | Accepted | one PWA for browser, Android and iOS, views rewritten, core logic ported |
 | [0005. Lesson pipeline as code plus the Claude API](adr/0005-lesson-pipeline-code-and-claude-api.md) | Accepted | split and hash in code, one structured model call per changed section, scheduled checks |
@@ -471,6 +472,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0023. Several sources per account](adr/0023-several-sources-per-account.md) | Proposed | several Docs per account up to a limit, lesson ids per account held by one source |
 | [0024. Learner grant for Doc reads](adr/0024-learner-grant-for-doc-reads.md) | Proposed | sync reads the Doc with the learner's own drive.file grant, a refresh token encrypted with a Cloud KMS key that only doc-sync uses, no share with a service account |
 | [0025. Consent to the Firebase heartbeat database](adr/0025-heartbeat-database-consent.md) | Accepted | a banner before Firebase starts, a refusal starts nothing, a withdrawal deletes the database. It supersedes two sentences of ADR 0010 |
+| [0026. Task queue function region](adr/0026-task-queue-region.md) | Accepted | every task queue function and its Cloud Tasks queue run in `europe-west1`. It supersedes two parts of ADR 0002 for them |
 
 ## Work plan
 
