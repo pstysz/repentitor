@@ -22,7 +22,7 @@ import { input } from '../views/form.css.ts';
 
 const wide = '(min-width: 1024px)';
 const gapWidth = '3em';
-const gapUnderline = '4px';
+const gapUnderline = '3px';
 const verdictBorder = '3px';
 const promptLines = 4;
 const promptLinesWide = 3;
@@ -39,6 +39,8 @@ const wipeTime = '420ms';
 const areaHeight = '112px';
 const areaMarkTop = '14px';
 const menuWidth = '232px';
+const compactText = '0.875rem';
+const verdictText = '1.0625rem';
 
 export const lineColor = createVar();
 const buttonFill = createVar();
@@ -100,7 +102,7 @@ export const cue = style({
   maxWidth: ruleMeasure,
   color: vars.color['ink-2'],
   fontFamily: vars.type['body-large'].fontFamily,
-  fontSize: vars.type['body-large'].fontSize,
+  fontSize: compactText,
   fontWeight: vars.type['body-large'].fontWeight,
   lineHeight: vars.type['body-large'].lineHeight,
 });
@@ -207,32 +209,15 @@ export const page = style({
   display: 'flex',
   flexDirection: 'column',
   gap: vars.space['space-6'],
-  minHeight: `calc(100dvh - ${vars.layout['band-h']} - env(safe-area-inset-top, 0px) - ${vars.space['space-6']})`,
-  marginBlockEnd: `calc(-1 * ${vars.space['space-6']})`,
 });
 
 export const actions = style({
   ...lines,
-  position: 'sticky',
-  bottom: 0,
+  position: 'relative',
   display: 'flex',
   alignItems: 'center',
   gap: vars.space['space-3'],
-  marginBlockStart: 'auto',
-  paddingBlock: vars.space['space-4'],
-  paddingBottom: `calc(${vars.space['space-4']} + env(safe-area-inset-bottom, 0px))`,
-  background: vars.color.bg,
-  borderImage: `linear-gradient(${vars.color.bg} 0 0) fill 0 / 0 / 0 ${bleed}`,
-  '::before': {
-    content: '""',
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: '100%',
-    height: vars.space['space-6'],
-    borderImage: `linear-gradient(to top, ${vars.color.bg}, transparent) fill 0 / 0 / 0 ${bleed}`,
-    pointerEvents: 'none',
-  },
+  paddingBottom: 'env(safe-area-inset-bottom, 0px)',
 });
 
 export const stackedActions = style([actions, { flexWrap: 'wrap' }]);
@@ -411,7 +396,7 @@ export const plate = style({
   clipPath: `inset(0 -${bleed})`,
   color: onPlate,
   fontFamily: vars.type.verdict.fontFamily,
-  fontSize: vars.type.verdict.fontSize,
+  fontSize: verdictText,
   fontWeight: vars.type.verdict.fontWeight,
   lineHeight: vars.type.verdict.lineHeight,
   letterSpacing: vars.type.verdict.letterSpacing,
@@ -426,7 +411,7 @@ globalStyle(`${plateMark} path`, { stroke: plateColor });
 export const reveal = style({
   margin: 0,
   fontFamily: vars.type.verdict.fontFamily,
-  fontSize: vars.type.verdict.fontSize,
+  fontSize: verdictText,
   fontWeight: vars.type.verdict.fontWeight,
   lineHeight: vars.type.verdict.lineHeight,
 });

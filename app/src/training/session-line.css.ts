@@ -106,7 +106,7 @@ export const position = style({
   whiteSpace: 'nowrap',
   color: vars.color.ink,
   fontFamily: vars.type.small.fontFamily,
-  fontSize: vars.type.small.fontSize,
+  fontSize: '0.75rem',
   fontWeight: vars.type.small.fontWeight,
   lineHeight: vars.type.small.lineHeight,
   fontFeatureSettings: '"tnum"',

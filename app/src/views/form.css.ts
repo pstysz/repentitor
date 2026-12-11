@@ -34,7 +34,7 @@ export const label = style({
 export const help = style({
   margin: 0,
   color: vars.color['ink-3'],
-  fontSize: vars.type.body.fontSize,
+  fontSize: '0.8125rem',
   fontWeight: vars.type.body.fontWeight,
   lineHeight: vars.type.body.lineHeight,
 });

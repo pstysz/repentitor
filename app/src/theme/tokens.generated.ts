@@ -117,7 +117,7 @@ export const tokens = {
   typography: {
     prompt: {
       fontFamily: 'Archivo, Helvetica Neue, Arial, sans-serif',
-      fontSize: '2.125rem',
+      fontSize: '1.25rem',
       fontWeight: 800,
       lineHeight: 1.12,
       letterSpacing: '-0.025em',
@@ -149,7 +149,7 @@ export const tokens = {
     },
     title: {
       fontFamily: 'Archivo, Helvetica Neue, Arial, sans-serif',
-      fontSize: '1.125rem',
+      fontSize: '1rem',
       fontWeight: 800,
       lineHeight: 1.25,
       letterSpacing: '-0.01em',
@@ -157,7 +157,7 @@ export const tokens = {
     },
     button: {
       fontFamily: 'Archivo, Helvetica Neue, Arial, sans-serif',
-      fontSize: '1.125rem',
+      fontSize: '0.9375rem',
       fontWeight: 800,
       lineHeight: 1.1,
       letterSpacing: '-0.01em',
@@ -211,8 +211,8 @@ export const tokens = {
   },
   layout: {
     tap: '44px',
-    'control-h': '56px',
-    'band-h': '64px',
+    'control-h': '44px',
+    'band-h': '48px',
     'rail-w': '104px',
     'card-max': '640px',
     'admin-max': '960px',

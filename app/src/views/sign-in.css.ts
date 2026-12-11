@@ -37,7 +37,7 @@ export const title = style({
   margin: 0,
   marginTop: vars.space['space-6'],
   fontFamily: vars.type.prompt.fontFamily,
-  fontSize: vars.type.prompt.fontSize,
+  fontSize: '2.125rem',
   fontWeight: vars.type.prompt.fontWeight,
   lineHeight: vars.type.prompt.lineHeight,
   letterSpacing: vars.type.prompt.letterSpacing,

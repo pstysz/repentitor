@@ -113,7 +113,7 @@ colors:
 typography:
   prompt:
     fontFamily: "Archivo, Helvetica Neue, Arial, sans-serif"
-    fontSize: "2.125rem"
+    fontSize: "1.25rem"
     fontWeight: 800
     lineHeight: 1.12
     letterSpacing: "-0.025em"
@@ -141,14 +141,14 @@ typography:
     fontFeature: "tnum"
   title:
     fontFamily: "Archivo, Helvetica Neue, Arial, sans-serif"
-    fontSize: "1.125rem"
+    fontSize: "1rem"
     fontWeight: 800
     lineHeight: 1.25
     letterSpacing: "-0.01em"
     fontFeature: "tnum"
   button:
     fontFamily: "Archivo, Helvetica Neue, Arial, sans-serif"
-    fontSize: "1.125rem"
+    fontSize: "0.9375rem"
     fontWeight: 800
     lineHeight: 1.1
     letterSpacing: "-0.01em"
@@ -199,7 +199,7 @@ components:
     typography: "{typography.button}"
     rounded: "{rounded.sm}"
     padding: "0 16px"
-    height: "56px"
+    height: "44px"
   button-primary-hover:
     backgroundColor: "{colors.line-items-primary-hover}"
   button-primary-dark:
@@ -232,19 +232,19 @@ components:
     typography: "{typography.button}"
     rounded: "{rounded.sm}"
     padding: "0 16px"
-    height: "56px"
+    height: "44px"
   field:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     typography: "{typography.body-large}"
     rounded: "{rounded.sm}"
     padding: "0 16px"
-    height: "56px"
+    height: "44px"
   line-band:
     backgroundColor: "{colors.line-items-plate}"
     textColor: "{colors.line-items-on}"
     typography: "{typography.title}"
-    height: "64px"
+    height: "48px"
   roundel:
     backgroundColor: "{colors.line-items-on}"
     textColor: "{colors.line-items-plate}"
@@ -255,17 +255,17 @@ components:
     backgroundColor: "{colors.ok-plate}"
     textColor: "{colors.on-ok}"
     typography: "{typography.verdict}"
-    height: "56px"
+    height: "44px"
   verdict-plate-wrong:
     backgroundColor: "{colors.bad-plate}"
     textColor: "{colors.on-bad}"
     typography: "{typography.verdict}"
-    height: "56px"
+    height: "44px"
   verdict-plate-warn:
     backgroundColor: "{colors.warn-plate}"
     textColor: "{colors.on-warn}"
     typography: "{typography.verdict}"
-    height: "56px"
+    height: "44px"
   chip:
     backgroundColor: "{colors.bg}"
     textColor: "{colors.ink}"
@@ -427,11 +427,11 @@ The app serves its fonts from its own origin, not from a font CDN. It loads Arch
 
 ### Hierarchy
 
-- **Prompt** (800, 2.125rem below 1024 px and 2.75rem from 1024 px, leading 1.12, tracking -0.025em): the card prompt. One size for every prompt and card type.
+- **Prompt** (800, 1.25rem below 1024 px and 2.75rem from 1024 px, leading 1.12, tracking -0.025em): the card prompt. One size for every prompt and card type.
 - **Heading** (800, 1.75rem, leading 1.25, tracking -0.015em): view headings and dialog titles.
-- **Verdict** (800, 1.5rem, leading 1.25, tracking -0.015em): the verdict plate label. Also the band title from 1024 px, at 700.
-- **Title** (800, 1.125rem, leading 1.25): list row titles, sub-headings and notice titles. The band title is 700 at this size below 1024 px.
-- **Button** (800, 1.125rem, leading 1.1, tracking -0.01em): button labels.
+- **Verdict** (800, 1.5rem, leading 1.25, tracking -0.015em): the band title from 1024 px, at 700. The verdict plate label and the correct answer use its weight at 1.0625rem.
+- **Title** (800, 1rem, leading 1.25): list row titles, sub-headings and notice titles. The band title is 700 at this size below 1024 px.
+- **Button** (800, 0.9375rem, leading 1.1, tracking -0.01em): button labels.
 - **Body** (500, 1rem, leading 1.45): running text. Lead and explanation text is 1.125rem in `ink-2`, at most 60ch.
 - **Label** (700, 1rem): field labels and in-view tab labels. Meta lines use 1rem at 500 in `ink-3`.
 - **Small** (700, 0.875rem): station labels, chips, tab bar labels, badges and chart labels.
@@ -446,9 +446,9 @@ Layout is mobile first from 375 px. Content sits in one column of at most 640 px
 |---|---|---|
 | `space-1` to `space-10` | 4, 8, 12, 16, 20, 24, 32, 40, 48, 64 px | All gaps, padding and margins. |
 | `tap` | 44 px | Minimum touch target of every control. |
-| `control-h` | 56 px | Primary and destructive buttons, fields, options, settings rows and the verdict plate. |
-| `band-h` | 64 px | The line band. |
-| List row | 72 px minimum | List rows and the session length choice. |
+| `control-h` | 44 px | Primary and destructive buttons, fields, options, settings rows and the verdict plate. |
+| `band-h` | 48 px | The line band. |
+| List row | 72 px minimum | List rows. |
 | `rail-w` | 104 px | The navigation rail from 1024 px. |
 | `card-max` | 640 px | The content column. |
 | `admin-max` | 960 px | The content column of the [Admin panel](#admin-panel) from 1024 px. |
@@ -488,7 +488,7 @@ Corners are small and square-shouldered. Controls use 4 px. Containers use 8 px.
 
 ### Line band
 
-The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 64 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. On a screen with safe-area insets the band grows by the top inset and its plate fills the status bar area.
+The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 48 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. On a screen with safe-area insets the band grows by the top inset and its plate fills the status bar area.
 
 ### Roundel
 
@@ -501,43 +501,43 @@ The session drawn as a metro line, one station per card, under the band.
 - **Upcoming station**: a 10 px ring in the mid tint on a 5 px track in the soft tint.
 - **Done station**: a filled ink circle on an ink track.
 - **Current station**: a 22 px ring in the line colour with an ink centre.
-- **Position label**: "7 of 18" in Small above the current station. It is the only count on a training card.
+- **Position label**: "7 of 18" in Small at 0.75rem above the current station. It is the only count on a training card.
 - **Station mark**: a 6 px square under the station. Green for a passing rating: correct, alternative, typo, or first letters only. Red for Again: wrong, more letters, or Describe. No mark for a skip. The marks of hinted answers follow the rating of #260.
 - **Current mark**: the current station gets its mark only after its verdict.
 - **Long line**: every station shows at full size up to 25 stations. Above that the session shows a window of 17 stations around the current one. An edge fades only on a side with hidden stations.
 
 The session summary shows the whole finished line above its tally. Above 25 stations, stations become 6 px dots and marks 4 px squares.
 
-The summary tally holds "Passed" with the count of green marks and "Again" with the count of red marks. Under "Again" it lists each red-marked card with its prompt, card number and card type. Redo wrong shows only when a card is red. Done closes the summary. Done in the summary is a full-width outlined button at the 56 px control height. The tally has no skip row. The head counts only the rated cards, Passed plus Again.
+The summary tally holds "Passed" with the count of green marks and "Again" with the count of red marks. Under "Again" it lists each red-marked card with its prompt, card number and card type. Redo wrong shows only when a card is red. Done closes the summary. Done in the summary is a full-width outlined button at the 44 px control height. The tally has no skip row. The head counts only the rated cards, Passed plus Again.
 
 ### Card stage
 
-The prompt block has one fixed height on every card type: four lines of the prompt size below 1024 px, three lines of the wide size from 1024 px. The answer field sits directly below it, so the answer never moves. A gap in the prompt is a 4 px underline in the line colour. A lesson item card shows its native sentence inside the prompt block, above the prompt. An exercise card shows no cue there. A choice card puts its options in the answer position, in two columns for a pair. A tap on an option answers it.
+The prompt block has one fixed height on every card type: four lines of the prompt size below 1024 px, three lines of the wide size from 1024 px. The answer field sits directly below it, so the answer never moves. A gap in the prompt is a 3 px underline in the line colour. A lesson item card shows its native sentence inside the prompt block, above the prompt, at 0.875rem in `ink-2`. An exercise card shows no cue there. A choice card puts its options in the answer position, in two columns for a pair. A tap on an option answers it.
 
-Before the answer, a bottom action row holds Skip (plain), Hint (outlined secondary) and Check (primary). A choice card has Skip only, and only before the answer.
+Before the answer, the action row holds Skip (plain), Hint (outlined secondary) and Check (primary). A choice card has Skip only, and only before the answer.
 
 A `translate` card answers in a 112 px text area. Its help line reads "Enter checks. Shift+Enter adds a line." until the answer.
 
 ### Verdict band
 
-The verdict sits at the foot of the card. A full-width plate at 56 px holds an icon and the verdict label in Verdict type. It wipes in from the start edge.
+The verdict sits at the foot of the card. A full-width plate at 44 px holds an icon and the verdict label at 1.0625rem in Verdict weight. It wipes in from the start edge.
 
 - **Correct and alternative**: `ok-plate`.
 - **Typo and correct after hints**: `warn-plate`, for example "Almost: check the spelling" and "Correct after hints".
 - **Wrong**: `bad-plate`, "Not quite".
 - **Skip**: `skip-plate`. No view shows it yet.
 
-Below the plate, the correct answer is set at 1.5rem bold. Corrected parts carry a 3 px green underline and struck-out parts a red line-through. An explanation in the learner's native language follows in `ink-2`. The answer field keeps a 3 px bottom border in the verdict colour and a mark icon.
+Below the plate, the correct answer is set at 1.0625rem bold. Corrected parts carry a 3 px green underline and struck-out parts a red line-through. An explanation in the learner's native language follows in `ink-2`. The answer field keeps a 3 px bottom border in the verdict colour and a mark icon.
 
 The tricky suggestion sits directly under the plate, above the correct answer. It shows only when the hard entry rule suggests a mark.
 
 - **Icon**: a star outline in `ink-2` at the start.
-- **Line**: "You often miss this task lately." in bold 1.125rem. It holds no number, so the position label stays the only count on the card.
+- **Line**: "You often miss this task lately." in bold 1rem. It holds no number, so the position label stays the only count on the card.
 - **Action**: "Mark as tricky" as an outlined Secondary under the line.
 - **Divider**: a 1 px `rule` separates the suggestion from the correct answer.
-- **Decline**: no "Not now" button. Next declines the suggestion only when the whole "Mark as tricky" button was visible above the action row. On a low screen the button can sit under the row, and then Next does not decline.
+- **Decline**: no "Not now" button. Next declines the suggestion only when the whole "Mark as tricky" button was visible above the action row.
 
-The action row is pinned to the bottom edge. The content scrolls under it with a short fade.
+The action row follows the answer directly. It never pins to the bottom edge, so it stays above an open on-screen keyboard.
 
 - **Next**: the full-width primary button.
 - **Is my version OK too?**: an outlined secondary on a second row, per [Answer check](#answer-check).
@@ -575,26 +575,26 @@ Skip opens a dialog titled "Skip this card?". "Skip in this session" is the prim
 
 ### Buttons
 
-- **Primary**: `ink` fill in light, the plate of the current line in dark, 56 px, Button type. One per screen or dialog.
+- **Primary**: `ink` fill in light, the plate of the current line in dark, 44 px, Button type. One per screen or dialog.
 - **Google sign-in**: the Primary button with the standard colour Google G on a white 26 px tile left of the text. Google's branding guidelines require the G on white.
 - **Secondary**: transparent with a 2 px outline in the text colour, 44 px. End, Hint and the Practise buttons of lesson tabs and the lesson card use it. Practise whole lesson is the Primary of the lesson view.
 - **Plain**: borderless, `ink-2` text. Skip, Cancel and More use it.
 - **Text**: a quiet action in Label type, `ink-2`, 44 px. Restore of the Removed tasks view uses it.
-- **Destructive**: transparent with a 2 px `ink` outline, 56 px. Sign out, Sign out anyway and Remove this task use it. Never filled red.
+- **Destructive**: transparent with a 2 px `ink` outline, 44 px. Sign out, Sign out anyway and Remove this task use it. Never filled red.
 - **Icon**: a 44 px square, transparent.
 - **States**: hover fills `surface-2` or a 12 percent tint. Press shifts 1 px down. Disabled drops to 45 percent opacity. Focus is a 3 px `focus` ring at 3 px offset, in the band text colour inside the band. Loading shows a spinner.
 
 ### Fields
 
-- **Input**: 56 px, 2 px `rule-strong` border, `surface` fill, 4 px corners, 1.125rem text, caret in the line colour.
-- **Label and help**: label in Label type `ink-2` above, help in `ink-3` below. Error text is bold `bad`.
+- **Input**: 44 px, 2 px `rule-strong` border, `surface` fill, 4 px corners, 1.125rem text, caret in the line colour.
+- **Label and help**: label in Label type `ink-2` above, help at 0.8125rem in `ink-3` below. Error text is bold `bad`.
 - **States**: hover darkens the border to `ink-2`. Focus adds the 3 px ring and an `ink` border. A verdict turns the bottom border 3 px in the verdict colour.
 - **Variants**: textarea from 112 px, select with a drawn chevron, search with a leading mark.
 - **Choice controls**: radio 22 px, checkbox 24 px and switch 52 by 32 px, each inside a 44 px row. A checked control fills with `ink`.
 
 ### Choice options
 
-Full-width buttons at 56 px with a 2 px border, bold 1.125rem text. After the answer, the right option takes an `ok` border and `ok-bg` tint with a mark, and a wrong pick takes `bad` and `bad-bg`. The others dim to `ink-3`.
+Full-width buttons at 44 px with a 2 px border, bold 1.125rem text. After the answer, the right option takes an `ok` border and `ok-bg` tint with a mark, and a wrong pick takes `bad` and `bad-bg`. The others dim to `ink-3`.
 
 ### Chips
 
@@ -602,12 +602,12 @@ A chip is a label, never a control. It is a 26 px pill with a 1.5 px `rule-stron
 
 ### Notices
 
-An inline message, never a modal. It has a `surface` fill, a 1 px rule, 8 px corners, an icon, a title, text and optional actions. Warn and bad variants take their border colour and tint. The sync note is a quiet warn line with an icon, shown only while answers wait for upload.
+An inline message, never a modal. It has a `surface` fill, a 1 px rule, 8 px corners, an icon, a title, text and optional actions. Warn and bad variants take their border colour and tint. The sync note is a quiet warn line with an icon, shown only while answers wait for upload. The reload notice sits below the top safe-area inset, so the status bar never covers it.
 
 The toast is a notice with an info icon and one message, set as the notice title. It has no further text and no actions. It spans the content column.
 
 - **Outside a session**: it sits 16 px above the tab bar. From 1024 px it sits 16 px above the bottom edge or the bottom inset, beside the rail.
-- **In a session**: it sits directly above the pinned action row, so Next stays visible and tappable. For its display time it covers the content that scrolls under the row, such as the correct answer. This applies to every toast in a session.
+- **In a session**: it sits directly above the action row, so Next stays visible and tappable. For its display time it covers the content above the row, such as the correct answer. This applies to every toast in a session.
 - **Auto-removal**: the toast names the task, as in `"{task title}" is no longer tricky.`
 
 ### Dialogs and popover
@@ -618,7 +618,7 @@ The popover opens upward from its row. It is at least 232 px wide, on `raised` w
 
 ### View switch and segmented choice
 
-The view switch links sibling views in one 2 px `ink` frame with 48 px segments. The selected segment fills with `current`. Library uses it for Lessons, My words and Tricky. The session length choice on Training uses the same frame with 72 px segments for 5, 10 and 15 minutes.
+The view switch links sibling views in one 2 px `ink` frame with 48 px segments. The selected segment fills with `current`. Library uses it for Lessons, My words and Tricky. The session length choice on Training uses the same frame with 48 px segments for 5, 10 and 15 minutes. Each segment holds the minutes in Button type and the card count at 0.8125rem.
 
 ### Tabs and navigation
 
@@ -841,7 +841,7 @@ A link to the privacy policy or the terms opens the page in a new tab.
 
 One centred column of at most 480 px, with no band and no navigation. The column stacks, in this order:
 
-- **Mark and title**: the short line mark in the items line colour, then "RepENtitor" at the prompt size.
+- **Mark and title**: the short line mark in the items line colour, then "RepENtitor" at 2.125rem in Prompt type.
 - **Lead**: "Practice built from your own English lessons." at 1.125rem in `ink-2`.
 - **Description**: one Body paragraph in `ink`, 16 px under the lead. It says what the service does with a linked Doc.
 - **Fixed notice**: "Registration is closed. Only invited accounts can sign in." in `ink-3` at 0.875rem, 16 px under the description. It shows only until Open registration.
