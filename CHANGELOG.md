@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/pstysz/repentitor/compare/v0.10.1...v0.10.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **app:** revert the keyboard inset of the training screen ([#938](https://github.com/pstysz/repentitor/issues/938)) ([bf3ea9a](https://github.com/pstysz/repentitor/commit/bf3ea9a9856361e874fb5b6a7844b6a564fc147c)), closes [#937](https://github.com/pstysz/repentitor/issues/937)
+
 ## [0.10.1](https://github.com/pstysz/repentitor/compare/v0.10.0...v0.10.1) (2026-12-11)
 
 
