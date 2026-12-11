@@ -9,6 +9,7 @@ export type SessionCard = {
   readonly type: CardType;
   readonly prompt: string;
   readonly cue: string | null;
+  readonly cueIsMeaning?: boolean;
   readonly answer: string;
   readonly target: CheckTarget;
   readonly options: readonly string[] | null;
@@ -71,7 +72,7 @@ const itemCard = (lessonId: string, item: Item): SessionCard => {
 
 const exerciseCard = (lessonId: string, exercise: Exercise, items: readonly Item[]): SessionCard => {
   const key = exerciseKey(lessonId, exercise.id);
-  const linked = exercise.type === 'gap' ? items.find((item) => item.id === exercise.itemId) : undefined;
+  const linked = exercise.type === 'gap' ? items.find((item) => item.kind === 'vocab' && item.id === exercise.itemId) : undefined;
   return {
     key,
     type: exercise.type,
@@ -84,6 +85,7 @@ const exerciseCard = (lessonId: string, exercise: Exercise, items: readonly Item
     explain: exercise.explain,
     linkedKey: exercise.itemId === undefined ? null : itemKey(lessonId, exercise.itemId),
     category: categoryOf(key, undefined),
+    ...(linked !== undefined && { cueIsMeaning: true }),
   };
 };
 

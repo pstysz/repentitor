@@ -343,6 +343,12 @@ test('a linked gap card shows the lead and the meaning of its item, not the task
   expect(screen.queryByText(/of "get up"/)).toBeNull();
 });
 
+test('an unlinked gap card shows its prompt as the cue without the lead', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  expect(screen.getByText('Fill the gap.')).not.toBeNull();
+  expect(screen.queryByText('Fill the gap with the correct form:')).toBeNull();
+});
+
 test('the verdict label fills a status region that exists before the answer', async () => {
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
   const regions = screen.getAllByRole('status');

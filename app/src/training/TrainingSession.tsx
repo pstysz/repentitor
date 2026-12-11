@@ -39,7 +39,7 @@ import { type Answered, AnsweredActions, useAnswerCheck } from './AnswerCheck.ts
 import { canAsk } from './availability-note.ts';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
-import { isGenerated, leadsCue, shownCue } from './cards.ts';
+import { isGenerated, shownCue } from './cards.ts';
 import { type Description, HintButton, HintRows } from './HintRows.tsx';
 import { Prompt, promptLang } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
@@ -187,7 +187,7 @@ function Cue({ card, native }: { card: SessionCard; native: string }): JSX.Eleme
   if (!cue) return null;
   return (
     <p lang={native} className={styles.cue}>
-      {leadsCue(card) && <span lang={language}>{t('session.cue.lead')} </span>}
+      {card.cueIsMeaning && <span lang={language}>{t('session.cue.lead')} </span>}
       {cue}
     </p>
   );

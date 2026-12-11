@@ -53,8 +53,6 @@ const isLessonExercise = (card: SessionCard): boolean => !isGenerated(card) && p
 
 export const shownCue = (card: SessionCard): string | null => (card.cue && (!isLessonExercise(card) || card.type === 'gap') ? card.cue : null);
 
-export const leadsCue = (card: SessionCard): boolean => isLessonExercise(card) && card.type === 'gap' && card.linkedKey !== null;
-
 export const newSentenceEntries = (marked: readonly string[], cards: readonly SessionCard[]): SentenceEntry[] => {
   const byKey = new Map(cards.map((card) => [card.key, card]));
   return marked

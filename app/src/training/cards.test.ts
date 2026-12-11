@@ -2,7 +2,7 @@ import type { SessionCard } from '@repentitor/core/session/card';
 import type { Word } from '@repentitor/core/store/words';
 import { describe, expect, it } from 'vitest';
 import type { LearnerData } from '../learner/port.ts';
-import { cardsOf, generatedCards, isGenerated, leadsCue, newSentenceEntries, type SentenceItem, shownCue } from './cards.ts';
+import { cardsOf, generatedCards, isGenerated, newSentenceEntries, type SentenceItem, shownCue } from './cards.ts';
 import { revealOf } from './reveal.ts';
 
 const word = (patch: Partial<Word> = {}): Word => ({ native: 'dom', en: 'house', example: '', note: '', accept: [], at: 1, ...patch });
@@ -145,17 +145,6 @@ describe('generatedCards', () => {
       { text: 'READS', caps: true },
       { text: ' the news.', caps: false },
     ]);
-  });
-});
-
-describe('leadsCue', () => {
-  it('is true for a gap exercise card linked to an item', () => {
-    expect(leadsCue(card('L01:ex:e1', { type: 'gap', linkedKey: 'L01:i1' }))).toBe(true);
-  });
-
-  it('is false for an unlinked gap and a linked exercise of another type', () => {
-    expect(leadsCue(card('L01:ex:e1', { type: 'gap' }))).toBe(false);
-    expect(leadsCue(card('L01:ex:e2', { type: 'translate', linkedKey: 'L01:i1' }))).toBe(false);
   });
 });
 
