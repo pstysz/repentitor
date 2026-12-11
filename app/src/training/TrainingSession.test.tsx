@@ -121,7 +121,9 @@ const lessonOf = (id: string, number: number, over: Partial<LessonDoc>): LessonD
 
 const vocabLesson = lessonOf('L01', 1, { items: [getUp] });
 const clozeLesson = lessonOf('L01', 1, { items: [worksCloze] });
-const instructedLesson = lessonOf('L01', 1, { exercises: [{ ...works, prompt: 'Fill in the sentence.' }] });
+const instructedLesson = lessonOf('L01', 1, {
+  exercises: [{ ...works, type: 'fix', prompt: 'Fill in the sentence.', sentence: 'She work in an office.', answer: 'She works in an office.' }],
+});
 const gapLesson = lessonOf('L01', 1, { exercises: [works] });
 const choiceLesson = lessonOf('L01', 1, { exercises: [pick] });
 const livedLesson = lessonOf('L01', 1, { exercises: [lived] });
@@ -308,13 +310,43 @@ test('a cloze card shows its native sentence above the prompt in the fixed promp
   expect(hints.querySelector('[role="status"]')).not.toBeNull();
 });
 
-test('an exercise card shows no cue, so the prompt block holds only the prompt', async () => {
+test('a fix exercise card shows no cue, so the prompt block holds only the prompt', async () => {
   await startSession(fakeLearner({ status: 'fresh', data: data({ L01: instructedLesson }) }));
   expect(screen.queryByText('Fill in the sentence.')).toBeNull();
   const block = field().parentElement?.previousElementSibling?.firstElementChild as HTMLElement;
   expect(block.children).toHaveLength(1);
   expect(block.textContent).toContain('in an office.');
   expect(block.tabIndex).toBe(0);
+});
+
+const getUpGap: Exercise = {
+  ...works,
+  id: 'e9',
+  prompt: 'Fill the gap with the correct form of "get up".',
+  sentence: 'I ___ at seven.',
+  answer: 'get up',
+  accept: ['get up'],
+  itemId: 'v1',
+};
+
+test('a linked gap card shows the lead and the meaning of its item, not the task line', async () => {
+  const user = await startSession(
+    fakeLearner({ status: 'fresh', data: data({ L01: lessonOf('L01', 1, { items: [getUp], exercises: [getUpGap] }) }) }),
+  );
+  if (screen.queryByText('Fill the gap with the correct form:') === null) {
+    await user.type(field(), 'get up{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+  }
+  const cue = screen.getByText('Fill the gap with the correct form:').parentElement as HTMLElement;
+  expect(cue.textContent).toBe('Fill the gap with the correct form: wstawać');
+  expect(cue.getAttribute('lang')).toBe('pl');
+  expect(screen.queryByText(/of "get up"/)).toBeNull();
+});
+
+test('an unlinked gap card shows its prompt as the cue without the lead', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  expect(screen.getByText('Fill the gap.')).not.toBeNull();
+  expect(screen.queryByText('Fill the gap with the correct form:')).toBeNull();
 });
 
 test('the verdict label fills a status region that exists before the answer', async () => {

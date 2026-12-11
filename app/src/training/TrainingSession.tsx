@@ -24,7 +24,7 @@ import {
   useState,
 } from 'react';
 import { type Line, ViewFrame } from '../frame/ViewFrame.tsx';
-import { useT } from '../i18n/LanguageProvider.tsx';
+import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { statesOf } from '../learner/apply.ts';
 import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
 import type { LearnerData } from '../learner/port.ts';
@@ -179,6 +179,19 @@ type CardViewProps = {
   onEnd: () => void;
   onFinish: () => void;
 };
+
+function Cue({ card, native }: { card: SessionCard; native: string }): JSX.Element | null {
+  const t = useT();
+  const language = useLanguage();
+  const cue = shownCue(card);
+  if (!cue) return null;
+  return (
+    <p lang={native} className={styles.cue}>
+      {card.cueIsMeaning && <span lang={language}>{t('session.cue.lead')} </span>}
+      {cue}
+    </p>
+  );
+}
 
 function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: CardViewProps): JSX.Element {
   const t = useT();
@@ -361,11 +374,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the prompt block only once it can take focus */}
             <div className={styles.promptBlock} tabIndex={0}>
               {isGenerated(card) && <p className={`${styles.hintRow} ${styles.hintLabel}`}>{t('session.generated')}</p>}
-              {shownCue(card) && (
-                <p lang={native} className={styles.cue}>
-                  {shownCue(card)}
-                </p>
-              )}
+              <Cue card={card} native={native} />
               <Prompt text={card.prompt} lang={promptLang(card, native)} />
             </div>
           </div>

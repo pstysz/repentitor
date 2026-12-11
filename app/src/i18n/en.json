@@ -425,6 +425,7 @@
   "session.next": "Next",
   "session.more": "More",
   "session.generated": "New sentence by Claude",
+  "session.cue.lead": "Fill the gap with the correct form:",
   "tricky.mark": "Mark as tricky",
   "tricky.unmark": "Not tricky",
   "tricky.suggest": "You often miss this task lately.",

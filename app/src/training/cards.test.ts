@@ -163,8 +163,12 @@ describe('shownCue', () => {
     expect(shownCue(card('L01:i1', { cue: '' }))).toBeNull();
   });
 
-  it('is null for an exercise card, whose cue is its task line', () => {
-    expect(shownCue(card('L01:ex:e1', { type: 'gap' }))).toBeNull();
+  it('is null for a fix exercise card, whose cue is its task line', () => {
+    expect(shownCue(card('L01:ex:e1', { type: 'fix' }))).toBeNull();
+  });
+
+  it('is the cue of a gap exercise card', () => {
+    expect(shownCue(card('L01:ex:e1', { type: 'gap' }))).toBe('L01:ex:e1 cue');
   });
 
   it('is the native sentence of a card generated from an exercise', () => {

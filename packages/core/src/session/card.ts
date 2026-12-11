@@ -9,6 +9,7 @@ export type SessionCard = {
   readonly type: CardType;
   readonly prompt: string;
   readonly cue: string | null;
+  readonly cueIsMeaning?: boolean;
   readonly answer: string;
   readonly target: CheckTarget;
   readonly options: readonly string[] | null;
@@ -69,13 +70,14 @@ const itemCard = (lessonId: string, item: Item): SessionCard => {
   };
 };
 
-const exerciseCard = (lessonId: string, exercise: Exercise): SessionCard => {
+const exerciseCard = (lessonId: string, exercise: Exercise, items: readonly Item[]): SessionCard => {
   const key = exerciseKey(lessonId, exercise.id);
+  const linked = exercise.type === 'gap' ? items.find((item) => item.kind === 'vocab' && item.id === exercise.itemId) : undefined;
   return {
     key,
     type: exercise.type,
     prompt: exercise.type === 'translate' ? exercise.native : exercise.sentence,
-    cue: exercise.prompt,
+    cue: linked?.native ?? exercise.prompt,
     answer: exercise.answer,
     target: targetOf(exercise, exercise.accept ?? [exercise.answer], exercise.strictSpelling ?? false),
     options: exercise.type === 'choice' ? exercise.options : null,
@@ -83,12 +85,13 @@ const exerciseCard = (lessonId: string, exercise: Exercise): SessionCard => {
     explain: exercise.explain,
     linkedKey: exercise.itemId === undefined ? null : itemKey(lessonId, exercise.itemId),
     category: categoryOf(key, undefined),
+    ...(linked !== undefined && { cueIsMeaning: true }),
   };
 };
 
 export const lessonCards = (lesson: Lesson): SessionCard[] => [
   ...lesson.items.map((item) => itemCard(lesson.id, item)),
-  ...lesson.exercises.map((exercise) => exerciseCard(lesson.id, exercise)),
+  ...lesson.exercises.map((exercise) => exerciseCard(lesson.id, exercise, lesson.items)),
 ];
 
 export const gradeCard = (card: SessionCard, input: string): Verdict =>
