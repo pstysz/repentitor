@@ -110,3 +110,7 @@ The `(default)` database exists in `europe-west4`, Standard edition, and its `fr
 - Cloud Scheduler locations: https://cloud.google.com/scheduler/docs/locations
 - Firestore backups: https://cloud.google.com/firestore/docs/backups
 - City-to-city latency, third party: https://wondernetwork.com/pings
+
+## Amendments
+
+- 2026-12-11: [ADR 0026](0026-task-queue-region.md) supersedes the sentence 'Run Cloud Functions 2nd gen in `europe-west4` too.' of [Decision](#decision) for task queue functions. They run in `europe-west1`, because Cloud Tasks has no `europe-west4` location. The Consequence that functions and database share a region no longer holds for them. Every other function stays in `europe-west4`.
