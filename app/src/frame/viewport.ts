@@ -10,6 +10,7 @@ export function pinViewport(win: Window = window): () => void {
   let frame = 0;
   let open = false;
   let revealUntil = 0;
+  let stopped = false;
 
   const reveal = (): void => {
     const field = doc.activeElement;
@@ -37,7 +38,7 @@ export function pinViewport(win: Window = window): () => void {
   const schedule = (): void => {
     if (!frame) frame = win.requestAnimationFrame(apply);
     win.setTimeout(() => {
-      if (!frame) frame = win.requestAnimationFrame(apply);
+      if (!stopped && !frame) frame = win.requestAnimationFrame(apply);
     }, settleMs);
   };
   const onFocus = (): void => {
@@ -50,6 +51,7 @@ export function pinViewport(win: Window = window): () => void {
   doc.addEventListener('focusin', onFocus);
   apply();
   return () => {
+    stopped = true;
     viewport.removeEventListener('resize', schedule);
     viewport.removeEventListener('scroll', schedule);
     doc.removeEventListener('focusin', onFocus);

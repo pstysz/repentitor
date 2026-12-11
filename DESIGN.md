@@ -501,7 +501,7 @@ Corners are small and square-shouldered. Controls use 4 px. Containers use 8 px.
 
 ### Line band
 
-The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 48 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. On a screen with safe-area insets the band grows by the top inset and its plate fills the status bar area. While the reload notice shows above it, the band drops the inset, because the notice takes it.
+The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 48 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. On a screen with safe-area insets the band grows by the top inset and its plate fills the status bar area. While the reload notice shows above it, the band stays sticky and the notice covers its inset at the top of the scroll.
 
 ### Roundel
 

@@ -104,15 +104,10 @@ export const cue = style({
   lineHeight: vars.type['body-large'].lineHeight,
 });
 
-export const promptFrame = style({
-  selectors: { '&:has(> :focus-visible)': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset } },
-});
-
 export const promptBlock = style({
   display: 'grid',
   alignContent: 'start',
   gap: vars.space['space-2'],
-  ':focus-visible': { outline: 'none' },
 });
 
 export const prompt = style({

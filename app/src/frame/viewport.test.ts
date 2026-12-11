@@ -117,3 +117,13 @@ test('stops listening after cleanup', () => {
   openKeyboard();
   expectUnpinned();
 });
+
+test('applies nothing once cleanup lands before the settle timer', () => {
+  const stop = pinViewport(win);
+  viewport.dispatchEvent(new Event('resize'));
+  vi.advanceTimersByTime(20);
+  stop();
+  Object.assign(viewport, { height: 500, offsetTop: 30 });
+  vi.advanceTimersByTime(100);
+  expectUnpinned();
+});

@@ -11,6 +11,7 @@ globalStyle('#root', {
   height: 'var(--app-h, 100%)',
   overflowY: 'auto',
   overscrollBehavior: 'contain',
+  scrollPaddingTop: `calc(${vars.layout['band-h']} + env(safe-area-inset-top, 0px))`,
 });
 
 globalStyle('body', {
