@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { pinViewport } from './viewport.ts';
+
+type FakeViewport = EventTarget & { height: number; offsetTop: number; scale: number };
+
+const fullHeight = 874;
+const root = document.documentElement;
+
+let viewport: FakeViewport;
+let scrollTo: ReturnType<typeof vi.fn>;
+let win: Window;
+let cleanup: () => void = () => {};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  viewport = Object.assign(new EventTarget(), { height: fullHeight, offsetTop: 0, scale: 1 });
+  scrollTo = vi.fn();
+  win = {
+    document,
+    innerHeight: fullHeight,
+    visualViewport: viewport,
+    performance: { now: () => Date.now() },
+    requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(Date.now()), 16),
+    cancelAnimationFrame: clearTimeout,
+    setTimeout,
+    scrollTo,
+  } as unknown as Window;
+});
+
+afterEach(() => {
+  cleanup();
+  cleanup = () => {};
+  root.removeAttribute('style');
+  delete root.dataset.keyboard;
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
+
+const resize = (height: number, offsetTop = 0, scale = 1): void => {
+  Object.assign(viewport, { height, offsetTop, scale });
+  viewport.dispatchEvent(new Event('resize'));
+  vi.advanceTimersByTime(100);
+};
+
+const openKeyboard = (): void => resize(500, 30);
+
+const field = (): HTMLInputElement & { scrollIntoView: ReturnType<typeof vi.fn> } => {
+  const input = Object.assign(document.createElement('input'), { scrollIntoView: vi.fn() });
+  document.body.append(input);
+  return input;
+};
+
+const expectUnpinned = (): void => {
+  expect(root.style.getPropertyValue('--app-top')).toBe('');
+  expect(root.style.getPropertyValue('--app-h')).toBe('');
+  expect(root.hasAttribute('data-keyboard')).toBe(false);
+};
+
+test('pins the root to the visible area while the keyboard is open', () => {
+  cleanup = pinViewport(win);
+  openKeyboard();
+  expect(root.style.getPropertyValue('--app-top')).toBe('30px');
+  expect(root.style.getPropertyValue('--app-h')).toBe('500px');
+  expect(root.hasAttribute('data-keyboard')).toBe(true);
+});
+
+test('unpins the root and scrolls the page to the top when the keyboard closes', () => {
+  cleanup = pinViewport(win);
+  openKeyboard();
+  resize(fullHeight);
+  expectUnpinned();
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+});
+
+test('ignores pinch zoom', () => {
+  cleanup = pinViewport(win);
+  resize(437, 0, 2);
+  expectUnpinned();
+});
+
+test('scrolls the focused field into view when the keyboard opens', () => {
+  cleanup = pinViewport(win);
+  const input = field();
+  input.focus();
+  openKeyboard();
+  expect(input.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+});
+
+test('stops revealing the field after the keyboard has settled', () => {
+  cleanup = pinViewport(win);
+  const input = field();
+  input.focus();
+  openKeyboard();
+  vi.advanceTimersByTime(600);
+  input.scrollIntoView.mockClear();
+  viewport.dispatchEvent(new Event('scroll'));
+  vi.advanceTimersByTime(100);
+  expect(input.scrollIntoView).not.toHaveBeenCalled();
+});
+
+test('reveals a newly focused field while the keyboard stays open', () => {
+  cleanup = pinViewport(win);
+  const first = field();
+  first.focus();
+  openKeyboard();
+  vi.advanceTimersByTime(600);
+  const second = field();
+  second.focus();
+  vi.advanceTimersByTime(100);
+  expect(second.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+});
+
+test('stops listening after cleanup', () => {
+  const stop = pinViewport(win);
+  vi.advanceTimersByTime(100);
+  stop();
+  openKeyboard();
+  expectUnpinned();
+});

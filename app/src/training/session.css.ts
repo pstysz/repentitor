@@ -25,8 +25,6 @@ const wide = '(min-width: 1024px)';
 const gapWidth = '3em';
 const gapUnderline = '3px';
 const verdictBorder = '3px';
-const promptLines = 4;
-const promptLinesWide = 3;
 const bleed = '100vmax';
 const slotWidth = '1.1em';
 const slotHeight = '1em';
@@ -106,17 +104,6 @@ export const cue = style({
   lineHeight: vars.type['body-large'].lineHeight,
 });
 
-const promptFade = vars.space['space-7'];
-const fadeStart = createVar({ syntax: '<length>', inherits: false, initialValue: '0px' });
-const fadeEnd = createVar({ syntax: '<length>', inherits: false, initialValue: '0px' });
-
-const promptEdges = keyframes({
-  from: { vars: { [fadeStart]: '0px', [fadeEnd]: promptFade } },
-  '10%': { vars: { [fadeStart]: promptFade } },
-  '90%': { vars: { [fadeEnd]: promptFade } },
-  to: { vars: { [fadeStart]: promptFade, [fadeEnd]: '0px' } },
-});
-
 export const promptFrame = style({
   selectors: { '&:has(> :focus-visible)': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset } },
 });
@@ -125,21 +112,7 @@ export const promptBlock = style({
   display: 'grid',
   alignContent: 'start',
   gap: vars.space['space-2'],
-  height: `calc(${promptLines} * ${vars.type.prompt.lineHeight} * ${vars.type.prompt.fontSize})`,
-  overflowY: 'auto',
   ':focus-visible': { outline: 'none' },
-  '@media': {
-    [wide]: { height: `calc(${promptLinesWide} * ${vars.type['prompt-wide'].lineHeight} * ${vars.type['prompt-wide'].fontSize})` },
-  },
-  '@supports': {
-    '(animation-timeline: scroll())': {
-      maskImage: `linear-gradient(to bottom, transparent, ${vars.color.ink} ${fadeStart}, ${vars.color.ink} calc(100% - ${fadeEnd}), transparent)`,
-      animationName: promptEdges,
-      animationTimingFunction: 'linear',
-      animationFillMode: 'both',
-      animationTimeline: 'scroll(self block)',
-    },
-  },
 });
 
 export const prompt = style({
@@ -318,13 +291,17 @@ const floating = {
 export const scrim = style({
   ...floating,
   position: 'fixed',
-  inset: 0,
+  insetInline: 0,
+  top: 'var(--app-top, 0px)',
+  height: 'var(--app-h, 100%)',
   background: `color-mix(in srgb, ${shadowTint} ${scrimAlpha}, transparent)`,
 });
 
 export const dialogViewport = style({
   position: 'fixed',
-  inset: 0,
+  insetInline: 0,
+  top: 'var(--app-top, 0px)',
+  height: 'var(--app-h, 100%)',
   display: 'grid',
   placeItems: 'center',
   padding: vars.space['space-4'],

@@ -1,4 +1,5 @@
-import { createVar, style } from '@vanilla-extract/css';
+import { createVar, globalStyle, style } from '@vanilla-extract/css';
+import { slot as reloadSlot } from '../pwa/reload.css.ts';
 import { bandTitleWeight, focusOffset, focusRing, hoverTint, pressShift } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
@@ -7,7 +8,7 @@ const wide = '(min-width: 1024px)';
 export const shell = style({
   display: 'flex',
   flexDirection: 'column',
-  minHeight: '100dvh',
+  minHeight: '100%',
   '@media': {
     [wide]: { flexDirection: 'row' },
   },
@@ -20,6 +21,9 @@ export const bandOn = createVar();
 
 export const band = style({
   vars: { [bandPlate]: vars.color['line-items-plate'], [bandOn]: vars.color['line-items-on'] },
+  position: 'sticky',
+  top: 0,
+  zIndex: 1,
   height: vars.layout['band-h'],
   paddingTop: 'env(safe-area-inset-top, 0px)',
   paddingLeft: 'env(safe-area-inset-left, 0px)',
@@ -31,6 +35,8 @@ export const band = style({
     '&[data-line="translations"]': { vars: { [bandPlate]: vars.color['line-translations-plate'], [bandOn]: vars.color['line-translations-on'] } },
   },
 });
+
+globalStyle(`:root:has(${reloadSlot}:not(:empty)) ${band}`, { paddingTop: 0 });
 
 const columnBox = {
   maxWidth: vars.layout['card-max'],

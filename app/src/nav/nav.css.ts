@@ -29,12 +29,15 @@ export const nav = style({
   paddingLeft: `max(env(safe-area-inset-left, 0px), min(env(safe-area-inset-bottom, 0px), ${vars.space['space-3']}))`,
   paddingRight: `max(env(safe-area-inset-right, 0px), min(env(safe-area-inset-bottom, 0px), ${vars.space['space-3']}))`,
   '@media': {
+    '(max-width: 1023px)': {
+      selectors: { ':root[data-keyboard] &': { display: 'none' } },
+    },
     [wide]: {
       order: 0,
       top: 0,
       alignSelf: 'flex-start',
       width: vars.layout['rail-w'],
-      height: '100dvh',
+      height: 'var(--app-h, 100dvh)',
       boxSizing: 'border-box',
       paddingTop: `calc(${vars.space['space-4']} + env(safe-area-inset-top, 0px))`,
       paddingBottom: vars.space['space-4'],
