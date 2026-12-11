@@ -175,8 +175,9 @@ describe('Hard entry suggestion after 3 or more mistakes, with a decline', () =>
     expect(hardWrites(port)).toEqual([{ state: 'off', at: NOW, auto: false }]);
   });
 
-  test('Next writes nothing while the button overlapped the row, and a later scroll above the row makes Next decline', async () => {
-    layout.buttonTop = 580;
+  test('Next writes nothing while the button sat past the viewport bottom above the row, and a later scroll into view makes Next decline', async () => {
+    layout.buttonTop = window.innerHeight - BUTTON_HEIGHT / 2;
+    layout.rowTop = window.innerHeight + BUTTON_HEIGHT;
     const { port, user } = await startSession(reviewed(2));
     await answerWrong(user);
     expect(screen.getByText(LINE)).toBeDefined();
@@ -191,6 +192,7 @@ describe('Hard entry suggestion after 3 or more mistakes, with a decline', () =>
     fireEvent.scroll(window);
     expect(hardWrites(port)).toEqual([]);
     layout.buttonTop = 100;
+    layout.rowTop = 600;
     fireEvent.scroll(screen.getByText(LINE));
     const afterSeen = rects.mock.calls.length;
     fireEvent.scroll(window);

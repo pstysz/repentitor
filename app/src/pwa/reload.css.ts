@@ -6,6 +6,9 @@ export const slot = style({
   margin: '0 auto',
   paddingInline: vars.space['space-4'],
   selectors: {
-    '&:not(:empty)': { paddingBlock: vars.space['space-4'] },
+    '&:not(:empty)': {
+      paddingBlock: vars.space['space-4'],
+      paddingTop: `calc(${vars.space['space-4']} + env(safe-area-inset-top, 0px))`,
+    },
   },
 });

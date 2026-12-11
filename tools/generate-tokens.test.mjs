@@ -38,8 +38,8 @@ describe('parseLayout', () => {
   it('reads the six layout tokens of DESIGN.md', () => {
     expect(parseLayout(read('DESIGN.md'))).toEqual({
       tap: '44px',
-      'control-h': '56px',
-      'band-h': '64px',
+      'control-h': '44px',
+      'band-h': '48px',
       'rail-w': '104px',
       'card-max': '640px',
       'admin-max': '960px',

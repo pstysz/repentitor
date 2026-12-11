@@ -1,9 +1,17 @@
 import { style } from '@vanilla-extract/css';
-import { controlBorder, focusOffset, focusRing, hairline, listRowMin, rowRoundelNudge, searchMarkSize } from '../theme/constants.ts';
+import {
+  controlBorder,
+  focusOffset,
+  focusRing,
+  hairline,
+  listRowMin,
+  rowRoundelNudge,
+  searchMarkSize,
+  switchSegmentMin,
+} from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from './form.css.ts';
 
-const switchSegmentMin = '48px';
 const switchFocusOffset = '-6px';
 const switchSelectedWeight = 800;
 

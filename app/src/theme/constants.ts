@@ -88,6 +88,19 @@ export const upcomingRing = '2px';
 export const labelRow = '24px';
 export const stationRow = '24px';
 export const markRow = '12px';
+export const positionText = '0.75rem';
+
+// DESIGN.md#card-stage, the native sentence cue
+export const cueText = '0.875rem';
+
+// DESIGN.md#fields, the help text, and DESIGN.md#view-switch-and-segmented-choice, the card count
+export const fineText = '0.8125rem';
+
+// DESIGN.md#view-switch-and-segmented-choice
+export const switchSegmentMin = '48px';
+
+// DESIGN.md#sign-in-view
+export const signInTitleText = '2.125rem';
 
 // DESIGN.md#tabs-and-navigation, the tab badge
 export const badgeMinWidth = '24px';

@@ -85,7 +85,7 @@ function HardSuggestion({ row, seen, onMark }: Suggestion): JSX.Element {
     const check = (): void => {
       const own = (button.current as HTMLButtonElement).getBoundingClientRect();
       const pinned = (row.current as HTMLElement).getBoundingClientRect();
-      if (own.top >= 0 && own.bottom <= pinned.top) {
+      if (own.top >= 0 && own.bottom <= pinned.top && own.bottom <= window.innerHeight) {
         seen.current = true;
         stop();
       }

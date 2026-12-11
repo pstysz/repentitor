@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { controlBorder, focusOffset, focusRing, googleGap } from '../theme/constants.ts';
+import { controlBorder, fineText, focusOffset, focusRing, googleGap } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const checkboxSize = '24px';
@@ -34,7 +34,7 @@ export const label = style({
 export const help = style({
   margin: 0,
   color: vars.color['ink-3'],
-  fontSize: vars.type.body.fontSize,
+  fontSize: fineText,
   fontWeight: vars.type.body.fontWeight,
   lineHeight: vars.type.body.lineHeight,
 });
