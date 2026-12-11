@@ -637,7 +637,6 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 | Firebase names the job of a scheduled function `firebase-schedule-{function}-{region}` | The Service state PR, with `gcloud scheduler jobs list` on production | The code lists the jobs and matches the function name |
 | `applicationDefault().getAccessToken()` of `firebase-admin` gives a token that the Cloud Scheduler API accepts | The Service state PR, on the scratch project | `google-auth-library` joins [Stack](../architecture.md#stack) |
 | A functions deploy keeps a paused job paused | Step 4 of the scratch steps, with one deploy before it | None needed. Every scheduled function exits in `hardStop` |
-| `lastRefreshTime` of an Auth record changes at an app start after the ID token validity | The Inactive learners PR, with the Test account | The app writes a start time into `accounts/{uid}`, which needs an amendment of ADR 0007 |
 | Which day boundary and precision the console Cost page uses. The [Public launch Open checks](public-launch.md#open-checks) hold the row | The operator reads the Cost page before the Statistics tab issue is created | An owner question |
 | `createCustomToken()` works with the impersonated `admin-tools` credentials, and an App Check token from `createToken()` passes an enforced callable | The Budget handler PR, on the scratch project | Grant `admin-tools` Service Account Token Creator on itself. Otherwise an owner question |
 
