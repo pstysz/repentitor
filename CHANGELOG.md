@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.10.0](https://github.com/pstysz/repentitor/compare/v0.9.0...v0.10.0) (2026-12-11)
+
+
+### Features
+
+* **app:** replace No more hints with an I don't know step ([#925](https://github.com/pstysz/repentitor/issues/925)) ([d616191](https://github.com/pstysz/repentitor/commit/d6161916eb31c7de6816df779ac6db54088cb991)), closes [#918](https://github.com/pstysz/repentitor/issues/918)
+* **app:** show the sync status in Profile and the sync view ([#921](https://github.com/pstysz/repentitor/issues/921)) ([1f4c002](https://github.com/pstysz/repentitor/commit/1f4c0029325be5d9c8d12178ce10c70873b54f17)), closes [#774](https://github.com/pstysz/repentitor/issues/774)
+* **functions:** log the sync schedule and test sync log fields ([#772](https://github.com/pstysz/repentitor/issues/772)) ([#912](https://github.com/pstysz/repentitor/issues/912)) ([25fa792](https://github.com/pstysz/repentitor/commit/25fa792c1aac762ad292cdb950cb27266144bb75))
+* **functions:** pause the sync schedule of inactive learners ([#851](https://github.com/pstysz/repentitor/issues/851)) ([#924](https://github.com/pstysz/repentitor/issues/924)) ([bc7223d](https://github.com/pstysz/repentitor/commit/bc7223d03792e7637c531728bbc04d4bbaf3f659))
+* **functions:** suggest the learner's level after a first import ([#913](https://github.com/pstysz/repentitor/issues/913)) ([7eb916d](https://github.com/pstysz/repentitor/commit/7eb916d37863be94dcead583a03a8e9a315854f1)), closes [#771](https://github.com/pstysz/repentitor/issues/771)
+* **tools:** add the uptime check and its alert policy ([#852](https://github.com/pstysz/repentitor/issues/852)) ([#927](https://github.com/pstysz/repentitor/issues/927)) ([9dcdb75](https://github.com/pstysz/repentitor/commit/9dcdb751f4feee155eafcc299f444a7ecbaca55b))
+* **tools:** email the operator on function and sync failures ([#773](https://github.com/pstysz/repentitor/issues/773)) ([#916](https://github.com/pstysz/repentitor/issues/916)) ([eba7d79](https://github.com/pstysz/repentitor/commit/eba7d793031a8138f095d6d1f908b9837468408e))
+
+
+### Bug Fixes
+
+* **app:** fit the training answer screen on a phone ([#922](https://github.com/pstysz/repentitor/issues/922)) ([37001e9](https://github.com/pstysz/repentitor/commit/37001e9a05f274ffe3b9c7333d62d027e09bf5b8)), closes [#910](https://github.com/pstysz/repentitor/issues/910)
+* **core:** accept a vocab item without a context ([#917](https://github.com/pstysz/repentitor/issues/917)) ([cf753b9](https://github.com/pstysz/repentitor/commit/cf753b9fc07746e571b89c07c215439d2330d4ad)), closes [#915](https://github.com/pstysz/repentitor/issues/915)
+* **tools:** drop an empty item context in the legacy import ([#907](https://github.com/pstysz/repentitor/issues/907)) ([#920](https://github.com/pstysz/repentitor/issues/920)) ([f3e8d15](https://github.com/pstysz/repentitor/commit/f3e8d15b2003cf8e8e910ed3d65fe1555759dbef))
+* **tools:** rewrite imported notes that quote a past answer ([#923](https://github.com/pstysz/repentitor/issues/923)) ([742f9f9](https://github.com/pstysz/repentitor/commit/742f9f98cfc4c88cf317ea4cc1b1b5caa97b2416)), closes [#911](https://github.com/pstysz/repentitor/issues/911)
+
 ## [0.9.0](https://github.com/pstysz/repentitor/compare/v0.8.0...v0.9.0) (2026-12-10)
 
 
