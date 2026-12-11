@@ -537,7 +537,7 @@ The tricky suggestion sits directly under the plate, above the correct answer. I
 - **Divider**: a 1 px `rule` separates the suggestion from the correct answer.
 - **Decline**: no "Not now" button. Next declines the suggestion only when the whole "Mark as tricky" button was visible above the action row. On a low screen the button can sit under the row, and then Next does not decline.
 
-The action row is pinned to the bottom edge. With a software keyboard open, it sits directly above the keyboard. The content scrolls under it with a short fade.
+The action row is pinned to the bottom edge. The content scrolls under it with a short fade.
 
 - **Next**: the full-width primary button.
 - **Is my version OK too?**: an outlined secondary on a second row, per [Answer check](#answer-check).

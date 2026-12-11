@@ -31,13 +31,6 @@ export const pluralOne = (key: 'offline.unsynced' | 'signOut.dialog.text'): stri
 
 export const mainNav = (page: Page) => page.getByRole('navigation', { name: en['nav.label'] });
 
-type Insets = { top: number; bottom: number; left: number; right: number };
-
-export const setInsets = async (page: Page, insets: Insets): Promise<void> => {
-  const session = await page.context().newCDPSession(page);
-  await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
-};
-
 export const expectAccessible = async (page: Page): Promise<void> => {
   const lines: string[] = [];
   for (const colorScheme of ['light', 'dark'] as const) {

@@ -125,10 +125,9 @@ type VerdictBandProps = {
   check: CheckBox | undefined;
   state: EntryState | undefined;
   suggestion: Suggestion;
-  revealRef: RefObject<HTMLParagraphElement | null>;
 };
 
-export function VerdictBand({ card, outcome, hinted, check, state, suggestion, revealRef }: VerdictBandProps): JSX.Element {
+export function VerdictBand({ card, outcome, hinted, check, state, suggestion }: VerdictBandProps): JSX.Element {
   const t = useT();
   const id = useId();
   const native = useProfile().data.nativeLanguage;
@@ -143,7 +142,7 @@ export function VerdictBand({ card, outcome, hinted, check, state, suggestion, r
         {t(`session.verdict.${outcome}`)}
       </p>
       {state !== undefined && suggestHard(state) && <HardSuggestion {...suggestion} />}
-      <p ref={revealRef} className={styles.reveal}>
+      <p className={styles.reveal}>
         <span className={styles.hidden}>{`${t('session.correctAnswer')} `}</span>
         <span lang="en">
           {typeof reveal === 'string' ? (
