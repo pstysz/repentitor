@@ -36,7 +36,7 @@ export const band = style({
   },
 });
 
-globalStyle(`:root:has(${reloadSlot}:not(:empty)) ${band}`, { paddingTop: 0 });
+globalStyle(`:root:has(${reloadSlot}:not(:empty)) ${band}`, { position: 'relative', paddingTop: 0 });
 
 const columnBox = {
   maxWidth: vars.layout['card-max'],
