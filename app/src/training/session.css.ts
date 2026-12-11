@@ -3,6 +3,7 @@ import { bandOn } from '../frame/frame.css.ts';
 import { destructive, primary, secondary } from '../theme/button.css.ts';
 import {
   controlBorder,
+  cueText,
   floatingFar,
   floatingFarAlphaDark,
   floatingFarAlphaLight,
@@ -39,7 +40,6 @@ const wipeTime = '420ms';
 const areaHeight = '112px';
 const areaMarkTop = '14px';
 const menuWidth = '232px';
-const compactText = '0.875rem';
 
 export const lineColor = createVar();
 const buttonFill = createVar();
@@ -101,7 +101,7 @@ export const cue = style({
   maxWidth: ruleMeasure,
   color: vars.color['ink-2'],
   fontFamily: vars.type['body-large'].fontFamily,
-  fontSize: compactText,
+  fontSize: cueText,
   fontWeight: vars.type['body-large'].fontWeight,
   lineHeight: vars.type['body-large'].lineHeight,
 });
