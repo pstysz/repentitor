@@ -425,6 +425,7 @@
   "session.next": "Dalej",
   "session.more": "Więcej",
   "session.generated": "Zdanie ułożone przez Claude'a",
+  "session.cue.lead": "Uzupełnij lukę właściwą formą:",
   "tricky.mark": "Oznacz jako trudne",
   "tricky.unmark": "Usuń z trudnych",
   "tricky.suggest": "Ostatnio często mylisz się w tym zadaniu.",

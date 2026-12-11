@@ -2,7 +2,7 @@ import type { SessionCard } from '@repentitor/core/session/card';
 import type { Word } from '@repentitor/core/store/words';
 import { describe, expect, it } from 'vitest';
 import type { LearnerData } from '../learner/port.ts';
-import { cardsOf, generatedCards, isGenerated, newSentenceEntries, type SentenceItem, shownCue } from './cards.ts';
+import { cardsOf, generatedCards, isGenerated, leadsCue, newSentenceEntries, type SentenceItem, shownCue } from './cards.ts';
 import { revealOf } from './reveal.ts';
 
 const word = (patch: Partial<Word> = {}): Word => ({ native: 'dom', en: 'house', example: '', note: '', accept: [], at: 1, ...patch });
@@ -148,6 +148,17 @@ describe('generatedCards', () => {
   });
 });
 
+describe('leadsCue', () => {
+  it('is true for a gap exercise card linked to an item', () => {
+    expect(leadsCue(card('L01:ex:e1', { type: 'gap', linkedKey: 'L01:i1' }))).toBe(true);
+  });
+
+  it('is false for an unlinked gap and a linked exercise of another type', () => {
+    expect(leadsCue(card('L01:ex:e1', { type: 'gap' }))).toBe(false);
+    expect(leadsCue(card('L01:ex:e2', { type: 'translate', linkedKey: 'L01:i1' }))).toBe(false);
+  });
+});
+
 describe('isGenerated', () => {
   it('is false for a lesson card', () => {
     expect(isGenerated(card('L01:i1'))).toBe(false);
@@ -163,8 +174,12 @@ describe('shownCue', () => {
     expect(shownCue(card('L01:i1', { cue: '' }))).toBeNull();
   });
 
-  it('is null for an exercise card, whose cue is its task line', () => {
-    expect(shownCue(card('L01:ex:e1', { type: 'gap' }))).toBeNull();
+  it('is null for a fix exercise card, whose cue is its task line', () => {
+    expect(shownCue(card('L01:ex:e1', { type: 'fix' }))).toBeNull();
+  });
+
+  it('is the cue of a gap exercise card', () => {
+    expect(shownCue(card('L01:ex:e1', { type: 'gap' }))).toBe('L01:ex:e1 cue');
   });
 
   it('is the native sentence of a card generated from an exercise', () => {

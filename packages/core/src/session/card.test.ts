@@ -5,6 +5,8 @@ import { exerciseKey, itemKey } from '../entry/key.ts';
 import type { Lesson } from '../lesson/schema.ts';
 import { gradeCard, lessonCards, type SessionCard } from './card.ts';
 
+type Exercise = Lesson['exercises'][number];
+
 const lesson = l01 as Lesson;
 const cards = lessonCards(lesson);
 const byKey = (key: string) => cards.find((card) => card.key === key) as SessionCard;
@@ -154,7 +156,7 @@ describe('lessonCards', () => {
     expect(byKey('L01:ex:L01-e01')).toMatchObject({
       type: 'gap',
       prompt: 'He ___ coffee every morning.',
-      cue: 'Fill in the sentence.',
+      cue: 'NATIVE: She works in an office.',
       answer: 'drinks',
       reveal: null,
       options: null,
@@ -162,6 +164,21 @@ describe('lessonCards', () => {
       category: 'gram',
       explain: 'After he/she/it we add -s.',
     });
+  });
+
+  test('a linked gap takes the native of its item as the cue', () => {
+    const [, gap] = lessonCards({ ...inlineVocab, exercises: [{ ...inlineFix.exercises[0], itemId: 'L01-v09' } as Exercise] });
+    expect(gap?.cue).toBe('NATIVE: to rent');
+  });
+
+  test('an unlinked gap keeps its prompt as the cue', () => {
+    const [, gap] = lessonCards(inlineFix);
+    expect(gap?.cue).toBe('Fill in.');
+  });
+
+  test('a gap whose itemId matches no item keeps its prompt as the cue', () => {
+    const [, gap] = lessonCards({ ...inlineVocab, exercises: [{ ...inlineFix.exercises[0], itemId: 'L01-x99' } as Exercise] });
+    expect(gap?.cue).toBe('Fill in.');
   });
 
   test('leaves linkedKey null without itemId', () => {
