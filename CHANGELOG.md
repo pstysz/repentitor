@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/pstysz/repentitor/compare/v0.10.0...v0.10.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **functions:** run syncSource and its queue in europe-west1 ([#934](https://github.com/pstysz/repentitor/issues/934)) ([047bf9d](https://github.com/pstysz/repentitor/commit/047bf9dea7e16b54eaf4c3d6ac8a47cbb7431f9e)), closes [#933](https://github.com/pstysz/repentitor/issues/933)
+
 ## [0.10.0](https://github.com/pstysz/repentitor/compare/v0.9.0...v0.10.0) (2026-12-11)
 
 
