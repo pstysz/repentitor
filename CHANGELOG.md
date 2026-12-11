@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.3](https://github.com/pstysz/repentitor/compare/v0.10.2...v0.10.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **app:** compact the phone layout and fit training above the keyboard ([#943](https://github.com/pstysz/repentitor/issues/943)) ([56b321d](https://github.com/pstysz/repentitor/commit/56b321d83fc6fc3975a127f062c1b1255e12eb0c)), closes [#940](https://github.com/pstysz/repentitor/issues/940)
+* **app:** show the meaning as the cue of a gap task ([#945](https://github.com/pstysz/repentitor/issues/945)) ([e032dac](https://github.com/pstysz/repentitor/commit/e032dac50b4a3339fab021f4de4a04801c932745)), closes [#941](https://github.com/pstysz/repentitor/issues/941)
+
 ## [0.10.2](https://github.com/pstysz/repentitor/compare/v0.10.1...v0.10.2) (2026-12-11)
 
 
