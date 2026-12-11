@@ -158,7 +158,8 @@ Workflow `deploy` runs on every push to `main`.
    It fails when `FIREBASE_WEB_CONFIG`, `RECAPTCHA_SITE_KEY`, `LEGAL_CONTROLLER_NAME` or `LEGAL_CONTACT_EMAIL` is empty.
 3. It authenticates as the production account and maps target `app` to the default site.
    It runs `firebase deploy --only firestore,functions,hosting:app --non-interactive --project <project id>`.
-4. It fetches `https://<project id>.web.app/version.json` and fails unless its content equals the new version.
+4. It fetches `https://<project id>.web.app/version.json` up to 10 times, 30 seconds apart, and fails unless one response equals the new version.
+   The Hosting CDN can serve the previous file for a short time after a release.
    The default Hosting domain works before the operator connects `<APP_DOMAIN>`.
 
 - The Firebase CLI deploys in the order of the [Deploy order](../architecture.md#deploy-order).
@@ -178,6 +179,11 @@ Workflow `deploy` runs on every push to `main`.
   - `roles/run.invoker` on the service of each event-triggered function. The deploy leaves that service without an invoker.
     The operator grants it after the deploy:
     `gcloud run services add-iam-policy-binding <function name in lower case> --region=<region> --member=serviceAccount:functions-runtime@<project id>.iam.gserviceaccount.com --role=roles/run.invoker --project <project id>`.
+- The first deploy of a function in a new region fails after every function is live, with `could not set up cleanup policy in location <region>`.
+  firebase-tools then wants a cleanup policy for the container images of that region, and a non-interactive deploy cannot answer its question.
+  The operator sets the policy once per region and then runs "Re-run failed jobs":
+  `firebase functions:artifacts:setpolicy --location <region> --days 1 --force --project <project id>`.
+  The workflow does not pass `--force` to `firebase deploy`, because it would also delete functions missing from the source without a question.
 - The first event trigger of a project can fail once while the Eventarc service agent propagates. "Re-run failed jobs" then repeats the deploy.
 - A concurrency group `deploy` without cancel keeps one deploy at a time.
 
