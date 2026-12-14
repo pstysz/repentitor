@@ -19,7 +19,6 @@ Each section below that has repository files ships in one PR, in this order.
 5. Exit checks, after Daily retry, Admin script, Report list and Measurements.
 
 - No section needs the report form of the "App complete" stage. Emulator and component tests write reports directly.
-- The Admin script is a one-time artifact. The admin panel of the "Platform" stage replaces it.
 - Each bullet of [Tests](#tests) ships with the section that holds its mechanism.
 - The main session runs Measurements on the real API. The run has a ceiling. [Cost guard](task-flow.md#cost-guard) says when the owner approves it first.
 - Task class `report` gets no golden tests in this stage. The roadmap scope names none.
@@ -41,12 +40,12 @@ Finalisation, in one transaction on the report and `learners/{uid}`:
 - A report in a final status without `handling.releasedAt` lowers `openReports` by 1 and sets `handling.releasedAt`.
 - A report whose `resolution.at` differs from `handling.answeredAt` raises `answeredReports` by 1 and sets `handling.answeredAt`.
 
-- The trigger is the only writer that lowers `openReports`, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap). The patch, the daily retry and the admin script never write `openReports`.
+- The trigger is the only writer that lowers `openReports`, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap). The patch, the daily retry and the admin actions never write `openReports`.
 - `answeredReports` in `learners/{uid}` only grows. A function writes it and the learner never does, per [ADR 0020](../adr/0020-error-report-writers.md). An absent value counts as 0.
 - The PR adds `answeredReports` to the learner schema of core as a function field, and the generated rules follow.
 - The legacy import brings no reports, so every report starts `open` from the learner.
 - The mirror holds the report fields, `claudeVerdict`, `handling` and the `uid`.
-- Each new `resolution.at` counts as one answer. A `needs-code` note counts, and the admin's `approve` or `reject` replaces the resolution and counts again.
+- Each new `resolution.at` counts as one answer. A `needs-code` note counts, and the admin's `recordIssue` or `rejectReport` replaces the resolution and counts again.
 
 ### Function fields
 
@@ -185,9 +184,7 @@ Emulator tests with a stubbed model client prove the patch and the retry:
 - A call that fails without a response leaves the report `open`. A paid failure turns it into `needs-code`.
 - A replaced entry rewritten during the model call keeps the rewrite. The answer is dropped as a paid failure. A review state write during the call does not drop it.
 - A lease on any source, or a batch record of any source that holds the lesson id, leaves the report `open` with no model call. Either one that appears during the model call drops the answer as a paid failure. No case changes the lesson.
-- A `needs-code` answer and a later `approve` each raise `answeredReports` by 1.
 - The daily retry patches a `limited` report once the limit allows, and an `open` report left by `maintenance`.
-- `approve` with a stubbed `gh` gives `issued` with the issue number. `reject` gives `rejected`. Both refuse a report that is not `needs-code`.
 
 Component tests prove the report list: the dot, the counts, the new marks and the seen state.
 
@@ -198,7 +195,7 @@ Each [exit criterion](../roadmap.md#stage-15-error-reports) has one check.
 | Criterion | Check |
 |---|---|
 | A content report gets a patch, and a code-fix report lands in the approval queue | The `fixed` and `needs-code` emulator tests of [Tests](#tests) pass. The operator files one content report on the review site and sees the fix. |
-| The `tools/` script approves and rejects a queued report | The `approve` and `reject` emulator tests pass. The operator approves one queued report and one sanitized issue appears. |
+| The admin approves and rejects a queued report | The `recordIssue` and `rejectReport` emulator tests of `functions/src/admin/reports.emulator.test.ts` pass. The operator creates the issue of one queued report from the admin panel and one sanitized issue appears. |
 | A report over a limit stays `limited`, and the daily retry patches it | The `limited` and daily retry emulator tests pass. |
 
 ## Sources
