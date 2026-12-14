@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { closedMonthSchema, FAILURE_CLASSES, learnerReservationSchema, learnerUsageSchema, platformUsageSchema } from './usage.ts';
+import {
+  closedMonthSchema,
+  closeSignUps,
+  FAILURE_CLASSES,
+  learnerReservationSchema,
+  learnerUsageSchema,
+  newPlatformUsage,
+  platformUsageSchema,
+} from './usage.ts';
 
 const reservation = { key: 'a1b2', maxCost: 0.5, at: 1_767_225_600_000, budget: 'sync', batch: false };
 
@@ -63,7 +71,7 @@ describe('platformUsageSchema', () => {
   });
 
   test('keeps an extra top-level field and an extra current field', () => {
-    const input = { importPool: 1, current: { ...platformUsage.current, signUps: 2 } };
+    const input = { importPool: 1, current: { ...platformUsage.current, importPool: 2 } };
     expect(platformUsageSchema.parse(input)).toEqual(input);
   });
 
@@ -160,5 +168,60 @@ describe('hours of platform usage', () => {
   ])('rejects %s', (_name, hours) => {
     expect(platformUsageSchema.safeParse(withHours(hours)).success).toBe(false);
     expect(closedMonthSchema.safeParse({ cost: 1, hours }).success).toBe(false);
+  });
+});
+
+const signUps = { '2026-11-30': 3, '2026-12-01': 1 };
+
+describe('sign-ups of platform usage', () => {
+  test('accepts day counts in current and in a closed month', () => {
+    const input = { current: { ...platformUsage.current, signUps } };
+    expect(platformUsageSchema.parse(input)).toEqual(input);
+    expect(closedMonthSchema.parse({ cost: 1, signUps })).toEqual({ cost: 1, signUps });
+  });
+
+  test.each([
+    ['a key that is not a date', { x: 1 }],
+    ['a date that does not exist', { '2026-02-30': 1 }],
+    ['a month key', { '2026-11': 1 }],
+    ['a count of 0', { '2026-11-30': 0 }],
+    ['a fractional count', { '2026-11-30': 1.5 }],
+    ['a text count', { '2026-11-30': '1' }],
+  ])('rejects %s', (_name, bad) => {
+    expect(platformUsageSchema.safeParse({ current: { ...platformUsage.current, signUps: bad } }).success).toBe(false);
+    expect(closedMonthSchema.safeParse({ cost: 1, signUps: bad }).success).toBe(false);
+  });
+});
+
+describe('newPlatformUsage', () => {
+  test('is the first shape of the UTC month of now', () => {
+    const usage = newPlatformUsage(Date.parse('2026-12-01T00:30+01:00'));
+    expect(usage).toEqual({ current: { month: '2026-11', cost: 0, reservations: {} } });
+    expect(platformUsageSchema.safeParse(usage).success).toBe(true);
+  });
+});
+
+describe('closeSignUps', () => {
+  test('moves the keys of the closed month and keeps the keys of the new month', () => {
+    expect(closeSignUps(signUps, '2026-12')).toEqual({ kept: { '2026-12-01': 1 }, closed: { '2026-11': { '2026-11-30': 3 } } });
+  });
+
+  test('groups a key of an earlier month under its own month', () => {
+    const input = { '2026-10-31': 2, '2026-11-30': 3, '2026-12-01': 1 };
+    expect(closeSignUps(input, '2026-12')).toEqual({
+      kept: { '2026-12-01': 1 },
+      closed: { '2026-10': { '2026-10-31': 2 }, '2026-11': { '2026-11-30': 3 } },
+    });
+  });
+
+  test('keeps every key of the same month', () => {
+    expect(closeSignUps({ '2026-12-01': 1, '2026-12-02': 2 }, '2026-12')).toEqual({ kept: { '2026-12-01': 1, '2026-12-02': 2 }, closed: {} });
+  });
+
+  test.each([
+    ['empty sign-ups', {}],
+    ['absent sign-ups', undefined],
+  ])('returns nothing to close for %s', (_name, input) => {
+    expect(closeSignUps(input, '2026-12')).toEqual({ kept: {}, closed: {} });
   });
 });

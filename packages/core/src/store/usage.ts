@@ -11,6 +11,8 @@ export type FailureClass = (typeof FAILURE_CLASSES)[number];
 const HOUR_KEY = /^\d{4}-(0[1-9]|1[0-2])-\d{2}T([01]\d|2[0-3])$/;
 const MAX_HOURS = 744;
 
+const signUps = z.record(dayKey, z.int().positive());
+
 const hourKey = z
   .string()
   .regex(HOUR_KEY)
@@ -53,13 +55,36 @@ export const platformUsageSchema = z.looseObject({
     cost,
     adminCost: cost.optional(),
     hours: hours.optional(),
+    signUps: signUps.optional(),
     reservations: z.record(z.string(), z.object({ maxCost: cost, at: epochMs, batch: z.boolean() })),
   }),
 });
 
-export const closedMonthSchema = z.object({ cost, adminCost: cost.optional(), hours: hours.optional() });
+export const closedMonthSchema = z.object({ cost, adminCost: cost.optional(), hours: hours.optional(), signUps: signUps.optional() });
 
 export type LearnerReservation = z.infer<typeof learnerReservationSchema>;
 export type LearnerUsage = z.infer<typeof learnerUsageSchema>;
 export type PlatformUsage = z.infer<typeof platformUsageSchema>;
 export type ClosedMonth = z.infer<typeof closedMonthSchema>;
+
+export const utcMonth = (now: number): string => new Date(now).toISOString().slice(0, 7);
+export const utcDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
+
+export const newPlatformUsage = (now: number): PlatformUsage => ({ current: { month: utcMonth(now), cost: 0, reservations: {} } });
+
+export const closeSignUps = (
+  signUps: Record<string, number> | undefined,
+  month: string,
+): { kept: Record<string, number>; closed: Record<string, Record<string, number>> } => {
+  const kept: Record<string, number> = {};
+  const closed: Record<string, Record<string, number>> = {};
+  for (const [day, count] of Object.entries(signUps ?? {})) {
+    const dayMonth = day.slice(0, 7);
+    if (dayMonth >= month) {
+      kept[day] = count;
+    } else {
+      closed[dayMonth] = { ...closed[dayMonth], [day]: count };
+    }
+  }
+  return { kept, closed };
+};

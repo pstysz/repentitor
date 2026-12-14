@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CONSENT_KEY } from './ids.ts';
 import {
-  admitsSignUp,
   consentKeyOf,
   INTERACTIVE_TASK_CLASSES,
   inactiveDaysOf,
@@ -59,7 +58,6 @@ describe('model settings in the platform config', () => {
   test('a config with every new field gives normal', () => {
     const config = { serviceState: 'normal', ...open, ...fullSettings };
     expect(serviceStateOf(config)).toBe('normal');
-    expect(admitsSignUp(config)).toBe(true);
   });
 
   test('an invalid model settings group still gives normal', () => {
@@ -81,6 +79,16 @@ describe('modelSettingsOf', () => {
     expect(modelSettingsOf(settings)).toEqual(settings);
   });
 
+  test('accepts limits with the registration close and the account cap', () => {
+    const settings = { ...fullSettings, limits: { ...fullSettings.limits, registrationClose: 32, accountCap: 5 } };
+    expect(modelSettingsOf(settings)).toEqual(settings);
+  });
+
+  test('accepts limits without the registration close and the account cap', () => {
+    expect(modelSettingsOf(fullSettings).limits).not.toHaveProperty('registrationClose');
+    expect(modelSettingsOf(fullSettings).limits).not.toHaveProperty('accountCap');
+  });
+
   test.each([
     ['missing prices', without('prices')],
     ['missing batchFactor', without('batchFactor')],
@@ -99,6 +107,9 @@ describe('modelSettingsOf', () => {
     ['maxTokens 0', withTaskClass({ maxTokens: 0 })],
     ['a fractional daily request limit', { ...fullSettings, limits: { ...fullSettings.limits, dailyRequests: 1.5 } }],
     ['an inactive learner pause of 0 days', { ...fullSettings, limits: { ...fullSettings.limits, inactiveDays: 0 } }],
+    ['a registration close of 0', { ...fullSettings, limits: { ...fullSettings.limits, registrationClose: 0 } }],
+    ['an account cap of 0', { ...fullSettings, limits: { ...fullSettings.limits, accountCap: 0 } }],
+    ['a fractional account cap', { ...fullSettings, limits: { ...fullSettings.limits, accountCap: 1.5 } }],
     ['a fractional inactive learner pause', { ...fullSettings, limits: { ...fullSettings.limits, inactiveDays: 1.5 } }],
     ['an undefined document', undefined],
   ])('throws on %s', (_name, input) => {
@@ -186,30 +197,6 @@ describe('consentKeyOf', () => {
 
   test('matches the consent key pattern', () => {
     expect(key).toMatch(CONSENT_KEY);
-  });
-});
-
-describe('admitsSignUp', () => {
-  test.each([
-    ['registration open', open],
-    ['registration open and the service normal', { ...open, serviceState: 'normal' }],
-    ['registration open with an extra models field', { ...open, models: {} }],
-  ])('admits %s', (_name, input) => {
-    expect(admitsSignUp(input)).toBe(true);
-  });
-
-  test.each([
-    ['a missing document', undefined],
-    ['a null document', null],
-    ['an empty config', {}],
-    ['empty switches', { switches: {} }],
-    ['registration closed', { switches: { registration: 'closed' } }],
-    ['maintenance', { ...open, serviceState: 'maintenance' }],
-    ['a hard stop', { ...open, serviceState: 'hardStop' }],
-    ['an unknown service state', { ...open, serviceState: 'open' }],
-    ['an unknown registration value', { switches: { registration: 'yes' } }],
-  ])('refuses %s', (_name, input) => {
-    expect(admitsSignUp(input)).toBe(false);
   });
 });
 
