@@ -14,7 +14,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { describe, it } from 'vitest';
-import { learnerPath, progressPath } from '../../packages/core/src/store/paths.ts';
+import { learnerPath, platformConfigPath, progressPath } from '../../packages/core/src/store/paths.ts';
 import { reviewState } from '../../packages/core/src/test-support.ts';
 import { OWNER, rulesEnv } from './env.ts';
 
@@ -56,6 +56,16 @@ describe('progress rules', () => {
 
   it('accepts a queued field-path update without schemaVersion', async () => {
     await seeded();
+    const db = owner();
+    await disableNetwork(db);
+    const write = updateDoc(doc(db, path), new FieldPath('items', 'L01-c02'), state, 'updatedAt', serverTimestamp());
+    await enableNetwork(db);
+    await assertSucceeds(write);
+  });
+
+  it('accepts a queued field-path update while the service state is hardStop', async () => {
+    await seeded();
+    await seed(platformConfigPath(), { serviceState: 'hardStop' });
     const db = owner();
     await disableNetwork(db);
     const write = updateDoc(doc(db, path), new FieldPath('items', 'L01-c02'), state, 'updatedAt', serverTimestamp());
