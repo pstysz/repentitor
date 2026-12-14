@@ -277,10 +277,10 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The reports trigger and the approval queue for reports that need a code fix, per [Error reports](architecture.md#error-reports).
   - The daily retry of `limited` reports, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports), and of `open` reports left by a service state or a failure, per the [Error reports stage spec](specs/error-reports.md#daily-retry).
   - Thinking tokens and an effort setting for the report patch, measured as in the [Pipeline spike stage spec](specs/pipeline-spike.md#model-calls).
-  - Until the admin panel exists in the "Platform" stage, the admin approves or rejects a queued report with a `tools/` script.
+  - The admin approves or rejects a queued report. The admin panel of the "Platform" stage holds the actions, per [Queue actions](specs/platform.md#queue-actions).
   - The report answers indicator and the learner's report list with outcomes.
   - The [stage spec](specs/error-reports.md) holds its mechanisms.
 - Exit criteria: a content report gets a patch, and a code-fix report lands in the approval queue.
-  The `tools/` script approves and rejects a queued report.
+  The admin approves and rejects a queued report.
   A report over a limit stays open as `limited`, and the daily retry patches it once the limit allows.
 - Dependencies: the "App complete" and "Claude integration" stages.
