@@ -119,7 +119,7 @@ Step 4: the operator reads both apps and runs [Due count](#due-count). Legacy du
 
 Step 7:
 - When steps 3 and 4 hold, the import day stands. The Import day issue records the output of steps 0 to 4 and closes.
-- The pause of the legacy jobs and the read-only period follow in [Legacy retirement](#legacy-retirement), on the same day.
+- The pause of the legacy jobs follows in [Legacy retirement](#legacy-retirement), on the same day. The retirement of the legacy app follows there after the rollback window.
 - When a step fails, [Rollback](#rollback) runs.
 
 ### Link day
