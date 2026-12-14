@@ -2,13 +2,24 @@ import { parseKey } from '@repentitor/core/entry/key';
 import type { AdminAction } from '@repentitor/core/platform/admin-actions';
 import { issueText } from '@repentitor/core/report/issue';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
-import { learnerPath, lessonPath, platformConfigPath, platformUsagePath, reportPath } from '@repentitor/core/store/paths';
+import {
+  learnerPath,
+  lessonPath,
+  platformConfigPath,
+  platformDayPath,
+  platformUsageMonthPath,
+  platformUsagePath,
+  reportPath,
+} from '@repentitor/core/store/paths';
+import { platformDaySchema } from '@repentitor/core/store/platform-day';
 import { registrationRefusal } from '@repentitor/core/store/registration';
 import { reportSchema } from '@repentitor/core/store/report';
+import { closedMonthSchema, platformUsageSchema } from '@repentitor/core/store/usage';
 import {
   collection,
   type DocumentData,
   doc,
+  documentId,
   type Firestore,
   getDocFromServer,
   getDocsFromServer,
@@ -18,6 +29,7 @@ import {
   query,
   startAfter,
   Timestamp,
+  where,
 } from 'firebase/firestore';
 import { REPORT_LIST_LENGTH } from '../profile/firestore-profile.ts';
 import type { AdminPort, AdminReport, AuditRow, Cursor } from './port.ts';
@@ -108,6 +120,19 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     rejectReport: async (input) => {
       await call('rejectReport', input);
+    },
+    statistics: async ({ days, previousMonth }) => {
+      const [first, last] = [days[0], days.at(-1)] as [string, string];
+      const [usage, closed, snapshot] = await Promise.all([
+        getDocFromServer(doc(db, platformUsagePath())),
+        getDocFromServer(doc(db, platformUsageMonthPath(previousMonth))),
+        getDocsFromServer(query(doc(db, platformDayPath(first)).parent, where(documentId(), '>=', first), where(documentId(), '<=', last))),
+      ]);
+      return {
+        usage: usage.exists() ? platformUsageSchema.parse(usage.data()) : undefined,
+        closed: closed.exists() ? closedMonthSchema.parse(closed.data()) : undefined,
+        days: Object.fromEntries(snapshot.docs.map((day) => [day.id, platformDaySchema.parse(day.data())])),
+      };
     },
   };
 }

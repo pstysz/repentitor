@@ -20,6 +20,7 @@ export const fakeAdminPort = (over: Partial<AdminPort> = {}): AdminPort => ({
   issueText: vi.fn(async () => ({ title: 'Report on L03 v1: accept', body: '## Steps to reproduce\n1. Open item `v1` of lesson `L03`.\n' })),
   recordIssue: vi.fn(async () => undefined),
   rejectReport: vi.fn(async () => undefined),
+  statistics: vi.fn(async () => ({ usage: undefined, closed: undefined, days: {} })),
   ...over,
 });
 

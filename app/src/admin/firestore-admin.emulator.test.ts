@@ -1,4 +1,5 @@
 import { assertFails, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { statisticsWindow } from '@repentitor/core/platform/stats';
 import { issueText } from '@repentitor/core/report/issue';
 import {
   adminReportPath,
@@ -6,6 +7,8 @@ import {
   learnerPath,
   lessonPath,
   platformConfigPath,
+  platformDayPath,
+  platformUsageMonthPath,
   platformUsagePath,
   reportPath,
 } from '@repentitor/core/store/paths';
@@ -308,5 +311,52 @@ describe('issueText', () => {
   it('is refused without the admin claim', async () => {
     await seedAt(lessonPath(UID, 'L01'), { items: [] });
     await assertFails(portOf(env.authenticatedContext('u2').firestore() as unknown as Firestore).issueText(row()));
+  });
+});
+
+describe('firestoreAdminPort statistics', () => {
+  const window = statisticsWindow(Date.parse('2026-12-14T12:00:00Z'));
+  const seedPlatform = (path: string, data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), path), data));
+  const dayDocument = (active: number, extra: DocumentData = {}) => ({ active, telemetry: {}, ...extra });
+  const read = () => firestoreAdminPort(adminDb(), noCall).statistics(window);
+
+  it('reads the usage, the closed month and the days of the window', async () => {
+    await seedPlatform(platformUsagePath(), { current: { month: '2026-12', cost: 3.5, adminCost: 0.5, reservations: {} } });
+    await seedPlatform(platformUsageMonthPath('2026-11'), {
+      cost: 12,
+      hours: { '2026-11-20T10': { cost: 1, adminCost: 0, requests: 4, failed: {} } },
+    });
+    await seedPlatform(platformDayPath('2026-11-15'), dayDocument(2));
+    await seedPlatform(platformDayPath('2026-12-13'), dayDocument(7, { weekActive: 9, modelLearners: 5 }));
+    const { usage, closed, days } = await read();
+
+    expect(usage?.current).toMatchObject({ month: '2026-12', cost: 3.5, adminCost: 0.5 });
+    expect(closed).toEqual({ cost: 12, hours: { '2026-11-20T10': { cost: 1, adminCost: 0, requests: 4, failed: {} } } });
+    expect(days).toEqual({
+      '2026-11-15': dayDocument(2),
+      '2026-12-13': dayDocument(7, { weekActive: 9, modelLearners: 5 }),
+    });
+  });
+
+  it('returns no days outside the window', async () => {
+    await seedPlatform(platformDayPath('2026-11-14'), dayDocument(1));
+    await seedPlatform(platformDayPath('2026-11-15'), dayDocument(2));
+    await seedPlatform(platformDayPath('2026-12-14'), dayDocument(3));
+    await seedPlatform(platformDayPath('2026-12-15'), dayDocument(4));
+    expect(Object.keys((await read()).days)).toEqual(['2026-11-15', '2026-12-14']);
+  });
+
+  it('reads absent documents as undefined and no days', async () => {
+    expect(await read()).toEqual({ usage: undefined, closed: undefined, days: {} });
+  });
+
+  it('rejects a day document that does not match the schema', async () => {
+    await seedPlatform(platformDayPath('2026-12-13'), { active: -1, telemetry: {} });
+    await expect(read()).rejects.toThrow();
+  });
+
+  it('is refused without the admin claim', async () => {
+    const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
+    await assertFails(firestoreAdminPort(learner, noCall).statistics(window));
   });
 });
