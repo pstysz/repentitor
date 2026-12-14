@@ -63,11 +63,25 @@ export function configValues(markdown: string): ModelSettings {
   const [weekOneCost = 0, weekOneDays = 0] = groups(markdown, 'Week-one cap', /^([\d.]+) USD of interactive calls in the first (\d+) days/);
   const [learnerShare = 0] = groups(markdown, 'Learner share', /^([\d.]+) USD a month/);
   const [inactiveDays = 0] = groups(markdown, 'Inactive learner pause', /in the last (\d+) days$/);
+  const [registrationClose = 0] = groups(markdown, 'Registration close', /([\d.]+) USD$/);
+  const [accountCap = 0] = groups(markdown, 'New accounts', /^at most (\d+) a day/);
   const [importPool = 0] = groups(markdown, 'First import pool', /^([\d.]+) USD a day/);
   return {
     prices,
     batchFactor,
-    limits: { dailyRequests, monthCost, burstPerMinute, weekOneCost, weekOneDays, learnerShare, callTimeoutMs, inactiveDays, importPool },
+    limits: {
+      dailyRequests,
+      monthCost,
+      burstPerMinute,
+      weekOneCost,
+      weekOneDays,
+      learnerShare,
+      callTimeoutMs,
+      inactiveDays,
+      registrationClose,
+      accountCap,
+      importPool,
+    },
     taskClasses: {
       ...(Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((name) => [name, taskClassSettings(markdown, name, allowlist)])) as Record<
         InteractiveTaskClass,

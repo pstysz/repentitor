@@ -6,10 +6,13 @@ import { type Firestore, getFirestore, type Timestamp } from 'firebase-admin/fir
 import { HttpsError } from 'firebase-functions/v2/https';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { type AdminRequest, createAdminHandler } from './action.ts';
+import { setRegistrationAction } from './set-registration.ts';
 
 type ActionCase = { create: (deps: { db: Firestore }) => (request: AdminRequest) => Promise<unknown>; data: unknown };
 
-const CASES = {} satisfies Record<AdminAction, ActionCase>;
+const CASES = {
+  setRegistration: { create: ({ db }) => createAdminHandler(setRegistrationAction, { db }), data: { state: 'open' } },
+} satisfies Record<AdminAction, ActionCase>;
 
 const ADMIN_UID = 'audit-admin';
 const SUBJECT = 'audit-subject';

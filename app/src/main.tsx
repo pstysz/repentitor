@@ -89,7 +89,7 @@ function startApp(): JSX.Element {
         auth={firebaseAuthPort(app)}
         profile={firestoreProfilePort(app)}
         learner={learner}
-        admin={firestoreAdminPort(getFirestore(app))}
+        admin={firestoreAdminPort(getFirestore(app), (name, data) => httpsCallable(functions, name)(data))}
         perf={perf}
         model={model}
         push={push}

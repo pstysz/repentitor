@@ -1,10 +1,13 @@
 import { assertFails, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { auditLogPath } from '@repentitor/core/store/paths';
+import { auditLogPath, platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
+import { utcDay, utcMonth } from '@repentitor/core/store/usage';
 import { type DocumentData, doc, type Firestore, setDoc, Timestamp } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUDIT_PAGE_LENGTH, firestoreAdminPort } from './firestore-admin.ts';
 
 const BASE = 1_790_000_000;
+
+const noCall = async (): Promise<unknown> => undefined;
 
 let env: RulesTestEnvironment;
 
@@ -37,7 +40,7 @@ const entry = (n: number, extra: DocumentData = {}) => ({
 describe('firestoreAdminPort', () => {
   it('returns the newest 50 entries first and the rest on the next page', async () => {
     for (let n = 0; n <= AUDIT_PAGE_LENGTH; n++) await seed(`e${String(n).padStart(2, '0')}`, entry(n));
-    const port = firestoreAdminPort(adminDb());
+    const port = firestoreAdminPort(adminDb(), noCall);
 
     const first = await port.auditLog();
     expect(first.entries).toHaveLength(AUDIT_PAGE_LENGTH);
@@ -56,7 +59,7 @@ describe('firestoreAdminPort', () => {
     const { subjectUid: _subjectUid, ...withoutSubject } = entry(2, { result: 'pending' });
     await seed('a1', byBudget);
     await seed('a2', withoutSubject);
-    const { entries, next } = await firestoreAdminPort(adminDb()).auditLog();
+    const { entries, next } = await firestoreAdminPort(adminDb(), noCall).auditLog();
 
     expect(next).toBeNull();
     expect(entries).toEqual([
@@ -82,16 +85,72 @@ describe('firestoreAdminPort', () => {
   });
 
   it('returns an empty list for an empty log', async () => {
-    expect(await firestoreAdminPort(adminDb()).auditLog()).toEqual({ entries: [], next: null });
+    expect(await firestoreAdminPort(adminDb(), noCall).auditLog()).toEqual({ entries: [], next: null });
   });
 
   it('rejects an entry that does not match the schema', async () => {
     await seed('bad', entry(1, { extra: 'x' }));
-    await expect(firestoreAdminPort(adminDb()).auditLog()).rejects.toThrow();
+    await expect(firestoreAdminPort(adminDb(), noCall).auditLog()).rejects.toThrow();
   });
 
   it('is refused without the admin claim', async () => {
     const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
-    await assertFails(firestoreAdminPort(learner).auditLog());
+    await assertFails(firestoreAdminPort(learner, noCall).auditLog());
+  });
+});
+
+describe('firestoreAdminPort registration', () => {
+  const now = Date.now();
+  const config = { serviceState: 'normal', switches: { registration: 'open' }, limits: { registrationClose: 32, accountCap: 5 } };
+  const usage = (current: Record<string, unknown>) => ({ current: { month: utcMonth(now), cost: 0, reservations: {}, ...current } });
+  const seedPlatform = (path: string, data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), path), data));
+  const read = () => firestoreAdminPort(adminDb(), noCall).registration();
+
+  it('reads an open switch with no refusal', async () => {
+    await seedPlatform(platformConfigPath(), config);
+    await seedPlatform(platformUsagePath(), usage({ cost: 31.99 }));
+    expect(await read()).toEqual({ state: 'open', refusal: undefined });
+  });
+
+  it('reads an open switch without a usage document', async () => {
+    await seedPlatform(platformConfigPath(), config);
+    expect(await read()).toEqual({ state: 'open', refusal: undefined });
+  });
+
+  it('reads an absent config as closed', async () => {
+    expect(await read()).toEqual({ state: 'closed', refusal: 'switch' });
+  });
+
+  it('reads a closed switch as closed', async () => {
+    await seedPlatform(platformConfigPath(), { ...config, switches: { registration: 'closed' } });
+    expect(await read()).toEqual({ state: 'closed', refusal: 'switch' });
+  });
+
+  it('names the registration close when the spent cost has reached it', async () => {
+    await seedPlatform(platformConfigPath(), config);
+    await seedPlatform(platformUsagePath(), usage({ cost: 32 }));
+    expect(await read()).toEqual({ state: 'open', refusal: 'close' });
+  });
+
+  it('names the account cap when the day has reached it', async () => {
+    await seedPlatform(platformConfigPath(), config);
+    await seedPlatform(platformUsagePath(), usage({ signUps: { [utcDay(now)]: 5 } }));
+    expect(await read()).toEqual({ state: 'open', refusal: 'cap' });
+  });
+
+  it('names the service state when it is not normal', async () => {
+    await seedPlatform(platformConfigPath(), { ...config, serviceState: 'hardStop' });
+    expect(await read()).toEqual({ state: 'open', refusal: 'serviceState' });
+  });
+
+  it('is refused without the admin claim', async () => {
+    const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
+    await assertFails(firestoreAdminPort(learner, noCall).registration());
+  });
+
+  it('sends the change through the callable', async () => {
+    const call = vi.fn(noCall);
+    await firestoreAdminPort(adminDb(), call).setRegistration('closed');
+    expect(call).toHaveBeenCalledWith('setRegistration', { state: 'closed' });
   });
 });

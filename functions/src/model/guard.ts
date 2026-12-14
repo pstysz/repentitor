@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { platformUsageMonthPath, platformUsagePath, usageMonthPath, usagePath } from '@repentitor/core/store/paths';
 import type { Limits } from '@repentitor/core/store/platform-config';
-import { type LearnerUsage, learnerUsageSchema, type PlatformUsage, platformUsageSchema } from '@repentitor/core/store/usage';
+import {
+  closeSignUps,
+  utcDay as dayKey,
+  type LearnerUsage,
+  learnerUsageSchema,
+  utcMonth as monthKey,
+  newPlatformUsage,
+  type PlatformUsage,
+  platformUsageSchema,
+} from '@repentitor/core/store/usage';
 import type { ActualCost, CostGuard, Refusal, ReserveCall } from '@repentitor/pipeline/guard';
 import { getAuth } from 'firebase-admin/auth';
 import type { DocumentSnapshot, Firestore, Transaction } from 'firebase-admin/firestore';
@@ -15,8 +24,6 @@ type GuardLimit = 'day' | 'month' | 'weekOne' | 'importPool' | 'learnerShare' | 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 
-const dayKey = (now: number): string => new Date(now).toISOString().slice(0, 10);
-const monthKey = (now: number): string => new Date(now).toISOString().slice(0, 7);
 const minuteOf = (now: number): number => Math.floor(now / MINUTE_MS);
 const total = (values: readonly { maxCost: number }[]): number => values.reduce((sum, value) => sum + value.maxCost, 0);
 const refusal = (limit: GuardLimit, remaining: number): Refusal => ({ ok: false, remaining: Math.max(0, remaining), limit });
@@ -33,14 +40,15 @@ const rollPool = (current: Current, day: string): NonNullable<Current['importPoo
   return rolled;
 };
 
+const earlierMonthFields = (earlierMonth: string, currentMonth: string, signUps: Record<string, number>) =>
+  earlierMonth > currentMonth ? { cost: 0, signUps } : { signUps };
+
 const authCreationTime = async (uid: string): Promise<number> => Date.parse((await getAuth().getUser(uid)).metadata.creationTime);
 
 const newLearner = (now: number, weekOneEnd: number): LearnerUsage => ({
   weekOneEnd,
   current: { day: dayKey(now), requests: 0, month: monthKey(now), cost: 0, weekOneCost: 0, minute: minuteOf(now), burst: 0, reservations: {} },
 });
-
-const newPlatform = (now: number): PlatformUsage => ({ current: { month: monthKey(now), cost: 0, reservations: {} } });
 
 const assertNotOpen = (learner: LearnerUsage, call: ReserveCall): void => {
   const ids = new Set(Object.keys(learner.current.reservations));
@@ -117,21 +125,33 @@ export const firestoreGuard = ({
 
   const rollMonth = (
     tx: Transaction,
-    current: { month: string; cost: number; adminCost?: number | undefined; hours?: Hours | undefined },
+    current: { month: string; cost: number; adminCost?: number | undefined; hours?: Hours | undefined; signUps?: Record<string, number> | undefined },
     month: string,
     closedPath: (month: string) => string,
   ): boolean => {
     if (month <= current.month) return false;
     const { adminCost, hours } = current;
+    const { kept, closed } = closeSignUps(current.signUps, month);
+    const { [current.month]: signUps, ...earlier } = closed;
     tx.set(
       db.doc(closedPath(current.month)),
-      { cost: current.cost, ...(adminCost === undefined ? {} : { adminCost }), ...(hours === undefined ? {} : { hours }) },
+      {
+        cost: current.cost,
+        ...(adminCost === undefined ? {} : { adminCost }),
+        ...(hours === undefined ? {} : { hours }),
+        ...(signUps === undefined ? {} : { signUps }),
+      },
       { merge: true },
     );
+    for (const [earlierMonth, days] of Object.entries(earlier)) {
+      tx.set(db.doc(closedPath(earlierMonth)), earlierMonthFields(earlierMonth, current.month, days), { merge: true });
+    }
     current.month = month;
     current.cost = 0;
     delete current.adminCost;
     delete current.hours;
+    if (Object.keys(kept).length === 0) delete current.signUps;
+    else current.signUps = kept;
     return true;
   };
 
@@ -232,7 +252,7 @@ export const firestoreGuard = ({
         const at = now();
         const stored = await load(tx, call.learner);
         const learner = stored.learner ?? newLearner(at, await weekOneEnd());
-        const platform = stored.platform ?? newPlatform(at);
+        const platform = stored.platform ?? newPlatformUsage(at);
         const changed = rollAndRelease(tx, call.learner, learner, platform, at);
         const before = platform.current.importPool;
         if (pooled(call) && rollPool(platform.current, dayKey(at)) !== before) changed.platform = true;
@@ -247,7 +267,7 @@ export const firestoreGuard = ({
     settle: ({ learner: uid, costs }) =>
       db.runTransaction(async (tx) => {
         const at = now();
-        const { learnerRef, learner, platform = newPlatform(at) } = await load(tx, uid);
+        const { learnerRef, learner, platform = newPlatformUsage(at) } = await load(tx, uid);
         if (learner === undefined) return;
         const learnerRolled = rollMonth(tx, learner.current, monthKey(at), (month) => usageMonthPath(uid, month));
         const platformRolled = rollMonth(tx, platform.current, monthKey(at), platformUsageMonthPath);

@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase-admin/app';
 
 initializeApp();
 
+export { setRegistration } from './admin/set-registration.ts';
 export { beforeUserCreated } from './auth/before-user-created.ts';
 export { clientError } from './client-error.ts';
 export { recordConsent } from './consent/record-consent.ts';

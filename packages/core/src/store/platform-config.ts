@@ -48,6 +48,8 @@ const limitsSchema = z.object({
   learnerShare: z.number().positive(),
   callTimeoutMs: z.int().positive(),
   inactiveDays: z.int().positive().exactOptional(),
+  registrationClose: z.number().positive().exactOptional(),
+  accountCap: z.int().positive().exactOptional(),
   importPool: z.number().positive().exactOptional(),
 });
 
@@ -88,11 +90,4 @@ export const serviceStateOf = (data: unknown): NonNullable<PlatformConfig['servi
   if (data === undefined) return 'normal';
   const config = platformConfigSchema.safeParse(data);
   return config.success ? (config.data.serviceState ?? 'normal') : 'hardStop';
-};
-
-export const admitsSignUp = (data: unknown): boolean => {
-  const config = platformConfigSchema.safeParse(data);
-  if (!config.success) return false;
-  const { serviceState = 'normal', switches } = config.data;
-  return serviceState === 'normal' && switches?.registration === 'open';
 };
