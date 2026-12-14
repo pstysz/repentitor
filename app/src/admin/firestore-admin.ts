@@ -1,9 +1,13 @@
+import { parseKey } from '@repentitor/core/entry/key';
 import type { AdminAction } from '@repentitor/core/platform/admin-actions';
+import { issueText } from '@repentitor/core/report/issue';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
-import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
+import { learnerPath, lessonPath, platformConfigPath, platformUsagePath, reportPath } from '@repentitor/core/store/paths';
 import { registrationRefusal } from '@repentitor/core/store/registration';
+import { reportSchema } from '@repentitor/core/store/report';
 import {
   collection,
+  type DocumentData,
   doc,
   type Firestore,
   getDocFromServer,
@@ -13,15 +17,47 @@ import {
   type QueryDocumentSnapshot,
   query,
   startAfter,
-  type Timestamp,
+  Timestamp,
 } from 'firebase/firestore';
-import type { AdminPort, AuditRow, Cursor } from './port.ts';
+import { REPORT_LIST_LENGTH } from '../profile/firestore-profile.ts';
+import type { AdminPort, AdminReport, AuditRow, Cursor } from './port.ts';
 
 export const AUDIT_PAGE_LENGTH = 50;
 
 function rowOf(snapshot: QueryDocumentSnapshot): AuditRow {
   const { at: _at, ...entry } = auditEntrySchema.parse(snapshot.data());
   return { ...entry, id: snapshot.id, at: (snapshot.get('at') as Timestamp).toMillis() };
+}
+
+function reportOf(uid: string, id: string, data: DocumentData): AdminReport | undefined {
+  const parsed = reportSchema.safeParse(data);
+  if (!parsed.success) return undefined;
+  const report = parsed.data;
+  const { createdAt } = report;
+  if (!(createdAt instanceof Timestamp)) return undefined;
+  const { resolution, claudeVerdict } = report;
+  return {
+    uid,
+    id,
+    key: report.key,
+    reason: report.reason,
+    status: report.status,
+    createdAt: createdAt.toMillis(),
+    comment: report.comment,
+    userAnswer: report.userAnswer,
+    verdict: report.verdict,
+    ...(claudeVerdict === undefined ? {} : { diagnosis: claudeVerdict.diagnosis }),
+    ...(resolution === undefined
+      ? {}
+      : {
+          resolution: {
+            at: resolution.at,
+            ...(resolution.code === undefined ? {} : { code: resolution.code }),
+            ...(resolution.issue === undefined ? {} : { issue: resolution.issue }),
+            ...(resolution.note === undefined ? {} : { note: resolution.note }),
+          },
+        }),
+  };
 }
 
 type AdminCall = (name: AdminAction, data: unknown) => Promise<unknown>;
@@ -46,6 +82,32 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     setRegistration: async (state) => {
       await call('setRegistration', { state });
+    },
+    reportQueue: async () => {
+      const snapshot = await getDocsFromServer(query(collection(db, 'platform/admin/reports'), orderBy('createdAt', 'desc')));
+      return snapshot.docs.flatMap((each) => {
+        const { uid, ...report } = each.data();
+        return reportOf(String(uid), each.id.slice(String(uid).length + 1), report) ?? [];
+      });
+    },
+    accountReports: async (uid) => {
+      const learner = await getDocFromServer(doc(db, learnerPath(uid)));
+      const seq: unknown = learner.get('reportSeq');
+      const newest = typeof seq === 'number' ? seq : 0;
+      const numbers = Array.from({ length: Math.min(newest, REPORT_LIST_LENGTH) }, (_, index) => newest - index);
+      const found = await Promise.all(numbers.map((number) => getDocFromServer(doc(db, reportPath(uid, number)))));
+      return found.flatMap((each) => (each.exists() ? (reportOf(uid, each.id, each.data()) ?? []) : []));
+    },
+    issueText: async (report) => {
+      const entry = parseKey(report.key);
+      const lesson = entry.kind === 'own' ? undefined : (await getDocFromServer(doc(db, lessonPath(report.uid, entry.lessonId)))).data();
+      return issueText(report, lesson);
+    },
+    recordIssue: async (input) => {
+      await call('recordIssue', input);
+    },
+    rejectReport: async (input) => {
+      await call('rejectReport', input);
     },
   };
 }
