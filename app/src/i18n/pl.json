@@ -138,6 +138,7 @@
   "word.suggest.off": "Sugestia słowa jest wyłączona do ponownego otwarcia aplikacji.",
   "word.suggest.wait": "Sugestia słowa wróci o {time}.",
   "word.suggest.full": "Nie ma nic do uzupełnienia. Claude dodaje warianty tylko, gdy wszystkie trzy są puste.",
+  "model.paused": "Funkcje Claude'a są na razie wstrzymane.",
   "lesson.tab.corrections": "Poprawki",
   "lesson.tab.vocabulary": "Słówka",
   "lesson.tab.grammar": "Gramatyka",

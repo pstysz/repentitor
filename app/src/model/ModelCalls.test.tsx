@@ -2,6 +2,7 @@ import { act, render } from '@testing-library/react';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import parameters from '../../../docs/parameters.md?raw';
+import { type ServiceState, type ServiceStatePort, ServiceStateProvider } from '../service/ServiceState.tsx';
 import {
   MODEL_CALL_TIMEOUT_MS,
   type ModelAvailability,
@@ -168,6 +169,50 @@ test('an ungated callable follows the offline and online events', () => {
     window.dispatchEvent(new Event('online'));
   });
   expect(exporter?.online).toBe(true);
+});
+
+function serviceSetup(request: (data: unknown) => Promise<{ data: unknown }>): { emit(state: ServiceState): void } {
+  let listener: ((state: ServiceState) => void) | undefined;
+  const service: ServiceStatePort = {
+    watch: (next) => {
+      listener = next;
+      return () => undefined;
+    },
+  };
+  render(
+    <ServiceStateProvider port={service}>
+      <ModelCallsProvider port={{ callable: vi.fn(() => request) }}>
+        <Probe />
+      </ModelCallsProvider>
+    </ServiceStateProvider>,
+  );
+  return { emit: (state) => act(() => listener?.(state)) };
+}
+
+test.each(['maintenance', 'hardStop'] as const)('availability is off with the service flag in %s and on again in normal', (state) => {
+  const { emit } = serviceSetup(() => Promise.resolve({ data: 1 }));
+  expect(availability(hint)).toEqual({ status: 'on' });
+  emit(state);
+  expect(availability(hint)).toEqual({ status: 'off', service: true });
+  emit('normal');
+  expect(availability(hint)).toEqual({ status: 'on' });
+});
+
+test('a call is refused as off while the service state pauses the model', async () => {
+  const request = vi.fn(() => Promise.resolve({ data: 1 }));
+  const { emit } = serviceSetup(request);
+  emit('hardStop');
+  expect(await call(hint)).toEqual({ ok: false, reason: 'off' });
+  expect(request).not.toHaveBeenCalled();
+});
+
+test('a sticky refusal stays off after the service state returns to normal', async () => {
+  const { emit } = serviceSetup(() => Promise.reject(refusal({ limit: 'day' })));
+  await call(hint);
+  emit('maintenance');
+  expect(availability(hint)).toEqual({ status: 'off', service: true });
+  emit('normal');
+  expect(availability(hint)).toEqual({ status: 'off' });
 });
 
 test('without a port the ungated callable has no call', () => {

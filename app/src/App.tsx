@@ -17,6 +17,7 @@ import { PushProvider, PushStart } from './push/PushContext.tsx';
 import type { Push } from './push/register.ts';
 import { ReloadNotice, type ReloadNoticeProps } from './pwa/ReloadNotice.tsx';
 import { AppRoutes } from './routes.tsx';
+import { type ServiceStatePort, ServiceStateProvider } from './service/ServiceState.tsx';
 import { SessionProvider } from './session.tsx';
 import { SourcesProvider } from './sync/SourcesContext.tsx';
 
@@ -28,6 +29,7 @@ export function App({
   admin,
   perf,
   model,
+  service,
   push,
   cleanup,
 }: {
@@ -38,6 +40,7 @@ export function App({
   admin?: AdminPort | undefined;
   perf?: PerfOptIn | undefined;
   model?: ModelPort | undefined;
+  service?: ServiceStatePort | undefined;
   push?: Push | undefined;
   cleanup?: (() => Promise<void>) | undefined;
 }): JSX.Element {
@@ -49,19 +52,21 @@ export function App({
           <PerfProvider perf={perf}>
             <PushProvider push={push}>
               <AuthGate auth={auth} cleanup={cleanup}>
-                <ModelCallsProvider port={model}>
-                  <ProfileGate profile={profile}>
-                    <PushStart />
-                    <LearnerDataProvider port={learner}>
-                      <SourcesProvider>
-                        <AdminDataProvider port={admin}>
-                          <AppRoutes />
-                          <ConsentDialog />
-                        </AdminDataProvider>
-                      </SourcesProvider>
-                    </LearnerDataProvider>
-                  </ProfileGate>
-                </ModelCallsProvider>
+                <ServiceStateProvider port={service}>
+                  <ModelCallsProvider port={model}>
+                    <ProfileGate profile={profile}>
+                      <PushStart />
+                      <LearnerDataProvider port={learner}>
+                        <SourcesProvider>
+                          <AdminDataProvider port={admin}>
+                            <AppRoutes />
+                            <ConsentDialog />
+                          </AdminDataProvider>
+                        </SourcesProvider>
+                      </LearnerDataProvider>
+                    </ProfileGate>
+                  </ModelCallsProvider>
+                </ServiceStateProvider>
               </AuthGate>
             </PushProvider>
           </PerfProvider>

@@ -1,13 +1,14 @@
 import type { EntryState } from '@repentitor/core/srs/state';
 import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerPort, LearnerState } from '../learner/port.ts';
 import type { ModelPort } from '../model/ModelCalls.tsx';
+import type { ServiceState, ServiceStatePort } from '../service/ServiceState.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -91,9 +92,21 @@ async function answerShownCard(user: ReturnType<typeof userEvent.setup>): Promis
 
 const model: ModelPort = { callable: vi.fn() };
 
-function openTraining(learner: LearnerPort, port?: ModelPort): void {
+function serviceOf(initial: ServiceState): { port: ServiceStatePort; emit(state: ServiceState): void } {
+  let listener: ((state: ServiceState) => void) | undefined;
+  const port: ServiceStatePort = {
+    watch: (next) => {
+      listener = next;
+      next(initial);
+      return () => undefined;
+    },
+  };
+  return { port, emit: (state) => act(() => listener?.(state)) };
+}
+
+function openTraining(learner: LearnerPort, port?: ModelPort, service?: ServiceStatePort): void {
   history.replaceState(null, '', '#/training');
-  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} model={port} />);
+  render(<App learner={learner} auth={signedIn} profile={fakeProfile({ status: 'present', data: presentData })} model={port} service={service} />);
 }
 
 const notice = 'Translations need Claude, so training leaves them out for now.';
@@ -246,6 +259,40 @@ test('Quick training leaves out translate cards while the device is offline', as
   await waitFor(() => expect(learner.write).toHaveBeenCalled());
   expect(screen.getByRole('radio', { name: '10 min about 0 cards' })).toBeDefined();
   expect(screen.getByText(notice)).toBeDefined();
+});
+
+test.each(['maintenance', 'hardStop'] as const)('Quick training leaves out translate cards in %s', async (state) => {
+  const learner = fakeLearner({ status: 'fresh', data: data({ L05: translateOnly }) });
+  openTraining(learner, model, serviceOf(state).port);
+  await waitFor(() => expect(learner.write).toHaveBeenCalled());
+  expect(screen.getByRole('radio', { name: '10 min about 0 cards' })).toBeDefined();
+  expect(startButton().disabled).toBe(true);
+  expect(screen.getByText(notice)).toBeDefined();
+});
+
+test('a running session drops its translate cards when the service state changes', async () => {
+  const user = userEvent.setup();
+  const service = serviceOf('normal');
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L06: waitLesson }) }), model, service.port);
+  const practise = screen.getByRole<HTMLButtonElement>('button', { name: 'Practise Lesson 6' });
+  await waitFor(() => expect(practise.disabled).toBe(false));
+  await user.click(practise);
+  expect(screen.getByText('1 of 2')).toBeDefined();
+  service.emit('maintenance');
+  expect(screen.getByText('1 of 1')).toBeDefined();
+});
+
+test('a session note says the model is paused while the service state pauses it', async () => {
+  const user = userEvent.setup();
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L06: waitLesson }) }), model, serviceOf('hardStop').port);
+  const practise = screen.getByRole<HTMLButtonElement>('button', { name: 'Practise Lesson 6' });
+  await waitFor(() => expect(practise.disabled).toBe(false));
+  await user.click(practise);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  expect(screen.queryByRole('button', { name: 'Describe' })).toBeNull();
+  expect(screen.getByText('Claude features are paused for now.')).toBeDefined();
 });
 
 test('Quick training offers translate cards while model features are on', async () => {

@@ -30,6 +30,7 @@ import { firestoreProfilePort } from './profile/firestore-profile.ts';
 import { createPush, firebaseMessaging, firestorePushTokens } from './push/register.ts';
 import { ReloadNotice } from './pwa/ReloadNotice.tsx';
 import { startUpdater } from './pwa/start.ts';
+import { firestoreServiceStatePort } from './service/firestore-service-state.ts';
 import { SessionProvider } from './session.tsx';
 
 const root = document.getElementById('root');
@@ -92,6 +93,7 @@ function startApp(): JSX.Element {
         admin={firestoreAdminPort(getFirestore(app), (name, data) => httpsCallable(functions, name)(data))}
         perf={perf}
         model={model}
+        service={firestoreServiceStatePort(getFirestore(app))}
         push={push}
         cleanup={cleanup}
       />,

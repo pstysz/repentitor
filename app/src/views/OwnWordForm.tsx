@@ -28,7 +28,7 @@ const fill = (sent: string, current: string, suggested: string): string => (sent
 
 function statusKey(availability: ModelAvailability, run: Run, noNative: boolean, full: boolean): MessageKey | null {
   if (availability.status === 'offline') return 'word.suggest.offline';
-  if (availability.status === 'off') return 'word.suggest.off';
+  if (availability.status === 'off') return availability.service ? 'model.paused' : 'word.suggest.off';
   if (run === 'busy') return 'word.suggest.busy';
   if (availability.status === 'wait') return 'word.suggest.wait';
   if (run === 'done') return 'word.suggest.done';

@@ -138,6 +138,7 @@
   "word.suggest.off": "Word suggestion is off until you reopen the app.",
   "word.suggest.wait": "Word suggestion is back at {time}.",
   "word.suggest.full": "Nothing left to fill. Claude adds variants only when all three are empty.",
+  "model.paused": "Claude features are paused for now.",
   "lesson.tab.corrections": "Corrections",
   "lesson.tab.vocabulary": "Vocabulary",
   "lesson.tab.grammar": "Grammar",
