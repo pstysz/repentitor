@@ -1,6 +1,6 @@
 import { style, styleVariants } from '@vanilla-extract/css';
 import { chip } from '../lessons/chip.css.ts';
-import { controlBorder, googleGap, hairline, listRowMin } from '../theme/constants.ts';
+import { controlBorder, focusOffset, focusRing, googleGap, hairline, listRowMin } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
@@ -114,3 +114,184 @@ export const more = style({
 });
 
 export const older = style({ columnGap: googleGap });
+
+export const state = styleVariants({
+  plain: [chip.plain],
+  warn: [chip.plain, { gap: vars.space['space-1'], background: vars.color['warn-bg'], borderColor: vars.color.warn, color: vars.color.warn }],
+});
+
+export const item = style({ borderBottom: `${hairline} solid ${vars.color.rule}` });
+
+const itemBody = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto',
+  columnGap: vars.space['space-3'],
+  boxSizing: 'border-box',
+  width: '100%',
+  minHeight: listRowMin,
+  margin: 0,
+  padding: `${vars.space['space-3']} ${vars.space['space-2']} ${vars.space['space-3']} ${vars.space['space-1']}`,
+  background: 'transparent',
+  border: 'none',
+  color: vars.color.ink,
+  font: 'inherit',
+  textAlign: 'start',
+} as const;
+
+export const itemPlain = style(itemBody);
+
+export const itemButton = style([
+  itemBody,
+  {
+    cursor: 'pointer',
+    ':hover': { background: vars.color['surface-2'] },
+    ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
+  },
+]);
+
+export const itemText = style({ display: 'grid', rowGap: vars.space['space-1'], minWidth: 0 });
+
+export const view = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: vars.space['space-4'] });
+
+export const facts = style({
+  display: 'grid',
+  rowGap: vars.space['space-3'],
+  alignSelf: 'stretch',
+  margin: 0,
+  padding: `${vars.space['space-3']} 0`,
+  borderTop: `${hairline} solid ${vars.color.rule}`,
+  borderBottom: `${hairline} solid ${vars.color.rule}`,
+});
+
+export const factLabel = style({ margin: 0, color: vars.color['ink-2'], ...small });
+
+export const factValue = style({
+  margin: 0,
+  color: vars.color.ink,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+  overflowWrap: 'anywhere',
+});
+
+export const steps = style({
+  alignSelf: 'stretch',
+  display: 'grid',
+  rowGap: vars.space['space-5'],
+  margin: 0,
+  padding: 0,
+  listStyle: 'none',
+});
+
+export const step = style({ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: vars.space['space-3'], alignItems: 'start' });
+
+const stepMarkBase = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  boxSizing: 'border-box',
+  width: '32px',
+  height: '32px',
+  border: `${controlBorder} solid ${vars.color.ink}`,
+  borderRadius: vars.radius.pill,
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+} as const;
+
+export const stepMark = styleVariants({
+  todo: [stepMarkBase, { background: 'transparent', color: vars.color.ink }],
+  done: [stepMarkBase, { background: vars.color.ink, color: vars.color.bg }],
+});
+
+export const stepBody = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: vars.space['space-2'], minWidth: 0 });
+
+export const stepTitle = style({
+  margin: 0,
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
+});
+
+export const stepText = style({
+  margin: 0,
+  color: vars.color['ink-2'],
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+});
+
+export const create = style({ columnGap: googleGap, textDecoration: 'none' });
+
+export const numberBox = style({ position: 'relative', alignSelf: 'stretch' });
+
+export const hash = style({
+  position: 'absolute',
+  insetInlineStart: vars.space['space-4'],
+  top: '50%',
+  transform: 'translateY(-50%)',
+  color: vars.color['ink-2'],
+  pointerEvents: 'none',
+});
+
+export const numberInput = style({ paddingInlineStart: vars.space['space-8'] });
+
+export const reject = style({
+  alignSelf: 'stretch',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: vars.space['space-2'],
+  paddingTop: vars.space['space-4'],
+  borderTop: `${hairline} solid ${vars.color.rule}`,
+});
+
+export const outcome = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: vars.space['space-2'],
+  margin: 0,
+  color: vars.color.ink,
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+});
+
+export const subject = style({
+  display: 'grid',
+  rowGap: vars.space['space-1'],
+  padding: `${vars.space['space-3']} 0`,
+  borderTop: `${hairline} solid ${vars.color.rule}`,
+  borderBottom: `${hairline} solid ${vars.color.rule}`,
+});
+
+export const subjectValue = style({
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
+  overflowWrap: 'anywhere',
+});
+
+export const detail = style({ color: vars.color['ink-3'], ...small });
+
+export const effects = style({ display: 'grid', rowGap: vars.space['space-2'] });
+
+export const fields = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-2'] });
+
+export const confirmFailed = style({
+  margin: 0,
+  color: vars.color.bad,
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: 800,
+  lineHeight: vars.type.label.lineHeight,
+});
+
+export const confirmAction = style({ columnGap: googleGap, selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } } });
+
+export const noteInput = style({ minHeight: '96px', paddingBlock: vars.space['space-3'], resize: 'vertical' });
