@@ -52,6 +52,7 @@
     "./store/platform-day": "./src/store/platform-day.ts",
     "./store/platform-health": "./src/store/platform-health.ts",
     "./store/progress": "./src/store/progress.ts",
+    "./store/registration": "./src/store/registration.ts",
     "./store/removed": "./src/store/removed.ts",
     "./store/report": "./src/store/report.ts",
     "./store/review-log": "./src/store/review-log.ts",

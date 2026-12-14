@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { platformUsageMonthPath, platformUsagePath, usageMonthPath, usagePath } from '@repentitor/core/store/paths';
 import type { Limits } from '@repentitor/core/store/platform-config';
-import { type LearnerUsage, learnerUsageSchema, type PlatformUsage, platformUsageSchema } from '@repentitor/core/store/usage';
+import {
+  closeSignUps,
+  type LearnerUsage,
+  learnerUsageSchema,
+  newPlatformUsage,
+  type PlatformUsage,
+  platformUsageSchema,
+} from '@repentitor/core/store/usage';
 import type { ActualCost, CostGuard, Refusal, ReserveCall } from '@repentitor/pipeline/guard';
 import { getAuth } from 'firebase-admin/auth';
 import type { DocumentSnapshot, Firestore, Transaction } from 'firebase-admin/firestore';
@@ -25,8 +32,6 @@ const newLearner = (now: number, weekOneEnd: number): LearnerUsage => ({
   weekOneEnd,
   current: { day: dayKey(now), requests: 0, month: monthKey(now), cost: 0, weekOneCost: 0, minute: minuteOf(now), burst: 0, reservations: {} },
 });
-
-const newPlatform = (now: number): PlatformUsage => ({ current: { month: monthKey(now), cost: 0, reservations: {} } });
 
 const assertNotOpen = (learner: LearnerUsage, call: ReserveCall): void => {
   const ids = new Set(Object.keys(learner.current.reservations));
@@ -102,21 +107,31 @@ export const firestoreGuard = ({
 
   const rollMonth = (
     tx: Transaction,
-    current: { month: string; cost: number; adminCost?: number | undefined; hours?: Hours | undefined },
+    current: { month: string; cost: number; adminCost?: number | undefined; hours?: Hours | undefined; signUps?: Record<string, number> | undefined },
     month: string,
     closedPath: (month: string) => string,
   ): boolean => {
     if (month <= current.month) return false;
     const { adminCost, hours } = current;
+    const { kept, closed } = closeSignUps(current.signUps, month);
+    const { [current.month]: signUps, ...earlier } = closed;
     tx.set(
       db.doc(closedPath(current.month)),
-      { cost: current.cost, ...(adminCost === undefined ? {} : { adminCost }), ...(hours === undefined ? {} : { hours }) },
+      {
+        cost: current.cost,
+        ...(adminCost === undefined ? {} : { adminCost }),
+        ...(hours === undefined ? {} : { hours }),
+        ...(signUps === undefined ? {} : { signUps }),
+      },
       { merge: true },
     );
+    for (const [earlierMonth, days] of Object.entries(earlier)) tx.set(db.doc(closedPath(earlierMonth)), { signUps: days }, { merge: true });
     current.month = month;
     current.cost = 0;
     delete current.adminCost;
     delete current.hours;
+    if (Object.keys(kept).length === 0) delete current.signUps;
+    else current.signUps = kept;
     return true;
   };
 
@@ -205,7 +220,7 @@ export const firestoreGuard = ({
         const at = now();
         const stored = await load(tx, call.learner);
         const learner = stored.learner ?? newLearner(at, await weekOneEnd());
-        const platform = stored.platform ?? newPlatform(at);
+        const platform = stored.platform ?? newPlatformUsage(at);
         const changed = rollAndRelease(tx, call.learner, learner, platform, at);
         assertNotOpen(learner, call);
         const refused = admin ? undefined : check(call, learner, platform, at);
@@ -218,7 +233,7 @@ export const firestoreGuard = ({
     settle: ({ learner: uid, costs }) =>
       db.runTransaction(async (tx) => {
         const at = now();
-        const { learnerRef, learner, platform = newPlatform(at) } = await load(tx, uid);
+        const { learnerRef, learner, platform = newPlatformUsage(at) } = await load(tx, uid);
         if (learner === undefined) return;
         const learnerRolled = rollMonth(tx, learner.current, monthKey(at), (month) => usageMonthPath(uid, month));
         const platformRolled = rollMonth(tx, platform.current, monthKey(at), platformUsageMonthPath);

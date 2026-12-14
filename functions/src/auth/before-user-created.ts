@@ -1,21 +1,56 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
-import { platformConfigPath } from '@repentitor/core/store/paths';
-import { admitsSignUp, REGISTRATION_CLOSED } from '@repentitor/core/store/platform-config';
-import { getFirestore } from 'firebase-admin/firestore';
+import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
+import { REGISTRATION_CLOSED } from '@repentitor/core/store/platform-config';
+import { configRefusal, usageRefusal } from '@repentitor/core/store/registration';
+import { newPlatformUsage, platformUsageSchema, utcDay } from '@repentitor/core/store/usage';
+import { FieldPath, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { error } from 'firebase-functions/logger';
 import { HttpsError, beforeUserCreated as onBeforeUserCreated } from 'firebase-functions/v2/identity';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
-export const guardSignUp = async (read: () => Promise<unknown>): Promise<void> => {
-  const admitted = await read().then(admitsSignUp, (cause: unknown) => {
-    const code = (cause as { code?: unknown } | null)?.code;
-    error('platform config read failed', { code: typeof code === 'number' || typeof code === 'string' ? code : 'unknown' });
-    return false;
+const closed = (): HttpsError => new HttpsError('permission-denied', REGISTRATION_CLOSED);
+
+const codeOf = (cause: unknown): number | string => {
+  const code = (cause as { code?: unknown } | null)?.code;
+  return typeof code === 'number' || typeof code === 'string' ? code : 'unknown';
+};
+
+export const guardSignUp = async ({ read, db, now }: { read: () => Promise<unknown>; db: Firestore; now: () => number }): Promise<void> => {
+  const limits = await read().then(configRefusal, (cause: unknown) => {
+    error('platform config read failed', { code: codeOf(cause) });
+    return 'close';
   });
-  if (!admitted) throw new HttpsError('permission-denied', REGISTRATION_CLOSED);
+  if (typeof limits === 'string') throw closed();
+  const refused = await db
+    .runTransaction(async (tx) => {
+      const at = now();
+      const ref = db.doc(platformUsagePath());
+      const snapshot = await tx.get(ref);
+      const stored = snapshot.exists ? platformUsageSchema.parse(snapshot.data()) : undefined;
+      const refusal = usageRefusal(stored, limits, at);
+      if (refusal !== undefined) return true;
+      const day = utcDay(at);
+      if (stored === undefined) {
+        const fresh = newPlatformUsage(at);
+        tx.create(ref, { ...fresh, current: { ...fresh.current, signUps: { [day]: 1 } } });
+      } else {
+        tx.update(ref, new FieldPath('current', 'signUps', day), FieldValue.increment(1));
+      }
+      return false;
+    })
+    .catch((cause: unknown) => {
+      error('sign-up transaction failed', { code: codeOf(cause) });
+      return true;
+    });
+  if (refused) throw closed();
 };
 
 export const beforeUserCreated = onBeforeUserCreated(
   { region: FUNCTIONS_REGION, timeoutSeconds: 7, maxInstances: 2, serviceAccount: RUNTIME_ACCOUNT },
-  () => guardSignUp(async () => (await getFirestore().doc(platformConfigPath()).get()).data()),
+  () =>
+    guardSignUp({
+      read: async () => (await getFirestore().doc(platformConfigPath()).get()).data(),
+      db: getFirestore(),
+      now: Date.now,
+    }),
 );

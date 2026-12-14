@@ -486,6 +486,51 @@ describe('firestoreGuard on the emulator', () => {
     });
   });
 
+  describe('the month roll of the sign-up counts', () => {
+    const DECEMBER = Date.parse('2026-12-01T10:00:00+01:00');
+
+    test('a reserve moves the day keys of the closed month and keeps the keys of the new month', async () => {
+      await db.doc(platformUsagePath()).set(platformDoc({ signUps: { '2026-10-31': 2, '2026-11-30': 3, '2026-12-01': 1 } }));
+      clock = DECEMBER;
+      expect(await guard().reserve(single('call-1', 0.25))).toEqual({ ok: true });
+      expect(await read(platformUsageMonthPath('2026-11'))).toEqual({ cost: 0, signUps: { '2026-11-30': 3 } });
+      expect(await read(platformUsageMonthPath('2026-10'))).toEqual({ signUps: { '2026-10-31': 2 } });
+      expect((await platform())?.current).toMatchObject({ month: '2026-12', signUps: { '2026-12-01': 1 } });
+    });
+
+    test('a settle after the month end does the same', async () => {
+      await db.doc(usagePath(UID)).set(learnerDoc());
+      await db.doc(platformUsagePath()).set(platformDoc({ cost: 1, signUps: { '2026-11-30': 3, '2026-12-01': 1 } }));
+      clock = DECEMBER;
+      await guard().settle({ learner: UID, costs: [] });
+      expect(await read(platformUsageMonthPath('2026-11'))).toEqual({ cost: 1, signUps: { '2026-11-30': 3 } });
+      expect((await platform())?.current.signUps).toEqual({ '2026-12-01': 1 });
+    });
+
+    test('a roll that leaves no key removes signUps from current', async () => {
+      await db.doc(platformUsagePath()).set(platformDoc({ signUps: { '2026-11-30': 3 } }));
+      clock = DECEMBER;
+      await guard().reserve(single('call-1', 0.25));
+      expect((await platform())?.current).not.toHaveProperty('signUps');
+    });
+
+    test('a roll adds the closed days to the sign-ups that the month document holds', async () => {
+      await db.doc(platformUsagePath()).set(platformDoc({ signUps: { '2026-11-30': 3 } }));
+      await db.doc(platformUsageMonthPath('2026-11')).set({ signUps: { '2026-11-29': 2 } });
+      clock = DECEMBER;
+      await guard().reserve(single('call-1', 0.25));
+      expect(await read(platformUsageMonthPath('2026-11'))).toEqual({ cost: 0, signUps: { '2026-11-29': 2, '2026-11-30': 3 } });
+    });
+
+    test('a late clock moves no key', async () => {
+      await db.doc(platformUsagePath()).set(platformDoc({ month: '2026-12', signUps: { '2026-11-30': 3, '2026-12-01': 1 } }));
+      expect(await guard().reserve(single('call-1', 0.25))).toEqual({ ok: true });
+      expect((await platform())?.current.signUps).toEqual({ '2026-11-30': 3, '2026-12-01': 1 });
+      expect((await db.doc(platformUsageMonthPath('2026-11')).get()).exists).toBe(false);
+      expect((await db.doc(platformUsageMonthPath('2026-12')).get()).exists).toBe(false);
+    });
+  });
+
   test('platform/usage holds no uid', async () => {
     const costGuard = guard();
     await costGuard.reserve(single('call-1', 0.25));
