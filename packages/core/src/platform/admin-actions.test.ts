@@ -22,8 +22,8 @@ describe('ADMIN_ACTIONS', () => {
     expect(name).toMatch(ACTION_NAME);
   });
 
-  test('holds the report, registration and service state actions', () => {
-    expect(ADMIN_ACTIONS).toStrictEqual(['recordIssue', 'rejectReport', 'setRegistration', 'setServiceState']);
+  test('holds the report, registration, service state and account actions', () => {
+    expect(ADMIN_ACTIONS).toStrictEqual(['recordIssue', 'rejectReport', 'setRegistration', 'setServiceState', 'blockAccount', 'unblockAccount']);
   });
 });
 

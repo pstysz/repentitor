@@ -1,11 +1,14 @@
 import { ADMIN_ACTIONS, type AdminAction } from '@repentitor/core/platform/admin-actions';
 import { auditDetailsSchema } from '@repentitor/core/store/audit-log';
-import { learnerPath, platformConfigPath } from '@repentitor/core/store/paths';
+import { learnerPath, platformConfigPath, usagePath } from '@repentitor/core/store/paths';
+import { newLearnerUsage } from '@repentitor/core/store/usage';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, type Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createSetServiceStateAction } from '../platform/service-state.ts';
+import { blockAccountDefinition, unblockAccountDefinition } from './accounts.ts';
 import { type AdminRequest, createAdminHandler } from './action.ts';
 import { recordIssueDefinition, rejectReportDefinition } from './reports.ts';
 import { setRegistrationAction } from './set-registration.ts';
@@ -18,6 +21,11 @@ type ActionCase = {
 
 const seedNeedsCode = (db: Firestore) => db.doc(`${learnerPath('case-learner')}/reports/r1`).set({ status: 'needs-code' });
 
+const seedAccount = async (db: Firestore) => {
+  await getAuth(app).createUser({ uid: 'case-account' });
+  await db.doc(usagePath('case-account')).set(newLearnerUsage(Date.now(), Date.now() + 86_400_000));
+};
+
 const CASES = {
   recordIssue: {
     create: ({ db }) => createAdminHandler(recordIssueDefinition, { db }),
@@ -28,6 +36,24 @@ const CASES = {
     create: ({ db }) => createAdminHandler(rejectReportDefinition, { db }),
     data: { uid: 'case-learner', reportId: 'r1' },
     seed: seedNeedsCode,
+  },
+  blockAccount: {
+    create: ({ db }) =>
+      createAdminHandler(
+        blockAccountDefinition(() => getAuth(app)),
+        { db },
+      ),
+    data: { uid: 'case-account' },
+    seed: seedAccount,
+  },
+  unblockAccount: {
+    create: ({ db }) =>
+      createAdminHandler(
+        unblockAccountDefinition(() => getAuth(app)),
+        { db },
+      ),
+    data: { uid: 'case-account' },
+    seed: seedAccount,
   },
   setRegistration: { create: ({ db }) => createAdminHandler(setRegistrationAction, { db }), data: { state: 'open' } },
   setServiceState: {
@@ -93,7 +119,15 @@ beforeAll(() => {
   db = getFirestore(app);
 });
 
+const deleteAccounts = async () => {
+  const auth = getAuth(app);
+  const { users } = await auth.listUsers();
+  await auth.deleteUsers(users.map((user) => user.uid));
+  await db.recursiveDelete(db.collection('usage'));
+};
+
 beforeEach(async () => {
+  await deleteAccounts();
   await db.recursiveDelete(db.collection('auditLog'));
   await db.recursiveDelete(db.collection('fixtures'));
   await db.recursiveDelete(db.collection('learners'));
@@ -102,6 +136,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  await deleteAccounts();
   await db.recursiveDelete(db.collection('auditLog'));
   await db.recursiveDelete(db.collection('fixtures'));
   await db.recursiveDelete(db.collection('learners'));

@@ -5,7 +5,14 @@ import { learnerPath } from '../store/paths.ts';
 import { SERVICE_STATES } from '../store/platform-config.ts';
 import { REPORT_TEXT_MAX } from '../store/report.ts';
 
-export const ADMIN_ACTIONS = ['recordIssue', 'rejectReport', 'setRegistration', 'setServiceState'] as const satisfies readonly string[];
+export const ADMIN_ACTIONS = [
+  'recordIssue',
+  'rejectReport',
+  'setRegistration',
+  'setServiceState',
+  'blockAccount',
+  'unblockAccount',
+] as const satisfies readonly string[];
 
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
 
