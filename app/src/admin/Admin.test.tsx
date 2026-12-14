@@ -49,6 +49,13 @@ test('the Audit log tab shows its section', async () => {
   expect(screen.queryByText('Coming later')).toBeNull();
 });
 
+test('the Telemetry tab shows its section', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Telemetry' }));
+  expect(await screen.findByText('No day sums yet.')).toBeDefined();
+  expect(screen.queryByText('Coming later')).toBeNull();
+});
+
 test('the Reports tab shows its section', async () => {
   await open();
   await userEvent.click(screen.getByRole('tab', { name: 'Reports' }));
@@ -56,7 +63,7 @@ test('the Reports tab shows its section', async () => {
   expect(screen.queryByText('Coming later')).toBeNull();
 });
 
-test.each(TABS.slice(0, 5).filter((name) => name !== 'Reports'))('the %s tab shows the coming later notice', async (name) => {
+test.each(TABS.slice(0, 5).filter((name) => name !== 'Telemetry' && name !== 'Reports'))('the %s tab shows the coming later notice', async (name) => {
   await open();
   await userEvent.click(screen.getByRole('tab', { name }));
   expect(screen.getByRole('tab', { name }).getAttribute('aria-selected')).toBe('true');

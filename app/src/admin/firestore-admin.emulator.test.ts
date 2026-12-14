@@ -6,6 +6,7 @@ import {
   learnerPath,
   lessonPath,
   platformConfigPath,
+  platformDayPath,
   platformUsagePath,
   reportPath,
 } from '@repentitor/core/store/paths';
@@ -164,6 +165,48 @@ describe('firestoreAdminPort registration', () => {
     const call = vi.fn(noCall);
     await firestoreAdminPort(adminDb(), call).setRegistration('closed');
     expect(call).toHaveBeenCalledWith('setRegistration', { state: 'closed' });
+  });
+});
+
+describe('firestoreAdminPort platformDays', () => {
+  const seedDay = (day: string, data: DocumentData) =>
+    env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), platformDayPath(day)), data));
+
+  const telemetry = {
+    sessions: { quick: 2, hard: 1 },
+    answers: { vocab: { correct: 5, skip: 1 }, cloze: { typo: 2 } },
+    hints: { l1: 3, l2: 1 },
+    ask: 2,
+    reports: 1,
+  };
+  const full = {
+    active: 4,
+    telemetry,
+    weekActive: 7,
+    modelLearners: 2,
+    funnel: { created: 5, onboarded: 4, answered: 3, finished: 2 },
+  };
+  const minimal = { active: 6, telemetry: {} };
+
+  it('returns the existing days in the given order with every field', async () => {
+    await seedDay('2026-12-12', minimal);
+    await seedDay('2026-12-10', full);
+    const rows = await firestoreAdminPort(adminDb(), noCall).platformDays(['2026-12-10', '2026-12-11', '2026-12-12']);
+
+    expect(rows).toEqual([
+      { day: '2026-12-10', ...full },
+      { day: '2026-12-12', ...minimal },
+    ]);
+  });
+
+  it('rejects a day that does not match the schema', async () => {
+    await seedDay('2026-12-10', { ...full, uid: 'u1' });
+    await expect(firestoreAdminPort(adminDb(), noCall).platformDays(['2026-12-10'])).rejects.toThrow();
+  });
+
+  it('is refused without the admin claim', async () => {
+    const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
+    await assertFails(firestoreAdminPort(learner, noCall).platformDays(['2026-12-10']));
   });
 });
 

@@ -2,7 +2,8 @@ import { parseKey } from '@repentitor/core/entry/key';
 import type { AdminAction } from '@repentitor/core/platform/admin-actions';
 import { issueText } from '@repentitor/core/report/issue';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
-import { learnerPath, lessonPath, platformConfigPath, platformUsagePath, reportPath } from '@repentitor/core/store/paths';
+import { learnerPath, lessonPath, platformConfigPath, platformDayPath, platformUsagePath, reportPath } from '@repentitor/core/store/paths';
+import { platformDaySchema } from '@repentitor/core/store/platform-day';
 import { registrationRefusal } from '@repentitor/core/store/registration';
 import { reportSchema } from '@repentitor/core/store/report';
 import {
@@ -82,6 +83,12 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     setRegistration: async (state) => {
       await call('setRegistration', { state });
+    },
+    platformDays: async (days) => {
+      const snapshots = await Promise.all(days.map((day) => getDocFromServer(doc(db, platformDayPath(day)))));
+      return snapshots.flatMap((snapshot, index) =>
+        snapshot.exists() ? [{ ...platformDaySchema.parse(snapshot.data()), day: days[index] as string }] : [],
+      );
     },
     reportQueue: async () => {
       const snapshot = await getDocsFromServer(query(collection(db, 'platform/admin/reports'), orderBy('createdAt', 'desc')));
