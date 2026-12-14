@@ -1,0 +1,236 @@
+import type { AccountRow } from '@repentitor/core/platform/admin-actions';
+import { type JSX, useEffect, useRef, useState } from 'react';
+import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
+import { useTimeZone } from '../learner/LearnerData.tsx';
+import { formatRemovalDate } from '../lessons/lessons.ts';
+import { useOnline } from '../model/ModelCalls.tsx';
+import { useToast } from '../notices/toast.tsx';
+import { formatRunTime, type Source } from '../sync/source.ts';
+import { destructive, secondary, textButton } from '../theme/button.css.ts';
+import * as form from '../views/form.css.ts';
+import { AccountReports } from './AccountReports.tsx';
+import { AdminConfirmDialog } from './AdminConfirmDialog.tsx';
+import { useAdminPort } from './AdminData.tsx';
+import * as styles from './accounts.css.ts';
+import * as admin from './admin.css.ts';
+import { useRun } from './ReportView.tsx';
+
+const COST_DECIMALS = 4;
+
+export const useUsd = (): Intl.NumberFormat =>
+  new Intl.NumberFormat(useLanguage(), { minimumFractionDigits: COST_DECIMALS, maximumFractionDigits: COST_DECIMALS });
+
+type Props = { account: AccountRow; onBack: () => void; onChanged: () => void };
+
+function Fact({ label, value }: { label: string; value: string }): JSX.Element {
+  return (
+    <div>
+      <dt className={admin.factLabel}>{label}</dt>
+      <dd className={admin.factValue}>{value}</dd>
+    </div>
+  );
+}
+
+function Facts({ account }: { account: AccountRow }): JSX.Element {
+  const t = useT();
+  const language = useLanguage();
+  const timeZone = useTimeZone();
+  const usd = useUsd();
+  return (
+    <dl className={admin.facts}>
+      <Fact label={t('admin.accounts.fact.state')} value={t(account.blocked ? 'admin.accounts.state.blocked' : 'admin.accounts.state.active')} />
+      <Fact label={t('admin.accounts.col.created')} value={formatRemovalDate(account.createdAt, timeZone, language)} />
+      <Fact
+        label={t('admin.accounts.col.lastSignIn')}
+        value={account.lastSignInAt === undefined ? t('admin.accounts.noSignIn') : formatRunTime(account.lastSignInAt, language, timeZone)}
+      />
+      <Fact label={t('admin.accounts.col.cost')} value={usd.format(account.monthCost)} />
+      <Fact label={t('admin.accounts.col.requests')} value={String(account.dayRequests)} />
+    </dl>
+  );
+}
+
+function BlockDialog({
+  account,
+  blocking,
+  open,
+  onClose,
+  onDone,
+}: {
+  account: AccountRow;
+  blocking: boolean;
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}): JSX.Element {
+  const t = useT();
+  const toast = useToast();
+  const port = useAdminPort();
+  const { busy, failure, dismiss, run } = useRun(onClose);
+  const key = blocking ? 'block' : 'unblock';
+  return (
+    <AdminConfirmDialog
+      open={open}
+      title={t(`admin.accounts.${key}.title`)}
+      subjectLabel={t('admin.accounts.subject')}
+      subject={account.email ?? account.uid}
+      effects={t(`admin.accounts.${key}.effect`)}
+      verb={t(`admin.accounts.${key}`)}
+      busyVerb={t(`admin.accounts.${key}.busy`)}
+      busy={busy}
+      failure={failure}
+      onConfirm={() =>
+        void run(
+          async () => {
+            if (port === undefined) throw new Error('not ready');
+            await (blocking ? port.blockAccount(account.uid) : port.unblockAccount(account.uid));
+          },
+          () => {
+            toast(t(`admin.accounts.${key}.done`));
+            dismiss();
+            onDone();
+          },
+        )
+      }
+      onCancel={dismiss}
+    />
+  );
+}
+
+function SourceItem({
+  account,
+  source,
+  disabled,
+  onDone,
+}: {
+  account: AccountRow;
+  source: Source;
+  disabled: boolean;
+  onDone: () => void;
+}): JSX.Element {
+  const t = useT();
+  const toast = useToast();
+  const port = useAdminPort();
+  const language = useLanguage();
+  const timeZone = useTimeZone();
+  const [open, setOpen] = useState(false);
+  const { busy, failure, dismiss, run } = useRun(() => setOpen(false));
+  const name = source.title ?? t('profile.docLink.untitled');
+  const status = source.paused ? 'paused' : source.result;
+  return (
+    <li className={styles.source}>
+      <h3 className={styles.sourceTitle}>{name}</h3>
+      {status !== undefined && <p className={styles.sourceMeta}>{t(`sync.result.${status}`)}</p>}
+      {source.lastRunAt !== undefined && (
+        <p className={styles.sourceMeta}>{t('sync.lastRun', { time: formatRunTime(source.lastRunAt, language, timeZone) })}</p>
+      )}
+      <button type="button" className={destructive} disabled={disabled} onClick={() => setOpen(true)}>
+        {t('admin.accounts.unlink')}
+      </button>
+      <AdminConfirmDialog
+        open={open}
+        title={t('admin.accounts.unlink.title')}
+        subjectLabel={t('admin.accounts.sourceSubject')}
+        subject={name}
+        effects={t('admin.accounts.unlink.effect')}
+        verb={t('admin.accounts.unlink')}
+        busyVerb={t('admin.accounts.unlink.busy')}
+        keep={t('admin.accounts.unlink.keep')}
+        busy={busy}
+        failure={failure}
+        onConfirm={() =>
+          void run(
+            async () => {
+              if (port === undefined) throw new Error('not ready');
+              await port.unlinkSource({ uid: account.uid, sourceId: source.id });
+            },
+            () => {
+              toast(t('admin.accounts.unlink.done'));
+              dismiss();
+              onDone();
+            },
+          )
+        }
+        onCancel={dismiss}
+      />
+    </li>
+  );
+}
+
+function Sources({ account, disabled, onDone }: { account: AccountRow; disabled: boolean; onDone: () => void }): JSX.Element | null {
+  const t = useT();
+  const port = useAdminPort();
+  const online = useOnline();
+  const [sources, setSources] = useState<Source[] | 'failed' | null>(null);
+  const ids = account.sourceIds.join();
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the joined ids stand for the id list
+  useEffect(() => {
+    if (port === undefined || !online) return undefined;
+    let live = true;
+    port.accountSources(account.uid, account.sourceIds).then(
+      (found) => {
+        if (live) setSources(found);
+      },
+      () => {
+        if (live) setSources('failed');
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [port, online, account.uid, ids]);
+
+  return (
+    <section className={styles.sourcesSection}>
+      <h3 className={form.heading}>{t('admin.accounts.sources')}</h3>
+      {account.sourceIds.length === 0 && <p className={styles.sourceMeta}>{t('admin.accounts.noSources')}</p>}
+      {sources === 'failed' && (
+        <p role="status" className={form.help}>
+          {t('admin.accounts.sourcesFailed')}
+        </p>
+      )}
+      {Array.isArray(sources) && sources.length > 0 && (
+        <ul className={styles.sources}>
+          {sources.map((source) => (
+            <SourceItem key={source.id} account={account} source={source} disabled={disabled} onDone={onDone} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function AccountView({ account, onBack, onChanged }: Props): JSX.Element {
+  const t = useT();
+  const online = useOnline();
+  const port = useAdminPort();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [confirm, setConfirm] = useState(false);
+  const disabled = !online || port === undefined;
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  return (
+    <section className={admin.view}>
+      <button type="button" className={textButton} onClick={onBack}>
+        {t('admin.accounts.back')}
+      </button>
+      <h2 ref={heading} tabIndex={-1} className={form.heading}>
+        {account.email ?? account.uid}
+      </h2>
+      <Facts account={account} />
+      <div className={styles.actions}>
+        <button type="button" className={secondary} disabled={disabled} onClick={() => setConfirm(true)}>
+          {t(account.blocked ? 'admin.accounts.unblock' : 'admin.accounts.block')}
+        </button>
+      </div>
+      <Sources account={account} disabled={disabled} onDone={onChanged} />
+      <section className={styles.sourcesSection}>
+        <h3 className={form.heading}>{t('admin.accounts.reports')}</h3>
+        <AccountReports uid={account.uid} />
+      </section>
+      <BlockDialog account={account} blocking={!account.blocked} open={confirm} onClose={() => setConfirm(false)} onDone={onChanged} />
+    </section>
+  );
+}

@@ -6,6 +6,10 @@ test('a blocking function refusal with REGISTRATION_CLOSED gives the closed mess
   expect(signInErrorKey(error)).toBe('signIn.closed');
 });
 
+test('a disabled account gives the blocked message', () => {
+  expect(signInErrorKey({ code: 'auth/user-disabled', message: 'Firebase: Error (auth/user-disabled).' })).toBe('signIn.blocked');
+});
+
 test('an internal error without REGISTRATION_CLOSED gives the generic message', () => {
   expect(signInErrorKey({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).' })).toBe('signIn.error.generic');
 });

@@ -1,3 +1,4 @@
+import type { AccountRow } from '@repentitor/core/platform/admin-actions';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
@@ -24,6 +25,23 @@ export const fakeAdminPort = (over: Partial<AdminPort> = {}): AdminPort => ({
   recordIssue: vi.fn(async () => undefined),
   rejectReport: vi.fn(async () => undefined),
   statistics: vi.fn(async () => ({ usage: undefined, closed: undefined, days: {} })),
+  listAccounts: vi.fn(async () => []),
+  accountSources: vi.fn(async () => []),
+  blockAccount: vi.fn(async () => undefined),
+  unblockAccount: vi.fn(async () => undefined),
+  unlinkSource: vi.fn(async () => undefined),
+  ...over,
+});
+
+export const accountRow = (over: Partial<AccountRow> = {}): AccountRow => ({
+  uid: 'learner-1',
+  email: 'ann@example.com',
+  createdAt: Date.parse('2026-11-02T09:00:00Z'),
+  lastSignInAt: Date.parse('2026-12-12T18:30:00Z'),
+  blocked: false,
+  monthCost: 1.23456,
+  dayRequests: 7,
+  sourceIds: [],
   ...over,
 });
 

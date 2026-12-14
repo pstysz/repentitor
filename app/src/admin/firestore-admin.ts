@@ -1,5 +1,5 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import type { AdminAction } from '@repentitor/core/platform/admin-actions';
+import { type AdminAction, listAccountsResult } from '@repentitor/core/platform/admin-actions';
 import { issueText } from '@repentitor/core/report/issue';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
 import {
@@ -10,6 +10,7 @@ import {
   platformUsageMonthPath,
   platformUsagePath,
   reportPath,
+  sourcePath,
 } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { platformDaySchema } from '@repentitor/core/store/platform-day';
@@ -33,6 +34,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { REPORT_LIST_LENGTH } from '../profile/firestore-profile.ts';
+import { sourceOf } from '../sync/source.ts';
 import type { AdminPort, AdminReport, AuditRow, Cursor } from './port.ts';
 
 export const AUDIT_PAGE_LENGTH = 50;
@@ -73,7 +75,9 @@ function reportOf(uid: string, id: string, data: DocumentData): AdminReport | un
   };
 }
 
-type AdminCall = (name: AdminAction, data: unknown) => Promise<unknown>;
+type AdminCall = (name: AdminAction | 'listAccounts', data: unknown) => Promise<unknown>;
+
+const dataOf = (result: unknown): unknown => (typeof result === 'object' && result !== null && 'data' in result ? result.data : undefined);
 
 export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
   return {
@@ -137,6 +141,20 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     rejectReport: async (input) => {
       await call('rejectReport', input);
+    },
+    listAccounts: async () => listAccountsResult.parse(dataOf(await call('listAccounts', {}))).accounts,
+    accountSources: async (uid, ids) => {
+      const found = await Promise.all(ids.map((id) => getDocFromServer(doc(db, sourcePath(uid, id)))));
+      return found.flatMap((each) => (each.exists() ? [sourceOf(each.id, each.data())] : []));
+    },
+    blockAccount: async (uid) => {
+      await call('blockAccount', { uid });
+    },
+    unblockAccount: async (uid) => {
+      await call('unblockAccount', { uid });
+    },
+    unlinkSource: async (input) => {
+      await call('unlinkSource', input);
     },
     statistics: async ({ days, previousMonth }) => {
       const [first, last] = [days[0], days.at(-1)] as [string, string];

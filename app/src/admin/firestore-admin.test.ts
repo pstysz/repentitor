@@ -34,6 +34,42 @@ it('rejectReport passes no note when none is given', async () => {
   expect(call).toHaveBeenCalledWith('rejectReport', { uid: 'u1', reportId: 'r3' });
 });
 
+const SOURCE = 'a'.repeat(64);
+
+it('listAccounts calls listAccounts and returns the parsed rows', async () => {
+  const account = { uid: 'u1', email: 'a@example.com', createdAt: 1, blocked: false, monthCost: 0.5, dayRequests: 2, sourceIds: [SOURCE] };
+  call.mockResolvedValueOnce({ data: { accounts: [account] } });
+
+  expect(await port().listAccounts()).toEqual([account]);
+  expect(call).toHaveBeenCalledWith('listAccounts', {});
+});
+
+it('listAccounts rejects a result of the wrong shape', async () => {
+  call.mockResolvedValueOnce({ data: { accounts: [{ uid: 'u1' }] } });
+
+  await expect(port().listAccounts()).rejects.toThrow();
+});
+
+it('listAccounts rejects a result without data', async () => {
+  call.mockResolvedValueOnce(undefined);
+
+  await expect(port().listAccounts()).rejects.toThrow();
+});
+
+it('blockAccount and unblockAccount call their actions with the uid', async () => {
+  await port().blockAccount('u1');
+  await port().unblockAccount('u2');
+
+  expect(call).toHaveBeenNthCalledWith(1, 'blockAccount', { uid: 'u1' });
+  expect(call).toHaveBeenNthCalledWith(2, 'unblockAccount', { uid: 'u2' });
+});
+
+it('unlinkSource calls the unlinkSource action with the exact input', async () => {
+  await port().unlinkSource({ uid: 'u1', sourceId: SOURCE });
+
+  expect(call).toHaveBeenCalledWith('unlinkSource', { uid: 'u1', sourceId: SOURCE });
+});
+
 it('a failed action rejects', async () => {
   call.mockRejectedValueOnce(new Error('permission-denied'));
 
