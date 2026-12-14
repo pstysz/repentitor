@@ -52,6 +52,7 @@ export const acceptOnboardingBoxes = async (page: Page): Promise<void> => {
 
 export const newLearner = async (page: Page, admin: App, email: string): Promise<string> => {
   execFileSync(process.execPath, ['tools/registration.ts', 'open', '--project', projectId]);
+  execFileSync(process.execPath, ['tools/platform-config.ts', '--project', projectId]);
   await page.goto('/');
   const popup = await openGooglePopup(page);
   await popup.locator('#add-account-button').click();

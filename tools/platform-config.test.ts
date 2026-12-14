@@ -20,6 +20,8 @@ describe('configValues', () => {
       learnerShare: 40,
       callTimeoutMs: 300000,
       inactiveDays: 7,
+      registrationClose: 32,
+      accountCap: 5,
     });
     expect(values.taskClasses).toEqual({
       hint: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000 },
@@ -82,6 +84,8 @@ describe('configValues', () => {
   test.each([
     ['| Burst limit |', 'Burst limit'],
     ['| Inactive learner pause |', 'Inactive learner pause'],
+    ['| Registration close |', 'Registration close'],
+    ['| New accounts |', 'New accounts'],
     ['| Interactive effort and `max_tokens`, `report` |', 'Interactive effort and `max_tokens`, `report`'],
     ['| Interactive call model, `level` |', 'Interactive call model, `level`'],
     ['| Interactive effort and `max_tokens`, `sentences` |', 'Interactive effort and `max_tokens`, `sentences`'],
@@ -92,6 +96,8 @@ describe('configValues', () => {
   test.each([
     ['10 model requests per learner per minute', 'ten', 'Burst limit'],
     ['refresh in the last 7 days', 'refresh in the last week', 'Inactive learner pause'],
+    ['80% of the learner share, 32 USD', 'most of the learner share', 'Registration close'],
+    ['at most 5 a day', 'five a day', 'New accounts'],
     [
       '| Interactive effort and `max_tokens`, `report` | effort `low`',
       '| Interactive effort and `max_tokens`, `report` | effort `lowest`',

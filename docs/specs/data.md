@@ -59,7 +59,7 @@ Neither check needs a lookup read.
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
 | `platform/config` | `serviceState`, switches, limits, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
 | `platform/usage` | a global `current` block: learner cost, admin cost, open reservations of learner calls, import pool, sign-ups, hourly buckets of cost, admin cost, requests and failures | none | |
-| `platform/usage/months/{YYYY-MM}` | closed months: learner cost and admin cost, and the hourly buckets of the month | none | |
+| `platform/usage/months/{YYYY-MM}` | closed months: learner cost and admin cost, the sign-ups per UTC day, and the hourly buckets of the month | none | |
 | `platform/health` | `dailySumAt` | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate: `active`, the `telemetry` sums, and on the newest day `weekActive`, `modelLearners` and `funnel` | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports per [Admin mirrors](#admin-mirrors), with the `uid` | none | |
