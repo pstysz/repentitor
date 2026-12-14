@@ -1,6 +1,7 @@
 import type { RecordIssueInput, RejectReportInput } from '@repentitor/core/platform/admin-actions';
 import type { StatisticsInput, StatisticsWindow } from '@repentitor/core/platform/stats';
 import type { AuditEntry } from '@repentitor/core/store/audit-log';
+import type { PlatformDay } from '@repentitor/core/store/platform-day';
 import type { RegistrationRefusal } from '@repentitor/core/store/registration';
 import type { Report } from '@repentitor/core/store/report';
 
@@ -13,6 +14,8 @@ export type AuditRow = Omit<AuditEntry, 'at'> & { id: string; at: number };
 export type AuditPage = { entries: AuditRow[]; next: Cursor | null };
 
 export type RegistrationStatus = { state: 'open' | 'closed'; refusal: RegistrationRefusal | undefined };
+
+export type DayRow = PlatformDay & { day: string };
 
 export type AdminReport = {
   uid: string;
@@ -32,6 +35,7 @@ export type AdminPort = {
   auditLog: (after?: Cursor) => Promise<AuditPage>;
   registration: () => Promise<RegistrationStatus>;
   setRegistration: (state: RegistrationStatus['state']) => Promise<void>;
+  platformDays: (days: readonly string[]) => Promise<DayRow[]>;
   reportQueue: () => Promise<AdminReport[]>;
   accountReports: (uid: string) => Promise<AdminReport[]>;
   issueText: (report: AdminReport) => Promise<{ title: string; body: string }>;

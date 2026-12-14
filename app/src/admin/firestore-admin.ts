@@ -95,6 +95,12 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     setRegistration: async (state) => {
       await call('setRegistration', { state });
     },
+    platformDays: async (days) => {
+      const snapshots = await Promise.all(days.map((day) => getDocFromServer(doc(db, platformDayPath(day)))));
+      return snapshots.flatMap((snapshot, index) =>
+        snapshot.exists() ? [{ ...platformDaySchema.parse(snapshot.data()), day: days[index] as string }] : [],
+      );
+    },
     reportQueue: async () => {
       const snapshot = await getDocsFromServer(query(collection(db, 'platform/admin/reports'), orderBy('createdAt', 'desc')));
       return snapshot.docs.flatMap((each) => {

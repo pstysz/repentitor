@@ -20,6 +20,7 @@ function portOf(first: RegistrationStatus, over: Partial<AdminPort> = {}): Admin
       current = status(state);
     }),
     statistics: vi.fn(async () => ({ usage: undefined, closed: undefined, days: {} })),
+    platformDays: vi.fn(async () => []),
     ...over,
   });
 }
