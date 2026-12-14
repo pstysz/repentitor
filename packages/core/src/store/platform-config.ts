@@ -3,8 +3,10 @@ import { fn } from './writer.ts';
 
 export const REGISTRATION_CLOSED = 'REGISTRATION_CLOSED';
 
+export const SERVICE_STATES = ['normal', 'maintenance', 'hardStop'] as const;
+
 export const platformConfigSchema = z.object({
-  serviceState: fn(z.enum(['normal', 'maintenance', 'hardStop']).exactOptional()),
+  serviceState: fn(z.enum(SERVICE_STATES).exactOptional()),
   switches: fn(z.object({ registration: z.enum(['open', 'closed']).exactOptional() }).exactOptional()),
   policyVersion: fn(z.string().exactOptional()),
   termsVersion: fn(z.string().exactOptional()),

@@ -17,7 +17,7 @@ export function useAvailabilityNote(prefix: 'hint' | 'check'): (availability: Un
       case 'offline':
         return t(`session.${prefix}.offline`);
       case 'off':
-        return t(`session.${prefix}.off`);
+        return availability.service ? t('model.paused') : t(`session.${prefix}.off`);
     }
   };
 }

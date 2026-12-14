@@ -52,7 +52,7 @@ export function Summary({ run, minutes, redo, onRedo, onDone }: Props): JSX.Elem
     { key: 'again', mark: 'again', tone: 'bad' },
   ] as const;
   return (
-    <ViewFrame title={t('session.summary.title')} line={line} {...(lesson && { roundel: lesson })}>
+    <ViewFrame title={t('session.summary.title')} line={line} banner={false} {...(lesson && { roundel: lesson })}>
       <SessionLine marks={run.marks} total={run.queue.length} at={null} line={line} />
       <p ref={headRef} tabIndex={-1} className={styles.head}>
         {t('session.summary.head', { count: count('pass') + count('again'), minutes })}

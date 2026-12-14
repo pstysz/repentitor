@@ -87,8 +87,13 @@ export const createSyncSchedule =
   async () => {
     const counts: Counts = { enqueued: 0, failed: 0, inactive: 0 };
     const config = (await db.doc(platformConfigPath()).get()).data();
-    const normal = serviceStateOf(config) === 'normal';
+    const state = serviceStateOf(config);
+    const normal = state === 'normal';
 
+    if (state === 'hardStop') {
+      logSyncScheduled(counts, write);
+      return counts;
+    }
     if (normal) {
       const links = await db.collection('docLinks').get();
       const parsed = links.docs.map((link) =>

@@ -17,6 +17,7 @@ export { newSentences } from './model/new-sentences.ts';
 export { suggestLevel } from './model/suggest-level.ts';
 export { suggestWord } from './model/suggest-word.ts';
 export { dailySum } from './platform/daily-sum.ts';
+export { setServiceState } from './platform/service-state.ts';
 export { reminders } from './reminders.ts';
 export { reportRetry } from './reports/retry.ts';
 export { reportTrigger } from './reports/trigger.ts';

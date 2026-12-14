@@ -110,9 +110,9 @@ describe('the sync check schedule', () => {
     expect(tasks).toStrictEqual([]);
   });
 
-  test.each(['maintenance', 'hardStop'])('%s enqueues nothing', async (state) => {
+  test('maintenance enqueues nothing', async () => {
     await link(KEYS[0] as string, A);
-    await setConfig(state);
+    await setConfig('maintenance');
     const { tasks, lines, run } = recorder();
     expect(await run()).toStrictEqual({ enqueued: 0, failed: 0, inactive: 0 });
     expect(lines).toStrictEqual(scheduled(0, 0));
@@ -312,6 +312,17 @@ describe('the deferred first imports', () => {
     expect(lines).toStrictEqual(scheduled(0, 0));
     expect(tasks).toStrictEqual([]);
     expect(await healthOf()).toStrictEqual({ imports: { oldestDeferredAt: OLDEST } });
+  });
+
+  test('hardStop enqueues nothing and writes no health figure', async () => {
+    await link(KEYS[0] as string, A);
+    await defer(A, KEYS[1] as string, OLDEST);
+    await setConfig('hardStop');
+    const { tasks, lines, run } = recorder();
+    expect(await run()).toStrictEqual({ enqueued: 0, failed: 0, inactive: 0 });
+    expect(lines).toStrictEqual(scheduled(0, 0));
+    expect(tasks).toStrictEqual([]);
+    expect((await db.doc(platformHealthPath()).get()).exists).toBe(false);
   });
 
   test('a rejected deferral query counts as failed and every schedule task is still enqueued', async () => {

@@ -1,4 +1,5 @@
 import { createContext, type JSX, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useServiceState } from '../service/ServiceState.tsx';
 
 export const MODEL_CALL_TIMEOUT_MS = 300_000;
 
@@ -6,7 +7,7 @@ export type ModelPort = {
   callable(name: string, timeoutMs: number): (data: unknown) => Promise<{ data: unknown }>;
 };
 
-export type ModelAvailability = { status: 'on' } | { status: 'offline' } | { status: 'off' } | { status: 'wait'; until: number };
+export type ModelAvailability = { status: 'on' } | { status: 'offline' } | { status: 'off'; service?: true } | { status: 'wait'; until: number };
 
 export type ModelResult<T> = { ok: true; data: T } | { ok: false; reason: 'offline' | 'off' | 'wait' | 'failed' };
 
@@ -31,6 +32,7 @@ function retryAtOf(error: unknown): number | undefined {
 
 export function ModelCallsProvider({ port, children }: { port?: ModelPort | undefined; children?: ReactNode }): JSX.Element {
   const [online, setOnline] = useState(() => navigator.onLine);
+  const service = useServiceState();
   const [off, setOff] = useState(false);
   const [until, setUntil] = useState<number | undefined>();
 
@@ -51,11 +53,13 @@ export function ModelCallsProvider({ port, children }: { port?: ModelPort | unde
   }, [until]);
 
   const availability = useMemo<ModelAvailability>(() => {
-    if (!port || off) return { status: 'off' };
+    if (!port) return { status: 'off' };
+    if (service !== 'normal') return { status: 'off', service: true };
+    if (off) return { status: 'off' };
     if (!online) return { status: 'offline' };
     if (until !== undefined) return { status: 'wait', until };
     return { status: 'on' };
-  }, [port, off, online, until]);
+  }, [port, service, off, online, until]);
 
   const call = useCallback(
     async <T,>(name: string, data: unknown): Promise<ModelResult<T>> => {

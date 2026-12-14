@@ -118,7 +118,7 @@ type Run = 'idle' | 'busy' | 'failed';
 
 function statusKey(availability: ModelAvailability, run: Run, none: boolean): MessageKey | null {
   if (availability.status === 'offline') return 'tricky.sentences.offline';
-  if (availability.status === 'off') return 'tricky.sentences.off';
+  if (availability.status === 'off') return availability.service ? 'model.paused' : 'tricky.sentences.off';
   if (run === 'busy') return 'tricky.sentences.busy';
   if (availability.status === 'wait') return 'tricky.sentences.wait';
   if (none) return 'tricky.sentences.none';

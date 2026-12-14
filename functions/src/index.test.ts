@@ -3,6 +3,7 @@ import { Expression } from 'firebase-functions/params';
 import { onCall } from 'firebase-functions/v2/https';
 import { expect, test, vi } from 'vitest';
 import * as functions from './index.ts';
+import { SCHEDULED_FUNCTIONS } from './platform/service-state.ts';
 
 vi.mock('firebase-functions/v2/https', async (importOriginal) => {
   const original = await importOriginal<typeof import('firebase-functions/v2/https')>();
@@ -15,6 +16,7 @@ type Endpoint = {
   callableTrigger?: unknown;
   secretEnvironmentVariables?: unknown[];
   serviceAccountEmail?: string | Expression<string>;
+  scheduleTrigger?: unknown;
   taskQueueTrigger?: unknown;
   region?: string[];
 };
@@ -31,6 +33,13 @@ test('every callable passes enforceAppCheck true to onCall', () => {
   onCallCalls.forEach(([options], index) => {
     expect(options, `onCall call ${index}`).toMatchObject({ enforceAppCheck: true });
   });
+});
+
+test('SCHEDULED_FUNCTIONS names exactly the scheduled exports', () => {
+  const scheduled = Object.entries(functions)
+    .filter(([, fn]) => (fn as { __endpoint: Endpoint }).__endpoint.scheduleTrigger !== undefined)
+    .map(([name]) => name);
+  expect(scheduled.sort()).toEqual([...SCHEDULED_FUNCTIONS].sort());
 });
 
 test('every function with secrets sets a full service account email', () => {

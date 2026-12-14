@@ -5,6 +5,7 @@ import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, type Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { createSetServiceStateAction } from '../platform/service-state.ts';
 import { type AdminRequest, createAdminHandler } from './action.ts';
 import { recordIssueDefinition, rejectReportDefinition } from './reports.ts';
 import { setRegistrationAction } from './set-registration.ts';
@@ -29,6 +30,11 @@ const CASES = {
     seed: seedNeedsCode,
   },
   setRegistration: { create: ({ db }) => createAdminHandler(setRegistrationAction, { db }), data: { state: 'open' } },
+  setServiceState: {
+    create: ({ db }) =>
+      createAdminHandler(createSetServiceStateAction({ scheduler: { pause: async () => undefined, resume: async () => undefined } }), { db }),
+    data: { state: 'maintenance' },
+  },
 } satisfies Record<AdminAction, ActionCase>;
 
 const ADMIN_UID = 'audit-admin';
@@ -176,6 +182,53 @@ describe('an action with an effect outside Firestore', () => {
     await expect(pendingFixture(db)(asAdmin({ mode: 'failSettled' }))).rejects.toThrow('after settle');
     const written = await entries();
     expect(written[0]).toMatchObject({ result: { failed: 'unavailable' }, details: { mode: 'failSettled', count: 9 } });
+  });
+});
+
+const pendingTransactionFixture = (db: Firestore) =>
+  createAdminHandler(
+    {
+      name: fixtureName('fixturePendingTransaction'),
+      input: auditDetailsSchema,
+      run: async ({ db, input, audit }) => {
+        const settle = await db.runTransaction(async (tx) => {
+          tx.set(db.doc('fixtures/transaction'), { done: true });
+          const settleEntry = audit.inTransaction(tx, { subjectUid: SUBJECT, details: input }, { pending: true });
+          if (input.mode === 'rollback') throw new HttpsError('aborted', 'ROLLBACK');
+          return settleEntry;
+        });
+        seen.result = (await db.collection('auditLog').get()).docs[0]?.get('result');
+        if (input.mode === 'fail') throw new HttpsError('unavailable', 'LATER');
+        await settle('ok', { done: 1 });
+        return 'done';
+      },
+    },
+    { db },
+  );
+
+describe('an action that writes a pending entry in a transaction', () => {
+  test('commits the change with the pending entry and then ends it ok', async () => {
+    await expect(pendingTransactionFixture(db)(asAdmin())).resolves.toBe('done');
+    expect(seen.result).toBe('pending');
+    expect((await db.doc('fixtures/transaction').get()).exists).toBe(true);
+    const written = await entries();
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ action: 'fixturePendingTransaction', subjectUid: SUBJECT, details: { ...DETAILS, done: 1 }, result: 'ok' });
+  });
+
+  test('leaves neither the change nor the entry after a rollback', async () => {
+    await expect(pendingTransactionFixture(db)(asAdmin({ mode: 'rollback' }))).rejects.toMatchObject({ code: 'aborted' });
+    expect(await entries()).toStrictEqual([]);
+    expect((await db.doc('fixtures/transaction').get()).exists).toBe(false);
+  });
+
+  test('ends the entry failed with the code of an error thrown after the commit', async () => {
+    await expect(pendingTransactionFixture(db)(asAdmin({ mode: 'fail' }))).rejects.toMatchObject({ code: 'unavailable' });
+    expect(seen.result).toBe('pending');
+    const written = await entries();
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ result: { failed: 'unavailable' } });
+    expect((await db.doc('fixtures/transaction').get()).exists).toBe(true);
   });
 });
 

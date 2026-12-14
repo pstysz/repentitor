@@ -177,7 +177,7 @@ type Run = 'idle' | 'busy' | 'failed';
 
 function statusKey(availability: ModelAvailability, run: Run, noLessons: boolean): MessageKey | null {
   if (availability.status === 'offline') return 'profile.suggestion.offline';
-  if (availability.status === 'off') return 'profile.suggestion.off';
+  if (availability.status === 'off') return availability.service ? 'model.paused' : 'profile.suggestion.off';
   if (run === 'busy') return 'profile.suggestion.busy';
   if (availability.status === 'wait') return 'profile.suggestion.wait';
   if (noLessons) return 'profile.suggestion.noLessons';

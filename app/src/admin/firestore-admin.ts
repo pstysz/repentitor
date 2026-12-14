@@ -11,6 +11,7 @@ import {
   platformUsagePath,
   reportPath,
 } from '@repentitor/core/store/paths';
+import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { platformDaySchema } from '@repentitor/core/store/platform-day';
 import { registrationRefusal } from '@repentitor/core/store/registration';
 import { reportSchema } from '@repentitor/core/store/report';
@@ -94,6 +95,16 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     setRegistration: async (state) => {
       await call('setRegistration', { state });
+    },
+    serviceState: async () => {
+      const newest = getDocsFromServer(query(collection(db, 'auditLog'), where('action', '==', 'setServiceState'), orderBy('at', 'desc'), limit(1)))
+        .then(({ docs: [entry] }) => entry && rowOf(entry))
+        .catch(() => undefined);
+      const [config, entry] = await Promise.all([getDocFromServer(doc(db, platformConfigPath())), newest]);
+      return { state: serviceStateOf(config.data()), setBy: entry && { actor: entry.actor, at: entry.at } };
+    },
+    setServiceState: async (state) => {
+      await call('setServiceState', { state });
     },
     platformDays: async (days) => {
       const snapshots = await Promise.all(days.map((day) => getDocFromServer(doc(db, platformDayPath(day)))));

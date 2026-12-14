@@ -5,6 +5,7 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { Roundel } from '../lessons/Roundel.tsx';
 import { BackIcon } from '../nav/icons.tsx';
 import { FlashSlot } from '../notices/flash.tsx';
+import { ServiceBanner } from '../service/ServiceBanner.tsx';
 import * as styles from './frame.css.ts';
 
 export type Line = 'items' | 'grammar' | 'translations';
@@ -16,10 +17,11 @@ type Props = {
   roundel?: Pick<LessonDoc, 'kind' | 'number'>;
   action?: ReactNode;
   wide?: boolean;
+  banner?: boolean;
   children?: ReactNode;
 };
 
-export function ViewFrame({ title, back, line = 'items', roundel, action, wide = false, children }: Props): JSX.Element {
+export function ViewFrame({ title, back, line = 'items', roundel, action, wide = false, banner = true, children }: Props): JSX.Element {
   const t = useT();
   return (
     <>
@@ -36,6 +38,7 @@ export function ViewFrame({ title, back, line = 'items', roundel, action, wide =
           {action && <div className={styles.action}>{action}</div>}
         </div>
       </header>
+      {banner && <ServiceBanner wide={wide} />}
       <FlashSlot />
       <div className={wide ? `${styles.column} ${styles.columnWide}` : styles.column}>{children}</div>
     </>

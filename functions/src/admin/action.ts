@@ -1,7 +1,7 @@
 import type { AdminAction } from '@repentitor/core/platform/admin-actions';
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { type AuditEntry, auditDetailsSchema, auditEntrySchema, auditResultSchema } from '@repentitor/core/store/audit-log';
-import { FieldValue, type Firestore, getFirestore, type Transaction } from 'firebase-admin/firestore';
+import { type DocumentReference, FieldValue, type Firestore, getFirestore, type Transaction } from 'firebase-admin/firestore';
 import { type CallableFunction, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
@@ -17,9 +17,14 @@ type AuditDetails = AuditEntry['details'];
 type AuditNote = { subjectUid?: string; details: AuditDetails };
 type SettledResult = Exclude<AuditEntry['result'], 'pending'>;
 
+type Settle = (result: SettledResult, details?: AuditDetails) => Promise<void>;
+
 type AdminAudit = {
-  inTransaction: (tx: Transaction, note: AuditNote) => void;
-  pending: (note: AuditNote) => Promise<(result: SettledResult, details?: AuditDetails) => Promise<void>>;
+  inTransaction: {
+    (tx: Transaction, note: AuditNote): void;
+    (tx: Transaction, note: AuditNote, options: { pending: true }): Settle;
+  };
+  pending: (note: AuditNote) => Promise<Settle>;
 };
 
 type AdminInput<I> = { safeParse: (data: unknown) => { success: true; data: I } | { success: false } };
@@ -47,21 +52,26 @@ const auditOf = (db: Firestore, name: AdminAction, actorUid: string, open: Set<(
       details,
       result,
     });
+  const settleOf = (ref: DocumentReference): Settle => {
+    const settle: Settle = async (result, details = {}) => {
+      const merged = Object.entries(auditDetailsSchema.parse(details)).map(([key, value]) => [`details.${key}`, value]);
+      await ref.update({ result: auditResultSchema.parse(result), ...Object.fromEntries(merged) });
+      open.delete(fail);
+    };
+    const fail = (code: string): Promise<void> => settle({ failed: code });
+    open.add(fail);
+    return settle;
+  };
   return {
-    inTransaction: (tx, note) => {
-      tx.create(db.collection('auditLog').doc(), entryOf(note, 'ok'));
-    },
+    inTransaction: ((tx: Transaction, note: AuditNote, options?: { pending: true }) => {
+      const ref = db.collection('auditLog').doc();
+      tx.create(ref, entryOf(note, options?.pending === true ? 'pending' : 'ok'));
+      return options?.pending === true ? settleOf(ref) : undefined;
+    }) as AdminAudit['inTransaction'],
     pending: async (note) => {
       const ref = db.collection('auditLog').doc();
       await ref.create(entryOf(note, 'pending'));
-      const settle = async (result: SettledResult, details: AuditDetails = {}): Promise<void> => {
-        const merged = Object.entries(auditDetailsSchema.parse(details)).map(([key, value]) => [`details.${key}`, value]);
-        await ref.update({ result: auditResultSchema.parse(result), ...Object.fromEntries(merged) });
-        open.delete(fail);
-      };
-      const fail = (code: string): Promise<void> => settle({ failed: code });
-      open.add(fail);
-      return settle;
+      return settleOf(ref);
     },
   };
 };

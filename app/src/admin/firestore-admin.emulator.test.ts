@@ -170,6 +170,46 @@ describe('firestoreAdminPort registration', () => {
   });
 });
 
+describe('firestoreAdminPort service state', () => {
+  const seedConfig = (data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), platformConfigPath()), data));
+  const read = () => firestoreAdminPort(adminDb(), noCall).serviceState();
+
+  it('reads the state and the newest setServiceState entry', async () => {
+    await seedConfig({ serviceState: 'maintenance' });
+    await seed('old', entry(1, { action: 'setServiceState', details: { state: 'hardStop', from: 'normal' } }));
+    await seed('mid', entry(3, { action: 'setBudget' }));
+    const { actorUid: _actorUid, ...byBudget } = entry(2, {
+      action: 'setServiceState',
+      actor: 'budget',
+      details: { state: 'maintenance', from: 'hardStop' },
+    });
+    await seed('new', byBudget);
+    expect(await read()).toEqual({ state: 'maintenance', setBy: { actor: 'budget', at: (BASE + 2) * 1000 } });
+  });
+
+  it('reads a state that nobody set', async () => {
+    await seedConfig({ serviceState: 'hardStop' });
+    expect(await read()).toEqual({ state: 'hardStop', setBy: undefined });
+  });
+
+  it('reads an absent config as normal', async () => {
+    expect(await read()).toEqual({ state: 'normal', setBy: undefined });
+  });
+
+  it('still reads the state when the entry query fails', async () => {
+    await seedConfig({ serviceState: 'hardStop' });
+    await seed('new', entry(2, { action: 'setServiceState' }));
+    const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
+    expect(await firestoreAdminPort(learner, noCall).serviceState()).toEqual({ state: 'hardStop', setBy: undefined });
+  });
+
+  it('sends the change through the callable', async () => {
+    const call = vi.fn(noCall);
+    await firestoreAdminPort(adminDb(), call).setServiceState('hardStop');
+    expect(call).toHaveBeenCalledWith('setServiceState', { state: 'hardStop' });
+  });
+});
+
 describe('firestoreAdminPort platformDays', () => {
   const seedDay = (day: string, data: DocumentData) =>
     env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), platformDayPath(day)), data));

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { ACTION_NAME } from '../store/audit-log.ts';
+import { SERVICE_STATES } from '../store/platform-config.ts';
 import { REPORT_TEXT_MAX } from '../store/report.ts';
-import { ADMIN_ACTIONS, recordIssueInput, rejectReportInput } from './admin-actions.ts';
+import { ADMIN_ACTIONS, recordIssueInput, rejectReportInput, setServiceStateInput } from './admin-actions.ts';
 
 describe('ADMIN_ACTIONS', () => {
   test('holds unique names', () => {
@@ -12,8 +13,30 @@ describe('ADMIN_ACTIONS', () => {
     expect(name).toMatch(ACTION_NAME);
   });
 
-  test('holds the report and registration actions', () => {
-    expect(ADMIN_ACTIONS).toStrictEqual(['recordIssue', 'rejectReport', 'setRegistration']);
+  test('holds the report, registration and service state actions', () => {
+    expect(ADMIN_ACTIONS).toStrictEqual(['recordIssue', 'rejectReport', 'setRegistration', 'setServiceState']);
+  });
+});
+
+describe('setServiceStateInput', () => {
+  test('lists the three service states', () => {
+    expect(SERVICE_STATES).toEqual(['normal', 'maintenance', 'hardStop']);
+  });
+
+  test.each(SERVICE_STATES.map((state) => [state]))('parses %s', (state) => {
+    expect(setServiceStateInput.parse({ state })).toEqual({ state });
+  });
+
+  test('rejects an unknown state', () => {
+    expect(setServiceStateInput.safeParse({ state: 'paused' }).success).toBe(false);
+  });
+
+  test('rejects an extra key', () => {
+    expect(setServiceStateInput.safeParse({ state: 'normal', note: 'x' }).success).toBe(false);
+  });
+
+  test.each([[null], ['normal'], [['normal']], [undefined]])('rejects the non-object %j', (input) => {
+    expect(setServiceStateInput.safeParse(input).success).toBe(false);
   });
 });
 

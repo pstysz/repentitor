@@ -359,6 +359,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     <ViewFrame
       title={t(`session.type.${card.type}`)}
       line={line}
+      banner={false}
       {...(lesson && { roundel: lesson })}
       action={
         <button type="button" className={styles.end} onClick={onEnd}>

@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { MAX_ID_LENGTH } from '../store/audit-log.ts';
 import { REPORT_ID } from '../store/ids.ts';
 import { learnerPath } from '../store/paths.ts';
+import { SERVICE_STATES } from '../store/platform-config.ts';
 import { REPORT_TEXT_MAX } from '../store/report.ts';
 
-export const ADMIN_ACTIONS = ['recordIssue', 'rejectReport', 'setRegistration'] as const satisfies readonly string[];
+export const ADMIN_ACTIONS = ['recordIssue', 'rejectReport', 'setRegistration', 'setServiceState'] as const satisfies readonly string[];
 
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
 
@@ -33,3 +34,5 @@ export type RecordIssueInput = z.infer<typeof recordIssueInput>;
 export type RejectReportInput = z.infer<typeof rejectReportInput>;
 
 export const setRegistrationInput = z.strictObject({ state: z.enum(['open', 'closed']) });
+
+export const setServiceStateInput = z.strictObject({ state: z.enum(SERVICE_STATES) });

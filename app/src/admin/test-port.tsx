@@ -15,6 +15,8 @@ export const fakeAdminPort = (over: Partial<AdminPort> = {}): AdminPort => ({
   auditLog: vi.fn(async () => ({ entries: [], next: null })),
   registration: vi.fn(async () => ({ state: 'open' as const, refusal: undefined })),
   setRegistration: vi.fn(async () => undefined),
+  serviceState: vi.fn(async () => ({ state: 'normal' as const, setBy: undefined })),
+  setServiceState: vi.fn(async () => undefined),
   platformDays: vi.fn(async () => []),
   reportQueue: vi.fn(async () => []),
   accountReports: vi.fn(async () => []),

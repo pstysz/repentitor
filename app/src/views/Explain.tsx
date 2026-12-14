@@ -81,7 +81,7 @@ const freshOf = (fresh: Fresh | undefined, stored: Explanation | null): Explanat
 
 function viewKey(availability: ModelAvailability): MessageKey | null {
   if (availability.status === 'offline') return 'tricky.explain.offline';
-  if (availability.status === 'off') return 'tricky.explain.off';
+  if (availability.status === 'off') return availability.service ? 'model.paused' : 'tricky.explain.off';
   if (availability.status === 'wait') return 'tricky.explain.wait';
   return null;
 }
