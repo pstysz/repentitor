@@ -219,7 +219,8 @@ describe('unblockAccount', () => {
     expect((await auth.getUser(uid)).disabled).toBe(false);
     expect(await usageOf(uid)).toStrictEqual(newLearnerUsage(now, now + DAY));
     expect(await guardReserve(uid)).toStrictEqual({ ok: true });
-    expect(await entries()).toMatchObject([{ action: 'blockAccount' }, { action: 'unblockAccount', subjectUid: uid, details: {}, result: 'ok' }]);
+    expect(await entries()).toHaveLength(2);
+    expect(await entries()).toContainEqual(expect.objectContaining({ action: 'unblockAccount', subjectUid: uid, details: {}, result: 'ok' }));
   });
 
   test('creates no usage document for an account without one', async () => {

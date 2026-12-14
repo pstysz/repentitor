@@ -5,6 +5,7 @@ initializeApp();
 export { blockAccount, listAccounts, unblockAccount } from './admin/accounts.ts';
 export { recordIssue, rejectReport } from './admin/reports.ts';
 export { setRegistration } from './admin/set-registration.ts';
+export { unlinkSource } from './admin/unlink-source.ts';
 export { beforeUserCreated } from './auth/before-user-created.ts';
 export { clientError } from './client-error.ts';
 export { recordConsent } from './consent/record-consent.ts';

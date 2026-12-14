@@ -12,6 +12,7 @@ export const ADMIN_ACTIONS = [
   'setServiceState',
   'blockAccount',
   'unblockAccount',
+  'unlinkSource',
 ] as const satisfies readonly string[];
 
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];

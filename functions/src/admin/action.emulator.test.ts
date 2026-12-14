@@ -1,6 +1,6 @@
 import { ADMIN_ACTIONS, type AdminAction } from '@repentitor/core/platform/admin-actions';
 import { auditDetailsSchema } from '@repentitor/core/store/audit-log';
-import { learnerPath, platformConfigPath, usagePath } from '@repentitor/core/store/paths';
+import { learnerPath, platformConfigPath, sourcePath, usagePath } from '@repentitor/core/store/paths';
 import { newLearnerUsage } from '@repentitor/core/store/usage';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -12,6 +12,7 @@ import { blockAccountDefinition, unblockAccountDefinition } from './accounts.ts'
 import { type AdminRequest, createAdminHandler } from './action.ts';
 import { recordIssueDefinition, rejectReportDefinition } from './reports.ts';
 import { setRegistrationAction } from './set-registration.ts';
+import { unlinkSourceDefinition } from './unlink-source.ts';
 
 type ActionCase = {
   create: (deps: { db: Firestore }) => (request: AdminRequest) => Promise<unknown>;
@@ -54,6 +55,14 @@ const CASES = {
       ),
     data: { uid: 'case-account' },
     seed: seedAccount,
+  },
+  unlinkSource: {
+    create: ({ db }) => createAdminHandler(unlinkSourceDefinition, { db }),
+    data: { uid: 'case-account', sourceId: 'c'.repeat(64) },
+    seed: async (db) => {
+      await db.doc(`docLinks/${'c'.repeat(64)}`).set({ uid: 'case-account', sourceId: 'c'.repeat(64) });
+      await db.doc(sourcePath('case-account', 'c'.repeat(64))).set({ docId: 'doc-case', sections: {} });
+    },
   },
   setRegistration: { create: ({ db }) => createAdminHandler(setRegistrationAction, { db }), data: { state: 'open' } },
   setServiceState: {
@@ -124,6 +133,7 @@ const deleteAccounts = async () => {
   const { users } = await auth.listUsers();
   await auth.deleteUsers(users.map((user) => user.uid));
   await db.recursiveDelete(db.collection('usage'));
+  await db.recursiveDelete(db.collection('docLinks'));
 };
 
 beforeEach(async () => {
