@@ -5,6 +5,7 @@ import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, type Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { createSetServiceStateAction } from '../platform/service-state.ts';
 import { type AdminRequest, createAdminHandler } from './action.ts';
 import { setRegistrationAction } from './set-registration.ts';
 
@@ -12,6 +13,11 @@ type ActionCase = { create: (deps: { db: Firestore }) => (request: AdminRequest)
 
 const CASES = {
   setRegistration: { create: ({ db }) => createAdminHandler(setRegistrationAction, { db }), data: { state: 'open' } },
+  setServiceState: {
+    create: ({ db }) =>
+      createAdminHandler(createSetServiceStateAction({ scheduler: { pause: async () => undefined, resume: async () => undefined } }), { db }),
+    data: { state: 'maintenance' },
+  },
 } satisfies Record<AdminAction, ActionCase>;
 
 const ADMIN_UID = 'audit-admin';

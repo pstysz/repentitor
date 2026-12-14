@@ -82,7 +82,7 @@ describe('cloudScheduler', () => {
 
   test('a non-2xx answer fails the job, the others still run, then it throws with the count', async () => {
     const { fetchStub, calls } = stubFetch(allIn('ENABLED'), { reminders: 'http' });
-    await expect(client(fetchStub).pause()).rejects.toThrow('1 of 4');
+    await expect(client(fetchStub).pause()).rejects.toMatchObject({ failed: 1, message: expect.stringContaining('1 of 4') });
     expect(posts(calls)).toHaveLength(3);
   });
 
