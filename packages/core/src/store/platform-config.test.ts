@@ -89,6 +89,11 @@ describe('modelSettingsOf', () => {
     expect(modelSettingsOf(fullSettings).limits).not.toHaveProperty('accountCap');
   });
 
+  test('accepts limits with an import pool', () => {
+    const settings = { ...fullSettings, limits: { ...fullSettings.limits, importPool: 5 } };
+    expect(modelSettingsOf(settings)).toEqual(settings);
+  });
+
   test.each([
     ['missing prices', without('prices')],
     ['missing batchFactor', without('batchFactor')],
@@ -111,6 +116,7 @@ describe('modelSettingsOf', () => {
     ['an account cap of 0', { ...fullSettings, limits: { ...fullSettings.limits, accountCap: 0 } }],
     ['a fractional account cap', { ...fullSettings, limits: { ...fullSettings.limits, accountCap: 1.5 } }],
     ['a fractional inactive learner pause', { ...fullSettings, limits: { ...fullSettings.limits, inactiveDays: 1.5 } }],
+    ['an import pool of 0', { ...fullSettings, limits: { ...fullSettings.limits, importPool: 0 } }],
     ['an undefined document', undefined],
   ])('throws on %s', (_name, input) => {
     expect(() => modelSettingsOf(input)).toThrow('platform/config has no model settings');

@@ -119,6 +119,7 @@ type Options = {
   stored?: Record<string, Lesson>;
   statuses?: ('in_progress' | 'ended')[];
   refuse?: boolean;
+  limit?: string;
   reserveError?: Error;
   onStream?: () => void;
   finish?: Awaited<ReturnType<Store['finish']>>;
@@ -147,7 +148,8 @@ const harness = async (options: Options = {}) => {
     reserve: async (call) => {
       if (options.reserveError !== undefined) throw options.reserveError;
       reserves.push(call);
-      return options.refuse === true ? { ok: false, remaining: 0.5 } : { ok: true };
+      if (options.refuse !== true) return { ok: true };
+      return { ok: false, remaining: 0.5, ...(options.limit === undefined ? {} : { limit: options.limit }) };
     },
     settle: async ({ costs }) => {
       settles.push([...costs]);
@@ -257,6 +259,7 @@ describe('payload and exits', () => {
     ['serviceState', { config: { ...CONFIG, serviceState: 'maintenance' } }],
     ['leased', { lease: { kind: 'leased' } }],
     ['paused', { lease: { kind: 'paused' } }],
+    ['deferred', { lease: { kind: 'deferred' } }],
     ['noSource', { lease: { kind: 'noSource' } }],
   ] as const)('exits with %s and reads no Doc and no stored lesson', async (reason, options) => {
     const h = await harness(options);
@@ -466,6 +469,22 @@ describe('the sync result', () => {
   test('a refused reservation gives limited', async () => {
     const h = await harness({ refuse: true });
     await h.run(TASK);
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'limited' });
+  });
+
+  test('a refused reservation with importPool gives deferred', async () => {
+    const lease = { kind: 'taken', docId: 'doc-1', state: { sections: {} } } as const;
+    const h = await harness({ lease, refuse: true, limit: 'importPool' });
+    await h.run({ ...TASK, trigger: 'link' });
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'deferred' });
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'deferred', firstImport: true }]);
+    expect(h.level).not.toHaveBeenCalled();
+  });
+
+  test('a refused first import reservation with another limit gives limited', async () => {
+    const lease = { kind: 'taken', docId: 'doc-1', state: { sections: {} } } as const;
+    const h = await harness({ lease, refuse: true, limit: 'learnerShare' });
+    await h.run({ ...TASK, trigger: 'link' });
     expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'limited' });
   });
 

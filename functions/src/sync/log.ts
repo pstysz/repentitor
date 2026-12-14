@@ -13,9 +13,9 @@ export const SYNC_EVENTS = {
   modelCall: MODEL_EVENTS.call,
 } as const;
 
-type SyncResult = 'ok' | 'noChanges' | 'waiting' | 'limited' | 'failed';
+type SyncResult = 'ok' | 'noChanges' | 'waiting' | 'limited' | 'deferred' | 'failed';
 type SyncCause = DocCase | 'error' | 'pipeline';
-type SkipReason = 'noLearner' | 'noSource' | 'serviceState' | 'leased' | 'paused';
+type SkipReason = 'noLearner' | 'noSource' | 'serviceState' | 'leased' | 'paused' | 'deferred';
 type SilentDocCase = Exclude<DocCase, 'duplicateHeadings'>;
 type BatchState = 'none' | 'open' | 'collected';
 

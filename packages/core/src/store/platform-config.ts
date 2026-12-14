@@ -50,6 +50,7 @@ const limitsSchema = z.object({
   inactiveDays: z.int().positive().exactOptional(),
   registrationClose: z.number().positive().exactOptional(),
   accountCap: z.int().positive().exactOptional(),
+  importPool: z.number().positive().exactOptional(),
 });
 
 const taskClassSettingsSchema = z.object({

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.3](https://github.com/pstysz/repentitor/compare/v0.10.2...v0.10.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **app:** compact the phone layout and fit training above the keyboard ([#943](https://github.com/pstysz/repentitor/issues/943)) ([56b321d](https://github.com/pstysz/repentitor/commit/56b321d83fc6fc3975a127f062c1b1255e12eb0c)), closes [#940](https://github.com/pstysz/repentitor/issues/940)
+* **app:** end a hung home-screen sign-in and wait for App Check ([#949](https://github.com/pstysz/repentitor/issues/949)) ([#953](https://github.com/pstysz/repentitor/issues/953)) ([5519a28](https://github.com/pstysz/repentitor/commit/5519a2881c81df44e860477029bf7ff500fbc137))
+* **app:** keep the phone layout below the status bar with the keyboard ([#948](https://github.com/pstysz/repentitor/issues/948)) ([4e2bcd8](https://github.com/pstysz/repentitor/commit/4e2bcd8357eddca2c22cccb95b8c837b5842072c)), closes [#947](https://github.com/pstysz/repentitor/issues/947)
+* **app:** show the meaning as the cue of a gap task ([#945](https://github.com/pstysz/repentitor/issues/945)) ([e032dac](https://github.com/pstysz/repentitor/commit/e032dac50b4a3339fab021f4de4a04801c932745)), closes [#941](https://github.com/pstysz/repentitor/issues/941)
+
 ## [0.10.2](https://github.com/pstysz/repentitor/compare/v0.10.1...v0.10.2) (2026-12-11)
 
 

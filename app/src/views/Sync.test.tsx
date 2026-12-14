@@ -161,6 +161,49 @@ describe('the result and the meta lines', () => {
   });
 });
 
+describe('the queued state', () => {
+  const queued = (sync: Record<string, unknown> = {}): Source =>
+    source('a', { result: 'deferred', deferredAt: at(18, 30), ...sync }, { sections: { '1': { hash: 'h' } } });
+
+  test('a queued source shows the clock line, the queued meta and the notice', () => {
+    open([queued()]);
+    const item = block('Unit a');
+    expect(within(item).getByText('Queued for import')).toBeDefined();
+    expect(within(item).getByText('Queued Dec 9, 19:30')).toBeDefined();
+    expect(within(item).getByText('Your first import is queued')).toBeDefined();
+    expect(
+      within(item).getByText(
+        'RepENtitor imports a limited number of new Docs a day. The lessons arrive within days. Refresh is off until the import runs.',
+      ),
+    ).toBeDefined();
+    expect(within(item).queryByText(/Last run/)).toBeNull();
+  });
+
+  test('a queued source shows no Sections label and no chips', () => {
+    open([queued()]);
+    const item = block('Unit a');
+    expect(within(item).queryByText('Sections')).toBeNull();
+    expect(item.querySelector('ul')).toBeNull();
+  });
+
+  test('Refresh is disabled for a queued source', () => {
+    open([queued()]);
+    expect(refreshButton('Unit a').disabled).toBe(true);
+  });
+
+  test('a queued source that has a last run still shows the queued state', () => {
+    open([queued({ lastRunAt: at(17, 30) })]);
+    const item = block('Unit a');
+    expect(within(item).getByText('Queued for import')).toBeDefined();
+    expect(within(item).queryByText(/Last run/)).toBeNull();
+  });
+
+  test('a source without deferredAt shows no notice', () => {
+    open([source('a', finished())]);
+    expect(screen.queryByText('Your first import is queued')).toBeNull();
+  });
+});
+
 describe('the notices', () => {
   test.each([
     ['readError', 'RepENtitor cannot read this Doc'],

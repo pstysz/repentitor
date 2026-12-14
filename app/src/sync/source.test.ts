@@ -43,6 +43,13 @@ describe('sourceOf', () => {
     });
   });
 
+  test('reads the deferred result and the time of the deferral', () => {
+    expect(sourceOf('s1', { sync: { result: 'deferred', deferredAt: at('2026-12-09T17:30:00Z') } })).toMatchObject({
+      result: 'deferred',
+      deferredAt: Date.parse('2026-12-09T17:30:00Z'),
+    });
+  });
+
   test('a source with no fields has no optional value and zero failed runs', () => {
     expect(sourceOf('s1', {})).toEqual({ id: 's1', failedRuns: 0, paused: false, chips: [] });
   });
@@ -52,6 +59,7 @@ describe('sourceOf', () => {
     ['title', { sync: { title: 4 } }],
     ['lastRunAt', { sync: { lastRunAt: 5 } }],
     ['requestedAt', { sync: { requestedAt: 'now' } }],
+    ['deferredAt', { sync: { deferredAt: 5 } }],
     ['leaseAt', { lease: { at: 'now' } }],
     ['result', { sync: { result: 'great' } }],
     ['cause', { sync: { cause: 'bad' } }],

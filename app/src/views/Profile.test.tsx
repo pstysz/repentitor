@@ -726,6 +726,23 @@ describe('the Sync row', () => {
     expect(screen.getByRole('link', { name: /^Sync/ }).textContent).toContain('Needs attention');
   });
 
+  test('a queued source adds the queued line with a bold lead', () => {
+    openSync([syncSource('a', { result: 'deferred', deferredAt: at(17, 30) })]);
+    const link = screen.getByRole('link', { name: /^Sync/ });
+    expect(link.textContent).toBe('SyncQueued. Lessons arrive within days.');
+    expect(within(link).getByText('Queued.').tagName).toBe('STRONG');
+  });
+
+  test('a queued source keeps the last sync line above the queued line', () => {
+    openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' }), syncSource('b', { result: 'deferred', deferredAt: at(18, 0) })]);
+    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).toBe('SyncLast sync Dec 9, 18:30Queued. Lessons arrive within days.');
+  });
+
+  test('a source without deferredAt shows no queued line', () => {
+    openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' })]);
+    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).not.toContain('Queued');
+  });
+
   test('two ok sources show no mark', () => {
     openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' }), syncSource('b', { lastRunAt: at(17, 0), result: 'noChanges' })]);
     expect(screen.getByRole('link', { name: /^Sync/ }).textContent).not.toContain('Needs attention');

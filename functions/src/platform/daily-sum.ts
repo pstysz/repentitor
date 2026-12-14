@@ -16,7 +16,7 @@ import { type StatsMonth, statsMonthSchema } from '@repentitor/core/store/stats'
 import { platformUsageSchema } from '@repentitor/core/store/usage';
 import { parameterCell } from '@repentitor/pipeline/models';
 import { type Auth, getAuth, type UserRecord } from 'firebase-admin/auth';
-import { type DocumentSnapshot, FieldPath, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { type DocumentSnapshot, FieldPath, FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { write } from 'firebase-functions/logger';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import parameters from '../../../docs/parameters.md?raw';
@@ -82,6 +82,15 @@ export const createDailySum = ({ db, auth, now, log }: { db: Firestore; auth: Au
       for (const [key] of stale) tx.update(ref, new FieldPath('current', 'reservations', key), FieldValue.delete());
       return stale.length;
     });
+
+  const recount = async (): Promise<void> => {
+    const waiting = (await db.collectionGroup('sources').where('sync.deferredAt', '>=', Timestamp.fromMillis(0)).count().get()).data().count;
+    await db.runTransaction(async (tx) => {
+      const ref = db.doc(platformUsagePath());
+      const usage = platformUsageSchema.safeParse((await tx.get(ref)).data());
+      if (usage.success && usage.data.current.importPool !== undefined) tx.update(ref, new FieldPath('current', 'importPool', 'waiting'), waiting);
+    });
+  };
 
   const stepsOf = async (user: UserRecord, at: number) => {
     const refs = monthKeys(Date.parse(user.metadata.creationTime), at).map((month) => db.doc(statsMonthPath(user.uid, month)));
@@ -164,6 +173,7 @@ export const createDailySum = ({ db, auth, now, log }: { db: Firestore; auth: Au
     if (serviceStateOf((await db.doc(platformConfigPath()).get()).data()) !== 'hardStop') {
       const at = now();
       counts.released = await release(at);
+      await recount().catch(() => undefined);
       await sum(at, counts);
     }
     log({ severity: 'INFO', message: 'dailySum', ...counts });
