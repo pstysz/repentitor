@@ -1,7 +1,7 @@
 import { platformUsageMonthPath, platformUsagePath, usageMonthPath, usagePath } from '@repentitor/core/store/paths';
 import type { Limits } from '@repentitor/core/store/platform-config';
 import type { LearnerUsage, PlatformUsage } from '@repentitor/core/store/usage';
-import type { Budget, GuardEntry, ReserveCall } from '@repentitor/pipeline/guard';
+import type { Budget, GuardEntry, ReserveCall, Trigger } from '@repentitor/pipeline/guard';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, Transaction } from 'firebase-admin/firestore';
@@ -31,10 +31,10 @@ let db: Firestore;
 let clock: number;
 let keys: number;
 
-const guard = (creationTime: (uid: string) => Promise<number> = async () => CREATED, admin = false) =>
+const guard = (creationTime: (uid: string) => Promise<number> = async () => CREATED, admin = false, limits: Limits = LIMITS) =>
   firestoreGuard({
     db,
-    limits: LIMITS,
+    limits,
     now: () => clock,
     creationTime,
     admin,
@@ -51,6 +51,17 @@ const single = (id: string, maxCost: number, budget: Budget = 'interactive', lea
   budget,
   entries: [entry(id, maxCost)],
   counts: { daily: 1, burst: 1 },
+});
+
+const POOL_LIMITS: Limits = { ...LIMITS, importPool: 1 };
+const TODAY = '2026-11-30';
+
+const firstImport = (id: string, maxCost: number, trigger?: Trigger, learner = UID): ReserveCall => ({
+  learner,
+  budget: 'firstImport',
+  entries: [entry(id, maxCost, true)],
+  counts: { daily: 0, burst: 0 },
+  ...(trigger === undefined ? {} : { trigger }),
 });
 
 const learnerDoc = (current: Partial<LearnerUsage['current']> = {}): LearnerUsage => ({
@@ -494,5 +505,100 @@ describe('firestoreGuard on the emulator', () => {
     expect(json).toContain(HOUR);
     expect(json).not.toContain(UID);
     expect(json).not.toContain('call-1');
+  });
+});
+
+describe('firestoreGuard import pool on the emulator', () => {
+  test('3 parallel first imports with room for 1 pass exactly 1', { timeout: 30_000 }, async () => {
+    const costGuard = guard(undefined, false, POOL_LIMITS);
+    const results = await Promise.all(['a', 'b', 'c'].map((uid) => costGuard.reserve(firstImport(`import-${uid}`, 0.75, 'link', uid))));
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.filter((result) => !result.ok)).toEqual([
+      { ok: false, remaining: 0.25, limit: 'importPool' },
+      { ok: false, remaining: 0.25, limit: 'importPool' },
+    ]);
+    expect((await platform())?.current.importPool).toEqual({ day: TODAY, cost: 0, waiting: 0 });
+    expect(Object.values((await platform())?.current.reservations ?? {})).toEqual([{ maxCost: 0.75, at: T, batch: true, pool: true }]);
+  });
+
+  test('4 parallel single-section reserves of 4 learners with room in the learner share for 2 pass exactly 2', { timeout: 30_000 }, async () => {
+    const costGuard = guard(undefined, false, { ...LIMITS, learnerShare: 0.5 });
+    const results = await Promise.all(['a', 'b', 'c', 'd'].map((uid) => costGuard.reserve(single(`sync-${uid}`, 0.25, 'sync', uid))));
+    expect(results.filter((result) => result.ok)).toHaveLength(2);
+    expect(results.filter((result) => !result.ok)).toEqual([
+      { ok: false, remaining: 0, limit: 'learnerShare' },
+      { ok: false, remaining: 0, limit: 'learnerShare' },
+    ]);
+    expect(Object.keys((await platform())?.current.reservations ?? {})).toHaveLength(2);
+  });
+
+  test('a waiting import refuses a link first import and passes a deferred one with room', async () => {
+    await db.doc(platformUsagePath()).set(platformDoc({ importPool: { day: TODAY, cost: 0, waiting: 1 } }));
+    const costGuard = guard(undefined, false, POOL_LIMITS);
+    expect(await costGuard.reserve(firstImport('import-1', 0.25, 'link'))).toEqual({ ok: false, remaining: 0, limit: 'importPool' });
+    expect(await costGuard.reserve(firstImport('import-1', 0.25))).toEqual({
+      ok: false,
+      remaining: 0,
+      limit: 'importPool',
+    });
+    expect(await costGuard.reserve(firstImport('import-1', 0.25, 'deferred'))).toEqual({ ok: true });
+  });
+
+  test('a deferred first import over the drained pool is refused with the room left', async () => {
+    await db.doc(platformUsagePath()).set(platformDoc({ importPool: { day: TODAY, cost: 0.875, waiting: 1 } }));
+    expect(await guard(undefined, false, POOL_LIMITS).reserve(firstImport('import-1', 0.25, 'deferred'))).toEqual({
+      ok: false,
+      remaining: 0.125,
+      limit: 'importPool',
+    });
+  });
+
+  test('a new UTC day resets the pool cost and keeps waiting', async () => {
+    await db.doc(platformUsagePath()).set(platformDoc({ importPool: { day: '2026-11-29', cost: 4, waiting: 2 } }));
+    expect(await guard(undefined, false, POOL_LIMITS).reserve(firstImport('import-1', 0.25, 'deferred'))).toEqual({ ok: true });
+    expect((await platform())?.current.importPool).toEqual({ day: TODAY, cost: 0, waiting: 2 });
+  });
+
+  test('a refused first import with no stored pool block persists an empty block', async () => {
+    expect(await guard(undefined, false, POOL_LIMITS).reserve(firstImport('import-1', 2, 'link'))).toEqual({
+      ok: false,
+      remaining: 1,
+      limit: 'importPool',
+    });
+    expect((await platform())?.current.importPool).toEqual({ day: TODAY, cost: 0, waiting: 0 });
+  });
+
+  test('a settle of a pool reservation adds to the pool cost and a sync settle does not', async () => {
+    const costGuard = guard(undefined, false, POOL_LIMITS);
+    await costGuard.reserve(firstImport('import-1', 0.5, 'link'));
+    await costGuard.reserve(single('sync-1', 0.25, 'sync'));
+    await costGuard.settle({ learner: UID, costs: [{ id: 'import-1', actual: 0.25 }] });
+    expect((await platform())?.current.importPool).toEqual({ day: TODAY, cost: 0.25, waiting: 0 });
+    await costGuard.settle({ learner: UID, costs: [{ id: 'sync-1', actual: 0.125 }] });
+    expect((await platform())?.current.importPool).toEqual({ day: TODAY, cost: 0.25, waiting: 0 });
+    expect((await platform())?.current).toMatchObject({ cost: 0.375, reservations: {} });
+  });
+
+  test('a settle on a later UTC day rolls the pool and keeps waiting', async () => {
+    const costGuard = guard(undefined, false, POOL_LIMITS);
+    clock = Date.parse('2026-11-29T10:00:00+01:00');
+    await costGuard.reserve(firstImport('import-1', 0.5, 'link'));
+    await db.doc(platformUsagePath()).update({ 'current.importPool.waiting': 2, 'current.importPool.cost': 0.5 });
+    clock = T;
+    await costGuard.settle({ learner: UID, costs: [{ id: 'import-1', actual: 0.25 }] });
+    expect((await platform())?.current.importPool).toEqual({ day: TODAY, cost: 0.25, waiting: 2 });
+  });
+
+  test('a config without the import pool runs no pool check and no day roll', async () => {
+    const stored = { day: '2026-11-29', cost: 99, waiting: 3 };
+    await db.doc(platformUsagePath()).set(platformDoc({ importPool: stored }));
+    expect(await guard().reserve(firstImport('import-1', 1, 'link'))).toEqual({ ok: true });
+    expect((await platform())?.current.importPool).toEqual(stored);
+  });
+
+  test('an admin first import runs no pool check and adds no platform reservation', async () => {
+    await db.doc(platformUsagePath()).set(platformDoc({ importPool: { day: TODAY, cost: 5, waiting: 1 } }));
+    expect(await guard(undefined, true, POOL_LIMITS).reserve(firstImport('import-1', 2, 'link', ADMIN))).toEqual({ ok: true });
+    expect((await platform())?.current.reservations).toEqual({});
   });
 });

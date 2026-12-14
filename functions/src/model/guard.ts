@@ -8,7 +8,9 @@ import type { DocumentSnapshot, Firestore, Transaction } from 'firebase-admin/fi
 
 type Hours = NonNullable<PlatformUsage['current']['hours']>;
 
-type GuardLimit = 'day' | 'month' | 'weekOne' | 'learnerShare' | 'burst';
+type Current = PlatformUsage['current'];
+
+type GuardLimit = 'day' | 'month' | 'weekOne' | 'importPool' | 'learnerShare' | 'burst';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
@@ -18,6 +20,18 @@ const monthKey = (now: number): string => new Date(now).toISOString().slice(0, 7
 const minuteOf = (now: number): number => Math.floor(now / MINUTE_MS);
 const total = (values: readonly { maxCost: number }[]): number => values.reduce((sum, value) => sum + value.maxCost, 0);
 const refusal = (limit: GuardLimit, remaining: number): Refusal => ({ ok: false, remaining: Math.max(0, remaining), limit });
+
+export const importPoolUse = (current: Current, day: string): number =>
+  (current.importPool?.day === day ? current.importPool.cost : 0) +
+  total(Object.values(current.reservations).filter((reservation) => reservation.pool));
+
+const rollPool = (current: Current, day: string): NonNullable<Current['importPool']> => {
+  const pool = current.importPool;
+  if (pool !== undefined && pool.day >= day) return pool;
+  const rolled = { day, cost: 0, waiting: pool?.waiting ?? 0 };
+  current.importPool = rolled;
+  return rolled;
+};
 
 const authCreationTime = async (uid: string): Promise<number> => Date.parse((await getAuth().getUser(uid)).metadata.creationTime);
 
@@ -61,6 +75,7 @@ const settleCosts = (learner: LearnerUsage, platform: PlatformUsage, costs: read
     const { id, actual } = cost;
     const reservation = Object.hasOwn(learner.current.reservations, id) ? learner.current.reservations[id] : undefined;
     if (reservation === undefined) continue;
+    if (platform.current.reservations[reservation.key]?.pool) rollPool(platform.current, dayKey(at)).cost += actual;
     learner.current.cost += actual;
     if (reservation.budget === 'interactive' && reservation.at < learner.weekOneEnd) learner.current.weekOneCost += actual;
     if (admin) platform.current.adminCost = (platform.current.adminCost ?? 0) + actual;
@@ -153,6 +168,18 @@ export const firestoreGuard = ({
     return changed;
   };
 
+  const pooled = (call: ReserveCall): boolean => !admin && call.budget === 'firstImport' && limits.importPool !== undefined;
+
+  const checkPlatform = (call: ReserveCall, platform: PlatformUsage, at: number, need: number): Refusal | undefined => {
+    if (call.budget === 'firstImport' && limits.importPool !== undefined) {
+      if ((platform.current.importPool?.waiting ?? 0) > 0 && call.trigger !== 'deferred') return refusal('importPool', 0);
+      const poolUsed = importPoolUse(platform.current, dayKey(at));
+      if (poolUsed + need > limits.importPool) return refusal('importPool', limits.importPool - poolUsed);
+    }
+    const platformUsed = platform.current.cost + total(Object.values(platform.current.reservations));
+    return platformUsed + need > limits.learnerShare ? refusal('learnerShare', limits.learnerShare - platformUsed) : undefined;
+  };
+
   const check = (call: ReserveCall, learner: LearnerUsage, platform: PlatformUsage, at: number): Refusal | undefined => {
     const { current, weekOneEnd } = learner;
     const open = Object.values(current.reservations);
@@ -165,8 +192,8 @@ export const firestoreGuard = ({
         current.weekOneCost + total(open.filter((reservation) => reservation.budget === 'interactive' && reservation.at < weekOneEnd));
       if (weekOneUsed + need > limits.weekOneCost) return refusal('weekOne', limits.weekOneCost - weekOneUsed);
     }
-    const platformUsed = platform.current.cost + total(Object.values(platform.current.reservations));
-    if (platformUsed + need > limits.learnerShare) return refusal('learnerShare', limits.learnerShare - platformUsed);
+    const platformRefusal = checkPlatform(call, platform, at, need);
+    if (platformRefusal !== undefined) return platformRefusal;
     if (current.burst + call.counts.burst > limits.burstPerMinute) return { ...refusal('burst', 0), retryAt: (current.minute + 1) * MINUTE_MS };
     return undefined;
   };
@@ -188,7 +215,7 @@ export const firestoreGuard = ({
     for (const { id, maxCost, batch } of call.entries) {
       const key = newKey();
       learner.current.reservations[id] = { key, maxCost, at, budget: call.budget, batch };
-      if (!admin) platform.current.reservations[key] = { maxCost, at, batch };
+      if (!admin) platform.current.reservations[key] = { maxCost, at, batch, ...(call.budget === 'firstImport' ? { pool: true as const } : {}) };
     }
   };
 
@@ -207,6 +234,8 @@ export const firestoreGuard = ({
         const learner = stored.learner ?? newLearner(at, await weekOneEnd());
         const platform = stored.platform ?? newPlatform(at);
         const changed = rollAndRelease(tx, call.learner, learner, platform, at);
+        const before = platform.current.importPool;
+        if (pooled(call) && rollPool(platform.current, dayKey(at)) !== before) changed.platform = true;
         assertNotOpen(learner, call);
         const refused = admin ? undefined : check(call, learner, platform, at);
         if (refused === undefined) add(call, learner, platform, at);

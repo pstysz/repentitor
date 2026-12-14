@@ -4,7 +4,7 @@ import type { Lesson } from '@repentitor/core/lesson/schema';
 import { splitSections } from '@repentitor/core/lesson/split';
 import type { BatchReport } from './batch.ts';
 import { type CheckCounts, countChecks, type Outcome, type ResponseContext, timedOut } from './failure.ts';
-import type { Budget } from './guard.ts';
+import type { Budget, Trigger } from './guard.ts';
 import { HOLD_AFTER } from './hold.ts';
 import type { PipelineSettings } from './models.ts';
 import { type CodeFields, codeFields, type LearnerProfile, type LessonCall, lessonCall } from './request.ts';
@@ -171,12 +171,13 @@ export type RunInput = {
   previous: (sectionId: string) => { lesson: Lesson } | undefined;
   send: SendPort;
   waiting?: readonly string[];
+  trigger?: Trigger;
 };
 
 export type RunResult =
   | { ok: true; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
   | { ok: false; pending: BatchRecord; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
-  | { ok: false; remaining: number; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
+  | { ok: false; remaining: number; limit?: string; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport }
   | { ok: false; error: unknown; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport };
 
 export const requestOf = (input: Omit<RunInput, 'send'>, { section, fields, hash, change }: PlannedSection): RunRequest => {

@@ -44,7 +44,7 @@ Neither check needs a lookup read.
 |---|---|---|---|
 | `accounts/{uid}` | settings: `uiLanguage`, `timezone`, `reminders.on`, `reminders.time`, `reminders.days`, `reminders.language` and `reminders.nextAt`. `pushTokens`, `consents` | `uiLanguage`, `timezone`, `reminders`, `pushTokens` | functions remove a rejected push token and advance `reminders.nextAt`, per [ADR 0019](../adr/0019-reminder-schedule.md#invariants) |
 | `learners/{uid}` | profile: `displayName`, `nativeLanguage`, `level`, `interests`, `levelSuggestion`, `openReports`, `reportSeq`, `answeredReports` | `displayName`, `nativeLanguage`, `level`, `interests`, `openReports`, `reportSeq` | the counters follow [Report counters](#report-counters). `answeredReports` follows [Report lifecycle](error-reports.md#report-lifecycle) |
-| `sources/{sourceId}` | Doc link, section states in `sections`, first import mark, the `sync` status of the [Automation stage spec](automation.md#sync-status), lease `{runId, at}`, open or pending batch of the [Lesson pipeline stage spec](lesson-pipeline.md#handoffs) | none | a source seeded by the legacy import has `sections` and no Doc link until the link flow of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) |
+| `sources/{sourceId}` | Doc link, section states in `sections`, first import mark, the `sync` status of the [Automation stage spec](automation.md#sync-status), lease `{runId, at}`, open or pending batch of the [Lesson pipeline stage spec](lesson-pipeline.md#handoffs). `sync.deferredAt` and the `deferred` result of [First import pool](platform.md#first-import-pool) | none | a source seeded by the legacy import has `sections` and no Doc link until the link flow of [ADR 0009](../adr/0009-google-doc-access.md#link-invariants) |
 | `lessons/{lessonId}` | content, `promptVersion`, `explanations.items.{id}` and `explanations.exercises.{id}` of hard entries, `updatedAt`, `deletedAt` of a tombstone | none | |
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
 | `removed/{lessonId}` | removal marks of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}`, each the removal time | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. A restore removes a mark with `deleteField()`. See [ADR 0017](../adr/0017-removal-marks.md#decision) |
@@ -58,9 +58,9 @@ Neither check needs a lookup read.
 | `usage/{uid}` | limit override, the end of week one, a `current` block for the month and the day, open cost reservations | none | |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
 | `platform/config` | `serviceState`, switches, limits, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
-| `platform/usage` | a global `current` block: learner cost, admin cost, open reservations of learner calls, import pool, sign-ups, hourly buckets of cost, admin cost, requests and failures | none | |
+| `platform/usage` | a global `current` block: learner cost, admin cost, open reservations of learner calls, the import pool `day`, `cost` and `waiting`, `pool` on a first import reservation, sign-ups, hourly buckets of cost, admin cost, requests and failures | none | |
 | `platform/usage/months/{YYYY-MM}` | closed months: learner cost and admin cost, and the hourly buckets of the month | none | |
-| `platform/health` | `dailySumAt` | none | |
+| `platform/health` | `dailySumAt`, `imports` | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate: `active`, the `telemetry` sums, and on the newest day `weekActive`, `modelLearners` and `funnel` | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports per [Admin mirrors](#admin-mirrors), with the `uid` | none | |
 | `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | none | |
@@ -181,6 +181,7 @@ Maps that no query filters are exempt from indexing.
 - It also exempts `words`, `items` and `explanations` in word pages, `days` in `stats`, `r` in `reviewLog` and `sections` in `sources`.
 - The content arrays and `explanations` in `lessons` are exempt too. `updatedAt` stays indexed.
 - The daily sum needs a collection-group index on `activeDays` in `stats`.
+- The queue of [First import pool](platform.md#first-import-pool) needs a collection-group index on `sync.deferredAt` in `sources`.
 
 ## Writes across devices
 

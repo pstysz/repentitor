@@ -6,9 +6,9 @@ import { describe, expect, test, vi } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import { type BatchDeps, type BatchesApi, POLL_MS } from './batch.ts';
 import type { MessagesApi } from './client.ts';
-import type { ActualCost, CostGuard, ReserveCall } from './guard.ts';
+import type { ActualCost, CostGuard, ReserveCall, Trigger } from './guard.ts';
 import type { PipelineSettings } from './models.ts';
-import { type PathInput, runPath, type Trigger } from './path.ts';
+import { type PathInput, runPath } from './path.ts';
 import type { BatchRecord, SourceState, StoredLesson } from './run.ts';
 
 type Item = Anthropic.Messages.MessageBatchIndividualResponse;
@@ -228,6 +228,14 @@ describe('runPath', () => {
     await runPath(inputOf(h, { trigger, state: { sections: {} }, doc: docOf(LINES) }));
     expect(h.create).toHaveBeenCalledTimes(1);
     expect(h.stream).not.toHaveBeenCalled();
+  });
+
+  test('a deferred first import takes the Batch path and reserves with the trigger', async () => {
+    const h = harness();
+    await runPath(inputOf(h, { trigger: 'deferred', state: { sections: {} }, doc: docOf(LINES) }));
+    expect(h.create).toHaveBeenCalledTimes(1);
+    expect(h.stream).not.toHaveBeenCalled();
+    expect(h.reserves.map(({ budget, trigger }) => [budget, trigger])).toStrictEqual([['firstImport', 'deferred']]);
   });
 
   test('Refresh with an ended open batch collects it and sends single calls only for sections outside it', async () => {

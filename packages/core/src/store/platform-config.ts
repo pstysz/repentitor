@@ -48,6 +48,7 @@ const limitsSchema = z.object({
   learnerShare: z.number().positive(),
   callTimeoutMs: z.int().positive(),
   inactiveDays: z.int().positive().exactOptional(),
+  importPool: z.number().positive().exactOptional(),
 });
 
 const taskClassSettingsSchema = z.object({

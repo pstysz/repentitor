@@ -125,6 +125,7 @@ function SyncRow({ sources }: { sources: Source[] }): JSX.Element {
   const timeZone = useTimeZone();
   const runs = sources.flatMap(({ lastRunAt }) => (lastRunAt === undefined ? [] : [lastRunAt]));
   const attention = sources.some((source) => source.result === 'failed' || source.paused);
+  const queued = sources.some(({ deferredAt, paused }) => deferredAt !== undefined && !paused);
   const docs = sources.flatMap(({ id, docId, title }) => (docId === undefined ? [] : [{ id, docId, title }]));
 
   return (
@@ -141,6 +142,13 @@ function SyncRow({ sources }: { sources: Source[] }): JSX.Element {
                   {t('profile.data.syncAttention')}
                 </span>
               )}
+            </span>
+          )}
+          {queued && (
+            <span className={library.sub}>
+              <span>
+                <strong>{t('profile.data.syncQueuedLead')}</strong> {t('profile.data.syncQueued')}
+              </span>
             </span>
           )}
         </span>

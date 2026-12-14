@@ -20,6 +20,7 @@ describe('configValues', () => {
       learnerShare: 40,
       callTimeoutMs: 300000,
       inactiveDays: 7,
+      importPool: 5,
     });
     expect(values.taskClasses).toEqual({
       hint: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000 },
