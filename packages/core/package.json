@@ -21,6 +21,7 @@
     "./platform/sync-task": "./src/platform/sync-task.ts",
     "./progress/merge": "./src/progress/merge.ts",
     "./reminders/next": "./src/reminders/next.ts",
+    "./report/issue": "./src/report/issue.ts",
     "./session/card": "./src/session/card.ts",
     "./session/mix": "./src/session/mix.ts",
     "./session/removed": "./src/session/removed.ts",

@@ -145,7 +145,7 @@ It authenticates with `gcloud auth application-default login`.
 - The script reads the item kind or exercise type from the lesson entry. The report's `kind` and `snapshot` are learner text and never reach the issue. When the entry is gone, the issue names no kind or type.
 - It never holds the comment, the answer, the snapshot, the diagnosis, the uid or the report id, per the logging rule of [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules).
 - When the issue exists and the report write fails, the script prints the issue URL. `approve --issue <n>` records that issue without a second one.
-- The GitHub credential of the admin panel stays open in [Risks and open questions](../architecture.md#risks-and-open-questions).
+- The admin panel holds no GitHub credential, per [Queue actions](platform.md#queue-actions).
 
 ## Report list
 

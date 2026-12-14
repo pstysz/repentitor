@@ -2,16 +2,15 @@ import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { parseKey } from '@repentitor/core/entry/key';
+import { issueText } from '@repentitor/core/report/issue';
 import { REPORT_ID } from '@repentitor/core/store/ids';
 import { learnerPath, lessonPath } from '@repentitor/core/store/paths';
-import { REPORT_REASONS, type Report } from '@repentitor/core/store/report';
+import type { Report } from '@repentitor/core/store/report';
 import { initializeApp } from 'firebase-admin/app';
 import { type DocumentData, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 const USAGE =
   'usage: node tools/reports.ts list --project <id> | approve <uid> <reportId> [--issue <n>] --project <id> | reject <uid> <reportId> [--note <text>] --project <id>';
-const ITEM_KINDS = ['vocab', 'correction'];
-const EXERCISE_TYPES = ['gap', 'fix', 'choice', 'translate'];
 const ISSUE_URL = /\/issues\/([1-9]\d*)$/;
 
 interface Deps {
@@ -27,50 +26,6 @@ type Command =
   | { name: 'reject'; project: string; uid: string; reportId: string; note: string | undefined };
 
 class Refused extends Error {}
-
-const reasonOf = (reason: string): string => ((REPORT_REASONS as readonly string[]).includes(reason) ? reason : 'other');
-
-const entryKind = (lesson: DocumentData | undefined, entry: { kind: 'item' | 'exercise'; id: string }): string | undefined => {
-  if (lesson === undefined || lesson.deletedAt !== undefined) return undefined;
-  const list: unknown = entry.kind === 'item' ? lesson.items : lesson.exercises;
-  if (!Array.isArray(list)) return undefined;
-  const found = list.find((candidate) => candidate?.id === entry.id);
-  const value: unknown = entry.kind === 'item' ? found?.kind : found?.type;
-  const allowed = entry.kind === 'item' ? ITEM_KINDS : EXERCISE_TYPES;
-  return typeof value === 'string' && allowed.includes(value) ? value : undefined;
-};
-
-export function issueText(report: Report, lesson: DocumentData | undefined): { title: string; body: string } {
-  const reason = reasonOf(report.reason);
-  const entry = parseKey(report.key);
-  let title: string;
-  let step: string;
-  if (entry.kind === 'own') {
-    title = `Report on an own word: ${reason}`;
-    step = '1. Open an own word.';
-  } else {
-    const kind = entryKind(lesson, entry);
-    const label = entry.kind === 'item' ? 'Item kind' : 'Exercise type';
-    title = `Report on ${entry.lessonId} ${entry.id}: ${reason}`;
-    step = `1. Open ${entry.kind} \`${entry.id}\` of lesson \`${entry.lessonId}\`.${kind === undefined ? '' : ` ${label}: \`${kind}\`.`}`;
-  }
-  const body = [
-    '## Steps to reproduce',
-    step,
-    '',
-    '## Expected behaviour',
-    'The entry works as the lesson intends.',
-    '',
-    '## Actual behaviour',
-    `A learner reported it with reason \`${reason}\`. The report is in the admin queue for a code fix.`,
-    '',
-    '## Acceptance criteria',
-    '- [ ] The steps above no longer reproduce the bug.',
-    '- [ ] A test covers the fixed behaviour.',
-    '',
-  ].join('\n');
-  return { title, body };
-}
 
 function parseFlags(argv: string[]) {
   try {

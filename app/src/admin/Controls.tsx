@@ -7,14 +7,9 @@ import { useToast } from '../notices/toast.tsx';
 import * as form from '../views/form.css.ts';
 import { dataHeading } from '../views/profile.css.ts';
 import * as settings from '../views/settings.css.ts';
-import { AdminConfirmDialog } from './AdminConfirmDialog.tsx';
+import { AdminConfirmDialog, codeOf } from './AdminConfirmDialog.tsx';
 import { useAdminPort } from './AdminData.tsx';
 import type { RegistrationStatus } from './port.ts';
-
-const codeOf = (error: unknown): string => {
-  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
-  return typeof code === 'string' ? code.replace(/^functions\//, '') : 'unknown';
-};
 
 function Failure(): JSX.Element {
   const t = useT();

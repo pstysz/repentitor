@@ -68,7 +68,7 @@ C4Context
     Rel(rep, anthropic, "Model calls behind limits", "HTTPS")
     Rel(rep, fcm, "Sends reminders")
     Rel(fcm, learner, "Delivers push")
-    Rel(rep, github, "Creates sanitized issues")
+    Rel(admin, github, "Submits sanitized issues from the admin panel", "HTTPS")
 ```
 
 ## Containers
@@ -97,6 +97,7 @@ C4Container
     }
     Rel(learner, pwa, "Uses", "HTTPS")
     Rel(admin, pwa, "Uses the admin views", "HTTPS")
+    Rel(admin, github, "Submits sanitized issues from the admin panel", "HTTPS")
     Rel(pwa, auth, "Signs in")
     Rel(pwa, appcheck, "Gets tokens")
     Rel(pwa, db, "Reads content, writes own settings, profile, progress and stats, creates reports", "SDK with local cache")
@@ -114,7 +115,6 @@ C4Container
     Rel(fn, anthropic, "Messages API with structured outputs")
     Rel(fn, docs, "Fetches linked Docs with the learner's grant", "Docs API")
     Rel(fn, fcm, "Sends reminders")
-    Rel(fn, github, "Creates approved issues")
     Rel(fn, ops, "Structured logs and errors")
 ```
 
@@ -143,7 +143,7 @@ The stage that builds a function sets its timeout and `maxInstances`. The values
 | Retry of `limited` reports and of `open` reports left by a service state or a failure | scheduled daily, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports). It hands each report to the report trigger, per the [Error reports stage spec](specs/error-reports.md#daily-retry) | runtime | none | no client call | no model call in `maintenance`, paused in `hardStop` | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
 | Report trigger | Firestore trigger on every write in `learners/{uid}/reports`, per [Error reports](#error-reports) and the [Error reports stage spec](specs/error-reports.md#report-lifecycle) | runtime | model key | no client call | no model call in `maintenance`. `hardStop` leaves new reports open | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
 | Budget handler | Pub/Sub budget topic, per the [Platform stage spec](specs/platform.md#budget-handler) | runtime | none | no client call | raises the state | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
-| Admin functions: clear the state and resume jobs, block, override, global switch for model features, model per task class, registration switch, unlink, account list, issue from a report, rejecting a report, per [Error reports](#error-reports), the sync retry that returns a source to the schedule, per [Sync runs](#sync-runs) | callable, `admin` claim of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none. The issue function's credential is [open](#risks-and-open-questions) | yes | allowed in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 9](roadmap.md#stage-9-platform) |
+| Admin functions: clear the state and resume jobs, block, override, global switch for model features, model per task class, registration switch, unlink, account list, `recordIssue`, `rejectReport`, per [Error reports](#error-reports), the sync retry that returns a source to the schedule, per [Sync runs](#sync-runs) | callable, `admin` claim of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none. No admin function holds a GitHub credential, per the [Report queue](specs/platform.md#queue-actions) | yes | allowed in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 9](roadmap.md#stage-9-platform) |
 | Account deletion | callable, per [ADR 0011](adr/0011-privacy-and-data-rights.md#deletion) | runtime | none | yes | allowed in `hardStop` | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
 | Second deletion pass | Cloud Tasks, delayed, per the [Platform stage spec](specs/platform.md#second-pass) | runtime | none | no client call | not stated, see [Risks and open questions](#risks-and-open-questions) | set in [Stage 9](roadmap.md#stage-9-platform) | [Stage 9](roadmap.md#stage-9-platform) |
 | `onUserDeleted` safety net | Auth trigger, Preview release, per [ADR 0011](adr/0011-privacy-and-data-rights.md#deletion-outside-the-function) | runtime | none | no client call | not assigned | not assigned | not named in a stage scope. Mechanism in the [Platform stage spec](specs/platform.md#safety-net-trigger) |
@@ -421,7 +421,6 @@ Sources: https://firebase.google.com/docs/hosting/manage-hosting-resources (Host
 | Text in a Doc can still shape the learner's own content within the schema | risk | [Threats](#threats) | none yet |
 | PR previews are public and run on production data | risk | [Environments](#environments) | none yet |
 | No written response steps after a secret leak | risk | [Threats](#threats) | none yet |
-| The GitHub credential of the issue function has no home. [Cost guards](#cost-guards) names the model key as the only key | open question | [Functions](#functions) | none yet |
 | The `onUserDeleted` safety net has a spec section, but no roadmap stage scope names it | open question | [Functions](#functions) | none yet |
 | No stage for the `schemaVersion` migration | open question | [Functions](#functions) | none yet |
 | The service account of lesson regeneration. [Prompt versions](#prompt-versions) does not say whether it reads the learner's Doc, which needs `doc-sync` and the learner's grant, or works from stored content, which needs the runtime service account, per [ADR 0024](adr/0024-learner-grant-for-doc-reads.md#service-accounts) | open question | [Functions](#functions) | [Stage 9](roadmap.md#stage-9-platform) |

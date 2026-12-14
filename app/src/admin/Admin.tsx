@@ -10,6 +10,7 @@ import * as lesson from '../views/lesson.css.ts';
 import { AuditLog } from './AuditLog.tsx';
 import * as styles from './admin.css.ts';
 import { Controls } from './Controls.tsx';
+import { ReportQueue } from './ReportQueue.tsx';
 import { Telemetry } from './Telemetry.tsx';
 
 const TABS = ['statistics', 'telemetry', 'health', 'reports', 'accounts', 'controls', 'audit'] as const;
@@ -21,6 +22,7 @@ function TabContent({ tab }: { tab: Tab }): JSX.Element {
   if (tab === 'audit') return <AuditLog />;
   if (tab === 'telemetry') return <Telemetry />;
   if (tab === 'controls') return <Controls />;
+  if (tab === 'reports') return <ReportQueue />;
   return <Notice tone="info" title={t('comingLater.title')} />;
 }
 

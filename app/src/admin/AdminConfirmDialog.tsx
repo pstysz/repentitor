@@ -1,8 +1,11 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
-import type { JSX } from 'react';
+import { type JSX, type ReactNode, useRef } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
+import { useOnline } from '../model/ModelCalls.tsx';
+import { OfflineIcon } from '../nav/icons.tsx';
 import * as sheet from '../offline/sign-out.css.ts';
-import { primary, spinner, textButton } from '../theme/button.css.ts';
+import { destructive, primary, spinner, textButton } from '../theme/button.css.ts';
+import * as form from '../views/form.css.ts';
 import * as styles from './admin-confirm.css.ts';
 
 type Props = {
@@ -10,13 +13,21 @@ type Props = {
   title: string;
   subjectLabel: string;
   subject: string;
+  detail?: string;
   effects: string;
   verb: string;
   busyVerb: string;
+  keep?: string;
   busy: boolean;
   failure: string | undefined;
   onConfirm: () => void;
   onCancel: () => void;
+  children?: ReactNode;
+};
+
+export const codeOf = (error: unknown): string => {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+  return typeof code === 'string' ? code.replace(/^functions\//, '') : 'unknown';
 };
 
 export function AdminConfirmDialog({
@@ -24,36 +35,74 @@ export function AdminConfirmDialog({
   title,
   subjectLabel,
   subject,
+  detail,
   effects,
   verb,
   busyVerb,
+  keep,
   busy,
   failure,
   onConfirm,
   onCancel,
+  children,
 }: Props): JSX.Element {
   const t = useT();
+  const online = useOnline();
+  const lead = useRef<HTMLButtonElement>(null);
+  const action = (
+    <button
+      type="button"
+      ref={keep === undefined ? lead : undefined}
+      className={`${keep === undefined ? primary : destructive} ${styles.confirm}`}
+      disabled={busy || !online}
+      aria-busy={busy || undefined}
+      onClick={onConfirm}
+    >
+      {busy && <span className={spinner} aria-hidden="true" />}
+      {busy ? busyVerb : verb}
+    </button>
+  );
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => !next && !busy && onCancel()}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={sheet.scrim} />
         <AlertDialog.Viewport className={sheet.viewport}>
-          <AlertDialog.Popup className={sheet.dialog}>
+          <AlertDialog.Popup className={sheet.dialog} initialFocus={lead}>
             <AlertDialog.Title className={sheet.title}>{title}</AlertDialog.Title>
             <div className={styles.subject}>
               <span className={styles.subjectLabel}>{subjectLabel}</span>
               <span className={styles.subjectValue}>{subject}</span>
+              {detail !== undefined && <span className={styles.detail}>{detail}</span>}
             </div>
             <AlertDialog.Description className={sheet.text}>{effects}</AlertDialog.Description>
+            {children !== undefined && <div className={styles.fields}>{children}</div>}
             <div role="alert">{failure !== undefined && <p className={styles.failed}>{t('admin.confirm.failed', { code: failure })}</p>}</div>
+            <div role="status">
+              {!online && (
+                <p className={form.status}>
+                  <span className={form.statusIcon}>
+                    <OfflineIcon />
+                  </span>
+                  {t('admin.offline')}
+                </p>
+              )}
+            </div>
             <div className={sheet.actions}>
-              <button type="button" className={`${primary} ${styles.confirm}`} disabled={busy} aria-busy={busy || undefined} onClick={onConfirm}>
-                {busy && <span className={spinner} aria-hidden="true" />}
-                {busy ? busyVerb : verb}
-              </button>
-              <button type="button" className={`${textButton} ${styles.cancel}`} disabled={busy} onClick={onCancel}>
-                {t('admin.confirm.cancel')}
-              </button>
+              {keep === undefined ? (
+                <>
+                  {action}
+                  <button type="button" className={`${textButton} ${styles.cancel}`} disabled={busy} onClick={onCancel}>
+                    {t('admin.confirm.cancel')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" ref={lead} className={primary} disabled={busy} onClick={onCancel}>
+                    {keep}
+                  </button>
+                  {action}
+                </>
+              )}
             </div>
           </AlertDialog.Popup>
         </AlertDialog.Viewport>

@@ -1,16 +1,33 @@
 import { ADMIN_ACTIONS, type AdminAction } from '@repentitor/core/platform/admin-actions';
 import { auditDetailsSchema } from '@repentitor/core/store/audit-log';
-import { platformConfigPath } from '@repentitor/core/store/paths';
+import { learnerPath, platformConfigPath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, type Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { type AdminRequest, createAdminHandler } from './action.ts';
+import { recordIssueDefinition, rejectReportDefinition } from './reports.ts';
 import { setRegistrationAction } from './set-registration.ts';
 
-type ActionCase = { create: (deps: { db: Firestore }) => (request: AdminRequest) => Promise<unknown>; data: unknown };
+type ActionCase = {
+  create: (deps: { db: Firestore }) => (request: AdminRequest) => Promise<unknown>;
+  data: unknown;
+  seed?: (db: Firestore) => Promise<unknown>;
+};
+
+const seedNeedsCode = (db: Firestore) => db.doc(`${learnerPath('case-learner')}/reports/r1`).set({ status: 'needs-code' });
 
 const CASES = {
+  recordIssue: {
+    create: ({ db }) => createAdminHandler(recordIssueDefinition, { db }),
+    data: { uid: 'case-learner', reportId: 'r1', issue: 5 },
+    seed: seedNeedsCode,
+  },
+  rejectReport: {
+    create: ({ db }) => createAdminHandler(rejectReportDefinition, { db }),
+    data: { uid: 'case-learner', reportId: 'r1' },
+    seed: seedNeedsCode,
+  },
   setRegistration: { create: ({ db }) => createAdminHandler(setRegistrationAction, { db }), data: { state: 'open' } },
 } satisfies Record<AdminAction, ActionCase>;
 
@@ -73,6 +90,7 @@ beforeAll(() => {
 beforeEach(async () => {
   await db.recursiveDelete(db.collection('auditLog'));
   await db.recursiveDelete(db.collection('fixtures'));
+  await db.recursiveDelete(db.collection('learners'));
   await db.doc(platformConfigPath()).delete();
   seen.result = undefined;
 });
@@ -80,6 +98,7 @@ beforeEach(async () => {
 afterAll(async () => {
   await db.recursiveDelete(db.collection('auditLog'));
   await db.recursiveDelete(db.collection('fixtures'));
+  await db.recursiveDelete(db.collection('learners'));
   await db.doc(platformConfigPath()).delete();
   await deleteApp(app);
 });
@@ -89,7 +108,11 @@ describe('the actions of ADMIN_ACTIONS', () => {
     expect(Object.keys(CASES).toSorted()).toStrictEqual([...ADMIN_ACTIONS].toSorted());
   });
 
-  describe.each(Object.entries(CASES) as [AdminAction, ActionCase][])('%s', (name, { create, data }) => {
+  describe.each(Object.entries(CASES) as [AdminAction, ActionCase][])('%s', (name, { create, data, seed }) => {
+    beforeEach(async () => {
+      await seed?.(db);
+    });
+
     test('writes one audit entry for an admin', async () => {
       await create({ db })(asAdmin(data));
       const written = await entries();

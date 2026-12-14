@@ -8,6 +8,7 @@ import { fakeProfile, presentData } from '../test-profile.ts';
 import { hidden } from '../training/session.css.ts';
 import * as chartStyles from '../views/progress/charts.css.ts';
 import type { AdminPort, DayRow } from './port.ts';
+import { fakeAdminPort } from './test-port.tsx';
 
 const DAYS = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 10, 14 + i)).toISOString().slice(0, 10));
 
@@ -44,12 +45,7 @@ const fixture: DayRow[] = [
   },
 ];
 
-const portOf = (platformDays: AdminPort['platformDays']): AdminPort => ({
-  auditLog: vi.fn(async () => ({ entries: [], next: null })),
-  registration: vi.fn(async () => ({ state: 'open' as const, refusal: undefined })),
-  setRegistration: vi.fn(async () => undefined),
-  platformDays,
-});
+const portOf = (platformDays: AdminPort['platformDays']): AdminPort => fakeAdminPort({ platformDays });
 
 async function open(port: AdminPort): Promise<void> {
   history.replaceState(null, '', '#/admin');
