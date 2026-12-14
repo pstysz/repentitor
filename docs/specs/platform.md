@@ -238,7 +238,7 @@ The tab follows the scope line of the [Platform stage](../roadmap.md#stage-9-pla
 | month cost | `cost` plus `adminCost` of `platform/usage`, per the [Claude integration handoffs](claude-integration.md#handoffs) |
 | cost per learner | the learner cost of the month divided by `modelLearners` |
 
-- A day is summed from hours on the console's day boundary. `CONSOLE_DAY_OFFSET` in `packages/core/src/platform/stats.ts` holds the offset from UTC. The [Open checks](#open-checks) row of the boundary sets it.
+- A day is summed from hours on the console's day boundary. `CONSOLE_DAY_OFFSET` in `packages/core/src/platform/stats.ts` holds the offset from UTC. The console Cost page counts UTC days.
 - Costs show in USD with 4 decimals, at least the precision of the console Cost page.
 - The tab shows the last 30 days and the current and previous month. It reads `platform/usage`, one closed month and 30 day documents.
 
@@ -636,7 +636,6 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 | Firebase names the job of a scheduled function `firebase-schedule-{function}-{region}` | The Service state PR, with `gcloud scheduler jobs list` on production | The code lists the jobs and matches the function name |
 | `applicationDefault().getAccessToken()` of `firebase-admin` gives a token that the Cloud Scheduler API accepts | The Service state PR, on the scratch project | `google-auth-library` joins [Stack](../architecture.md#stack) |
 | A functions deploy keeps a paused job paused | Step 4 of the scratch steps, with one deploy before it | None needed. Every scheduled function exits in `hardStop` |
-| Which day boundary and precision the console Cost page uses. The [Public launch Open checks](public-launch.md#open-checks) hold the row | The operator reads the Cost page before the Statistics tab issue is created | An owner question |
 | `createCustomToken()` works with the impersonated `admin-tools` credentials, and an App Check token from `createToken()` passes an enforced callable | The Budget handler PR, on the scratch project | Grant `admin-tools` Service Account Token Creator on itself. Otherwise an owner question |
 
 ## Handoffs

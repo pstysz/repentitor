@@ -1,4 +1,5 @@
 import type { RecordIssueInput, RejectReportInput } from '@repentitor/core/platform/admin-actions';
+import type { StatisticsInput, StatisticsWindow } from '@repentitor/core/platform/stats';
 import type { AuditEntry } from '@repentitor/core/store/audit-log';
 import type { PlatformDay } from '@repentitor/core/store/platform-day';
 import type { RegistrationRefusal } from '@repentitor/core/store/registration';
@@ -40,4 +41,5 @@ export type AdminPort = {
   issueText: (report: AdminReport) => Promise<{ title: string; body: string }>;
   recordIssue: (input: RecordIssueInput) => Promise<void>;
   rejectReport: (input: RejectReportInput) => Promise<void>;
+  statistics: (window: StatisticsWindow) => Promise<Omit<StatisticsInput, 'window'>>;
 };

@@ -18,6 +18,7 @@
     "./log/replay": "./src/log/replay.ts",
     "./platform/admin-actions": "./src/platform/admin-actions.ts",
     "./platform/client-error": "./src/platform/client-error.ts",
+    "./platform/stats": "./src/platform/stats.ts",
     "./platform/sync-task": "./src/platform/sync-task.ts",
     "./progress/merge": "./src/progress/merge.ts",
     "./reminders/next": "./src/reminders/next.ts",

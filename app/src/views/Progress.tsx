@@ -49,10 +49,10 @@ const addDays = (day: string, days: number): string => {
   return date.toISOString().slice(0, 10);
 };
 
-const formatDay = (day: string, language: string, options: Intl.DateTimeFormatOptions): string =>
+export const formatDay = (day: string, language: string, options: Intl.DateTimeFormatOptions): string =>
   new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 
-function Kpi({ label, value, unit }: { label: string; value: string; unit: ReactNode }): JSX.Element {
+export function Kpi({ label, value, unit }: { label: string; value: string; unit: ReactNode }): JSX.Element {
   return (
     <div className={styles.kpi}>
       <dt className={styles.kpiLabel}>{label}</dt>
@@ -62,7 +62,7 @@ function Kpi({ label, value, unit }: { label: string; value: string; unit: React
   );
 }
 
-function Section({ title, caption, children }: { title: string; caption: ReactNode; children: ReactNode }): JSX.Element {
+export function Section({ title, caption, children }: { title: string; caption: ReactNode; children: ReactNode }): JSX.Element {
   return (
     <section>
       <h2 className={styles.subhead}>{title}</h2>
