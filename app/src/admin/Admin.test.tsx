@@ -14,6 +14,7 @@ const port: AdminPort = {
   auditLog: vi.fn(async () => ({ entries: [], next: null })),
   registration: vi.fn(async (): Promise<RegistrationStatus> => ({ state: 'open', refusal: undefined })),
   setRegistration: vi.fn(async () => undefined),
+  platformDays: vi.fn(async () => []),
 };
 
 async function open(): Promise<void> {

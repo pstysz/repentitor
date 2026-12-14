@@ -19,6 +19,7 @@ function portOf(first: RegistrationStatus, over: Partial<AdminPort> = {}): Admin
     setRegistration: vi.fn(async (state: Registration) => {
       current = status(state);
     }),
+    platformDays: vi.fn(async () => []),
     ...over,
   };
 }

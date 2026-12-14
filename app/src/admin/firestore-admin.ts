@@ -1,6 +1,7 @@
 import type { AdminAction } from '@repentitor/core/platform/admin-actions';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
-import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
+import { platformConfigPath, platformDayPath, platformUsagePath } from '@repentitor/core/store/paths';
+import { platformDaySchema } from '@repentitor/core/store/platform-day';
 import { registrationRefusal } from '@repentitor/core/store/registration';
 import {
   collection,
@@ -46,6 +47,12 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     setRegistration: async (state) => {
       await call('setRegistration', { state });
+    },
+    platformDays: async (days) => {
+      const snapshots = await Promise.all(days.map((day) => getDocFromServer(doc(db, platformDayPath(day)))));
+      return snapshots.flatMap((snapshot, index) =>
+        snapshot.exists() ? [{ ...platformDaySchema.parse(snapshot.data()), day: days[index] as string }] : [],
+      );
     },
   };
 }
