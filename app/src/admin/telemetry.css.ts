@@ -7,6 +7,7 @@ const wide = '(min-width: 1024px)';
 const barHeight = '14px';
 const barCorner = '4px';
 const segmentGap = '2px';
+const figuresWidth = '7rem';
 
 const labelType = {
   fontFamily: vars.type.label.fontFamily,
@@ -43,7 +44,7 @@ export const list = style({
 
 export const row = style({
   display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) auto',
+  gridTemplateColumns: `minmax(0, 1fr) minmax(0, 1fr) ${figuresWidth}`,
   alignItems: 'center',
   columnGap: vars.space['space-3'],
   minHeight: vars.layout.tap,
