@@ -64,11 +64,11 @@ A merge needs no owner approval. Owner questions follow [Owner questions](../sta
 2. `git rev-parse HEAD`, `git rev-parse origin/<branch>` and the reviewed head print one SHA. `git status --porcelain` prints nothing. A mismatch gets one verify round from the reviewed head to `HEAD`, the gate, a push and [Checks](#checks).
 3. `gh pr merge <PR> --squash --match-head-commit <reviewed head>`. Never add `--delete-branch`. A refusal for a new conflict runs [Conflict](#conflict). Never push to a merged branch.
 4. `flow phase <issue> merged`. Then `gh pr comment <PR> --body "Merged by the flow at <sha>: checks green, review record above."`
-5. `gh pr view <PR> --json mergeCommit` gives the full `<merge sha>`. `gh run list --commit <merge sha> --json databaseId,workflowName,status,conclusion` lists its runs on `<base ref>`. Run `gh run watch <id> --exit-status` for each unfinished run in turn, as a background Bash with `run_in_background: true`. End the turn with no text. When none is unfinished, list again, because a finished run can start a new one. The step ends when a list shows no unfinished run and no new run.
-6. The conclusion of each run decides:
+5. `gh pr view <PR> --json mergeCommit` gives the full `<merge sha>`. `gh run list --commit <merge sha> --event push --json databaseId,workflowName,status,conclusion,url` lists the runs that the merge push started. An empty list repeats, up to 5 times. Still empty after that means no run. Run `gh run watch <id> --exit-status` for each unfinished run in turn, as a background Bash with `run_in_background: true`. End the turn with no text. After the last watch, the same list once more gives the conclusions.
+6. The conclusion of each run decides. No conclusion is a red `main`. None pauses the flow or reverts the PR.
    - `success` or `skipped`: it passes,
-   - `cancelled`: `gh run rerun <id>`, then the watch again. A second `cancelled` of one run is the stuck case,
-   - any other, such as `failure`: the `main` red case of [Cleanup](#cleanup) step 4, with `<merge sha>` as `<sha>`. Cleanup still runs.
+   - `cancelled` with a newer push run of the same workflow: it is superseded. `<base branch>` is `<base ref>` after its first `/`. `gh run list --workflow <workflowName> --event push --branch <base branch> --limit 1 --json databaseId,url` shows a newer run when its id is higher. The report names the newer run. Never rerun a cancelled run,
+   - any other, such as `failure` or `cancelled` with no newer run: a failed deploy. The report names the run with its URL. A failed run of the `ownerQueue.deployWorkflow` of the config already becomes an owner queue entry. A failed run of another workflow opens one issue that names the run URL and `<merge sha>`. Cleanup still runs.
 
 ## Cleanup
 
@@ -82,9 +82,10 @@ Steps 2 to 4 run with `dangerouslyDisableSandbox: true`.
    - `locked main done`: when `flow paused -` prints `allows #<n>`, run `flow unpause`.
    - exit 10 or 11, or `lock main held by ...`: the stuck case.
    - any other `locked main failed`: `main` is red. When `flow paused -` exits 0, run `flow pause "main red at <sha> after #<PR>"` and open the fix issue with the priority label of the config. Its Done when follows [Machine load](../start-issue/SKILL.md#machine-load). It reverts the PR unless the failure names a fix of up to about 20 lines. Then `flow allow <fix issue>`. When a pause exists already, `flow note red-main-again <issue> "main red at <sha> after #<PR>"`. When the paused line holds `allows #<issue>` for the merged issue itself, the fix did not help. The pause stays and this is the stuck case.
-5. `flow release <issue>`. End the turn with one line: the PR URL and `merged`. After a merge, add one line for each deploy target that the project instructions name. A fresh run list of `<merge sha>` and `gh run view <id> --json jobs` decide it per job:
+5. `flow release <issue>`. End the turn with one line: the PR URL and `merged`. After a merge, add one line for each deploy target that the project instructions name. The last list of [Merge](#merge) step 5 and `gh run view <id> --json jobs` decide it per job:
    - the target's job concluded `success`: the target holds the change. The line names the passed run and the live version check when the project names one,
-   - the job was skipped or has no run: the target does not hold the change. The line says why, such as a release that has not happened yet.
+   - the job failed: the target does not hold the change. The line names the failed job and the run URL,
+   - the job was skipped or cancelled, or has no run: the target does not hold the change. The line says why, such as a release that has not happened yet or a newer run that superseded it.
 
 ## Judge
 

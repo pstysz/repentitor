@@ -82,7 +82,7 @@ Read a file when the task touches its subject.
 - The deploy targets of [Cleanup](.claude/skills/flow/skills/land-branch/SKILL.md#cleanup) step 5 of `flow:land-branch`:
   - The review site: job `review` of `preview.yml` deploys it on each merge to `main` that changes a path of the `push` filter of that file. It has no live version check.
   - Production: job `production` of `deploy.yml` deploys it only when a release is created. Its step "Check the live version" is the live version check. A merge without a release waits for the next release.
-  - A session that merges a release PR runs [Merge](.claude/skills/flow/skills/land-branch/SKILL.md#merge) steps 5 and 6 and the deploy target lines of Cleanup step 5 of `flow:land-branch` for that merge. It does so before it reports the release as done.
+- A session that merges a release PR runs [Merge](.claude/skills/flow/skills/land-branch/SKILL.md#merge) steps 5 and 6 and the deploy target lines of Cleanup step 5 of `flow:land-branch` for that merge, with `-` as `<issue>`. It does so before it reports the release as done.
 - The PR text check: `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < pr-body.md` passes. `<cfg>` is `<main>/private/gitleaks.toml` when it exists, else `.gitleaks.toml`.
 - A stage spec, the issue drafts of a stage and the mockups a stage spec names stay owner approvals. A flow planning session drafts them and asks only for the approval.
 - The skills of the [Stage planning](.claude/skills/flow/skills/start-issue/SKILL.md#stage-planning) of `flow:start-issue`, by step:
