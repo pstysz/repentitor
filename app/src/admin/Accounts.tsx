@@ -7,6 +7,7 @@ import { formatRemovalDate } from '../lessons/lessons.ts';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { BanIcon, ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
 import { formatRunTime } from '../sync/source.ts';
+import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
 import * as reports from '../views/reports.css.ts';
@@ -66,24 +67,36 @@ function Item({
       <button type="button" ref={focusRef} className={styles.button} onClick={() => onSelect(account.uid)}>
         <span className={admin.itemText}>
           <span className={`${library.title} ${admin.column.target}`}>{account.email ?? account.uid}</span>
-          <span className={`${reports.chips} ${admin.column.status}`}>
-            {account.blocked && (
+          {account.blocked && (
+            <span className={`${reports.chips} ${admin.column.status}`}>
               <span className={styles.blocked}>
                 <BanIcon />
                 {t('admin.accounts.state.blocked')}
               </span>
-            )}
-          </span>
+            </span>
+          )}
           <span className={admin.phoneDate}>{t('admin.accounts.created', { date: created })}</span>
-          <span className={styles.created}>{created}</span>
+          <span className={styles.created}>
+            <span className={hidden}>{t('admin.accounts.col.created')} </span>
+            {created}
+          </span>
           <span className={admin.phoneDate}>
             {account.lastSignInAt === undefined ? lastSignIn : t('admin.accounts.lastSignIn', { time: lastSignIn })}
           </span>
-          <span className={styles.lastSignIn}>{lastSignIn}</span>
+          <span className={styles.lastSignIn}>
+            <span className={hidden}>{t('admin.accounts.col.lastSignIn')} </span>
+            {lastSignIn}
+          </span>
           <span className={admin.phoneDate}>{t('admin.accounts.cost', { cost })}</span>
-          <span className={styles.cost}>{cost}</span>
+          <span className={styles.cost}>
+            <span className={hidden}>{t('admin.accounts.col.cost')} </span>
+            {cost}
+          </span>
           <span className={admin.phoneDate}>{t('admin.accounts.requests', { count: account.dayRequests })}</span>
-          <span className={styles.requests}>{account.dayRequests}</span>
+          <span className={styles.requests}>
+            <span className={hidden}>{t('admin.accounts.col.requests')} </span>
+            {account.dayRequests}
+          </span>
         </span>
         <span className={`${library.chevron} ${styles.chevron}`}>
           <ChevronIcon />

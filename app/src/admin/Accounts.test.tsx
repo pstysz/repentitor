@@ -76,6 +76,13 @@ test('only a blocked account has the blocked chip', async () => {
   expect(within(second).getByText('Blocked')).toBeDefined();
 });
 
+test('each wide cell carries its column name for a screen reader', async () => {
+  mount();
+  await screen.findByRole('list');
+  const [first] = screen.getAllByRole('listitem') as [HTMLElement];
+  for (const name of ['Created', 'Last sign-in', 'Month cost, USD', 'Requests today']) expect(within(first).getByText(name)).toBeDefined();
+});
+
 test('an account without an email shows its id and one without a sign-in says so', async () => {
   const { email: _email, lastSignInAt: _at, ...bare } = accountRow({ uid: 'learner-9' });
   mount({ listAccounts: vi.fn(async () => [bare]) });
@@ -105,6 +112,41 @@ test('a row opens the account with its facts, sources and reports', async () => 
   expect(screen.getByText('Paused. Not on the schedule.')).toBeDefined();
   expect(port.accountReports).toHaveBeenCalledWith('learner-1');
   expect(await screen.findByText('L03 · v1')).toBeDefined();
+});
+
+test('the account view states Active as a word and Blocked as the chip', async () => {
+  mount();
+  await open(/ann@example.com/);
+  expect(screen.getByText('Status')).toBeDefined();
+  expect(screen.getByText('Active').closest('dd')).not.toBeNull();
+  expect(screen.queryByText('State')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Back to accounts' }));
+  await open(/bob@example.com/);
+  const chip = screen.getByText('Blocked');
+  expect(chip.closest('dd')).not.toBeNull();
+  expect(chip.querySelector('svg')).not.toBeNull();
+});
+
+test('the sub-headings and the source titles sit one level below the account heading', async () => {
+  mount();
+  await open(/ann@example.com/);
+  expect(screen.getByRole('heading', { level: 3, name: 'Sources' })).toBeDefined();
+  expect(screen.getByRole('heading', { level: 3, name: 'Reports' })).toBeDefined();
+  expect(await screen.findByRole('heading', { level: 4, name: 'Week notes' })).toBeDefined();
+});
+
+test('the sources show Loading until they are read', async () => {
+  mount({ accountSources: vi.fn(() => new Promise<Source[]>(() => undefined)) });
+  await open(/ann@example.com/);
+  const section = screen.getByRole('heading', { level: 3, name: 'Sources' }).parentElement as HTMLElement;
+  expect(within(section).getByText('Loading…')).toBeDefined();
+});
+
+test('an account without sources shows no Loading in the sources', async () => {
+  mount({ listAccounts: vi.fn(async () => [accountRow()]) });
+  await open(/ann@example.com/);
+  const section = screen.getByRole('heading', { level: 3, name: 'Sources' }).parentElement as HTMLElement;
+  expect(within(section).queryByText('Loading…')).toBeNull();
 });
 
 test('an account without sources says so', async () => {
@@ -191,6 +233,16 @@ test('Unlink opens the dialog with Keep source as the Primary and unlinks the so
   expect(await screen.findByText('Source unlinked.')).toBeDefined();
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(listAccounts).toHaveBeenCalledTimes(2);
+});
+
+test('an unlinked source leaves the list before the account row is read again', async () => {
+  mount();
+  await open(/ann@example.com/);
+  await screen.findByText('Week notes');
+  await userEvent.click(screen.getAllByRole('button', { name: 'Unlink source' })[0] as HTMLElement);
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Unlink source' }));
+  await vi.waitFor(() => expect(screen.queryByText('Week notes')).toBeNull());
+  expect(screen.getByText('Old notes')).toBeDefined();
 });
 
 test('Keep source closes the unlink dialog and calls nothing', async () => {

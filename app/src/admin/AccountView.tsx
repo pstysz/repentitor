@@ -1,13 +1,16 @@
 import type { AccountRow } from '@repentitor/core/platform/admin-actions';
-import { type JSX, useEffect, useRef, useState } from 'react';
+import { type JSX, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { useOnline } from '../model/ModelCalls.tsx';
+import { BanIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { formatRunTime, type Source } from '../sync/source.ts';
 import { destructive, secondary, textButton } from '../theme/button.css.ts';
 import * as form from '../views/form.css.ts';
+import { dataHeading } from '../views/profile.css.ts';
 import { AccountReports } from './AccountReports.tsx';
 import { AdminConfirmDialog } from './AdminConfirmDialog.tsx';
 import { useAdminPort } from './AdminData.tsx';
@@ -22,7 +25,7 @@ export const useUsd = (): Intl.NumberFormat =>
 
 type Props = { account: AccountRow; onBack: () => void; onChanged: () => void };
 
-function Fact({ label, value }: { label: string; value: string }): JSX.Element {
+function Fact({ label, value }: { label: string; value: ReactNode }): JSX.Element {
   return (
     <div>
       <dt className={admin.factLabel}>{label}</dt>
@@ -38,7 +41,19 @@ function Facts({ account }: { account: AccountRow }): JSX.Element {
   const usd = useUsd();
   return (
     <dl className={admin.facts}>
-      <Fact label={t('admin.accounts.fact.state')} value={t(account.blocked ? 'admin.accounts.state.blocked' : 'admin.accounts.state.active')} />
+      <Fact
+        label={t('admin.accounts.col.status')}
+        value={
+          account.blocked ? (
+            <span className={styles.blocked}>
+              <BanIcon />
+              {t('admin.accounts.state.blocked')}
+            </span>
+          ) : (
+            t('admin.accounts.state.active')
+          )
+        }
+      />
       <Fact label={t('admin.accounts.col.created')} value={formatRemovalDate(account.createdAt, timeZone, language)} />
       <Fact
         label={t('admin.accounts.col.lastSignIn')}
@@ -119,7 +134,7 @@ function SourceItem({
   const status = source.paused ? 'paused' : source.result;
   return (
     <li className={styles.source}>
-      <h3 className={styles.sourceTitle}>{name}</h3>
+      <h4 className={styles.sourceTitle}>{name}</h4>
       {status !== undefined && <p className={styles.sourceMeta}>{t(`sync.result.${status}`)}</p>}
       {source.lastRunAt !== undefined && (
         <p className={styles.sourceMeta}>{t('sync.lastRun', { time: formatRunTime(source.lastRunAt, language, timeZone) })}</p>
@@ -162,6 +177,7 @@ function Sources({ account, disabled, onDone }: { account: AccountRow; disabled:
   const port = useAdminPort();
   const online = useOnline();
   const [sources, setSources] = useState<Source[] | 'failed' | null>(null);
+  const [unlinked, setUnlinked] = useState<string[]>([]);
   const ids = account.sourceIds.join();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the joined ids stand for the id list
@@ -181,19 +197,30 @@ function Sources({ account, disabled, onDone }: { account: AccountRow; disabled:
     };
   }, [port, online, account.uid, ids]);
 
+  const shown = Array.isArray(sources) ? sources.filter((source) => !unlinked.includes(source.id)) : sources;
   return (
     <section className={styles.sourcesSection}>
-      <h3 className={form.heading}>{t('admin.accounts.sources')}</h3>
+      <h3 className={dataHeading}>{t('admin.accounts.sources')}</h3>
       {account.sourceIds.length === 0 && <p className={styles.sourceMeta}>{t('admin.accounts.noSources')}</p>}
+      {shown === null && online && port !== undefined && account.sourceIds.length > 0 && <Loading />}
       {sources === 'failed' && (
         <p role="status" className={form.help}>
           {t('admin.accounts.sourcesFailed')}
         </p>
       )}
-      {Array.isArray(sources) && sources.length > 0 && (
+      {Array.isArray(shown) && shown.length > 0 && (
         <ul className={styles.sources}>
-          {sources.map((source) => (
-            <SourceItem key={source.id} account={account} source={source} disabled={disabled} onDone={onDone} />
+          {shown.map((source) => (
+            <SourceItem
+              key={source.id}
+              account={account}
+              source={source}
+              disabled={disabled}
+              onDone={() => {
+                setUnlinked((current) => [...current, source.id]);
+                onDone();
+              }}
+            />
           ))}
         </ul>
       )}
@@ -227,7 +254,7 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
       </div>
       <Sources account={account} disabled={disabled} onDone={onChanged} />
       <section className={styles.sourcesSection}>
-        <h3 className={form.heading}>{t('admin.accounts.reports')}</h3>
+        <h3 className={dataHeading}>{t('admin.accounts.reports')}</h3>
         <AccountReports uid={account.uid} />
       </section>
       <BlockDialog account={account} blocking={!account.blocked} open={confirm} onClose={() => setConfirm(false)} onDone={onChanged} />
