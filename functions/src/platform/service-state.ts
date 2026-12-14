@@ -94,6 +94,8 @@ export const createSetServiceStateAction = ({
     if (planned === undefined) return;
     try {
       await scheduler[planned.step]();
+      const latest = serviceStateOf((await ref.get()).data()) === 'hardStop' ? 'pause' : 'resume';
+      if (latest !== planned.step) await scheduler[latest]();
     } catch (error) {
       write({
         severity: 'ERROR',

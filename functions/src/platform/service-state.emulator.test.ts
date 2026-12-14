@@ -131,6 +131,35 @@ describe('setServiceState', () => {
     expect(lines).toStrictEqual([{ severity: 'ERROR', message: 'serviceStateSchedulerFailed', state: to, failed: 2 }]);
   });
 
+  test('a state that changes during the pause is followed by a resume', async () => {
+    await setConfig('normal');
+    const pause = vi.fn(async (): Promise<void> => {
+      await db.doc(platformConfigPath()).set({ serviceState: 'normal' }, { merge: true });
+    });
+    const resume = vi.fn(async (): Promise<void> => {});
+    const handler = createAdminHandler(createSetServiceStateAction({ scheduler: { pause, resume }, write: () => {} }), { db });
+    await handler(asAdmin({ state: 'hardStop' }));
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(resume.mock.invocationCallOrder[0]).toBeGreaterThan(pause.mock.invocationCallOrder[0] as number);
+    expect((await entries())[0]).toMatchObject({ result: 'ok' });
+  });
+
+  test('a failed follow-up step ends the entry failed with one ERROR line', async () => {
+    await setConfig('normal');
+    const pause = vi.fn(async (): Promise<void> => {
+      await db.doc(platformConfigPath()).set({ serviceState: 'normal' }, { merge: true });
+    });
+    const resume = vi.fn(async (): Promise<void> => {
+      throw new SchedulerFailure('resume', 1);
+    });
+    const lines: LogEntry[] = [];
+    const handler = createAdminHandler(createSetServiceStateAction({ scheduler: { pause, resume }, write: (entry) => lines.push(entry) }), { db });
+    await expect(handler(asAdmin({ state: 'hardStop' }))).rejects.toMatchObject({ code: 'unavailable', message: 'SCHEDULER_FAILED' });
+    expect(lines).toStrictEqual([{ severity: 'ERROR', message: 'serviceStateSchedulerFailed', state: 'hardStop', failed: 1 }]);
+    expect((await entries())[0]).toMatchObject({ result: { failed: 'unavailable' } });
+  });
+
   test('an unexpected Scheduler error counts every job as failed', async () => {
     await setConfig('normal');
     const { lines, handler } = setup('unexpected');

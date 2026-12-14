@@ -103,3 +103,24 @@ test('a view shows the banner and a training session hides it', async () => {
   expect(screen.getByText('1 of 1')).toBeDefined();
   expect(screen.queryByText('Claude features are off')).toBeNull();
 });
+
+test('the round summary hides the banner in maintenance', async () => {
+  const user = userEvent.setup();
+  history.replaceState(null, '', '#/training');
+  render(
+    <App
+      learner={fakeLearner({ status: 'fresh', data })}
+      auth={signedIn}
+      profile={fakeProfile({ status: 'present', data: presentData })}
+      service={portOf('maintenance')}
+    />,
+  );
+  expect(screen.getByText('Maintenance')).toBeDefined();
+  const practise = screen.getByRole<HTMLButtonElement>('button', { name: 'Practise Lesson 6' });
+  await waitFor(() => expect(practise.disabled).toBe(false));
+  await user.click(practise);
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip in this session' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(screen.queryByText('Maintenance')).toBeNull();
+});
