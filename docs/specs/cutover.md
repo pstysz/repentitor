@@ -119,7 +119,7 @@ Step 4: the operator reads both apps and runs [Due count](#due-count). Legacy du
 
 Step 7:
 - When steps 3 and 4 hold, the import day stands. The Import day issue records the output of steps 0 to 4 and closes.
-- The pause of the legacy jobs and the read-only period follow in [Legacy retirement](#legacy-retirement), on the same day.
+- The pause of the legacy jobs follows in [Legacy retirement](#legacy-retirement), on the same day. The retirement of the legacy app follows there after the rollback window.
 - When a step fails, [Rollback](#rollback) runs.
 
 ### Link day
@@ -177,15 +177,14 @@ firebase firestore:delete docLinks/<key> --project <project>
 
 ## Legacy retirement
 
-Step 7 of [Cutover](../migration.md#cutover) and [Read-only legacy app](../migration.md#read-only-legacy-app) hold the rules. This section holds operator steps only.
+Step 7 of [Cutover](../migration.md#cutover) and [Legacy app retirement](../migration.md#legacy-app-retirement) hold the rules. This section holds operator steps only.
 
 1. On the import day, once steps 3 and 4 hold, the main session pauses the legacy sync and reports triggers with the remote-trigger API `update` and `enabled: false`, after the owner's approval in the session.
    A `get` of each trigger then shows `enabled: false`.
 2. When the API call fails, the operator pauses them by hand, per [Open checks](#open-checks).
-3. For 30 days the operator opens the legacy app only to compare schedules.
-4. On day 30, the main session reads the legacy `reports` collection with the artifact data tool.
+3. After the rollback window of one day, the main session reads the legacy `reports` collection with the artifact data tool.
    It saves the collection as a private file beside the final export.
-5. The operator deletes the artifact with its database on claude.ai.
+4. The operator deletes the artifact with its database on claude.ai.
 
 - A failed read stops the deletion and becomes an owner question.
 - The final export and the reports file then hold all legacy data, outside the service.

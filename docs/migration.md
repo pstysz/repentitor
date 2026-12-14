@@ -84,7 +84,7 @@ Until the link day, new tutor lessons do not reach the new app. Doc edits made m
    The list of sent sections is fixed before the first model call. So the check does not wait for the batch to end.
 7. Close each day.
    The import day closes when step 3 reports zero differences and the due counts of step 4 match.
-   Then disable the legacy scheduled jobs. The legacy app becomes read-only, as [Read-only legacy app](#read-only-legacy-app) describes.
+   Then disable the legacy scheduled jobs and retire the legacy app, as [Legacy app retirement](#legacy-app-retirement) describes.
    The link day closes when the sync of step 6 sent only the sections named there.
 
 Steps 3 and 4 compare one snapshot. This one comparison replaces a dual run.
@@ -113,9 +113,8 @@ Then the review log records written after the import are replayed.
 The fix rewrites only the memory state of each entry. Hard flags, own words and stats written after the import stay.
 The limits of the replay are in [ADR 0014](adr/0014-repetition-algorithm.md#review-log).
 
-### Read-only legacy app
-The legacy app stays read-only for 30 days after the import day closes.
-Its scheduled jobs are off.
-The operator opens it only to compare schedules, never to answer.
-Then it retires. Its error reports are saved beside the final export, which does not hold them.
+### Legacy app retirement
+The legacy scheduled jobs are off once the import day closes.
+The legacy app retires after the rollback window of one day, with no read-only period.
+Its error reports are saved beside the final export, which does not hold them.
 Then the artifact is deleted with its database.
