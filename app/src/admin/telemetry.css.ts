@@ -7,7 +7,7 @@ const wide = '(min-width: 1024px)';
 const barHeight = '14px';
 const barCorner = '4px';
 const segmentGap = '2px';
-const figuresWidth = '7rem';
+const figuresWidth = '8rem';
 
 const labelType = {
   fontFamily: vars.type.label.fontFamily,
