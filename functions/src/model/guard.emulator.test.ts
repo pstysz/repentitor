@@ -509,6 +509,13 @@ describe('firestoreGuard on the emulator', () => {
       expect((await platform())?.current).toMatchObject({ month: '2026-12', signUps: { '2026-12-01': 1 } });
     });
 
+    test('a roll over a skipped month writes a valid document for it', async () => {
+      await db.doc(platformUsagePath()).set(platformDoc({ month: '2026-10', signUps: { '2026-11-30': 3 } }));
+      clock = DECEMBER;
+      await guard().reserve(single('call-1', 0.25));
+      expect(await read(platformUsageMonthPath('2026-11'))).toEqual({ cost: 0, signUps: { '2026-11-30': 3 } });
+    });
+
     test('a settle after the month end does the same', async () => {
       await db.doc(usagePath(UID)).set(learnerDoc());
       await db.doc(platformUsagePath()).set(platformDoc({ cost: 1, signUps: { '2026-11-30': 3, '2026-12-01': 1 } }));

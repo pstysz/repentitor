@@ -3,8 +3,10 @@ import { platformUsageMonthPath, platformUsagePath, usageMonthPath, usagePath } 
 import type { Limits } from '@repentitor/core/store/platform-config';
 import {
   closeSignUps,
+  utcDay as dayKey,
   type LearnerUsage,
   learnerUsageSchema,
+  utcMonth as monthKey,
   newPlatformUsage,
   type PlatformUsage,
   platformUsageSchema,
@@ -22,8 +24,6 @@ type GuardLimit = 'day' | 'month' | 'weekOne' | 'importPool' | 'learnerShare' | 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 
-const dayKey = (now: number): string => new Date(now).toISOString().slice(0, 10);
-const monthKey = (now: number): string => new Date(now).toISOString().slice(0, 7);
 const minuteOf = (now: number): number => Math.floor(now / MINUTE_MS);
 const total = (values: readonly { maxCost: number }[]): number => values.reduce((sum, value) => sum + value.maxCost, 0);
 const refusal = (limit: GuardLimit, remaining: number): Refusal => ({ ok: false, remaining: Math.max(0, remaining), limit });
@@ -39,6 +39,9 @@ const rollPool = (current: Current, day: string): NonNullable<Current['importPoo
   current.importPool = rolled;
   return rolled;
 };
+
+const earlierMonthFields = (earlierMonth: string, currentMonth: string, signUps: Record<string, number>) =>
+  earlierMonth > currentMonth ? { cost: 0, signUps } : { signUps };
 
 const authCreationTime = async (uid: string): Promise<number> => Date.parse((await getAuth().getUser(uid)).metadata.creationTime);
 
@@ -140,7 +143,9 @@ export const firestoreGuard = ({
       },
       { merge: true },
     );
-    for (const [earlierMonth, days] of Object.entries(earlier)) tx.set(db.doc(closedPath(earlierMonth)), { signUps: days }, { merge: true });
+    for (const [earlierMonth, days] of Object.entries(earlier)) {
+      tx.set(db.doc(closedPath(earlierMonth)), earlierMonthFields(earlierMonth, current.month, days), { merge: true });
+    }
     current.month = month;
     current.cost = 0;
     delete current.adminCost;
