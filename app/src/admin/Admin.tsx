@@ -11,6 +11,7 @@ import { AuditLog } from './AuditLog.tsx';
 import * as styles from './admin.css.ts';
 import { Controls } from './Controls.tsx';
 import { ReportQueue } from './ReportQueue.tsx';
+import { Statistics } from './Statistics.tsx';
 
 const TABS = ['statistics', 'telemetry', 'health', 'reports', 'accounts', 'controls', 'audit'] as const;
 
@@ -55,6 +56,8 @@ export function Admin(): JSX.Element {
               <Controls />
             ) : tab === 'reports' ? (
               <ReportQueue />
+            ) : tab === 'statistics' ? (
+              <Statistics />
             ) : (
               <Notice tone="info" title={t('comingLater.title')} />
             )}

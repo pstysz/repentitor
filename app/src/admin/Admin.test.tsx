@@ -56,11 +56,19 @@ test('the Reports tab shows its section', async () => {
   expect(screen.queryByText('Coming later')).toBeNull();
 });
 
-test.each(TABS.slice(0, 5).filter((name) => name !== 'Reports'))('the %s tab shows the coming later notice', async (name) => {
+test.each(TABS.slice(1, 5).filter((name) => name !== 'Reports'))('the %s tab shows the coming later notice', async (name) => {
   await open();
   await userEvent.click(screen.getByRole('tab', { name }));
   expect(screen.getByRole('tab', { name }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByText('Coming later')).toBeDefined();
+  expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+});
+
+test('the Statistics tab shows its section and no coming later notice', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Statistics' }));
+  expect(await screen.findByRole('heading', { name: 'Months' })).toBeDefined();
+  expect(screen.queryByText('Coming later')).toBeNull();
   expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
 });
 

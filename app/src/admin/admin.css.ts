@@ -342,3 +342,35 @@ export const outcome = style({
 });
 
 export const noteInput = style({ minHeight: '112px', paddingBlock: vars.space['space-3'], resize: 'vertical' });
+
+const monthColumns = 'repeat(3, minmax(0, 1fr))';
+
+export const charts = style({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  columnGap: vars.space['space-5'],
+  '@media': {
+    [wide]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+  },
+});
+
+export const monthHead = style([head, { '@media': { [wide]: { gridTemplateColumns: monthColumns } } }]);
+
+export const monthRow = style([row, { '@media': { [wide]: { gridTemplateColumns: monthColumns, alignItems: 'baseline' } } }]);
+
+export const figures = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  columnGap: vars.space['space-3'],
+  color: vars.color['ink-3'],
+  ...small,
+  '@media': {
+    [wide]: { display: 'contents', color: vars.color.ink },
+  },
+});
+
+export const figureLabel = style({
+  '@media': {
+    [wide]: { position: 'absolute', width: '1px', height: '1px', margin: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' },
+  },
+});
