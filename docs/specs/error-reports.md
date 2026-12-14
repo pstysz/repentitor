@@ -127,25 +127,15 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 ## Admin script
 
-Until the admin panel exists in the "Platform" stage, the admin handles the queue with `tools/reports.ts`.
-It authenticates with `gcloud auth application-default login`.
+The admin panel of the "Platform" stage handles the queue, per [Queue actions](platform.md#queue-actions).
+These rules of the issue text hold for it.
 
-| Command | Does |
-|---|---|
-| `list` | prints each `needs-code` mirror in full, with the comment and the diagnosis |
-| `approve <uid> <reportId>` | creates the GitHub issue, then sets status `issued` and `resolution.issue` |
-| `reject <uid> <reportId> [--note <text>]` | sets status `rejected`, with the admin note if given |
-
-- `approve` and `reject` refuse a report in another status than `needs-code`.
-- `approve` runs `gh issue create` with the label `bug` under the operator's own `gh` login.
 - The issue title and body follow `.github/ISSUE_TEMPLATE/bug.md`. They hold only the lesson id, the entry id, the item kind or exercise type and the `reason`, per [Error reports](../architecture.md#error-reports).
 - A report on an own word gives "own word" and the `reason`, with no id.
 - `REPORT_REASONS` in `packages/core/src/store/report.ts` holds the reasons of the [Report form](app-complete.md#report-form). The PR adds it when the Report form has not.
 - The rules accept any `reason` string, so a value outside `REPORT_REASONS` goes into the issue as `other`.
-- The script reads the item kind or exercise type from the lesson entry. The report's `kind` and `snapshot` are learner text and never reach the issue. When the entry is gone, the issue names no kind or type.
+- The issue builder reads the item kind or exercise type from the lesson entry. The report's `kind` and `snapshot` are learner text and never reach the issue. When the entry is gone, the issue names no kind or type.
 - It never holds the comment, the answer, the snapshot, the diagnosis, the uid or the report id, per the logging rule of [ADR 0011](../adr/0011-privacy-and-data-rights.md#other-rules).
-- When the issue exists and the report write fails, the script prints the issue URL. `approve --issue <n>` records that issue without a second one.
-- The admin panel holds no GitHub credential, per [Queue actions](platform.md#queue-actions).
 
 ## Report list
 
@@ -184,7 +174,7 @@ Emulator tests prove Report lifecycle:
 - A report that is not final gets its mirror. A later status change updates it.
 - The same event delivered twice, and an old event delivered after a newer one, release the report once and leave no mirror of a final report.
 
-Emulator tests with a stubbed model client prove the patch, the retry and the script:
+Emulator tests with a stubbed model client prove the patch and the retry:
 - A content report becomes `fixed`. The lesson holds the change and a new `updatedAt`, `openReports` drops by 1, `answeredReports` grows by 1 and the mirror is gone.
 - A `needs-code` answer keeps the mirror and `openReports`. A `no-change` answer gives `rejected`.
 - A missing target gives `rejected` with `missing` and starts no model call.

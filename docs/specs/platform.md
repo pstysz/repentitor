@@ -314,7 +314,6 @@ The admin panel lists reports in two views. Neither scans a learner collection, 
 - `rejectReport {uid, reportId, note?}` sets status `rejected` with the admin note.
 - Both actions refuse a report in another status than `needs-code`. The audit entry holds no note.
 - No function holds a GitHub credential. The PR answers the credential row of [Risks and open questions](../architecture.md#risks-and-open-questions) and the issue function of [Functions](../architecture.md#functions).
-- A cleanup issue removes `tools/reports.ts` after this section ships.
 
 ## Accounts
 
