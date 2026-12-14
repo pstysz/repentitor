@@ -64,6 +64,11 @@ A merge needs no owner approval. Owner questions follow [Owner questions](../sta
 2. `git rev-parse HEAD`, `git rev-parse origin/<branch>` and the reviewed head print one SHA. `git status --porcelain` prints nothing. A mismatch gets one verify round from the reviewed head to `HEAD`, the gate, a push and [Checks](#checks).
 3. `gh pr merge <PR> --squash --match-head-commit <reviewed head>`. Never add `--delete-branch`. A refusal for a new conflict runs [Conflict](#conflict). Never push to a merged branch.
 4. `flow phase <issue> merged`. Then `gh pr comment <PR> --body "Merged by the flow at <sha>: checks green, review record above."`
+5. `gh pr view <PR> --json mergeCommit` gives the full `<merge sha>`. `gh run list --commit <merge sha> --json databaseId,workflowName,status,conclusion` lists its runs on `<base ref>`. Run `gh run watch <id> --exit-status` for each unfinished run in turn, as a background Bash with `run_in_background: true`. End the turn with no text. When none is unfinished, list again, because a finished run can start a new one. The step ends when a list shows no unfinished run and no new run.
+6. The conclusion of each run decides:
+   - `success` or `skipped`: it passes,
+   - `cancelled`: `gh run rerun <id>`, then the watch again. A second `cancelled` of one run is the stuck case,
+   - any other, such as `failure`: the `main` red case of [Cleanup](#cleanup) step 4, with `<merge sha>` as `<sha>`. Cleanup still runs.
 
 ## Cleanup
 
@@ -77,7 +82,9 @@ Steps 2 to 4 run with `dangerouslyDisableSandbox: true`.
    - `locked main done`: when `flow paused -` prints `allows #<n>`, run `flow unpause`.
    - exit 10 or 11, or `lock main held by ...`: the stuck case.
    - any other `locked main failed`: `main` is red. When `flow paused -` exits 0, run `flow pause "main red at <sha> after #<PR>"` and open the fix issue with the priority label of the config. Its Done when follows [Machine load](../start-issue/SKILL.md#machine-load). It reverts the PR unless the failure names a fix of up to about 20 lines. Then `flow allow <fix issue>`. When a pause exists already, `flow note red-main-again <issue> "main red at <sha> after #<PR>"`. When the paused line holds `allows #<issue>` for the merged issue itself, the fix did not help. The pause stays and this is the stuck case.
-5. `flow release <issue>`. End the turn with one line: the PR URL and `merged`.
+5. `flow release <issue>`. End the turn with one line: the PR URL and `merged`. After a merge, add one line for each deploy target that the project instructions name. A fresh run list of `<merge sha>` and `gh run view <id> --json jobs` decide it per job:
+   - the target's job concluded `success`: the target holds the change. The line names the passed run and the live version check when the project names one,
+   - the job was skipped or has no run: the target does not hold the change. The line says why, such as a release that has not happened yet.
 
 ## Judge
 
