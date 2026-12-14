@@ -1,10 +1,11 @@
-import type { RecordIssueInput, RejectReportInput } from '@repentitor/core/platform/admin-actions';
+import type { AccountRow, RecordIssueInput, RejectReportInput, UnlinkSourceInput } from '@repentitor/core/platform/admin-actions';
 import type { StatisticsInput, StatisticsWindow } from '@repentitor/core/platform/stats';
 import type { AuditEntry } from '@repentitor/core/store/audit-log';
 import type { PlatformDay } from '@repentitor/core/store/platform-day';
 import type { RegistrationRefusal } from '@repentitor/core/store/registration';
 import type { Report } from '@repentitor/core/store/report';
 import type { ServiceState } from '../service/ServiceState.tsx';
+import type { Source } from '../sync/source.ts';
 
 declare const cursorBrand: unique symbol;
 
@@ -47,4 +48,9 @@ export type AdminPort = {
   recordIssue: (input: RecordIssueInput) => Promise<void>;
   rejectReport: (input: RejectReportInput) => Promise<void>;
   statistics: (window: StatisticsWindow) => Promise<Omit<StatisticsInput, 'window'>>;
+  listAccounts: () => Promise<AccountRow[]>;
+  accountSources: (uid: string, ids: readonly string[]) => Promise<Source[]>;
+  blockAccount: (uid: string) => Promise<void>;
+  unblockAccount: (uid: string) => Promise<void>;
+  unlinkSource: (input: UnlinkSourceInput) => Promise<void>;
 };

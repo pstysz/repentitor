@@ -18,7 +18,7 @@ export type ModelCallLine = {
   result: 'ok' | FailureClass;
 };
 
-export type RejectReason = 'day' | 'month' | 'weekOne' | 'learnerShare' | 'burst' | 'maintenance' | 'hardStop';
+export type RejectReason = 'blocked' | 'day' | 'month' | 'weekOne' | 'learnerShare' | 'burst' | 'maintenance' | 'hardStop';
 
 export type ModelCallRejectedLine = { uid: string; taskClass: TaskClass; reason: RejectReason };
 

@@ -339,7 +339,6 @@ The account list comes from Firebase Auth through an admin function, per [Admin 
 - The reminder function keeps sending to a blocked account until its devices fail. The push carries no data.
 - `unlinkSource` needs the Doc link callable of #412.
 - When `unlinkSource` deletes a source with `sync.deferredAt`, it lowers `waiting` of [First import pool](#first-import-pool) by 1.
-- When #414 ships pending links, the Accounts tab lists them with approve and reject actions. #428 then removes the script.
 
 ## Limit override
 

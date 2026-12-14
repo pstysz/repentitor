@@ -11,6 +11,7 @@ import {
   platformUsageMonthPath,
   platformUsagePath,
   reportPath,
+  sourcePath,
 } from '@repentitor/core/store/paths';
 import { utcDay, utcMonth } from '@repentitor/core/store/usage';
 import { type DocumentData, doc, type Firestore, setDoc, Timestamp } from 'firebase/firestore';
@@ -367,6 +368,28 @@ describe('accountReports', () => {
   it('is refused without the admin claim', async () => {
     await seedAt(learnerPath('u2'), { reportSeq: 1 });
     await assertFails(portOf(learnerDb()).accountReports('u2'));
+  });
+});
+
+describe('accountSources', () => {
+  const FIRST = 'a'.repeat(64);
+  const SECOND = 'b'.repeat(64);
+  const MISSING = 'c'.repeat(64);
+
+  it('reads each source of the account by path and skips a missing one', async () => {
+    await seedAt(sourcePath(UID, FIRST), { docId: 'doc-1', sync: { title: 'Notes', result: 'ok', failedRuns: 0 } });
+    await seedAt(sourcePath(UID, SECOND), { docId: 'doc-2', sync: { paused: true } });
+
+    const sources = await portOf(adminDb()).accountSources(UID, [FIRST, MISSING, SECOND]);
+
+    expect(sources.map(({ id }) => id)).toEqual([FIRST, SECOND]);
+    expect(sources[0]).toMatchObject({ title: 'Notes', result: 'ok' });
+    expect(sources[1]).toMatchObject({ paused: true });
+  });
+
+  it('is refused for a learner who reads the source of another account', async () => {
+    await seedAt(sourcePath('u2', FIRST), { docId: 'doc-1', sync: {} });
+    await assertFails(portOf(learnerDb()).accountSources('u2', [FIRST]));
   });
 });
 

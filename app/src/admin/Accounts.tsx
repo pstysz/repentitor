@@ -1,0 +1,171 @@
+import type { AccountRow } from '@repentitor/core/platform/admin-actions';
+import { type JSX, type RefObject, useEffect, useRef, useState } from 'react';
+import { Loading } from '../auth/auth.tsx';
+import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
+import { useTimeZone } from '../learner/LearnerData.tsx';
+import { formatRemovalDate } from '../lessons/lessons.ts';
+import { useOnline } from '../model/ModelCalls.tsx';
+import { BanIcon, ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
+import { formatRunTime } from '../sync/source.ts';
+import { hidden } from '../training/session.css.ts';
+import * as form from '../views/form.css.ts';
+import * as library from '../views/library.css.ts';
+import * as reports from '../views/reports.css.ts';
+import { AccountView, useUsd } from './AccountView.tsx';
+import { useAdminPort } from './AdminData.tsx';
+import * as styles from './accounts.css.ts';
+import * as admin from './admin.css.ts';
+
+type Rows = AccountRow[] | 'failed' | null;
+
+const COLUMNS = ['account', 'status', 'created', 'lastSignIn', 'cost', 'requests'] as const;
+
+function useAccountRows(): { rows: Rows; reload: () => void } {
+  const port = useAdminPort();
+  const online = useOnline();
+  const [loaded, setLoaded] = useState<Rows>(null);
+  const [version, setVersion] = useState(0);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new version reads the list again
+  useEffect(() => {
+    if (port === undefined || !online) return undefined;
+    let live = true;
+    port.listAccounts().then(
+      (rows) => {
+        if (live) setLoaded(rows);
+      },
+      () => {
+        if (live) setLoaded('failed');
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [port, online, version]);
+
+  return { rows: port === undefined ? 'failed' : loaded, reload: () => setVersion((current) => current + 1) };
+}
+
+function Item({
+  account,
+  onSelect,
+  focusRef,
+}: {
+  account: AccountRow;
+  onSelect: (uid: string) => void;
+  focusRef: RefObject<HTMLButtonElement | null> | undefined;
+}): JSX.Element {
+  const t = useT();
+  const language = useLanguage();
+  const timeZone = useTimeZone();
+  const usd = useUsd();
+  const created = formatRemovalDate(account.createdAt, timeZone, language);
+  const lastSignIn = account.lastSignInAt === undefined ? t('admin.accounts.noSignIn') : formatRunTime(account.lastSignInAt, language, timeZone);
+  const cost = usd.format(account.monthCost);
+  return (
+    <li className={admin.item}>
+      <button type="button" ref={focusRef} className={styles.button} onClick={() => onSelect(account.uid)}>
+        <span className={admin.itemText}>
+          <span className={`${library.title} ${admin.column.target}`}>{account.email ?? account.uid}</span>
+          {account.blocked && (
+            <span className={`${reports.chips} ${admin.column.status}`}>
+              <span className={styles.blocked}>
+                <BanIcon />
+                {t('admin.accounts.state.blocked')}
+              </span>
+            </span>
+          )}
+          <span className={admin.phoneDate}>{t('admin.accounts.created', { date: created })}</span>
+          <span className={styles.created}>
+            <span className={hidden}>{t('admin.accounts.col.created')} </span>
+            {created}
+          </span>
+          <span className={admin.phoneDate}>
+            {account.lastSignInAt === undefined ? lastSignIn : t('admin.accounts.lastSignIn', { time: lastSignIn })}
+          </span>
+          <span className={styles.lastSignIn}>
+            <span className={hidden}>{t('admin.accounts.col.lastSignIn')} </span>
+            {lastSignIn}
+          </span>
+          <span className={admin.phoneDate}>{t('admin.accounts.cost', { cost })}</span>
+          <span className={styles.cost}>
+            <span className={hidden}>{t('admin.accounts.col.cost')} </span>
+            {cost}
+          </span>
+          <span className={admin.phoneDate}>{t('admin.accounts.requests', { count: account.dayRequests })}</span>
+          <span className={styles.requests}>
+            <span className={hidden}>{t('admin.accounts.col.requests')} </span>
+            {account.dayRequests}
+          </span>
+        </span>
+        <span className={`${library.chevron} ${styles.chevron}`}>
+          <ChevronIcon />
+        </span>
+      </button>
+    </li>
+  );
+}
+
+export function Accounts(): JSX.Element | null {
+  const t = useT();
+  const online = useOnline();
+  const { rows, reload } = useAccountRows();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [returned, setReturned] = useState<string | null>(null);
+  const returnTarget = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (returned === null) return undefined;
+    returnTarget.current?.focus();
+    setReturned(null);
+    return undefined;
+  }, [returned]);
+
+  if (rows === 'failed') {
+    return (
+      <div role="status">
+        <p className={form.status}>
+          <span className={form.statusIcon}>
+            <OfflineIcon />
+          </span>
+          {t('admin.accounts.failed')}
+        </p>
+      </div>
+    );
+  }
+  if (rows === null) return online ? <Loading /> : null;
+  const account = rows.find((each) => each.uid === selected);
+  if (account !== undefined) {
+    return (
+      <AccountView
+        account={account}
+        onBack={() => {
+          setReturned(account.uid);
+          setSelected(null);
+        }}
+        onChanged={reload}
+      />
+    );
+  }
+  if (rows.length === 0) {
+    return (
+      <p role="status" className={library.empty}>
+        {t('admin.accounts.empty')}
+      </p>
+    );
+  }
+  return (
+    <>
+      <div className={styles.head} aria-hidden="true">
+        {COLUMNS.map((column) => (
+          <span key={column}>{t(`admin.accounts.col.${column}`)}</span>
+        ))}
+      </div>
+      <ul className={admin.reportList}>
+        {rows.map((each) => (
+          <Item key={each.uid} account={each} onSelect={setSelected} focusRef={each.uid === returned ? returnTarget : undefined} />
+        ))}
+      </ul>
+    </>
+  );
+}

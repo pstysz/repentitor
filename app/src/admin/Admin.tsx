@@ -7,6 +7,7 @@ import { OfflineIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import * as form from '../views/form.css.ts';
 import * as lesson from '../views/lesson.css.ts';
+import { Accounts } from './Accounts.tsx';
 import { AuditLog } from './AuditLog.tsx';
 import * as styles from './admin.css.ts';
 import { Controls } from './Controls.tsx';
@@ -25,6 +26,7 @@ function TabContent({ tab }: { tab: Tab }): JSX.Element {
   if (tab === 'controls') return <Controls />;
   if (tab === 'reports') return <ReportQueue />;
   if (tab === 'statistics') return <Statistics />;
+  if (tab === 'accounts') return <Accounts />;
   return <Notice tone="info" title={t('comingLater.title')} />;
 }
 

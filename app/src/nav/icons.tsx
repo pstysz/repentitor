@@ -132,6 +132,15 @@ export function BadIcon(): JSX.Element {
   );
 }
 
+export function BanIcon(): JSX.Element {
+  return (
+    <Icon size={16}>
+      <circle cx="12" cy="12" r="9" strokeWidth="3" />
+      <path d="M5.6 5.6l12.8 12.8" strokeWidth="3" />
+    </Icon>
+  );
+}
+
 export function OfflineIcon(): JSX.Element {
   return (
     <Icon>

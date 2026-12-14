@@ -55,7 +55,7 @@ Neither check needs a lookup read.
 | `reports/r{reportSeq}` | `key`, `lessonId` or `pageId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution`, `handling` | all but `claudeVerdict`, `resolution` and `handling` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses). The function fields follow [Function fields](error-reports.md#function-fields) |
 | `docLinks/{sha256(docId)}` | `uid`, `sourceId`, `createdAt` | none | |
 | `grants/{uid}` | `token` ciphertext, `createdAt`, per [Doc grant](claude-integration.md#doc-grant) | none | |
-| `usage/{uid}` | limit override, the end of week one, a `current` block for the month and the day, open cost reservations | none | |
+| `usage/{uid}` | limit override, `blocked`, the end of week one, a `current` block for the month and the day, open cost reservations | none | `blocked` follows [Accounts](platform.md#accounts) |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
 | `platform/config` | `serviceState`, switches, limits, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
 | `platform/usage` | a global `current` block: learner cost, admin cost, open reservations of learner calls, the import pool `day`, `cost` and `waiting`, `pool` on a first import reservation, sign-ups, hourly buckets of cost, admin cost, requests and failures | none | |

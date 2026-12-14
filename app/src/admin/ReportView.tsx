@@ -201,7 +201,7 @@ function RecordStep({
 
 type DialogProps = { report: AdminReport; open: boolean; onClose: () => void; onDone: () => void };
 
-function useRun(onClose: () => void): {
+export function useRun(onClose: () => void): {
   busy: boolean;
   failure: string | undefined;
   dismiss: () => void;

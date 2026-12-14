@@ -2,7 +2,16 @@ import { describe, expect, test } from 'vitest';
 import { ACTION_NAME } from '../store/audit-log.ts';
 import { SERVICE_STATES } from '../store/platform-config.ts';
 import { REPORT_TEXT_MAX } from '../store/report.ts';
-import { ADMIN_ACTIONS, recordIssueInput, rejectReportInput, setServiceStateInput } from './admin-actions.ts';
+import {
+  ADMIN_ACTIONS,
+  accountInput,
+  accountRowSchema,
+  listAccountsResult,
+  recordIssueInput,
+  rejectReportInput,
+  setServiceStateInput,
+  unlinkSourceInput,
+} from './admin-actions.ts';
 
 describe('ADMIN_ACTIONS', () => {
   test('holds unique names', () => {
@@ -13,8 +22,16 @@ describe('ADMIN_ACTIONS', () => {
     expect(name).toMatch(ACTION_NAME);
   });
 
-  test('holds the report, registration and service state actions', () => {
-    expect(ADMIN_ACTIONS).toStrictEqual(['recordIssue', 'rejectReport', 'setRegistration', 'setServiceState']);
+  test('holds the report, registration, service state, account and source actions', () => {
+    expect(ADMIN_ACTIONS).toStrictEqual([
+      'recordIssue',
+      'rejectReport',
+      'setRegistration',
+      'setServiceState',
+      'blockAccount',
+      'unblockAccount',
+      'unlinkSource',
+    ]);
   });
 });
 
@@ -37,6 +54,68 @@ describe('setServiceStateInput', () => {
 
   test.each([[null], ['normal'], [['normal']], [undefined]])('rejects the non-object %j', (input) => {
     expect(setServiceStateInput.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('accountInput', () => {
+  test('accepts a uid', () => {
+    expect(accountInput.parse({ uid: 'u1' })).toStrictEqual({ uid: 'u1' });
+  });
+
+  test.each([
+    ['an extra key', { uid: 'u1', sourceId: 'x' }],
+    ['a uid with a slash', { uid: 'a/b' }],
+    ['no uid', {}],
+  ])('refuses %s', (_name, input) => {
+    expect(accountInput.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('unlinkSourceInput', () => {
+  const valid = { uid: 'u1', sourceId: 'a'.repeat(64) };
+
+  test('accepts a uid and a source id', () => {
+    expect(unlinkSourceInput.parse(valid)).toStrictEqual(valid);
+  });
+
+  test.each([
+    ['an extra key', { ...valid, force: true }],
+    ['a short source id', { ...valid, sourceId: 'a'.repeat(63) }],
+    ['an upper case source id', { ...valid, sourceId: 'A'.repeat(64) }],
+    ['a missing source id', { uid: 'u1' }],
+  ])('refuses %s', (_name, input) => {
+    expect(unlinkSourceInput.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('accountRowSchema', () => {
+  const row = {
+    uid: 'u1',
+    email: 'a@example.com',
+    createdAt: 1_767_225_600_000,
+    lastSignInAt: 1_767_300_000_000,
+    blocked: false,
+    monthCost: 1.25,
+    dayRequests: 3,
+    sourceIds: ['a'.repeat(64)],
+  };
+
+  test('accepts a full row', () => {
+    expect(accountRowSchema.parse(row)).toStrictEqual(row);
+  });
+
+  test('accepts a row without email and last sign-in', () => {
+    const { email: _email, lastSignInAt: _last, ...rest } = row;
+    expect(accountRowSchema.parse(rest)).toStrictEqual(rest);
+  });
+
+  test('refuses a row with an extra key', () => {
+    expect(accountRowSchema.safeParse({ ...row, extra: 1 }).success).toBe(false);
+  });
+
+  test('listAccountsResult holds rows', () => {
+    expect(listAccountsResult.parse({ accounts: [row] })).toStrictEqual({ accounts: [row] });
+    expect(listAccountsResult.safeParse({ accounts: [row], extra: 1 }).success).toBe(false);
   });
 });
 
