@@ -443,7 +443,7 @@ The app serves its fonts from its own origin, not from a font CDN. It loads Arch
 - **Label** (700, 1rem): field labels and in-view tab labels. Meta lines use 1rem at 500 in `ink-3`.
 - **Small** (700, 0.875rem): station labels, chips, tab bar labels, badges and chart labels.
 
-**The One Prompt Size Rule.** Every prompt uses the shared prompt size. A prompt never shrinks to fit. A long prompt scrolls inside its fixed block, with a fade at the edge that has more text.
+**The One Prompt Size Rule.** Every prompt uses the shared prompt size. A prompt never shrinks to fit. A long prompt wraps at the shared size and the card grows to hold it. No part of it is cut or faded.
 
 ## Layout
 
@@ -467,6 +467,12 @@ Layout is mobile first from 375 px. Content sits in one column of at most 640 px
 - From 1024 px, labels that are icon-only below it show their text.
 
 Navigation has five tabs: Training, Review, Library, Progress and Profile. A tab badge is navigation, not content. It hides on its own destination. A training session hides the tab bar and the rail at every width. The band with End is the only way out.
+
+### Viewport
+
+The page and the body never scroll. The app root is the one scroll container. It starts below the top safe-area inset. The band stays at its top while the content below it scrolls. The page keeps the default iOS status bar style. The translucent style lets iOS 26 blur the band text under the status bar. The strip under the status bar takes the plate of the current band, or `bg` on a screen without a band. The body stays `bg`. While the on-screen keyboard is open, the app root takes the top and the height of the visible area. Below 1024 px the tab bar hides while the keyboard is open. The focused field scrolls into view above the keyboard.
+
+A change to the phone layout merges only with iOS Simulator screenshots of an iPhone Home Screen app with the keyboard open.
 
 ## Elevation & Depth
 
@@ -495,7 +501,7 @@ Corners are small and square-shouldered. Controls use 4 px. Containers use 8 px.
 
 ### Line band
 
-The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 48 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. On a screen with safe-area insets the band grows by the top inset and its plate fills the status bar area.
+The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 48 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. The band starts below the top safe-area inset. Its plate fills the status bar area, per [Viewport](#viewport). While the reload notice shows above it, the band stays sticky and the notice scrolls away.
 
 ### Roundel
 
@@ -519,7 +525,7 @@ The summary tally holds "Passed" with the count of green marks and "Again" with 
 
 ### Card stage
 
-The prompt block has one fixed height on every card type: four lines of the prompt size below 1024 px, three lines of the wide size from 1024 px. The answer field sits directly below it, so the answer never moves. A gap in the prompt is a 3 px underline in the line colour. A lesson item card shows its native sentence inside the prompt block, above the prompt, at 0.875rem in `ink-2`. A gap exercise card shows a cue there in the same style. It is the native text of its linked vocabulary item after the lead "Fill the gap with the correct form:", or the `prompt` field of the exercise without the lead. Any other exercise card shows no cue there. A choice card puts its options in the answer position, in two columns for a pair. A tap on an option answers it.
+The prompt block takes the height of its content. The answer field sits directly below it. A gap in the prompt is a 3 px underline in the line colour. A lesson item card shows its native sentence inside the prompt block, above the prompt, at 0.875rem in `ink-2`. A gap exercise card shows a cue there in the same style. It is the native text of its linked vocabulary item after the lead "Fill the gap with the correct form:", or the `prompt` field of the exercise without the lead. Any other exercise card shows no cue there. A choice card puts its options in the answer position, in two columns for a pair. A tap on an option answers it.
 
 Before the answer, the action row holds Skip (plain), Hint (outlined secondary) and Check (primary). A choice card has Skip only, and only before the answer.
 
@@ -633,7 +639,7 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 - **Safe area**: the tab bar pads its bottom by the bottom inset. Each side pads by its side inset, or by the bottom inset up to 12 px when that is larger.
 - **Rail**: from 1024 px, 72 px tabs with 8 px corners on `surface`.
 - **Badge and dot**: a count badge in `badge` or a 10 px ink dot sits on the pill. The Profile tab carries the dot while a report has an answer the device has not seen. The dot also shows while Profile is the active tab. Only the count badge hides on its own destination.
-- **In-view tabs**: a scrolling row with a 3 px `ink` underline on the selected tab and a count pill. The row stays one scrolling row. It fades at an edge that has more tabs, as the long prompt fade. On a phone only 2 of the 4 lesson tabs fit.
+- **In-view tabs**: a scrolling row with a 3 px `ink` underline on the selected tab and a count pill. The row stays one scrolling row. It fades at an edge that has more tabs. On a phone only 2 of the 4 lesson tabs fit.
 
 ### List rows and lesson card
 
@@ -835,7 +841,7 @@ Only Held and Failed tint.
 
 ### Diagnostics view
 
-A subview. The band holds Back to Profile and the title "Diagnostics". A list with a top rule follows, with one row per value. Each row holds the name and the value on one line, with a bottom hairline. The rows are compact, not 72 px list rows, so the list fits one phone screen. A name that matches a browser API keeps that name, such as "safe-area-inset-top" or "innerWidth". The rows "Band" and "Tab bar" show a box, such as "x 0, y 0, 402 × 103". A value the browser does not give reads "Not available".
+A subview. The band holds Back to Profile and the title "Diagnostics". A list with a top rule follows, with one row per value. Each row holds the name and the value on one line, with a bottom hairline. The rows are compact, not 72 px list rows, so the list fits one phone screen. A name that matches a browser API keeps that name, such as "safe-area-inset-top" or "innerWidth". The rows "Band" and "Tab bar" show a box, such as "x 0, y 62, 402 × 48". A value the browser does not give reads "Not available".
 
 ### Legal links
 
@@ -1019,8 +1025,8 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 
 ### Do:
 - **Do** keep one primary action per screen. A dialog may hold its own primary.
-- **Do** keep the prompt block and the answer field at the same position on every card type.
-- **Do** let a long prompt scroll inside its block at the shared prompt size.
+- **Do** keep the answer field directly below the prompt block on every card type.
+- **Do** let a long prompt wrap at the shared prompt size.
 - **Do** use the `-plate` tokens for any filled surface in a line or verdict colour.
 - **Do** keep every control at least 44 px high.
 - **Do** keep the position label as the only count on a training card.
@@ -1041,7 +1047,7 @@ Bars fill with `chart-3` with 4 px top corners on a 2 px `ink` baseline. Values 
 - **Don't** use a cream or tinted ground. The ground is white in light and deep navy in dark.
 - **Don't** add a theme toggle. The theme follows the system setting.
 - **Don't** hide part of a prompt, cover it, or shrink it below the shared prompt size.
-- **Don't** move the answer field between card types.
+- **Don't** move the answer field away from its place directly below the prompt block.
 - **Don't** use translations amber outside `translate` cards, and don't let warn orange drift toward it.
 - **Don't** load fonts from a font CDN.
 - **Don't** write "hard" in the UI for a hard entry. Its UI label is "Tricky".

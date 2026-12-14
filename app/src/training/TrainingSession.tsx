@@ -370,13 +370,10 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
         <VerdictStatus outcome={answered?.outcome} state={entry} />
         <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
         <div className={styles.stage} data-line={line}>
-          <div className={styles.promptFrame}>
-            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard scrolls the prompt block only once it can take focus */}
-            <div className={styles.promptBlock} tabIndex={0}>
-              {isGenerated(card) && <p className={`${styles.hintRow} ${styles.hintLabel}`}>{t('session.generated')}</p>}
-              <Cue card={card} native={native} />
-              <Prompt text={card.prompt} lang={promptLang(card, native)} />
-            </div>
+          <div className={styles.promptBlock}>
+            {isGenerated(card) && <p className={`${styles.hintRow} ${styles.hintLabel}`}>{t('session.generated')}</p>}
+            <Cue card={card} native={native} />
+            <Prompt text={card.prompt} lang={promptLang(card, native)} />
           </div>
           {card.options === null ? (
             <TypedField

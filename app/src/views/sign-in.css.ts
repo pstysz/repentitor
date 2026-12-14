@@ -19,7 +19,7 @@ export const page = style({
   display: 'grid',
   alignContent: 'center',
   justifyItems: 'center',
-  minHeight: '100dvh',
+  minHeight: '100%',
   boxSizing: 'border-box',
   paddingBlock: vars.space['space-9'],
 });

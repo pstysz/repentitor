@@ -86,6 +86,31 @@ test('the build hides the reCAPTCHA badge', () => {
   expect(css).toMatch(/\.grecaptcha-badge\s*\{\s*visibility:\s*hidden/);
 });
 
+test('the band plate never paints the body', () => {
+  const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
+  expect(css).not.toMatch(/body:has\([^{]*\)\s*\{/);
+});
+
+test('the band plate paints only the strip under the status bar', () => {
+  const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
+  const strips = [...css.matchAll(/body:has\([^{]*\)::?before\s*\{([^}]*)\}/g)].map((match) => match[1] ?? '');
+  expect(strips.length).toBeGreaterThan(0);
+  const strip = strips.join(';');
+  expect(strip).toMatch(/position:\s*fixed/);
+  expect(strip).toMatch(/top:\s*var\(--app-top,\s*0(px)?\)/);
+  expect(strip).toMatch(/height:\s*env\(safe-area-inset-top,\s*0(px)?\)/);
+  expect(strip).toMatch(/pointer-events:\s*none/);
+});
+
+test('the bottom tab bar paints above the scrolled content', () => {
+  const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
+  const bars = [...css.matchAll(/\{([^{}]*)\}/g)]
+    .map((match) => match[1] ?? '')
+    .filter((rule) => /position:\s*sticky/.test(rule) && /bottom:\s*0/.test(rule));
+  expect(bars.length).toBeGreaterThan(0);
+  for (const bar of bars) expect(bar).toMatch(/z-index:\s*[1-9]/);
+});
+
 test('the build writes the root package version into the app-version meta', () => {
   const html = assetSource(output, 'index.html');
   expect(html).toContain(`<meta name="app-version" content="${version}">`);
@@ -96,8 +121,8 @@ test('the viewport meta lays the page out to the full screen', () => {
   expect(assetSource(output, 'index.html')).toContain('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"');
 });
 
-test('the page lets iOS draw the page under the status bar', () => {
-  expect(assetSource(output, 'index.html')).toContain('<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">');
+test('the page keeps the default iOS status bar style', () => {
+  expect(assetSource(output, 'index.html')).not.toContain('apple-mobile-web-app-status-bar-style');
 });
 
 test('the page holds the loading placeholder before any script runs', () => {

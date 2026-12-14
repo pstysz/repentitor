@@ -19,6 +19,7 @@ import { ErrorBoundary, ErrorNotice } from './errors/ErrorBoundary.tsx';
 import { installErrorReporting } from './errors/install.ts';
 import { ReportProvider } from './errors/ReportContext.tsx';
 import { createReporter, type Report, routeOf } from './errors/report.ts';
+import { pinViewport } from './frame/viewport.ts';
 import { LanguageProvider } from './i18n/LanguageProvider.tsx';
 import { firestoreLearnerPort } from './learner/firestore-learner.ts';
 import { localMarkStore } from './learner/marks.ts';
@@ -35,6 +36,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
 const update = startUpdater();
+pinViewport();
 
 function withErrorReporting(report: Report, children: ReactNode): JSX.Element {
   return (
