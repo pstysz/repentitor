@@ -17,6 +17,8 @@ import {
   pressShift,
   ruleMeasure,
   scrimBlack,
+  scrimDarkAlpha,
+  scrimLightAlpha,
 } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from '../views/form.css.ts';
@@ -32,8 +34,6 @@ const slotUnderline = '3px';
 const dialogWidth = '440px';
 const shadowFar = '16%';
 const shadowNear = '10%';
-const scrimLight = '55%';
-const scrimDark = '62%';
 const wipeTime = '420ms';
 const areaHeight = '112px';
 const areaMarkTop = '14px';
@@ -277,9 +277,9 @@ const shadowTint = createVar();
 const scrimAlpha = createVar();
 
 const floating = {
-  vars: { [shadowTint]: vars.color.ink, [scrimAlpha]: scrimLight },
+  vars: { [shadowTint]: vars.color.ink, [scrimAlpha]: scrimLightAlpha },
   '@media': {
-    '(prefers-color-scheme: dark)': { vars: { [shadowTint]: 'black', [scrimAlpha]: scrimDark } },
+    '(prefers-color-scheme: dark)': { vars: { [shadowTint]: scrimBlack, [scrimAlpha]: scrimDarkAlpha } },
   },
 } as const;
 
