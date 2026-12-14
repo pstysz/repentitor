@@ -470,7 +470,7 @@ Navigation has five tabs: Training, Review, Library, Progress and Profile. A tab
 
 ### Viewport
 
-The page and the body never scroll. The app root is the one scroll container. It starts below the top safe-area inset. The band stays at its top while the content below it scrolls. The page keeps the default iOS status bar style. The translucent style lets iOS 26 blur the band text under the status bar. The strip under the status bar shows the body. The body takes the plate of the current band, or `bg` on a screen without a band. While the on-screen keyboard is open, the app root takes the top and the height of the visible area. Below 1024 px the tab bar hides while the keyboard is open. The focused field scrolls into view above the keyboard.
+The page and the body never scroll. The app root is the one scroll container. It starts below the top safe-area inset. The band stays at its top while the content below it scrolls. The page keeps the default iOS status bar style. The translucent style lets iOS 26 blur the band text under the status bar. The strip under the status bar takes the plate of the current band, or `bg` on a screen without a band. The body stays `bg`. While the on-screen keyboard is open, the app root takes the top and the height of the visible area. Below 1024 px the tab bar hides while the keyboard is open. The focused field scrolls into view above the keyboard.
 
 A change to the phone layout merges only with iOS Simulator screenshots of an iPhone Home Screen app with the keyboard open.
 

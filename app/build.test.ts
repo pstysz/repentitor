@@ -86,6 +86,22 @@ test('the build hides the reCAPTCHA badge', () => {
   expect(css).toMatch(/\.grecaptcha-badge\s*\{\s*visibility:\s*hidden/);
 });
 
+test('the band plate never paints the body', () => {
+  const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
+  expect(css).not.toMatch(/body:has\([^{]*\)\s*\{/);
+});
+
+test('the band plate paints only the strip under the status bar', () => {
+  const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
+  const strips = [...css.matchAll(/body:has\([^{]*\)::?before\s*\{([^}]*)\}/g)].map((match) => match[1] ?? '');
+  expect(strips.length).toBeGreaterThan(0);
+  const strip = strips.join(';');
+  expect(strip).toMatch(/position:\s*fixed/);
+  expect(strip).toMatch(/top:\s*var\(--app-top,\s*0(px)?\)/);
+  expect(strip).toMatch(/height:\s*env\(safe-area-inset-top,\s*0(px)?\)/);
+  expect(strip).toMatch(/pointer-events:\s*none/);
+});
+
 test('the build writes the root package version into the app-version meta', () => {
   const html = assetSource(output, 'index.html');
   expect(html).toContain(`<meta name="app-version" content="${version}">`);

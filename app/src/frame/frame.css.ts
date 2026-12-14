@@ -45,7 +45,16 @@ export const band = style({
 });
 
 for (const line of Object.keys(lines) as (keyof typeof lines)[]) {
-  globalStyle(`body:has(${band}${onLine(line)})`, { background: lines[line].plate });
+  globalStyle(`body:has(${band}${onLine(line)})::before`, {
+    content: '""',
+    position: 'fixed',
+    top: 'var(--app-top, 0px)',
+    left: 0,
+    right: 0,
+    height: 'env(safe-area-inset-top, 0px)',
+    pointerEvents: 'none',
+    background: lines[line].plate,
+  });
 }
 
 const columnBox = {
