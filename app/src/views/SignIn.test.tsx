@@ -98,3 +98,26 @@ test('the page shows the reCAPTCHA branding text', () => {
   render(<SignIn signIn={async () => undefined} />);
   expect(screen.getByText('This site is protected by reCAPTCHA.')).toBeDefined();
 });
+
+test('the button stays disabled and busy until the readiness settles', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  render(<SignIn signIn={async () => undefined} ready={() => promise} />);
+  expect(button().disabled).toBe(true);
+  expect(button().getAttribute('aria-busy')).toBe('true');
+  expect(screen.getByTestId('spinner')).toBeDefined();
+  await act(async () => resolve());
+  expect(button().disabled).toBe(false);
+  expect(button().hasAttribute('aria-busy')).toBe(false);
+  expect(button().querySelector('svg')).not.toBeNull();
+});
+
+test('a readiness that rejects still enables the button', async () => {
+  render(<SignIn signIn={async () => undefined} ready={() => Promise.reject(new Error('warm-up failed'))} />);
+  await act(async () => undefined);
+  expect(button().disabled).toBe(false);
+});
+
+test('a button without a readiness is enabled at once', () => {
+  render(<SignIn signIn={async () => undefined} />);
+  expect(button().disabled).toBe(false);
+});
