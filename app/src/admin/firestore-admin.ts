@@ -1,6 +1,7 @@
 import type { AdminAction } from '@repentitor/core/platform/admin-actions';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
 import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
+import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { registrationRefusal } from '@repentitor/core/store/registration';
 import {
   collection,
@@ -14,6 +15,7 @@ import {
   query,
   startAfter,
   type Timestamp,
+  where,
 } from 'firebase/firestore';
 import type { AdminPort, AuditRow, Cursor } from './port.ts';
 
@@ -46,6 +48,16 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     setRegistration: async (state) => {
       await call('setRegistration', { state });
+    },
+    serviceState: async () => {
+      const newest = getDocsFromServer(query(collection(db, 'auditLog'), where('action', '==', 'setServiceState'), orderBy('at', 'desc'), limit(1)))
+        .then(({ docs: [entry] }) => entry && rowOf(entry))
+        .catch(() => undefined);
+      const [config, entry] = await Promise.all([getDocFromServer(doc(db, platformConfigPath())), newest]);
+      return { state: serviceStateOf(config.data()), setBy: entry && { actor: entry.actor, at: entry.at } };
+    },
+    setServiceState: async (state) => {
+      await call('setServiceState', { state });
     },
   };
 }

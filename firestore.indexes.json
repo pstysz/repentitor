@@ -4,6 +4,11 @@
       "collectionGroup": "usage",
       "queryScope": "COLLECTION",
       "fields": [{ "fieldPath": "current.month", "order": "ASCENDING" }, { "fieldPath": "current.cost", "order": "ASCENDING" }]
+    },
+    {
+      "collectionGroup": "auditLog",
+      "queryScope": "COLLECTION",
+      "fields": [{ "fieldPath": "action", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" }]
     }
   ],
   "fieldOverrides": [

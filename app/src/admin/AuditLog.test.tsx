@@ -44,6 +44,8 @@ const portOf = (auditLog: AdminPort['auditLog']): AdminPort => ({
   auditLog,
   registration: async () => ({ state: 'open', refusal: undefined }),
   setRegistration: async () => undefined,
+  serviceState: async () => ({ state: 'normal', setBy: undefined }),
+  setServiceState: async () => undefined,
 });
 
 const pages = (...list: AuditPage[]): AdminPort => {

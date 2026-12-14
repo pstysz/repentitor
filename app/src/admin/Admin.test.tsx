@@ -6,7 +6,7 @@ import * as frame from '../frame/frame.css.ts';
 import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
-import type { AdminPort, RegistrationStatus } from './port.ts';
+import type { AdminPort, RegistrationStatus, ServiceStateStatus } from './port.ts';
 
 const TABS = ['Statistics', 'Telemetry', 'Health', 'Reports', 'Accounts', 'Controls', 'Audit log'];
 
@@ -14,6 +14,8 @@ const port: AdminPort = {
   auditLog: vi.fn(async () => ({ entries: [], next: null })),
   registration: vi.fn(async (): Promise<RegistrationStatus> => ({ state: 'open', refusal: undefined })),
   setRegistration: vi.fn(async () => undefined),
+  serviceState: vi.fn(async (): Promise<ServiceStateStatus> => ({ state: 'normal', setBy: undefined })),
+  setServiceState: vi.fn(async () => undefined),
 };
 
 async function open(): Promise<void> {

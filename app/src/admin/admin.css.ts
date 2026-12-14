@@ -1,6 +1,6 @@
 import { style, styleVariants } from '@vanilla-extract/css';
 import { chip } from '../lessons/chip.css.ts';
-import { controlBorder, googleGap, hairline, listRowMin } from '../theme/constants.ts';
+import { controlBorder, disabledOpacity, focusRing, googleGap, hairline, listRowMin, switchSegmentMin } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
@@ -114,3 +114,50 @@ export const more = style({
 });
 
 export const older = style({ columnGap: googleGap });
+
+export const controls = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-8'] });
+
+export const stateBox = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-3'], marginTop: vars.space['space-3'] });
+
+export const stateLine = style({
+  margin: 0,
+  fontFamily: vars.type.body.fontFamily,
+  fontSize: vars.type.body.fontSize,
+  fontWeight: vars.type.body.fontWeight,
+  lineHeight: vars.type.body.lineHeight,
+});
+
+export const segments = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  border: `${controlBorder} solid ${vars.color.ink}`,
+  borderRadius: vars.radius.sm,
+  overflow: 'hidden',
+});
+
+export const segment = style({
+  position: 'relative',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: vars.space['space-1'],
+  boxSizing: 'border-box',
+  minHeight: switchSegmentMin,
+  paddingInline: vars.space['space-2'],
+  color: vars.color.ink,
+  fontFamily: vars.type.small.fontFamily,
+  fontSize: vars.type.small.fontSize,
+  fontWeight: vars.type.small.fontWeight,
+  lineHeight: vars.type.small.lineHeight,
+  textAlign: 'center',
+  cursor: 'pointer',
+  selectors: {
+    '& + &': { borderInlineStart: `${controlBorder} solid ${vars.color.ink}` },
+    '&:hover:not(:has(:checked, :disabled))': { background: vars.color['surface-2'] },
+    '&:has(:checked)': { background: vars.color.current, color: vars.color['on-current'], fontWeight: 800 },
+    '&:has(:disabled)': { cursor: 'default', opacity: disabledOpacity },
+    '&:has(:focus-visible)': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `-${focusRing}` },
+  },
+});
+
+export const segmentInput = style({ position: 'absolute', inset: 0, margin: 0, opacity: 0, cursor: 'inherit' });
