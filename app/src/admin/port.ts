@@ -1,5 +1,9 @@
+import type { RecordIssueInput, RejectReportInput } from '@repentitor/core/platform/admin-actions';
+import type { StatisticsInput, StatisticsWindow } from '@repentitor/core/platform/stats';
 import type { AuditEntry } from '@repentitor/core/store/audit-log';
+import type { PlatformDay } from '@repentitor/core/store/platform-day';
 import type { RegistrationRefusal } from '@repentitor/core/store/registration';
+import type { Report } from '@repentitor/core/store/report';
 import type { ServiceState } from '../service/ServiceState.tsx';
 
 declare const cursorBrand: unique symbol;
@@ -14,10 +18,33 @@ export type RegistrationStatus = { state: 'open' | 'closed'; refusal: Registrati
 
 export type ServiceStateStatus = { state: ServiceState; setBy: { actor: AuditEntry['actor']; at: number } | undefined };
 
+export type DayRow = PlatformDay & { day: string };
+
+export type AdminReport = {
+  uid: string;
+  id: string;
+  key: string;
+  reason: string;
+  status: Report['status'];
+  createdAt: number;
+  comment: string;
+  userAnswer: string | null;
+  verdict: Report['verdict'];
+  diagnosis?: string;
+  resolution?: { at: number; code?: NonNullable<Report['resolution']>['code']; issue?: number; note?: string };
+};
+
 export type AdminPort = {
   auditLog: (after?: Cursor) => Promise<AuditPage>;
   registration: () => Promise<RegistrationStatus>;
   setRegistration: (state: RegistrationStatus['state']) => Promise<void>;
   serviceState: () => Promise<ServiceStateStatus>;
   setServiceState: (state: ServiceState) => Promise<void>;
+  platformDays: (days: readonly string[]) => Promise<DayRow[]>;
+  reportQueue: () => Promise<AdminReport[]>;
+  accountReports: (uid: string) => Promise<AdminReport[]>;
+  issueText: (report: AdminReport) => Promise<{ title: string; body: string }>;
+  recordIssue: (input: RecordIssueInput) => Promise<void>;
+  rejectReport: (input: RejectReportInput) => Promise<void>;
+  statistics: (window: StatisticsWindow) => Promise<Omit<StatisticsInput, 'window'>>;
 };

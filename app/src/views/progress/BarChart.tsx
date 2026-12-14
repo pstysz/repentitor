@@ -26,7 +26,7 @@ export function BarChart({
 }: {
   bars: readonly Bar[];
   labels: readonly AxisLabel[];
-  emphasis: 'first' | 'last';
+  emphasis: 'first' | 'last' | 'none';
   grid: ((value: number) => string) | null;
 }): JSX.Element {
   const hatchId = useId();

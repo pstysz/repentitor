@@ -6,6 +6,7 @@ import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 import type { AdminPort, RegistrationStatus, ServiceStateStatus } from './port.ts';
+import { fakeAdminPort } from './test-port.tsx';
 
 type Registration = RegistrationStatus['state'];
 
@@ -18,8 +19,7 @@ const serviceOf = (state: ServiceStateStatus['state'], setBy: ServiceStateStatus
 function portOf(first: RegistrationStatus, over: Partial<AdminPort> = {}): AdminPort {
   let current = first;
   let service = serviceOf('normal');
-  return {
-    auditLog: vi.fn(async () => ({ entries: [], next: null })),
+  return fakeAdminPort({
     registration: vi.fn(async () => current),
     setRegistration: vi.fn(async (state: Registration) => {
       current = status(state);
@@ -28,8 +28,10 @@ function portOf(first: RegistrationStatus, over: Partial<AdminPort> = {}): Admin
     setServiceState: vi.fn(async (state: ServiceStateStatus['state']) => {
       service = serviceOf(state, { actor: 'admin', at: SET_AT });
     }),
+    statistics: vi.fn(async () => ({ usage: undefined, closed: undefined, days: {} })),
+    platformDays: vi.fn(async () => []),
     ...over,
-  };
+  });
 }
 
 async function open(port: AdminPort | undefined): Promise<void> {

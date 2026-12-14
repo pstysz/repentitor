@@ -10,10 +10,23 @@ import * as lesson from '../views/lesson.css.ts';
 import { AuditLog } from './AuditLog.tsx';
 import * as styles from './admin.css.ts';
 import { Controls } from './Controls.tsx';
+import { ReportQueue } from './ReportQueue.tsx';
+import { Statistics } from './Statistics.tsx';
+import { Telemetry } from './Telemetry.tsx';
 
 const TABS = ['statistics', 'telemetry', 'health', 'reports', 'accounts', 'controls', 'audit'] as const;
 
 type Tab = (typeof TABS)[number];
+
+function TabContent({ tab }: { tab: Tab }): JSX.Element {
+  const t = useT();
+  if (tab === 'audit') return <AuditLog />;
+  if (tab === 'telemetry') return <Telemetry />;
+  if (tab === 'controls') return <Controls />;
+  if (tab === 'reports') return <ReportQueue />;
+  if (tab === 'statistics') return <Statistics />;
+  return <Notice tone="info" title={t('comingLater.title')} />;
+}
 
 export function Admin(): JSX.Element {
   const t = useT();
@@ -48,7 +61,7 @@ export function Admin(): JSX.Element {
         </div>
         {TABS.map((tab) => (
           <Tabs.Panel key={tab} value={tab} keepMounted={tab === 'audit'} className={styles.panel}>
-            {tab === 'audit' ? <AuditLog /> : tab === 'controls' ? <Controls /> : <Notice tone="info" title={t('comingLater.title')} />}
+            <TabContent tab={tab} />
           </Tabs.Panel>
         ))}
       </Tabs.Root>

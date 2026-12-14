@@ -23,7 +23,18 @@ export const subjectValue = style({
   fontWeight: vars.type.title.fontWeight,
   lineHeight: vars.type.title.lineHeight,
   letterSpacing: vars.type.title.letterSpacing,
+  overflowWrap: 'anywhere',
 });
+
+export const detail = style({
+  color: vars.color['ink-3'],
+  fontFamily: vars.type.small.fontFamily,
+  fontSize: vars.type.small.fontSize,
+  fontWeight: vars.type.small.fontWeight,
+  lineHeight: vars.type.small.lineHeight,
+});
+
+export const fields = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-2'] });
 
 export const failed = style({
   margin: 0,
@@ -34,6 +45,6 @@ export const failed = style({
   lineHeight: vars.type.body.lineHeight,
 });
 
-export const confirm = style({ columnGap: googleGap });
+export const confirm = style({ columnGap: googleGap, selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } } });
 
 export const cancel = style({ justifyContent: 'center' });

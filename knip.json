@@ -20,7 +20,6 @@
         "pipeline/cli.ts",
         "platform-config.ts",
         "registration.ts",
-        "reports.ts",
         "restore-learner/cli.ts",
         "seed-content.ts",
         "set-admin.ts"

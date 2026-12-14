@@ -6,17 +6,12 @@ import * as frame from '../frame/frame.css.ts';
 import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
-import type { AdminPort, RegistrationStatus, ServiceStateStatus } from './port.ts';
+import type { AdminPort } from './port.ts';
+import { fakeAdminPort } from './test-port.tsx';
 
 const TABS = ['Statistics', 'Telemetry', 'Health', 'Reports', 'Accounts', 'Controls', 'Audit log'];
 
-const port: AdminPort = {
-  auditLog: vi.fn(async () => ({ entries: [], next: null })),
-  registration: vi.fn(async (): Promise<RegistrationStatus> => ({ state: 'open', refusal: undefined })),
-  setRegistration: vi.fn(async () => undefined),
-  serviceState: vi.fn(async (): Promise<ServiceStateStatus> => ({ state: 'normal', setBy: undefined })),
-  setServiceState: vi.fn(async () => undefined),
-};
+const port: AdminPort = fakeAdminPort();
 
 async function open(): Promise<void> {
   history.replaceState(null, '', '#/admin');
@@ -54,11 +49,33 @@ test('the Audit log tab shows its section', async () => {
   expect(screen.queryByText('Coming later')).toBeNull();
 });
 
-test.each(TABS.slice(0, 5))('the %s tab shows the coming later notice', async (name) => {
+test('the Telemetry tab shows its section', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Telemetry' }));
+  expect(await screen.findByText('No day sums yet.')).toBeDefined();
+  expect(screen.queryByText('Coming later')).toBeNull();
+});
+
+test('the Reports tab shows its section', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Reports' }));
+  expect(await screen.findByText('No open reports.')).toBeDefined();
+  expect(screen.queryByText('Coming later')).toBeNull();
+});
+
+test.each(TABS.slice(1, 5).filter((name) => name !== 'Telemetry' && name !== 'Reports'))('the %s tab shows the coming later notice', async (name) => {
   await open();
   await userEvent.click(screen.getByRole('tab', { name }));
   expect(screen.getByRole('tab', { name }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByText('Coming later')).toBeDefined();
+  expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+});
+
+test('the Statistics tab shows its section and no coming later notice', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Statistics' }));
+  expect(await screen.findByRole('heading', { name: 'Months' })).toBeDefined();
+  expect(screen.queryByText('Coming later')).toBeNull();
   expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
 });
 

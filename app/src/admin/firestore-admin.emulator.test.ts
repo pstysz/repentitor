@@ -1,9 +1,23 @@
 import { assertFails, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { auditLogPath, platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
+import { statisticsWindow } from '@repentitor/core/platform/stats';
+import { issueText } from '@repentitor/core/report/issue';
+import {
+  adminReportPath,
+  auditLogPath,
+  learnerPath,
+  lessonPath,
+  platformConfigPath,
+  platformDayPath,
+  platformUsageMonthPath,
+  platformUsagePath,
+  reportPath,
+} from '@repentitor/core/store/paths';
 import { utcDay, utcMonth } from '@repentitor/core/store/usage';
 import { type DocumentData, doc, type Firestore, setDoc, Timestamp } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { REPORT_LIST_LENGTH } from '../profile/firestore-profile.ts';
 import { AUDIT_PAGE_LENGTH, firestoreAdminPort } from './firestore-admin.ts';
+import type { AdminReport } from './port.ts';
 
 const BASE = 1_790_000_000;
 
@@ -23,6 +37,7 @@ afterAll(async () => {
   await env?.cleanup();
 });
 
+const portOf = (db: Firestore) => firestoreAdminPort(db, noCall);
 const adminDb = () => env.authenticatedContext('admin1', { admin: true }).firestore() as unknown as Firestore;
 const seed = (id: string, data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), auditLogPath(id)), data));
 
@@ -40,7 +55,7 @@ const entry = (n: number, extra: DocumentData = {}) => ({
 describe('firestoreAdminPort', () => {
   it('returns the newest 50 entries first and the rest on the next page', async () => {
     for (let n = 0; n <= AUDIT_PAGE_LENGTH; n++) await seed(`e${String(n).padStart(2, '0')}`, entry(n));
-    const port = firestoreAdminPort(adminDb(), noCall);
+    const port = portOf(adminDb());
 
     const first = await port.auditLog();
     expect(first.entries).toHaveLength(AUDIT_PAGE_LENGTH);
@@ -59,7 +74,7 @@ describe('firestoreAdminPort', () => {
     const { subjectUid: _subjectUid, ...withoutSubject } = entry(2, { result: 'pending' });
     await seed('a1', byBudget);
     await seed('a2', withoutSubject);
-    const { entries, next } = await firestoreAdminPort(adminDb(), noCall).auditLog();
+    const { entries, next } = await portOf(adminDb()).auditLog();
 
     expect(next).toBeNull();
     expect(entries).toEqual([
@@ -85,17 +100,17 @@ describe('firestoreAdminPort', () => {
   });
 
   it('returns an empty list for an empty log', async () => {
-    expect(await firestoreAdminPort(adminDb(), noCall).auditLog()).toEqual({ entries: [], next: null });
+    expect(await portOf(adminDb()).auditLog()).toEqual({ entries: [], next: null });
   });
 
   it('rejects an entry that does not match the schema', async () => {
     await seed('bad', entry(1, { extra: 'x' }));
-    await expect(firestoreAdminPort(adminDb(), noCall).auditLog()).rejects.toThrow();
+    await expect(portOf(adminDb()).auditLog()).rejects.toThrow();
   });
 
   it('is refused without the admin claim', async () => {
     const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
-    await assertFails(firestoreAdminPort(learner, noCall).auditLog());
+    await assertFails(portOf(learner).auditLog());
   });
 });
 
@@ -104,7 +119,7 @@ describe('firestoreAdminPort registration', () => {
   const config = { serviceState: 'normal', switches: { registration: 'open' }, limits: { registrationClose: 32, accountCap: 5 } };
   const usage = (current: Record<string, unknown>) => ({ current: { month: utcMonth(now), cost: 0, reservations: {}, ...current } });
   const seedPlatform = (path: string, data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), path), data));
-  const read = () => firestoreAdminPort(adminDb(), noCall).registration();
+  const read = () => portOf(adminDb()).registration();
 
   it('reads an open switch with no refusal', async () => {
     await seedPlatform(platformConfigPath(), config);
@@ -145,7 +160,7 @@ describe('firestoreAdminPort registration', () => {
 
   it('is refused without the admin claim', async () => {
     const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
-    await assertFails(firestoreAdminPort(learner, noCall).registration());
+    await assertFails(portOf(learner).registration());
   });
 
   it('sends the change through the callable', async () => {
@@ -192,5 +207,238 @@ describe('firestoreAdminPort service state', () => {
     const call = vi.fn(noCall);
     await firestoreAdminPort(adminDb(), call).setServiceState('hardStop');
     expect(call).toHaveBeenCalledWith('setServiceState', { state: 'hardStop' });
+  });
+});
+
+describe('firestoreAdminPort platformDays', () => {
+  const seedDay = (day: string, data: DocumentData) =>
+    env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), platformDayPath(day)), data));
+
+  const telemetry = {
+    sessions: { quick: 2, hard: 1 },
+    answers: { vocab: { correct: 5, skip: 1 }, cloze: { typo: 2 } },
+    hints: { l1: 3, l2: 1 },
+    ask: 2,
+    reports: 1,
+  };
+  const full = {
+    active: 4,
+    telemetry,
+    weekActive: 7,
+    modelLearners: 2,
+    funnel: { created: 5, onboarded: 4, answered: 3, finished: 2 },
+  };
+  const minimal = { active: 6, telemetry: {} };
+
+  it('returns the existing days in the given order with every field', async () => {
+    await seedDay('2026-12-12', minimal);
+    await seedDay('2026-12-10', full);
+    const rows = await firestoreAdminPort(adminDb(), noCall).platformDays(['2026-12-10', '2026-12-11', '2026-12-12']);
+
+    expect(rows).toEqual([
+      { day: '2026-12-10', ...full },
+      { day: '2026-12-12', ...minimal },
+    ]);
+  });
+
+  it('rejects a day that does not match the schema', async () => {
+    await seedDay('2026-12-10', { ...full, uid: 'u1' });
+    await expect(firestoreAdminPort(adminDb(), noCall).platformDays(['2026-12-10'])).rejects.toThrow();
+  });
+
+  it('is refused without the admin claim', async () => {
+    const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
+    await assertFails(firestoreAdminPort(learner, noCall).platformDays(['2026-12-10']));
+  });
+});
+
+const UID = 'u1';
+
+const learnerDb = () => env.authenticatedContext(UID).firestore() as unknown as Firestore;
+
+const seedAt = (path: string, data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), path), data));
+
+const reportData = (extra: DocumentData = {}) => ({
+  key: 'L01:a1',
+  lessonId: 'L01',
+  kind: 'item',
+  targetId: 'a1',
+  reason: 'wrong-answer',
+  comment: 'The answer is wrong.',
+  userAnswer: 'cat',
+  verdict: 'wrong',
+  snapshot: null,
+  createdAt: new Timestamp(BASE, 0),
+  status: 'open',
+  ...extra,
+});
+
+const seedMirror = (reportId: string, extra: DocumentData = {}, uid = UID) => seedAt(adminReportPath(uid, reportId), { ...reportData(extra), uid });
+
+const row = (extra: Partial<AdminReport> = {}): AdminReport => ({
+  uid: UID,
+  id: 'r1',
+  key: 'L01:a1',
+  reason: 'wrong-answer',
+  status: 'open',
+  createdAt: BASE * 1000,
+  comment: 'The answer is wrong.',
+  userAnswer: 'cat',
+  verdict: 'wrong',
+  ...extra,
+});
+
+describe('reportQueue', () => {
+  it('returns every mirror with uid and id, newest first', async () => {
+    await seedMirror('r1', { createdAt: new Timestamp(BASE + 1, 0) });
+    await seedMirror('r2', { createdAt: new Timestamp(BASE + 3, 0), status: 'needs-code' }, 'u2');
+    await seedMirror('r3', { createdAt: new Timestamp(BASE + 2, 0) });
+
+    const queue = await portOf(adminDb()).reportQueue();
+
+    expect(queue.map(({ uid, id }) => `${uid}/${id}`)).toEqual(['u2/r2', 'u1/r3', 'u1/r1']);
+    expect(queue[0]).toEqual(row({ uid: 'u2', id: 'r2', status: 'needs-code', createdAt: (BASE + 3) * 1000 }));
+  });
+
+  it('returns the diagnosis and the resolution of a mirror', async () => {
+    await seedMirror('r1', {
+      claudeVerdict: { outcome: 'needs-code', diagnosis: 'The checker ignores case.' },
+      resolution: { at: 5, by: 'code', code: 'missing', note: 'Needs a code fix.', issue: 12 },
+    });
+
+    expect((await portOf(adminDb()).reportQueue())[0]).toEqual(
+      row({ diagnosis: 'The checker ignores case.', resolution: { at: 5, code: 'missing', issue: 12, note: 'Needs a code fix.' } }),
+    );
+  });
+
+  it('returns an empty list for an empty queue', async () => {
+    expect(await portOf(adminDb()).reportQueue()).toEqual([]);
+  });
+
+  it('skips a mirror that does not match the schema', async () => {
+    await seedMirror('r1', { extra: 'x' });
+    await seedMirror('r2', { createdAt: new Timestamp(BASE + 1, 0) });
+    expect((await portOf(adminDb()).reportQueue()).map(({ id }) => id)).toEqual(['r2']);
+  });
+
+  it('is refused without the admin claim', async () => {
+    await assertFails(portOf(learnerDb()).reportQueue());
+  });
+});
+
+describe('accountReports', () => {
+  it('reads r42 down to r3 of a learner with reportSeq 42', async () => {
+    await seedAt(learnerPath(UID), { reportSeq: 42 });
+    for (let n = 1; n <= 42; n++) await seedAt(reportPath(UID, n), reportData({ createdAt: new Timestamp(BASE + n, 0) }));
+
+    const reports = await portOf(adminDb()).accountReports(UID);
+
+    expect(reports).toHaveLength(REPORT_LIST_LENGTH);
+    expect(reports.map(({ id }) => id)).toEqual(Array.from({ length: REPORT_LIST_LENGTH }, (_, index) => `r${42 - index}`));
+    expect(reports[0]).toEqual(row({ id: 'r42', createdAt: (BASE + 42) * 1000, uid: UID }));
+    expect(reports.at(-1)?.id).toBe('r3');
+  });
+
+  it('returns only the reports that exist', async () => {
+    await seedAt(learnerPath(UID), { reportSeq: 3 });
+    await seedAt(reportPath(UID, 3), reportData());
+    await seedAt(reportPath(UID, 1), reportData());
+
+    expect((await portOf(adminDb()).accountReports(UID)).map(({ id }) => id)).toEqual(['r3', 'r1']);
+  });
+
+  it('skips a report that does not match the schema', async () => {
+    await seedAt(learnerPath(UID), { reportSeq: 2 });
+    await seedAt(reportPath(UID, 2), reportData({ extra: 'x' }));
+    await seedAt(reportPath(UID, 1), reportData());
+
+    expect((await portOf(adminDb()).accountReports(UID)).map(({ id }) => id)).toEqual(['r1']);
+  });
+
+  it('returns an empty list with reportSeq 0', async () => {
+    await seedAt(learnerPath(UID), { reportSeq: 0 });
+    expect(await portOf(adminDb()).accountReports(UID)).toEqual([]);
+  });
+
+  it('returns an empty list for a missing learner', async () => {
+    expect(await portOf(adminDb()).accountReports('nobody')).toEqual([]);
+  });
+
+  it('is refused without the admin claim', async () => {
+    await seedAt(learnerPath('u2'), { reportSeq: 1 });
+    await assertFails(portOf(learnerDb()).accountReports('u2'));
+  });
+});
+
+describe('issueText', () => {
+  it('reads the lesson by path and returns the core issue text', async () => {
+    const lesson = { items: [{ id: 'a1', kind: 'vocab' }] };
+    await seedAt(lessonPath(UID, 'L01'), lesson);
+
+    const text = await portOf(adminDb()).issueText(row());
+
+    expect(text).toEqual(issueText({ key: 'L01:a1', reason: 'wrong-answer' }, lesson));
+    expect(text.body).toContain('Item kind: `vocab`');
+  });
+
+  it('returns the text without a kind when the lesson is missing', async () => {
+    expect(await portOf(adminDb()).issueText(row())).toEqual(issueText({ key: 'L01:a1', reason: 'wrong-answer' }, undefined));
+  });
+
+  it('reads no lesson for an own word', async () => {
+    const own = row({ key: 'own:w1' });
+    expect(await portOf(learnerDb()).issueText(own)).toEqual(issueText({ key: 'own:w1', reason: 'wrong-answer' }, undefined));
+  });
+
+  it('is refused without the admin claim', async () => {
+    await seedAt(lessonPath(UID, 'L01'), { items: [] });
+    await assertFails(portOf(env.authenticatedContext('u2').firestore() as unknown as Firestore).issueText(row()));
+  });
+});
+
+describe('firestoreAdminPort statistics', () => {
+  const window = statisticsWindow(Date.parse('2026-12-14T12:00:00Z'));
+  const seedPlatform = (path: string, data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), path), data));
+  const dayDocument = (active: number, extra: DocumentData = {}) => ({ active, telemetry: {}, ...extra });
+  const read = () => firestoreAdminPort(adminDb(), noCall).statistics(window);
+
+  it('reads the usage, the closed month and the days of the window', async () => {
+    await seedPlatform(platformUsagePath(), { current: { month: '2026-12', cost: 3.5, adminCost: 0.5, reservations: {} } });
+    await seedPlatform(platformUsageMonthPath('2026-11'), {
+      cost: 12,
+      hours: { '2026-11-20T10': { cost: 1, adminCost: 0, requests: 4, failed: {} } },
+    });
+    await seedPlatform(platformDayPath('2026-11-15'), dayDocument(2));
+    await seedPlatform(platformDayPath('2026-12-13'), dayDocument(7, { weekActive: 9, modelLearners: 5 }));
+    const { usage, closed, days } = await read();
+
+    expect(usage?.current).toMatchObject({ month: '2026-12', cost: 3.5, adminCost: 0.5 });
+    expect(closed).toEqual({ cost: 12, hours: { '2026-11-20T10': { cost: 1, adminCost: 0, requests: 4, failed: {} } } });
+    expect(days).toEqual({
+      '2026-11-15': dayDocument(2),
+      '2026-12-13': dayDocument(7, { weekActive: 9, modelLearners: 5 }),
+    });
+  });
+
+  it('returns no days outside the window', async () => {
+    await seedPlatform(platformDayPath('2026-11-14'), dayDocument(1));
+    await seedPlatform(platformDayPath('2026-11-15'), dayDocument(2));
+    await seedPlatform(platformDayPath('2026-12-14'), dayDocument(3));
+    await seedPlatform(platformDayPath('2026-12-15'), dayDocument(4));
+    expect(Object.keys((await read()).days)).toEqual(['2026-11-15', '2026-12-14']);
+  });
+
+  it('reads absent documents as undefined and no days', async () => {
+    expect(await read()).toEqual({ usage: undefined, closed: undefined, days: {} });
+  });
+
+  it('rejects a day document that does not match the schema', async () => {
+    await seedPlatform(platformDayPath('2026-12-13'), { active: -1, telemetry: {} });
+    await expect(read()).rejects.toThrow();
+  });
+
+  it('is refused without the admin claim', async () => {
+    const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
+    await assertFails(firestoreAdminPort(learner, noCall).statistics(window));
   });
 });
