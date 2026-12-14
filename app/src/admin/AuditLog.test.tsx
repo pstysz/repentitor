@@ -40,9 +40,15 @@ function open(port: AdminPort | undefined): void {
   );
 }
 
+const portOf = (auditLog: AdminPort['auditLog']): AdminPort => ({
+  auditLog,
+  registration: async () => ({ state: 'open', refusal: undefined }),
+  setRegistration: async () => undefined,
+});
+
 const pages = (...list: AuditPage[]): AdminPort => {
   const queue = [...list];
-  return { auditLog: vi.fn(async () => queue.shift() ?? { entries: [], next: null }) };
+  return portOf(vi.fn(async () => queue.shift() ?? { entries: [], next: null }));
 };
 
 const view = (): ReturnType<typeof within> => within(screen.getByRole('main'));
@@ -143,12 +149,12 @@ test('a last page of the first load has no Show older', async () => {
 
 test('Show older is disabled while it loads', async () => {
   let release: (page: AuditPage) => void = () => undefined;
-  const port: AdminPort = {
-    auditLog: vi
+  const port = portOf(
+    vi
       .fn()
       .mockResolvedValueOnce(first)
       .mockReturnValueOnce(new Promise<AuditPage>((resolve) => (release = resolve))),
-  };
+  );
   open(port);
   await view().findByRole('list');
   await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
@@ -159,12 +165,12 @@ test('Show older is disabled while it loads', async () => {
 
 test('Show older shows a spinner while it loads', async () => {
   let release: (page: AuditPage) => void = () => undefined;
-  const port: AdminPort = {
-    auditLog: vi
+  const port = portOf(
+    vi
       .fn()
       .mockResolvedValueOnce(first)
       .mockReturnValueOnce(new Promise<AuditPage>((resolve) => (release = resolve))),
-  };
+  );
   open(port);
   await view().findByRole('list');
   const button = (): HTMLElement => screen.getByRole('button', { name: 'Show older' });
@@ -184,7 +190,7 @@ test('focus moves to the first new entry after Show older', async () => {
 });
 
 test('a failed older page keeps the list and shows the error', async () => {
-  const port: AdminPort = { auditLog: vi.fn().mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline')) };
+  const port = portOf(vi.fn().mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline')));
   open(port);
   await view().findByRole('list');
   await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
@@ -199,7 +205,7 @@ test('an empty log says so', async () => {
 });
 
 test('a failed load shows the error', async () => {
-  open({ auditLog: vi.fn().mockRejectedValue(new Error('denied')) });
+  open(portOf(vi.fn().mockRejectedValue(new Error('denied'))));
   expect(await screen.findByText('The audit log could not be loaded. Open it again when you are online.')).toBeDefined();
   expect(view().queryByRole('list')).toBeNull();
 });
@@ -242,6 +248,6 @@ test('offline disables Show older', async () => {
 });
 
 test('the list shows a loading status while the first page loads', async () => {
-  open({ auditLog: vi.fn(() => new Promise<AuditPage>(() => undefined)) });
+  open(portOf(vi.fn(() => new Promise<AuditPage>(() => undefined))));
   expect(await screen.findByText('Loading…')).toBeDefined();
 });

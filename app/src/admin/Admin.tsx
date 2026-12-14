@@ -9,6 +9,7 @@ import * as form from '../views/form.css.ts';
 import * as lesson from '../views/lesson.css.ts';
 import { AuditLog } from './AuditLog.tsx';
 import * as styles from './admin.css.ts';
+import { Controls } from './Controls.tsx';
 
 const TABS = ['statistics', 'telemetry', 'health', 'reports', 'accounts', 'controls', 'audit'] as const;
 
@@ -47,7 +48,7 @@ export function Admin(): JSX.Element {
         </div>
         {TABS.map((tab) => (
           <Tabs.Panel key={tab} value={tab} keepMounted={tab === 'audit'} className={styles.panel}>
-            {tab === 'audit' ? <AuditLog /> : <Notice tone="info" title={t('comingLater.title')} />}
+            {tab === 'audit' ? <AuditLog /> : tab === 'controls' ? <Controls /> : <Notice tone="info" title={t('comingLater.title')} />}
           </Tabs.Panel>
         ))}
       </Tabs.Root>

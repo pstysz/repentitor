@@ -1,7 +1,12 @@
+import type { AdminAction } from '@repentitor/core/platform/admin-actions';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
+import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
+import { registrationRefusal } from '@repentitor/core/store/registration';
 import {
   collection,
+  doc,
   type Firestore,
+  getDocFromServer,
   getDocsFromServer,
   limit,
   orderBy,
@@ -19,7 +24,9 @@ function rowOf(snapshot: QueryDocumentSnapshot): AuditRow {
   return { ...entry, id: snapshot.id, at: (snapshot.get('at') as Timestamp).toMillis() };
 }
 
-export function firestoreAdminPort(db: Firestore): AdminPort {
+type AdminCall = (name: AdminAction, data: unknown) => Promise<unknown>;
+
+export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
   return {
     auditLog: async (after) => {
       const ordered = [collection(db, 'auditLog'), orderBy('at', 'desc'), limit(AUDIT_PAGE_LENGTH)] as const;
@@ -29,6 +36,16 @@ export function firestoreAdminPort(db: Firestore): AdminPort {
         entries: snapshot.docs.map(rowOf),
         next: snapshot.size === AUDIT_PAGE_LENGTH && last ? (last as unknown as Cursor) : null,
       };
+    },
+    registration: async () => {
+      const [config, usage] = await Promise.all([getDocFromServer(doc(db, platformConfigPath())), getDocFromServer(doc(db, platformUsagePath()))]);
+      return {
+        state: config.get('switches.registration') === 'open' ? 'open' : 'closed',
+        refusal: registrationRefusal(config.data(), usage.data(), Date.now()),
+      };
+    },
+    setRegistration: async (state) => {
+      await call('setRegistration', { state });
     },
   };
 }
