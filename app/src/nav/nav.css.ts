@@ -23,6 +23,7 @@ export const nav = style({
   order: 1,
   position: 'sticky',
   bottom: 0,
+  zIndex: 1,
   background: vars.color.bg,
   borderTop: `${hairline} solid ${vars.color.rule}`,
   paddingBottom: 'env(safe-area-inset-bottom, 0px)',
