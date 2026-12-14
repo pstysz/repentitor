@@ -188,6 +188,12 @@ describe('statisticsOf months', () => {
     expect(months[0]?.costPerLearner).toBe(0.75);
   });
 
+  test('skips a newer day document without model learners', () => {
+    const days = { '2027-01-13': { active: 1, modelLearners: 4 }, '2027-01-14': { active: 1 } };
+    const { months } = statisticsOf({ usage: usageOf('2027-01'), closed: undefined, days, window });
+    expect(months[0]?.costPerLearner).toBe(0.75);
+  });
+
   test.each([
     ['0 model learners', { '2027-01-14': { active: 1, modelLearners: 0 } }],
     ['no model learners', { '2027-01-14': { active: 1 } }],

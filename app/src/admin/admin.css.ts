@@ -345,10 +345,13 @@ export const noteInput = style({ minHeight: '112px', paddingBlock: vars.space['s
 
 const monthColumns = 'repeat(3, minmax(0, 1fr))';
 
+export const statistics = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-6'] });
+
 export const charts = style({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
   columnGap: vars.space['space-5'],
+  rowGap: vars.space['space-6'],
   '@media': {
     [wide]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
   },
@@ -366,6 +369,13 @@ export const figures = style({
   ...small,
   '@media': {
     [wide]: { display: 'contents', color: vars.color.ink },
+  },
+});
+
+export const figureValue = style({
+  fontWeight: 800,
+  '@media': {
+    [wide]: { fontWeight: vars.type.small.fontWeight },
   },
 });
 

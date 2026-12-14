@@ -74,7 +74,7 @@ export const statisticsOf = ({ usage, closed, days: documents, window }: Statist
 
   const months = [window.month, window.previousMonth].map((month): MonthFigures => {
     const source = sources.find((candidate) => candidate.month === month);
-    const counted = window.days.findLast((day) => documents[day] && utcMonth(Date.parse(day) + DAY_MS) === month);
+    const counted = window.days.findLast((day) => documents[day]?.modelLearners !== undefined && utcMonth(Date.parse(day) + DAY_MS) === month);
     const learners = counted ? documents[counted]?.modelLearners : undefined;
     return {
       month,

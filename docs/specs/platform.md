@@ -238,7 +238,7 @@ The tab follows the scope line of the [Platform stage](../roadmap.md#stage-9-pla
 | month cost | `cost` plus `adminCost` of `platform/usage`, per the [Claude integration handoffs](claude-integration.md#handoffs) |
 | cost per learner | the learner cost of the month divided by `modelLearners` |
 
-- A day is summed from hours on the console's day boundary. `CONSOLE_DAY_OFFSET` in `packages/core/src/platform/stats.ts` holds the offset from UTC. It is 0, because the console Cost page counts UTC days.
+- A day is summed from hours on the console's day boundary. `CONSOLE_DAY_OFFSET` in `packages/core/src/platform/stats.ts` holds the offset from UTC. The console Cost page counts UTC days.
 - Costs show in USD with 4 decimals, at least the precision of the console Cost page.
 - The tab shows the last 30 days and the current and previous month. It reads `platform/usage`, one closed month and 30 day documents.
 

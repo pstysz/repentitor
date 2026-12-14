@@ -69,7 +69,7 @@ function Content({ figures }: { figures: Figures }): JSX.Element {
   const note = latest === null ? null : t('admin.statistics.kpi.on', { date: shortDay(latest.day) });
 
   return (
-    <>
+    <div className={styles.statistics}>
       <dl className={progress.kpis}>
         <Kpi
           label={t('admin.statistics.kpi.active')}
@@ -109,18 +109,18 @@ function Content({ figures }: { figures: Figures }): JSX.Element {
               <span className={styles.figures}>
                 <span>
                   <span className={styles.figureLabel}>{t('admin.statistics.col.cost')} </span>
-                  <span>{usd.format(row.cost)}</span>
+                  <span className={styles.figureValue}>{usd.format(row.cost)}</span>
                 </span>
                 <span>
                   <span className={styles.figureLabel}>{t('admin.statistics.col.costPerLearner')} </span>
-                  <span>{row.costPerLearner === null ? none : usd.format(row.costPerLearner)}</span>
+                  <span className={styles.figureValue}>{row.costPerLearner === null ? none : usd.format(row.costPerLearner)}</span>
                 </span>
               </span>
             </li>
           ))}
         </ul>
       </Section>
-    </>
+    </div>
   );
 }
 
