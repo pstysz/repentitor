@@ -9,7 +9,6 @@ export const slot = style({
       zIndex: 2,
       background: vars.color.bg,
       paddingBlock: vars.space['space-4'],
-      paddingTop: `calc(${vars.space['space-4']} + env(safe-area-inset-top, 0px))`,
     },
   },
 });

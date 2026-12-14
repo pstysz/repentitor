@@ -7,11 +7,12 @@ globalStyle('#root', {
   position: 'fixed',
   left: 0,
   right: 0,
-  top: 'var(--app-top, 0px)',
-  height: 'var(--app-h, 100%)',
+  top: 'calc(var(--app-top, 0px) + env(safe-area-inset-top, 0px))',
+  height: 'calc(var(--app-h, 100%) - env(safe-area-inset-top, 0px))',
   overflowY: 'auto',
   overscrollBehavior: 'contain',
-  scrollPaddingTop: `calc(${vars.layout['band-h']} + env(safe-area-inset-top, 0px))`,
+  scrollPaddingTop: vars.layout['band-h'],
+  background: vars.color.bg,
 });
 
 globalStyle('body', {

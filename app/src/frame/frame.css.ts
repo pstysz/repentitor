@@ -1,5 +1,4 @@
 import { createVar, globalStyle, style } from '@vanilla-extract/css';
-import { slot as reloadSlot } from '../pwa/reload.css.ts';
 import { bandTitleWeight, focusOffset, focusRing, hoverTint, pressShift } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
@@ -19,24 +18,35 @@ export const main = style({ flex: 1, minWidth: 0 });
 export const bandPlate = createVar();
 export const bandOn = createVar();
 
+const lines = {
+  items: { plate: vars.color['line-items-plate'], on: vars.color['line-items-on'] },
+  grammar: { plate: vars.color['line-grammar-plate'], on: vars.color['line-grammar-on'] },
+  translations: { plate: vars.color['line-translations-plate'], on: vars.color['line-translations-on'] },
+} as const;
+
+const onLine = (line: keyof typeof lines): string => (line === 'items' ? '' : `[data-line="${line}"]`);
+
 export const band = style({
-  vars: { [bandPlate]: vars.color['line-items-plate'], [bandOn]: vars.color['line-items-on'] },
+  vars: { [bandPlate]: lines.items.plate, [bandOn]: lines.items.on },
   position: 'sticky',
   top: 0,
   zIndex: 1,
   height: vars.layout['band-h'],
-  paddingTop: 'env(safe-area-inset-top, 0px)',
   paddingLeft: 'env(safe-area-inset-left, 0px)',
   paddingRight: 'env(safe-area-inset-right, 0px)',
   background: bandPlate,
   color: bandOn,
-  selectors: {
-    '&[data-line="grammar"]': { vars: { [bandPlate]: vars.color['line-grammar-plate'], [bandOn]: vars.color['line-grammar-on'] } },
-    '&[data-line="translations"]': { vars: { [bandPlate]: vars.color['line-translations-plate'], [bandOn]: vars.color['line-translations-on'] } },
-  },
+  selectors: Object.fromEntries(
+    (['grammar', 'translations'] as const).map((line) => [
+      `&${onLine(line)}`,
+      { vars: { [bandPlate]: lines[line].plate, [bandOn]: lines[line].on } },
+    ]),
+  ),
 });
 
-globalStyle(`:root:has(${reloadSlot}:not(:empty)) ${band}`, { marginTop: 'calc(-1 * env(safe-area-inset-top, 0px))' });
+for (const line of Object.keys(lines) as (keyof typeof lines)[]) {
+  globalStyle(`body:has(${band}${onLine(line)})`, { background: lines[line].plate });
+}
 
 const columnBox = {
   maxWidth: vars.layout['card-max'],

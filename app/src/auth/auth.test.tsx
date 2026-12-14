@@ -181,11 +181,11 @@ test('a cleanup that throws still shows the sign-in view', () => {
   expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeDefined();
 });
 
-test('the gate pads its loading status by the safe-area insets', () => {
+test('the gate pads its loading status by the side safe-area insets', () => {
   const { auth } = controlled();
   mount(auth, vi.fn());
   const padding = screen.getByRole('status').style.padding;
-  expect(padding).toContain('env(safe-area-inset-top, 0px)');
+  expect(padding).not.toContain('safe-area-inset-top');
   expect(padding).toContain('env(safe-area-inset-right, 0px)');
   expect(padding).toContain('env(safe-area-inset-left, 0px)');
   expect(padding).not.toContain('safe-area-inset-bottom');

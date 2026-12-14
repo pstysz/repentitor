@@ -470,7 +470,7 @@ Navigation has five tabs: Training, Review, Library, Progress and Profile. A tab
 
 ### Viewport
 
-The page and the body never scroll. The app root is the one scroll container. The band stays at its top while the content below it scrolls. While the on-screen keyboard is open, the app root takes the top and the height of the visible area. Below 1024 px the tab bar hides while the keyboard is open. The focused field scrolls into view above the keyboard.
+The page and the body never scroll. The app root is the one scroll container. It starts below the top safe-area inset. The band stays at its top while the content below it scrolls. The page keeps the default iOS status bar style. The translucent style lets iOS 26 blur the band text under the status bar. The strip under the status bar shows the body. The body takes the plate of the current band, or `bg` on a screen without a band. While the on-screen keyboard is open, the app root takes the top and the height of the visible area. Below 1024 px the tab bar hides while the keyboard is open. The focused field scrolls into view above the keyboard.
 
 A change to the phone layout merges only with iOS Simulator screenshots of an iPhone Home Screen app with the keyboard open.
 
@@ -501,7 +501,7 @@ Corners are small and square-shouldered. Controls use 4 px. Containers use 8 px.
 
 ### Line band
 
-The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 48 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. On a screen with safe-area insets the band grows by the top inset and its plate fills the status bar area. While the reload notice shows above it, the band stays sticky and the notice covers its inset at the top of the scroll.
+The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 48 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. The band starts below the top safe-area inset. Its plate fills the status bar area, per [Viewport](#viewport). While the reload notice shows above it, the band stays sticky and the notice scrolls away.
 
 ### Roundel
 
@@ -841,7 +841,7 @@ Only Held and Failed tint.
 
 ### Diagnostics view
 
-A subview. The band holds Back to Profile and the title "Diagnostics". A list with a top rule follows, with one row per value. Each row holds the name and the value on one line, with a bottom hairline. The rows are compact, not 72 px list rows, so the list fits one phone screen. A name that matches a browser API keeps that name, such as "safe-area-inset-top" or "innerWidth". The rows "Band" and "Tab bar" show a box, such as "x 0, y 0, 402 × 103". A value the browser does not give reads "Not available".
+A subview. The band holds Back to Profile and the title "Diagnostics". A list with a top rule follows, with one row per value. Each row holds the name and the value on one line, with a bottom hairline. The rows are compact, not 72 px list rows, so the list fits one phone screen. A name that matches a browser API keeps that name, such as "safe-area-inset-top" or "innerWidth". The rows "Band" and "Tab bar" show a box, such as "x 0, y 62, 402 × 48". A value the browser does not give reads "Not available".
 
 ### Legal links
 
