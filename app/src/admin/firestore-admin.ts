@@ -29,9 +29,12 @@ function rowOf(snapshot: QueryDocumentSnapshot): AuditRow {
   return { ...entry, id: snapshot.id, at: (snapshot.get('at') as Timestamp).toMillis() };
 }
 
-function reportOf(uid: string, id: string, data: DocumentData): AdminReport {
-  const report = reportSchema.parse(data);
-  if (!(report.createdAt instanceof Timestamp)) throw new Error(`${uid}/${id}: createdAt is not a timestamp`);
+function reportOf(uid: string, id: string, data: DocumentData): AdminReport | undefined {
+  const parsed = reportSchema.safeParse(data);
+  if (!parsed.success) return undefined;
+  const report = parsed.data;
+  const { createdAt } = report;
+  if (!(createdAt instanceof Timestamp)) return undefined;
   const { resolution, claudeVerdict } = report;
   return {
     uid,
@@ -39,7 +42,7 @@ function reportOf(uid: string, id: string, data: DocumentData): AdminReport {
     key: report.key,
     reason: report.reason,
     status: report.status,
-    createdAt: report.createdAt.toMillis(),
+    createdAt: createdAt.toMillis(),
     comment: report.comment,
     userAnswer: report.userAnswer,
     verdict: report.verdict,
@@ -82,9 +85,9 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     reportQueue: async () => {
       const snapshot = await getDocsFromServer(query(collection(db, 'platform/admin/reports'), orderBy('createdAt', 'desc')));
-      return snapshot.docs.map((each) => {
+      return snapshot.docs.flatMap((each) => {
         const { uid, ...report } = each.data();
-        return reportOf(String(uid), each.id.slice(String(uid).length + 1), report);
+        return reportOf(String(uid), each.id.slice(String(uid).length + 1), report) ?? [];
       });
     },
     accountReports: async (uid) => {
@@ -93,7 +96,7 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
       const newest = typeof seq === 'number' ? seq : 0;
       const numbers = Array.from({ length: Math.min(newest, REPORT_LIST_LENGTH) }, (_, index) => newest - index);
       const found = await Promise.all(numbers.map((number) => getDocFromServer(doc(db, reportPath(uid, number)))));
-      return found.flatMap((each) => (each.exists() ? [reportOf(uid, each.id, each.data())] : []));
+      return found.flatMap((each) => (each.exists() ? (reportOf(uid, each.id, each.data()) ?? []) : []));
     },
     issueText: async (report) => {
       const entry = parseKey(report.key);

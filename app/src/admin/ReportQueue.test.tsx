@@ -82,12 +82,28 @@ test('a row opens the report view and Back returns to the list', async () => {
   await userEvent.click(await screen.findByRole('button', { name: /L03 · v1/ }));
   expect(screen.getByRole('button', { name: 'Back to reports' })).toBeDefined();
   expect(screen.queryByRole('button', { name: /L03 · v1/ })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'L03 · v1' }));
   await userEvent.click(screen.getByRole('button', { name: 'Back to reports' }));
   expect(screen.getByRole('button', { name: /L03 · v1/ })).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
+});
+
+test('the header row shows with rows', async () => {
+  mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: vi.fn(async () => [waiting]) }));
+  await screen.findByRole('list');
+  for (const column of ['Report', 'Status', 'Resolution', 'Sent', 'Answered']) {
+    expect(screen.getByText(column).closest('[aria-hidden="true"]')).not.toBeNull();
+  }
+});
+
+test('the header row does not show with an empty queue', async () => {
+  mountAdmin(<ReportQueue />);
+  await screen.findByText('No open reports.');
+  expect(screen.queryByText('Resolution')).toBeNull();
 });
 
 test('a recorded report leaves the queue after the read repeats', async () => {
-  const port = fakeAdminPort({ reportQueue: vi.fn().mockResolvedValueOnce([waiting]).mockResolvedValueOnce([]) });
+  const port = fakeAdminPort({ reportQueue: vi.fn().mockResolvedValueOnce([waiting]).mockResolvedValueOnce([waiting]) });
   mountAdmin(<ReportQueue />, port);
   await userEvent.click(await screen.findByRole('button', { name: /L03 · v1/ }));
   await userEvent.type(await screen.findByLabelText('Issue number'), '498');

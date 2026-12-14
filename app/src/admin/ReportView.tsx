@@ -1,14 +1,15 @@
 import { parseKey } from '@repentitor/core/entry/key';
 import { newIssueUrl } from '@repentitor/core/report/issue';
 import { REPORT_REASONS, REPORT_TEXT_MAX } from '@repentitor/core/store/report';
-import { type JSX, useEffect, useId, useState } from 'react';
+import { type JSX, useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { CheckIcon, NewTabIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
-import { destructive, primary, secondary, textButton } from '../theme/button.css.ts';
+import { destructive, primary, secondary, spinner, textButton } from '../theme/button.css.ts';
+import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
-import { AdminConfirm } from './AdminConfirm.tsx';
+import { AdminConfirmDialog, codeOf } from './AdminConfirmDialog.tsx';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './admin.css.ts';
 import type { AdminReport } from './port.ts';
@@ -97,6 +98,8 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
     };
   }, [online, port, report, text]);
 
+  const loading = online && port !== undefined && text === null;
+
   return (
     <li className={styles.step}>
       <span className={opened ? styles.stepMark.done : styles.stepMark.todo} aria-hidden="true">
@@ -114,10 +117,11 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
             onClick={() => setOpened(true)}
           >
             {t('admin.reports.create')}
-            <NewTabIcon />
+            <NewTabIcon /> <span className={hidden}>{t('legal.newTab')}</span>
           </a>
         ) : (
-          <button type="button" className={`${secondary} ${styles.create}`} disabled>
+          <button type="button" className={`${secondary} ${styles.create}`} disabled aria-busy={loading || undefined}>
+            {loading && <span className={spinner} aria-hidden="true" />}
             {t('admin.reports.create')}
             <NewTabIcon />
           </button>
@@ -197,6 +201,34 @@ function RecordStep({
 
 type DialogProps = { report: AdminReport; open: boolean; onClose: () => void; onDone: () => void };
 
+function useRun(onClose: () => void): {
+  busy: boolean;
+  failure: string | undefined;
+  dismiss: () => void;
+  run: (action: () => Promise<void>, done: () => void) => Promise<void>;
+} {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const dismiss = (): void => {
+    setFailure(undefined);
+    onClose();
+  };
+  async function run(action: () => Promise<void>, done: () => void): Promise<void> {
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      await action();
+    } catch (error) {
+      setFailure(codeOf(error));
+      setBusy(false);
+      return;
+    }
+    setBusy(false);
+    done();
+  }
+  return { busy, failure, dismiss, run };
+}
+
 function RecordDialog({ report, open, issue, onClose, onDone }: DialogProps & { issue: string }): JSX.Element {
   const t = useT();
   const toast = useToast();
@@ -204,24 +236,33 @@ function RecordDialog({ report, open, issue, onClose, onDone }: DialogProps & { 
   const target = useTarget(report.key);
   const shown = issue.trim();
   const number = issueNumber(issue);
+  const { busy, failure, dismiss, run } = useRun(onClose);
   return (
-    <AdminConfirm
+    <AdminConfirmDialog
       open={open}
       title={t('admin.reports.record.title', { number: shown })}
-      subject={{ label: t('admin.confirm.subject'), value: target, detail: t('admin.reports.issue', { number: shown }) }}
-      effects={[t('admin.reports.record.effect')]}
-      action={t('admin.reports.record')}
-      busy={t('admin.reports.record.busy')}
-      run={async () => {
-        if (port === undefined || number === null) throw new Error('not ready');
-        await port.recordIssue({ uid: report.uid, reportId: report.id, issue: number });
-      }}
-      onClose={onClose}
-      onDone={() => {
-        toast(t('admin.reports.recorded', { number: shown }));
-        onClose();
-        onDone();
-      }}
+      subjectLabel={t('admin.confirm.subject')}
+      subject={target}
+      detail={t('admin.reports.issue', { number: shown })}
+      effects={t('admin.reports.record.effect')}
+      verb={t('admin.reports.record')}
+      busyVerb={t('admin.reports.record.busy')}
+      busy={busy}
+      failure={failure}
+      onConfirm={() =>
+        void run(
+          async () => {
+            if (port === undefined || number === null) throw new Error('not ready');
+            await port.recordIssue({ uid: report.uid, reportId: report.id, issue: number });
+          },
+          () => {
+            toast(t('admin.reports.recorded', { number: shown }));
+            dismiss();
+            onDone();
+          },
+        )
+      }
+      onCancel={dismiss}
     />
   );
 }
@@ -234,29 +275,36 @@ function RejectDialog({ report, open, onClose, onDone }: DialogProps): JSX.Eleme
   const id = useId();
   const [note, setNote] = useState('');
   const trimmed = note.trim();
-  const close = (): void => {
+  const { busy, failure, dismiss, run } = useRun(() => {
     setNote('');
     onClose();
-  };
+  });
   return (
-    <AdminConfirm
+    <AdminConfirmDialog
       open={open}
       title={t('admin.reports.reject.title')}
-      subject={{ label: t('admin.confirm.subject'), value: target }}
-      effects={[t('admin.reports.reject.effect')]}
-      action={t('admin.reports.reject')}
-      busy={t('admin.reports.reject.busy')}
+      subjectLabel={t('admin.confirm.subject')}
+      subject={target}
+      effects={t('admin.reports.reject.effect')}
+      verb={t('admin.reports.reject')}
+      busyVerb={t('admin.reports.reject.busy')}
       keep={t('admin.reports.reject.keep')}
-      run={async () => {
-        if (port === undefined) throw new Error('not ready');
-        await port.rejectReport({ uid: report.uid, reportId: report.id, ...(trimmed === '' ? {} : { note: trimmed }) });
-      }}
-      onClose={close}
-      onDone={() => {
-        toast(t('admin.reports.rejected'));
-        close();
-        onDone();
-      }}
+      busy={busy}
+      failure={failure}
+      onConfirm={() =>
+        void run(
+          async () => {
+            if (port === undefined) throw new Error('not ready');
+            await port.rejectReport({ uid: report.uid, reportId: report.id, ...(trimmed === '' ? {} : { note: trimmed }) });
+          },
+          () => {
+            toast(t('admin.reports.rejected'));
+            dismiss();
+            onDone();
+          },
+        )
+      }
+      onCancel={dismiss}
     >
       <label className={form.label} htmlFor={`${id}-note`}>
         {t('admin.reports.note')}
@@ -268,7 +316,7 @@ function RejectDialog({ report, open, onClose, onDone }: DialogProps): JSX.Eleme
         value={note}
         onChange={(event) => setNote(event.target.value)}
       />
-    </AdminConfirm>
+    </AdminConfirmDialog>
   );
 }
 
@@ -301,12 +349,18 @@ function Steps({ report, onDone }: { report: AdminReport; onDone: () => void }):
 export function ReportView({ report, onBack, onDone }: Props): JSX.Element {
   const t = useT();
   const target = useTarget(report.key);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
   return (
     <section className={styles.view}>
       <button type="button" className={textButton} onClick={onBack}>
         {t('admin.reports.back')}
       </button>
-      <h2 className={form.heading}>{target}</h2>
+      <h2 ref={heading} tabIndex={-1} className={form.heading}>
+        {target}
+      </h2>
       <Facts report={report} />
       {report.status === 'needs-code' ? <Steps report={report} onDone={onDone} /> : <Outcome report={report} />}
     </section>

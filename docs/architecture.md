@@ -97,6 +97,7 @@ C4Container
     }
     Rel(learner, pwa, "Uses", "HTTPS")
     Rel(admin, pwa, "Uses the admin views", "HTTPS")
+    Rel(admin, github, "Submits sanitized issues from the admin panel", "HTTPS")
     Rel(pwa, auth, "Signs in")
     Rel(pwa, appcheck, "Gets tokens")
     Rel(pwa, db, "Reads content, writes own settings, profile, progress and stats, creates reports", "SDK with local cache")

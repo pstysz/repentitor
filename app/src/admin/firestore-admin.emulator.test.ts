@@ -230,9 +230,10 @@ describe('reportQueue', () => {
     expect(await portOf(adminDb()).reportQueue()).toEqual([]);
   });
 
-  it('rejects a mirror that does not match the schema', async () => {
+  it('skips a mirror that does not match the schema', async () => {
     await seedMirror('r1', { extra: 'x' });
-    await expect(portOf(adminDb()).reportQueue()).rejects.toThrow();
+    await seedMirror('r2', { createdAt: new Timestamp(BASE + 1, 0) });
+    expect((await portOf(adminDb()).reportQueue()).map(({ id }) => id)).toEqual(['r2']);
   });
 
   it('is refused without the admin claim', async () => {
@@ -259,6 +260,14 @@ describe('accountReports', () => {
     await seedAt(reportPath(UID, 1), reportData());
 
     expect((await portOf(adminDb()).accountReports(UID)).map(({ id }) => id)).toEqual(['r3', 'r1']);
+  });
+
+  it('skips a report that does not match the schema', async () => {
+    await seedAt(learnerPath(UID), { reportSeq: 2 });
+    await seedAt(reportPath(UID, 2), reportData({ extra: 'x' }));
+    await seedAt(reportPath(UID, 1), reportData());
+
+    expect((await portOf(adminDb()).accountReports(UID)).map(({ id }) => id)).toEqual(['r1']);
   });
 
   it('returns an empty list with reportSeq 0', async () => {

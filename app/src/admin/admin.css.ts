@@ -122,6 +122,35 @@ export const state = styleVariants({
 
 export const item = style({ borderBottom: `${hairline} solid ${vars.color.rule}` });
 
+const reportColumns = 'minmax(0, 1.2fr) 168px minmax(0, 2fr) 128px 128px 24px';
+
+export const reportHead = style({
+  display: 'none',
+  color: vars.color['ink-2'],
+  ...small,
+  '@media': {
+    [wide]: {
+      display: 'grid',
+      gridTemplateColumns: reportColumns,
+      columnGap: vars.space['space-3'],
+      marginTop: vars.space['space-5'],
+      padding: `${vars.space['space-2']} ${vars.space['space-2']} ${vars.space['space-2']} ${vars.space['space-1']}`,
+      borderBottom: `${controlBorder} solid ${vars.color.ink}`,
+    },
+  },
+});
+
+export const reportList = style({
+  margin: 0,
+  marginTop: vars.space['space-5'],
+  padding: 0,
+  listStyle: 'none',
+  borderTop: `${hairline} solid ${vars.color.rule}`,
+  '@media': {
+    [wide]: { marginTop: 0, borderTop: 'none' },
+  },
+});
+
 const itemBody = {
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr) auto',
@@ -136,6 +165,9 @@ const itemBody = {
   color: vars.color.ink,
   font: 'inherit',
   textAlign: 'start',
+  '@media': {
+    [wide]: { gridTemplateColumns: reportColumns, alignItems: 'start' },
+  },
 } as const;
 
 export const itemPlain = style(itemBody);
@@ -149,7 +181,56 @@ export const itemButton = style([
   },
 ]);
 
-export const itemText = style({ display: 'grid', rowGap: vars.space['space-1'], minWidth: 0 });
+export const itemText = style({
+  display: 'grid',
+  rowGap: vars.space['space-1'],
+  minWidth: 0,
+  '@media': {
+    [wide]: { display: 'contents' },
+  },
+});
+
+export const column = styleVariants({
+  target: [cell(1)],
+  status: [cell(2)],
+});
+
+export const resolution = style({
+  display: 'contents',
+  '@media': {
+    [wide]: { display: 'grid', rowGap: vars.space['space-1'], gridColumn: 3, gridRow: 1, minWidth: 0 },
+  },
+});
+
+const dateCell = (track: number) =>
+  ({
+    display: 'none',
+    color: vars.color['ink-3'],
+    ...small,
+    '@media': {
+      [wide]: { display: 'block', gridColumn: track, gridRow: 1, minWidth: 0 },
+    },
+  }) as const;
+
+export const date = styleVariants({
+  sent: [dateCell(4)],
+  answered: [dateCell(5)],
+});
+
+export const phoneDate = style({
+  display: 'block',
+  color: vars.color['ink-3'],
+  ...small,
+  '@media': {
+    [wide]: { display: 'none' },
+  },
+});
+
+export const reportChevron = style({
+  '@media': {
+    [wide]: { gridColumn: 6, gridRow: 1 },
+  },
+});
 
 export const view = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: vars.space['space-4'] });
 
@@ -260,38 +341,4 @@ export const outcome = style({
   lineHeight: vars.type.label.lineHeight,
 });
 
-export const subject = style({
-  display: 'grid',
-  rowGap: vars.space['space-1'],
-  padding: `${vars.space['space-3']} 0`,
-  borderTop: `${hairline} solid ${vars.color.rule}`,
-  borderBottom: `${hairline} solid ${vars.color.rule}`,
-});
-
-export const subjectValue = style({
-  fontFamily: vars.type.title.fontFamily,
-  fontSize: vars.type.title.fontSize,
-  fontWeight: vars.type.title.fontWeight,
-  lineHeight: vars.type.title.lineHeight,
-  letterSpacing: vars.type.title.letterSpacing,
-  overflowWrap: 'anywhere',
-});
-
-export const detail = style({ color: vars.color['ink-3'], ...small });
-
-export const effects = style({ display: 'grid', rowGap: vars.space['space-2'] });
-
-export const fields = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-2'] });
-
-export const confirmFailed = style({
-  margin: 0,
-  color: vars.color.bad,
-  fontFamily: vars.type.label.fontFamily,
-  fontSize: vars.type.label.fontSize,
-  fontWeight: 800,
-  lineHeight: vars.type.label.lineHeight,
-});
-
-export const confirmAction = style({ columnGap: googleGap, selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } } });
-
-export const noteInput = style({ minHeight: '96px', paddingBlock: vars.space['space-3'], resize: 'vertical' });
+export const noteInput = style({ minHeight: '112px', paddingBlock: vars.space['space-3'], resize: 'vertical' });

@@ -1,5 +1,5 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { type JSX, useEffect, useEffectEvent, useState } from 'react';
+import { type JSX, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
@@ -8,7 +8,6 @@ import { useOnline } from '../model/ModelCalls.tsx';
 import { ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
-import * as removed from '../views/removed.css.ts';
 import * as reports from '../views/reports.css.ts';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './admin.css.ts';
@@ -42,11 +41,17 @@ export function useReportRows(read: (port: AdminPort) => Promise<AdminReport[]>)
   return { rows: port === undefined ? 'failed' : loaded, reload: () => setLoaded(null) };
 }
 
+const keyOf = (report: AdminReport): string => `${report.uid}/${report.id}`;
+
+const COLUMNS = ['target', 'status', 'resolution', 'sent', 'answered'] as const;
+
+type Focus = { key: string; ref: RefObject<HTMLButtonElement | null> };
+
 function Target({ reportKey }: { reportKey: string }): JSX.Element {
   const t = useT();
   const entry = parseKey(reportKey);
   return (
-    <span className={library.title}>
+    <span className={`${library.title} ${styles.column.target}`}>
       {entry.kind === 'own' ? t('admin.reports.own') : t('admin.reports.target', { lesson: entry.lessonId, entry: entry.id })}
     </span>
   );
@@ -71,7 +76,15 @@ function Mark(): JSX.Element {
   );
 }
 
-function Item({ report, onSelect }: { report: AdminReport; onSelect?: ((report: AdminReport) => void) | undefined }): JSX.Element {
+function Item({
+  report,
+  onSelect,
+  focusRef,
+}: {
+  report: AdminReport;
+  onSelect?: ((report: AdminReport) => void) | undefined;
+  focusRef?: RefObject<HTMLButtonElement | null> | undefined;
+}): JSX.Element {
   const t = useT();
   const language = useLanguage();
   const timeZone = useTimeZone();
@@ -81,20 +94,30 @@ function Item({ report, onSelect }: { report: AdminReport; onSelect?: ((report: 
     <>
       <span className={styles.itemText}>
         <Target reportKey={report.key} />
-        <span className={reports.chips}>
+        <span className={`${reports.chips} ${styles.column.status}`}>
           <span className={report.status === 'limited' ? styles.state.warn : styles.state.plain}>
             {report.status === 'limited' && <Mark />}
             {t(`report.status.${report.status}`)}
           </span>
         </span>
-        {resolution?.code !== undefined && <span className={reports.code}>{t(`report.code.${resolution.code}`)}</span>}
-        {resolution?.issue !== undefined && <span className={reports.code}>{t('admin.reports.issue', { number: resolution.issue })}</span>}
-        {resolution?.note !== undefined && <span className={reports.note}>{resolution.note}</span>}
-        <span className={removed.meta}>{t('reports.sent', { date: date(report.createdAt) })}</span>
-        {resolution !== undefined && <span className={removed.meta}>{t('reports.answered', { date: date(resolution.at) })}</span>}
+        {resolution !== undefined && (
+          <span className={styles.resolution}>
+            {resolution.code !== undefined && <span className={reports.code}>{t(`report.code.${resolution.code}`)}</span>}
+            {resolution.issue !== undefined && <span className={reports.code}>{t('admin.reports.issue', { number: resolution.issue })}</span>}
+            {resolution.note !== undefined && <span className={reports.note}>{resolution.note}</span>}
+          </span>
+        )}
+        <span className={styles.phoneDate}>{t('reports.sent', { date: date(report.createdAt) })}</span>
+        <span className={styles.date.sent}>{date(report.createdAt)}</span>
+        {resolution !== undefined && (
+          <>
+            <span className={styles.phoneDate}>{t('reports.answered', { date: date(resolution.at) })}</span>
+            <span className={styles.date.answered}>{date(resolution.at)}</span>
+          </>
+        )}
       </span>
       {onSelect !== undefined && (
-        <span className={library.chevron}>
+        <span className={`${library.chevron} ${styles.reportChevron}`}>
           <ChevronIcon />
         </span>
       )}
@@ -105,7 +128,7 @@ function Item({ report, onSelect }: { report: AdminReport; onSelect?: ((report: 
       {onSelect === undefined ? (
         <div className={styles.itemPlain}>{body}</div>
       ) : (
-        <button type="button" className={styles.itemButton} onClick={() => onSelect(report)}>
+        <button type="button" ref={focusRef} className={styles.itemButton} onClick={() => onSelect(report)}>
           {body}
         </button>
       )}
@@ -117,10 +140,12 @@ export function ReportRows({
   rows,
   empty,
   onSelect,
+  focus,
 }: {
   rows: Rows;
   empty: string;
   onSelect?: ((report: AdminReport) => void) | undefined;
+  focus?: Focus | undefined;
 }): JSX.Element | null {
   const t = useT();
   const online = useOnline();
@@ -145,11 +170,18 @@ export function ReportRows({
     );
   }
   return (
-    <ul className={library.list}>
-      {rows.map((report) => (
-        <Item key={`${report.uid}/${report.id}`} report={report} onSelect={onSelect} />
-      ))}
-    </ul>
+    <>
+      <div className={styles.reportHead} aria-hidden="true">
+        {COLUMNS.map((column) => (
+          <span key={column}>{t(`admin.reports.col.${column}`)}</span>
+        ))}
+      </div>
+      <ul className={styles.reportList}>
+        {rows.map((report) => (
+          <Item key={keyOf(report)} report={report} onSelect={onSelect} focusRef={focus?.key === keyOf(report) ? focus.ref : undefined} />
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -157,18 +189,40 @@ export function ReportQueue(): JSX.Element | null {
   const t = useT();
   const { rows, reload } = useReportRows((port) => port.reportQueue());
   const [selected, setSelected] = useState<AdminReport | null>(null);
+  const [resolved, setResolved] = useState<string[]>([]);
+  const [returned, setReturned] = useState<string | null>(null);
+  const returnTarget = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (returned === null) return undefined;
+    returnTarget.current?.focus();
+    setReturned(null);
+    return undefined;
+  }, [returned]);
 
   if (selected !== null) {
     return (
       <ReportView
         report={selected}
-        onBack={() => setSelected(null)}
+        onBack={() => {
+          setReturned(keyOf(selected));
+          setSelected(null);
+        }}
         onDone={() => {
+          setResolved((keys) => [...keys, keyOf(selected)]);
           setSelected(null);
           reload();
         }}
       />
     );
   }
-  return <ReportRows rows={rows} empty={t('admin.reports.empty')} onSelect={setSelected} />;
+  const open = Array.isArray(rows) ? rows.filter((report) => !resolved.includes(keyOf(report))) : rows;
+  return (
+    <ReportRows
+      rows={open}
+      empty={t('admin.reports.empty')}
+      onSelect={setSelected}
+      focus={returned === null ? undefined : { key: returned, ref: returnTarget }}
+    />
+  );
 }
