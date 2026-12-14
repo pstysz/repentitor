@@ -102,19 +102,6 @@ test('the band plate paints only the strip under the status bar', () => {
   expect(strip).toMatch(/pointer-events:\s*none/);
 });
 
-test('an open scrim starts below the status bar strip and dims it', () => {
-  const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
-  const dims = [...css.matchAll(/body:has\(\.([\w-]+)\)::?before\s*\{([^}]*)\}/g)].filter((match) =>
-    /background-image:\s*linear-gradient/.test(match[2] ?? ''),
-  );
-  expect(dims.length).toBeGreaterThan(0);
-  for (const [, scrim] of dims) {
-    const rule = new RegExp(`\\.${scrim}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
-    expect(rule).toMatch(/position:\s*fixed/);
-    expect(rule).toMatch(/top:\s*calc\(var\(--app-top,\s*0(px)?\)\s*\+\s*env\(safe-area-inset-top,\s*0(px)?\)\)/);
-  }
-});
-
 test('the bottom tab bar paints above the scrolled content', () => {
   const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
   const bars = [...css.matchAll(/\{([^{}]*)\}/g)]

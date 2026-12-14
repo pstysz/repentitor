@@ -1,5 +1,5 @@
 import { createVar, globalStyle, style } from '@vanilla-extract/css';
-import { bandTitleWeight, focusOffset, focusRing, hoverTint, pressShift, scrimBlack, scrimDarkAlpha, scrimLightAlpha } from '../theme/constants.ts';
+import { bandTitleWeight, focusOffset, focusRing, hoverTint, pressShift } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
@@ -44,38 +44,17 @@ export const band = style({
   ),
 });
 
-const dark = '(prefers-color-scheme: dark)';
-const statusInset = 'env(safe-area-inset-top, 0px)';
-const dimLight = `color-mix(in srgb, ${vars.color.ink} ${scrimLightAlpha}, transparent)`;
-const dimDark = `color-mix(in srgb, ${scrimBlack} ${scrimDarkAlpha}, transparent)`;
-
-export const scrim = style({
-  position: 'fixed',
-  insetInline: 0,
-  top: `calc(var(--app-top, 0px) + ${statusInset})`,
-  height: `calc(var(--app-h, 100%) - ${statusInset})`,
-  background: dimLight,
-  '@media': { [dark]: { background: dimDark } },
-});
-
-const strip = {
-  content: '""',
-  position: 'fixed',
-  top: 'var(--app-top, 0px)',
-  left: 0,
-  right: 0,
-  height: statusInset,
-  pointerEvents: 'none',
-} as const;
-
-globalStyle(`body:has(${scrim})::before`, {
-  ...strip,
-  backgroundImage: `linear-gradient(${dimLight}, ${dimLight})`,
-  '@media': { [dark]: { backgroundImage: `linear-gradient(${dimDark}, ${dimDark})` } },
-});
-
 for (const line of Object.keys(lines) as (keyof typeof lines)[]) {
-  globalStyle(`body:has(${band}${onLine(line)})::before`, { ...strip, backgroundColor: lines[line].plate });
+  globalStyle(`body:has(${band}${onLine(line)})::before`, {
+    content: '""',
+    position: 'fixed',
+    top: 'var(--app-top, 0px)',
+    left: 0,
+    right: 0,
+    height: 'env(safe-area-inset-top, 0px)',
+    pointerEvents: 'none',
+    background: lines[line].plate,
+  });
 }
 
 const columnBox = {

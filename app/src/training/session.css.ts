@@ -1,5 +1,5 @@
 import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
-import { bandOn, scrim as frameScrim } from '../frame/frame.css.ts';
+import { bandOn } from '../frame/frame.css.ts';
 import { destructive, primary, secondary } from '../theme/button.css.ts';
 import {
   controlBorder,
@@ -32,6 +32,8 @@ const slotUnderline = '3px';
 const dialogWidth = '440px';
 const shadowFar = '16%';
 const shadowNear = '10%';
+const scrimLight = '55%';
+const scrimDark = '62%';
 const wipeTime = '420ms';
 const areaHeight = '112px';
 const areaMarkTop = '14px';
@@ -272,15 +274,23 @@ export const menuItem = style({
 });
 
 const shadowTint = createVar();
+const scrimAlpha = createVar();
 
 const floating = {
-  vars: { [shadowTint]: vars.color.ink },
+  vars: { [shadowTint]: vars.color.ink, [scrimAlpha]: scrimLight },
   '@media': {
-    '(prefers-color-scheme: dark)': { vars: { [shadowTint]: 'black' } },
+    '(prefers-color-scheme: dark)': { vars: { [shadowTint]: 'black', [scrimAlpha]: scrimDark } },
   },
 } as const;
 
-export const scrim = style([frameScrim]);
+export const scrim = style({
+  ...floating,
+  position: 'fixed',
+  insetInline: 0,
+  top: 'var(--app-top, 0px)',
+  height: 'var(--app-h, 100%)',
+  background: `color-mix(in srgb, ${shadowTint} ${scrimAlpha}, transparent)`,
+});
 
 export const dialogViewport = style({
   position: 'fixed',
