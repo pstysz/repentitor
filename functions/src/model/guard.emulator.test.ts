@@ -560,6 +560,34 @@ describe('firestoreGuard on the emulator', () => {
   });
 });
 
+describe('firestoreGuard of a blocked learner on the emulator', () => {
+  test('a reserve is refused with blocked and adds no reservation', async () => {
+    await db.doc(usagePath(UID)).set({ ...learnerDoc(), blocked: true });
+    await db.doc(platformUsagePath()).set(platformDoc());
+    expect(await guard().reserve(single('call-1', 0.25))).toEqual({ ok: false, remaining: 0, limit: 'blocked' });
+    expect(await learner()).toEqual({ ...learnerDoc(), blocked: true });
+    expect(await platform()).toEqual(platformDoc());
+  });
+
+  test('a deferred first import over a drained pool is refused with blocked and not importPool', async () => {
+    await db.doc(usagePath(UID)).set({ ...learnerDoc(), blocked: true });
+    await db.doc(platformUsagePath()).set(platformDoc({ importPool: { day: TODAY, cost: 0.875, waiting: 1 } }));
+    expect(await guard(undefined, false, POOL_LIMITS).reserve(firstImport('import-1', 0.25, 'deferred'))).toEqual({
+      ok: false,
+      remaining: 0,
+      limit: 'blocked',
+    });
+  });
+
+  test('a settle keeps blocked', async () => {
+    const reservation = { key: 'k1', maxCost: 0.25, at: T, budget: 'interactive' as const, batch: false };
+    await db.doc(usagePath(UID)).set({ ...learnerDoc({ reservations: { 'call-1': reservation } }), blocked: true });
+    await db.doc(platformUsagePath()).set(platformDoc({ reservations: { k1: { maxCost: 0.25, at: T, batch: false } } }));
+    await guard().settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125 }] });
+    expect(await learner()).toMatchObject({ blocked: true, current: { cost: 0.125, reservations: {} } });
+  });
+});
+
 describe('firestoreGuard import pool on the emulator', () => {
   test('3 parallel first imports with room for 1 pass exactly 1', { timeout: 30_000 }, async () => {
     const costGuard = guard(undefined, false, POOL_LIMITS);

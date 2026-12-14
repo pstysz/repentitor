@@ -5,8 +5,10 @@ import {
   FAILURE_CLASSES,
   learnerReservationSchema,
   learnerUsageSchema,
+  newLearnerUsage,
   newPlatformUsage,
   platformUsageSchema,
+  usageFigures,
 } from './usage.ts';
 
 const reservation = { key: 'a1b2', maxCost: 0.5, at: 1_767_225_600_000, budget: 'sync', batch: false };
@@ -226,6 +228,63 @@ describe('newPlatformUsage', () => {
     const usage = newPlatformUsage(Date.parse('2026-12-01T00:30+01:00'));
     expect(usage).toEqual({ current: { month: '2026-11', cost: 0, reservations: {} } });
     expect(platformUsageSchema.safeParse(usage).success).toBe(true);
+  });
+});
+
+describe('blocked learner usage', () => {
+  test('accepts blocked true', () => {
+    expect(learnerUsageSchema.parse({ ...learnerUsage, blocked: true })).toEqual({ ...learnerUsage, blocked: true });
+  });
+
+  test('refuses blocked false', () => {
+    expect(learnerUsageSchema.safeParse({ ...learnerUsage, blocked: false }).success).toBe(false);
+  });
+
+  test('accepts a usage without blocked', () => {
+    expect(learnerUsageSchema.safeParse(learnerUsage).success).toBe(true);
+  });
+});
+
+describe('newLearnerUsage', () => {
+  const now = Date.parse('2026-12-01T00:30+01:00');
+
+  test('is the first shape of the UTC day and month of now', () => {
+    const usage = newLearnerUsage(now, 1_767_830_400_000);
+    expect(learnerUsageSchema.parse(usage)).toEqual(usage);
+    expect(usage).toEqual({
+      weekOneEnd: 1_767_830_400_000,
+      current: {
+        day: '2026-11-30',
+        requests: 0,
+        month: '2026-11',
+        cost: 0,
+        weekOneCost: 0,
+        minute: Math.floor(now / 60_000),
+        burst: 0,
+        reservations: {},
+      },
+    });
+  });
+});
+
+describe('usageFigures', () => {
+  const now = Date.parse('2026-11-30T12:00:00Z');
+  const usageOf = (fields: unknown) => learnerUsageSchema.parse({ ...learnerUsage, current: fields });
+
+  test('reads the month cost and the day requests of the current period', () => {
+    expect(usageFigures(usageOf(current), now)).toEqual({ monthCost: 1.25, dayRequests: 3 });
+  });
+
+  test('counts a stale month as 0 cost', () => {
+    expect(usageFigures(usageOf({ ...current, month: '2026-10' }), now)).toEqual({ monthCost: 0, dayRequests: 3 });
+  });
+
+  test('counts a stale day as 0 requests', () => {
+    expect(usageFigures(usageOf({ ...current, day: '2026-11-29' }), now)).toEqual({ monthCost: 1.25, dayRequests: 0 });
+  });
+
+  test('counts an absent usage as 0', () => {
+    expect(usageFigures(undefined, now)).toEqual({ monthCost: 0, dayRequests: 0 });
   });
 });
 

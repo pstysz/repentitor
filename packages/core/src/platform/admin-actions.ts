@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MAX_ID_LENGTH } from '../store/audit-log.ts';
-import { REPORT_ID } from '../store/ids.ts';
+import { DOC_LINK_KEY, epochMs, REPORT_ID } from '../store/ids.ts';
 import { learnerPath } from '../store/paths.ts';
 import { SERVICE_STATES } from '../store/platform-config.ts';
 import { REPORT_TEXT_MAX } from '../store/report.ts';
@@ -32,6 +32,28 @@ export const rejectReportInput = z.strictObject({
 
 export type RecordIssueInput = z.infer<typeof recordIssueInput>;
 export type RejectReportInput = z.infer<typeof rejectReportInput>;
+
+export const accountInput = z.strictObject({ uid });
+
+export const unlinkSourceInput = z.strictObject({ uid, sourceId: z.string().regex(DOC_LINK_KEY) });
+
+export type AccountInput = z.infer<typeof accountInput>;
+export type UnlinkSourceInput = z.infer<typeof unlinkSourceInput>;
+
+export const accountRowSchema = z.strictObject({
+  uid,
+  email: z.string().exactOptional(),
+  createdAt: epochMs,
+  lastSignInAt: epochMs.exactOptional(),
+  blocked: z.boolean(),
+  monthCost: z.number().nonnegative(),
+  dayRequests: z.int().nonnegative(),
+  sourceIds: z.array(z.string().regex(DOC_LINK_KEY)),
+});
+
+export const listAccountsResult = z.strictObject({ accounts: z.array(accountRowSchema) });
+
+export type AccountRow = z.infer<typeof accountRowSchema>;
 
 export const setRegistrationInput = z.strictObject({ state: z.enum(['open', 'closed']) });
 

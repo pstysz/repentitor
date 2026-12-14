@@ -7,6 +7,7 @@ import {
   type LearnerUsage,
   learnerUsageSchema,
   utcMonth as monthKey,
+  newLearnerUsage,
   newPlatformUsage,
   type PlatformUsage,
   platformUsageSchema,
@@ -19,7 +20,7 @@ type Hours = NonNullable<PlatformUsage['current']['hours']>;
 
 type Current = PlatformUsage['current'];
 
-type GuardLimit = 'day' | 'month' | 'weekOne' | 'importPool' | 'learnerShare' | 'burst';
+type GuardLimit = 'blocked' | 'day' | 'month' | 'weekOne' | 'importPool' | 'learnerShare' | 'burst';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
@@ -27,6 +28,8 @@ const DAY_MS = 86_400_000;
 const minuteOf = (now: number): number => Math.floor(now / MINUTE_MS);
 const total = (values: readonly { maxCost: number }[]): number => values.reduce((sum, value) => sum + value.maxCost, 0);
 const refusal = (limit: GuardLimit, remaining: number): Refusal => ({ ok: false, remaining: Math.max(0, remaining), limit });
+
+const blockedRefusal = (learner: LearnerUsage): Refusal | undefined => (learner.blocked === true ? refusal('blocked', 0) : undefined);
 
 export const importPoolUse = (current: Current, day: string): number =>
   (current.importPool?.day === day ? current.importPool.cost : 0) +
@@ -44,11 +47,6 @@ const earlierMonthFields = (earlierMonth: string, currentMonth: string, signUps:
   earlierMonth > currentMonth ? { cost: 0, signUps } : { signUps };
 
 const authCreationTime = async (uid: string): Promise<number> => Date.parse((await getAuth().getUser(uid)).metadata.creationTime);
-
-const newLearner = (now: number, weekOneEnd: number): LearnerUsage => ({
-  weekOneEnd,
-  current: { day: dayKey(now), requests: 0, month: monthKey(now), cost: 0, weekOneCost: 0, minute: minuteOf(now), burst: 0, reservations: {} },
-});
 
 const assertNotOpen = (learner: LearnerUsage, call: ReserveCall): void => {
   const ids = new Set(Object.keys(learner.current.reservations));
@@ -251,13 +249,13 @@ export const firestoreGuard = ({
       return db.runTransaction(async (tx) => {
         const at = now();
         const stored = await load(tx, call.learner);
-        const learner = stored.learner ?? newLearner(at, await weekOneEnd());
+        const learner = stored.learner ?? newLearnerUsage(at, await weekOneEnd());
         const platform = stored.platform ?? newPlatformUsage(at);
         const changed = rollAndRelease(tx, call.learner, learner, platform, at);
         const before = platform.current.importPool;
         if (pooled(call) && rollPool(platform.current, dayKey(at)) !== before) changed.platform = true;
         assertNotOpen(learner, call);
-        const refused = admin ? undefined : check(call, learner, platform, at);
+        const refused = admin ? undefined : (blockedRefusal(learner) ?? check(call, learner, platform, at));
         if (refused === undefined) add(call, learner, platform, at);
         persist(tx, stored, { learner, platform }, changed, refused === undefined);
         return refused ?? { ok: true };

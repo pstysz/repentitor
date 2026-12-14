@@ -37,6 +37,7 @@ export const learnerReservationSchema = z.object({
 
 export const learnerUsageSchema = z.looseObject({
   weekOneEnd: epochMs,
+  blocked: z.literal(true).exactOptional(),
   current: z.looseObject({
     day: dayKey,
     requests: z.int().nonnegative(),
@@ -72,6 +73,25 @@ export const utcMonth = (now: number): string => new Date(now).toISOString().sli
 export const utcDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
 
 export const newPlatformUsage = (now: number): PlatformUsage => ({ current: { month: utcMonth(now), cost: 0, reservations: {} } });
+
+export const newLearnerUsage = (now: number, weekOneEnd: number): LearnerUsage => ({
+  weekOneEnd,
+  current: {
+    day: utcDay(now),
+    requests: 0,
+    month: utcMonth(now),
+    cost: 0,
+    weekOneCost: 0,
+    minute: Math.floor(now / 60_000),
+    burst: 0,
+    reservations: {},
+  },
+});
+
+export const usageFigures = (usage: LearnerUsage | undefined, now: number): { monthCost: number; dayRequests: number } => ({
+  monthCost: usage?.current.month === utcMonth(now) ? usage.current.cost : 0,
+  dayRequests: usage?.current.day === utcDay(now) ? usage.current.requests : 0,
+});
 
 export const closeSignUps = (
   signUps: Record<string, number> | undefined,
