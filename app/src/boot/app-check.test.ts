@@ -1,10 +1,11 @@
 import type { FirebaseApp } from 'firebase/app';
-import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { afterEach, expect, test, vi } from 'vitest';
-import { RECAPTCHA_ENTERPRISE_SCRIPT, startAppCheck, startEmulatorAppCheck } from './app-check.ts';
+import { CustomProvider, getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { appCheckWarm, RECAPTCHA_ENTERPRISE_SCRIPT, startAppCheck, startEmulatorAppCheck } from './app-check.ts';
 
 vi.mock('firebase/app-check', () => ({
-  initializeAppCheck: vi.fn(),
+  initializeAppCheck: vi.fn(() => ({ fake: 'app-check' })),
+  getToken: vi.fn(async () => ({ token: 'token' })),
   ReCaptchaEnterpriseProvider: vi.fn(function ReCaptchaEnterpriseProvider() {}),
   CustomProvider: vi.fn(function CustomProvider(this: { options: unknown }, options: unknown) {
     this.options = options;
@@ -17,7 +18,11 @@ afterEach(() => {
   for (const script of document.head.querySelectorAll('script')) script.remove();
 });
 
-const app = { name: 'test-app' } as FirebaseApp;
+let app: FirebaseApp;
+
+beforeEach(() => {
+  app = { name: 'test-app' } as FirebaseApp;
+});
 
 function provideRecaptcha(): (() => void)[] {
   const queued: (() => void)[] = [];
@@ -111,4 +116,65 @@ test('the emulator provider resolves a non-empty token that expires in the futur
   const result = await options.getToken();
   expect(result.token).not.toBe('');
   expect(result.expireTimeMillis).toBeGreaterThan(Date.now());
+});
+
+async function isSettled(promise: Promise<void>): Promise<boolean> {
+  const pending = Symbol('pending');
+  return (await Promise.race([promise, Promise.resolve(pending)])) !== pending;
+}
+
+async function loadAndReady(): Promise<void> {
+  const queued = provideRecaptcha();
+  onlyScript().dispatchEvent(new Event('load'));
+  runAll(queued);
+  await Promise.resolve();
+}
+
+test('the warm-up is not settled before the script loads', async () => {
+  startAppCheck(app, 'site-key');
+  expect(await isSettled(appCheckWarm(app))).toBe(false);
+});
+
+test('the warm-up settles after ready runs and the first token arrives', async () => {
+  const token = Promise.withResolvers<{ token: string }>();
+  vi.mocked(getToken).mockReturnValueOnce(token.promise);
+  startAppCheck(app, 'site-key');
+  await loadAndReady();
+  expect(getToken).toHaveBeenCalledOnce();
+  expect(getToken).toHaveBeenCalledWith(vi.mocked(initializeAppCheck).mock.results[0]?.value);
+  expect(await isSettled(appCheckWarm(app))).toBe(false);
+  token.resolve({ token: 'token' });
+  await token.promise;
+  expect(await isSettled(appCheckWarm(app))).toBe(true);
+});
+
+test('the warm-up settles when the first token fails', async () => {
+  vi.mocked(getToken).mockRejectedValueOnce(new Error('exchange failed'));
+  startAppCheck(app, 'site-key');
+  await loadAndReady();
+  await Promise.resolve();
+  expect(await isSettled(appCheckWarm(app))).toBe(true);
+});
+
+test('the warm-up settles when the script fails to load', async () => {
+  startAppCheck(app, 'site-key');
+  onlyScript().dispatchEvent(new Event('error'));
+  expect(await isSettled(appCheckWarm(app))).toBe(true);
+});
+
+test('a retry after a failed load reuses the same warm-up', async () => {
+  startAppCheck(app, 'site-key');
+  const first = appCheckWarm(app);
+  onlyScript().dispatchEvent(new Event('error'));
+  window.dispatchEvent(new Event('online'));
+  expect(appCheckWarm(app)).toBe(first);
+});
+
+test('the emulator start is settled at once', async () => {
+  startEmulatorAppCheck(app);
+  expect(await isSettled(appCheckWarm(app))).toBe(true);
+});
+
+test('an app that was never started is settled at once', async () => {
+  expect(await isSettled(appCheckWarm({ name: 'other' } as FirebaseApp))).toBe(true);
 });

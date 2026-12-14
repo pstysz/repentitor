@@ -1,4 +1,4 @@
-import { type JSX, useState } from 'react';
+import { type JSX, useEffect, useRef, useState } from 'react';
 import { signInErrorKey } from '../auth/sign-in-error.ts';
 import { WithdrawConsent } from '../boot/WithdrawConsent.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
@@ -29,9 +29,24 @@ function GoogleMark(): JSX.Element {
   );
 }
 
-export function SignIn({ signIn }: { signIn: () => Promise<void> }): JSX.Element {
+export function SignIn({ signIn, ready }: { signIn: () => Promise<void>; ready?: (() => Promise<void>) | undefined }): JSX.Element {
   const t = useT();
   const [running, setRunning] = useState(false);
+  const [waiting, setWaiting] = useState(ready !== undefined);
+  const readyOnMount = useRef(ready);
+  useEffect(() => {
+    const wait = readyOnMount.current;
+    if (wait === undefined) return;
+    let current = true;
+    const done = (): void => {
+      if (current) setWaiting(false);
+    };
+    wait().then(done, done);
+    return () => {
+      current = false;
+    };
+  }, []);
+  const busy = running || waiting;
   const [error, setError] = useState<ReturnType<typeof signInErrorKey>>(null);
 
   async function start(): Promise<void> {
@@ -58,8 +73,8 @@ export function SignIn({ signIn }: { signIn: () => Promise<void> }): JSX.Element
         <p className={styles.lead}>{t('signIn.lead')}</p>
         <p className={styles.description}>{t('signIn.description')}</p>
         <p className={styles.help}>{t('signIn.closed')}</p>
-        <button type="button" className={`${primary} ${styles.action}`} disabled={running} aria-busy={running || undefined} onClick={start}>
-          {running ? (
+        <button type="button" className={`${primary} ${styles.action}`} disabled={busy} aria-busy={busy || undefined} onClick={start}>
+          {busy ? (
             <span className={styles.slot}>
               <span className={spinner} data-testid="spinner" aria-hidden="true" />
             </span>

@@ -207,3 +207,22 @@ test('a cleanup that rejects still shows the sign-in view', async () => {
   await Promise.resolve();
   expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeDefined();
 });
+
+test('the sign-in view waits for the port readiness before enabling the button', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const ready = vi.fn(() => promise);
+  const { auth, emit } = controlled();
+  mount({ ...auth, ready }, vi.fn());
+  act(() => emit(null));
+  expect(ready).toHaveBeenCalledOnce();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' }).disabled).toBe(true);
+  await act(async () => resolve());
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' }).disabled).toBe(false);
+});
+
+test('the sign-in view of a port without readiness is enabled at once', () => {
+  const { auth, emit } = controlled();
+  mount(auth, vi.fn());
+  act(() => emit(null));
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' }).disabled).toBe(false);
+});

@@ -9,6 +9,7 @@ export type AuthUser = { uid: string; name: string | null };
 export type AuthPort = {
   onChange(listener: (user: AuthUser | null) => void): () => void;
   signIn(): Promise<void>;
+  ready?(): Promise<void>;
   signOut(): Promise<void>;
   isAdmin(): Promise<boolean>;
 };
@@ -89,7 +90,7 @@ export function AuthGate({
     });
   }, [auth]);
   if (user === undefined) return <Loading fullScreen />;
-  if (user === null) return <SignIn signIn={() => auth.signIn()} />;
+  if (user === null) return <SignIn signIn={() => auth.signIn()} ready={auth.ready?.bind(auth)} />;
   return (
     <AuthPortContext value={auth}>
       <AuthUserContext value={user}>{children}</AuthUserContext>

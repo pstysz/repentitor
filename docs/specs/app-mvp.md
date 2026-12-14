@@ -89,6 +89,14 @@ The app signs in with `signInWithPopup` and the Google provider. The provider se
 The sign-in view shows a fixed notice that registration is closed, under the lead and above the button.
 The [Public launch stage](../roadmap.md#stage-11-public-launch) removes it.
 
+- The sign-in button stays busy until App Check has its first token or the warm-up cap passes.
+- In an iOS Home Screen app, the Firebase SDK opens the sheet through a link click and never detects its close.
+- The app releases the button when the page does not turn hidden within the start limit. It shows the generic sign-in error.
+- The app also releases the button after the close grace once the page is visible again. It shows no message.
+- The values are in [Project limits](../parameters.md#project-limits).
+- The popup opened on the first tap in a Home Screen app on the iOS Simulator on 2026-12-14, per #949.
+- The redirect fallback stays out. The review site uses a cross-site `authDomain`. Safari 16.1 and later need a same-site `authDomain` for `signInWithRedirect`, per https://firebase.google.com/docs/auth/web/redirect-best-practices.
+
 `functions/src/auth/before-user-created.ts` holds `beforeUserCreated` from `firebase-functions/v2/identity`, in the region of [ADR 0002](../adr/0002-firestore-location.md#decision).
 
 - It reads `platform/config` with the Admin SDK.
@@ -421,7 +429,6 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 | An account the Admin SDK creates skips blocking functions | The Closed registration path creates the earlier account that way | The test creates it while registration is open |
 | The `REGISTRATION_CLOSED` message reaches the client inside `auth/internal-error` | The Closed registration path | The app shows the closed message for every `auth/internal-error` at sign-up |
 | The Admin SDK accepts impersonated Application Default Credentials for Auth and Firestore calls | The first `tools/set-admin.ts --check` | An owner question |
-| `signInWithPopup` works in an iOS Home Screen app | A sign-in on an iPhone Home Screen app from the review site | `signInWithRedirect` |
 | Repository variables reach the `preview-build` workflow | The first preview of the App shell PR | An owner question |
 
 ## Sources
