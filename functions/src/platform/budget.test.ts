@@ -44,6 +44,8 @@ describe('parseBudgetMessage', () => {
     ['a budget amount of 0', { ...googleExample, budgetAmount: 0 }, ['budgetAmount']],
     ['a bad date', { ...googleExample, costIntervalStart: 'yesterday' }, ['costIntervalStart']],
     ['a date that is not text', { ...googleExample, costIntervalStart: 1_764_576_000_000 }, ['costIntervalStart']],
+    ['a date before 1970', { ...googleExample, costIntervalStart: '1969-12-01T00:00:00Z' }, ['costIntervalStart']],
+    ['a budget amount that gives an infinite ratio', { ...googleExample, budgetAmount: 1e-320 }, ['budgetAmount']],
     ['two bad fields', { ...googleExample, costAmount: 'x', currencyCode: 1 }, ['costAmount', 'currencyCode']],
     ['a string', 'text', ['$']],
     ['null', null, ['$']],

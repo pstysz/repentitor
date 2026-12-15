@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { platformHealthSchema } from './platform-health.ts';
+import { budgetMessageSchema, platformHealthSchema } from './platform-health.ts';
 
 const budget = { ratio: 0.85, at: 1_767_225_600_000, costIntervalStart: 1_764_576_000_000 };
 
@@ -29,5 +29,33 @@ describe('platformHealthSchema', () => {
     ['a budget without a period start', { budget: { ratio: budget.ratio, at: budget.at } }],
   ])('rejects %s', (_name, input) => {
     expect(platformHealthSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+const budgetMessage = { costAmount: 100.01, budgetAmount: 100, costIntervalStart: '2026-12-01T08:00:00Z', currencyCode: 'USD' };
+
+describe('budgetMessageSchema', () => {
+  test('reads the period start as epoch milliseconds and keeps extra fields', () => {
+    expect(budgetMessageSchema.parse({ ...budgetMessage, budgetDisplayName: 'name' })).toEqual({
+      ...budgetMessage,
+      costIntervalStart: Date.UTC(2026, 11, 1, 8),
+      budgetDisplayName: 'name',
+    });
+  });
+
+  test.each([
+    ['a text cost amount', { ...budgetMessage, costAmount: '100.01' }, 'costAmount'],
+    ['an infinite cost amount', { ...budgetMessage, costAmount: Number.POSITIVE_INFINITY }, 'costAmount'],
+    ['a budget amount of 0', { ...budgetMessage, budgetAmount: 0 }, 'budgetAmount'],
+    ['a budget amount that gives an infinite ratio', { ...budgetMessage, budgetAmount: 1e-320 }, 'budgetAmount'],
+    ['a bad period start', { ...budgetMessage, costIntervalStart: 'yesterday' }, 'costIntervalStart'],
+    ['a period start before 1970', { ...budgetMessage, costIntervalStart: '1969-12-01T00:00:00Z' }, 'costIntervalStart'],
+    ['a numeric period start', { ...budgetMessage, costIntervalStart: 1_764_576_000_000 }, 'costIntervalStart'],
+    ['an empty currency code', { ...budgetMessage, currencyCode: '' }, 'currencyCode'],
+    ['an array', [budgetMessage], ''],
+  ])('rejects %s', (_name, input, path) => {
+    const result = budgetMessageSchema.safeParse(input);
+    expect(result.success).toBe(false);
+    expect(new Set(result.error?.issues.map((issue) => issue.path.join('.')))).toEqual(new Set([path]));
   });
 });

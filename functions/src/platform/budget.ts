@@ -2,7 +2,7 @@ import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
 import { platformConfigPath, platformHealthPath } from '@repentitor/core/store/paths';
 import { type BudgetThresholds, budgetThresholdsOf, SERVICE_STATES, serviceStateOf } from '@repentitor/core/store/platform-config';
-import { platformHealthSchema } from '@repentitor/core/store/platform-health';
+import { budgetMessageSchema, platformHealthSchema } from '@repentitor/core/store/platform-health';
 import { type DocumentReference, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { write as logWrite } from 'firebase-functions/logger';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
@@ -29,20 +29,11 @@ export type BudgetDecision =
   | { kind: 'stale'; state: ServiceState }
   | { kind: 'noThresholds'; state: ServiceState };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
 export const parseBudgetMessage = (data: unknown): BudgetParse => {
-  if (!isRecord(data)) return { ok: false, paths: ['$'] };
-  const { costAmount, budgetAmount, costIntervalStart, currencyCode } = data;
-  const start = typeof costIntervalStart === 'string' ? Date.parse(costIntervalStart) : Number.NaN;
-  const paths = [
-    ...(typeof costAmount === 'number' && Number.isFinite(costAmount) ? [] : ['costAmount']),
-    ...(typeof budgetAmount === 'number' && Number.isFinite(budgetAmount) && budgetAmount > 0 ? [] : ['budgetAmount']),
-    ...(Number.isNaN(start) ? ['costIntervalStart'] : []),
-    ...(typeof currencyCode === 'string' && currencyCode !== '' ? [] : ['currencyCode']),
-  ];
-  if (paths.length > 0) return { ok: false, paths };
-  return { ok: true, message: { costAmount, budgetAmount, costIntervalStart: start, currencyCode } as BudgetMessage };
+  const parsed = budgetMessageSchema.safeParse(data);
+  if (!parsed.success) return { ok: false, paths: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? '$')))] };
+  const { costAmount, budgetAmount, costIntervalStart, currencyCode } = parsed.data;
+  return { ok: true, message: { costAmount, budgetAmount, costIntervalStart, currencyCode } };
 };
 
 export const budgetTargetOf = (ratio: number, thresholds: BudgetThresholds): ServiceState => {
