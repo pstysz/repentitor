@@ -4,10 +4,11 @@ import { type Limits, type ModelSettings, TASK_CLASSES } from '@repentitor/core/
 import { utcDay } from '@repentitor/core/store/usage';
 import type { ReserveCall } from '@repentitor/pipeline/guard';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { firestoreGuard } from '../model/guard.ts';
-import { cleanupAccount } from './delete-account.ts';
+import { cleanupAccount, createDeleteAccount, createDeletionPass } from './delete-account.ts';
 
 const LIMITS: Limits = {
   dailyRequests: 200,
@@ -152,5 +153,97 @@ describe('cleanupAccount on the emulator', () => {
     await cleanupAccount(db, A);
     expect(await cleanupAccount(db, A)).toStrictEqual(zero);
     expect(await waiting()).toBe(1);
+  });
+});
+
+const ADMIN = 'cleanup-admin';
+const NOW = Date.parse('2026-12-15T10:00:00+01:00');
+const FRESH = NOW / 1000 - 60;
+const STALE = NOW / 1000 - 6 * 60;
+const FIRST_PASS = { ...Object.fromEntries(ACCOUNT_LOCATIONS.map(({ key }) => [key, 1])), sources: 3, docLinks: 3 };
+
+const deleteSetup = () => {
+  const enqueue = vi.fn(async () => undefined);
+  const log = vi.fn();
+  const handler = createDeleteAccount({ db, auth: getAuth(app), enqueue, now: () => NOW, log });
+  return { enqueue, log, handler };
+};
+
+const self = (auth_time: number, data: unknown = {}) => ({ auth: { uid: A, token: { auth_time } }, data });
+
+const deletionEntries = async () => (await db.collection('auditLog').where('action', '==', 'deleteAccount').get()).docs.map((doc) => doc.data());
+
+describe('deleteAccount on the emulator', () => {
+  beforeEach(async () => {
+    await getAuth(app).deleteUsers([A, B, ADMIN]);
+  });
+
+  afterEach(async () => {
+    await getAuth(app).deleteUsers([A, B, ADMIN]);
+  });
+
+  test('the first pass and the second pass leave nothing of the account and one self entry', async () => {
+    await getAuth(app).createUser({ uid: A });
+    const { enqueue, log, handler } = deleteSetup();
+
+    await handler(self(FRESH));
+
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith({ uid: A }, { scheduleDelaySeconds: 3600 });
+    await db.doc(`learners/${A}/progress/L01`).set({ owner: A });
+    const [[task]] = enqueue.mock.calls as unknown as [[{ uid: string }, unknown]];
+    await createDeletionPass({ cleanup: (uid) => cleanupAccount(db, uid), log })(task);
+
+    for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, A), location.key).toBe(0);
+    expect((await db.collection('auditLog').get()).docs.map((doc) => JSON.stringify(doc.data())).join()).not.toContain(A);
+    await expect(getAuth(app).getUser(A)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    expect(await deletionEntries()).toStrictEqual([
+      { at: expect.any(Timestamp), action: 'deleteAccount', actor: 'self', details: FIRST_PASS, result: 'ok' },
+    ]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  test('an admin deletes another account with the admin as actor', async () => {
+    await getAuth(app).createUser({ uid: A });
+    const { handler } = deleteSetup();
+
+    await handler({ auth: { uid: ADMIN, token: { admin: true, auth_time: STALE } }, data: { uid: A } });
+
+    await expect(getAuth(app).getUser(A)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    expect(await deletionEntries()).toStrictEqual([
+      { at: expect.any(Timestamp), action: 'deleteAccount', actor: 'admin', actorUid: ADMIN, details: FIRST_PASS, result: 'ok' },
+    ]);
+  });
+
+  test('a uid without the admin claim is refused and the account stays', async () => {
+    await getAuth(app).createUser({ uid: A });
+    const { enqueue, handler } = deleteSetup();
+
+    await expect(handler({ auth: { uid: B, token: { auth_time: FRESH } }, data: { uid: A } })).rejects.toMatchObject({ code: 'permission-denied' });
+
+    expect((await getAuth(app).getUser(A)).disabled).toBe(false);
+    for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, A), location.key).toBeGreaterThan(0);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(await deletionEntries()).toStrictEqual([]);
+  });
+
+  test('a self deletion with an old auth_time is refused and the account stays', async () => {
+    await getAuth(app).createUser({ uid: A });
+    const { enqueue, handler } = deleteSetup();
+
+    await expect(handler(self(STALE))).rejects.toMatchObject({ code: 'failed-precondition' });
+
+    expect((await getAuth(app).getUser(A)).disabled).toBe(false);
+    for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, A), location.key).toBeGreaterThan(0);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  test('a retry with the Auth user already gone completes', async () => {
+    const { enqueue, handler } = deleteSetup();
+
+    await handler(self(FRESH));
+
+    expect(enqueue).toHaveBeenCalledOnce();
+    for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, A), location.key).toBe(0);
+    expect(await deletionEntries()).toHaveLength(1);
   });
 });

@@ -1,12 +1,19 @@
 import { TASK_QUEUE_REGION } from '@repentitor/core/platform/client-error';
 import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/account-locations';
+import { auditEntrySchema, MAX_ID_LENGTH } from '@repentitor/core/store/audit-log';
 import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
 import { modelSettingsOf } from '@repentitor/core/store/platform-config';
 import { releaseBatch } from '@repentitor/pipeline/batch';
+import { parameterCell } from '@repentitor/pipeline/models';
 import type { BatchRecord } from '@repentitor/pipeline/run';
+import { type Auth, getAuth } from 'firebase-admin/auth';
 import { type BulkWriter, type DocumentReference, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { getFunctions } from 'firebase-admin/functions';
 import { type LogEntry, write } from 'firebase-functions/logger';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
+import parameters from '../../../docs/parameters.md?raw';
+import { ADMIN_CALLABLE_OPTIONS, type AdminRequest } from '../admin/action.ts';
 import { firestoreGuard } from '../model/guard.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
@@ -95,7 +102,79 @@ export const createDeletionPass =
     }
   };
 
+const numberOf = (name: string, pattern: RegExp): number => {
+  const found = pattern.exec(parameterCell(parameters, name))?.[1];
+  if (found === undefined) throw new Error(`docs/parameters.md "${name}" row does not parse`);
+  return Number(found);
+};
+
+const RECENT_SIGN_IN_SECONDS = numberOf('Recent sign-in for self-service deletion', /^within the last (\d+) minutes$/) * 60;
+const SECOND_PASS_DELAY_SECONDS = numberOf('Firebase ID token validity', /^up to (\d+) hours?$/) * 3600;
+
+export type DeletionEnqueue = (task: { uid: string }, options: { scheduleDelaySeconds: number }) => Promise<void>;
+
+type DeleteAccountDeps = {
+  db: Firestore;
+  auth: Pick<Auth, 'updateUser' | 'revokeRefreshTokens' | 'deleteUser'>;
+  enqueue: DeletionEnqueue;
+  now: () => number;
+  log: (entry: LogEntry) => void;
+};
+
+const targetOf = (data: unknown): { uid?: string } | undefined => {
+  if (!isRecord(data) || Object.keys(data).some((name) => name !== 'uid')) return undefined;
+  if (data.uid === undefined) return {};
+  return typeof data.uid === 'string' && data.uid !== '' && data.uid.length <= MAX_ID_LENGTH ? { uid: data.uid } : undefined;
+};
+
+const isRecent = (authTime: unknown, nowMs: number): boolean => typeof authTime === 'number' && nowMs / 1000 - authTime <= RECENT_SIGN_IN_SECONDS;
+
+const unlessMissing = (call: Promise<unknown>): Promise<unknown> =>
+  call.catch((error: unknown) => {
+    if ((error as { code?: unknown }).code !== 'auth/user-not-found') throw error;
+  });
+
+const writeAudit = (db: Firestore, entry: { actor: 'self' | 'admin'; actorUid?: string; counts: Record<string, number> }): Promise<unknown> =>
+  db
+    .collection('auditLog')
+    .doc()
+    .create(
+      auditEntrySchema.parse({
+        at: FieldValue.serverTimestamp(),
+        action: 'deleteAccount',
+        actor: entry.actor,
+        ...(entry.actorUid === undefined ? {} : { actorUid: entry.actorUid }),
+        details: entry.counts,
+        result: 'ok',
+      }),
+    );
+
+export const createDeleteAccount =
+  ({ db, auth, enqueue, now, log }: DeleteAccountDeps) =>
+  async (request: AdminRequest): Promise<void> => {
+    const caller = request.auth;
+    if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
+    const target = targetOf(request.data);
+    if (target === undefined) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
+    const uid = target.uid ?? caller.uid;
+    const isSelf = uid === caller.uid;
+    if (!isSelf && caller.token.admin !== true) throw new HttpsError('permission-denied', 'PERMISSION_DENIED');
+    if (isSelf && !isRecent(caller.token.auth_time, now())) throw new HttpsError('failed-precondition', 'RECENT_SIGN_IN');
+    try {
+      await unlessMissing(auth.updateUser(uid, { disabled: true }));
+      await unlessMissing(auth.revokeRefreshTokens(uid));
+      await enqueue({ uid }, { scheduleDelaySeconds: SECOND_PASS_DELAY_SECONDS });
+      const counts = await cleanupAccount(db, uid);
+      await unlessMissing(auth.deleteUser(uid));
+      await writeAudit(db, isSelf ? { actor: 'self', counts } : { actor: 'admin', actorUid: caller.uid, counts });
+    } catch (error) {
+      log({ severity: 'ERROR', message: 'accountDeletionFailed', uid, pass: 'first' });
+      throw error;
+    }
+  };
+
 let handler: ReturnType<typeof createDeletionPass> | undefined;
+let deleteHandler: ReturnType<typeof createDeleteAccount> | undefined;
 
 export const deletionPass = onTaskDispatched(
   {
@@ -110,3 +189,15 @@ export const deletionPass = onTaskDispatched(
     return handler(request.data);
   },
 );
+
+export const deleteAccount = onCall(ADMIN_CALLABLE_OPTIONS, (request) => {
+  deleteHandler ??= createDeleteAccount({
+    db: getFirestore(),
+    auth: getAuth(),
+    enqueue: (task, options) =>
+      getFunctions().taskQueue<{ uid: string }>(`locations/${TASK_QUEUE_REGION}/functions/deletionPass`).enqueue(task, options),
+    now: Date.now,
+    log: write,
+  });
+  return deleteHandler(request);
+});
