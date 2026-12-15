@@ -77,7 +77,10 @@ const draftOf = (override: LimitOverride | undefined): Draft => ({
 });
 
 function parseDraft(draft: Draft): ReturnType<typeof setLimitOverrideInput.shape.override.safeParse> {
-  const filled = LIMIT_KEYS.filter((key) => draft[key].trim() !== '').map((key) => [key, Number(draft[key])]);
+  const filled = LIMIT_KEYS.filter((key) => draft[key].trim() !== '').map((key) => [
+    key,
+    Number(key === 'dailyRequests' ? draft[key] : draft[key].replace(',', '.')),
+  ]);
   return setLimitOverrideInput.shape.override.safeParse(filled.length === 0 ? null : Object.fromEntries(filled));
 }
 
@@ -168,7 +171,7 @@ function LimitsDialog({
       verb={t('admin.accounts.limits.save')}
       busyVerb={t('admin.accounts.limits.busy')}
       busy={busy}
-      invalid={!parsed.success}
+      invalid={parsed.success ? undefined : `${id}-invalid`}
       failure={failure}
       onConfirm={() =>
         void run(

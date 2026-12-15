@@ -376,7 +376,7 @@ test.each([
   ['Requests per day', 'many'],
   ['Month cost limit, USD', '0'],
   ['Week-one cost limit, USD', '-1'],
-  ['Month cost limit, USD', '1,5'],
+  ['Requests per day', '1,5'],
 ])('%s with %s disables Save and says why', async (name, value) => {
   const port = mount();
   await openLimits();
@@ -384,9 +384,18 @@ test.each([
   expect(within(dialog()).queryByText('Enter a number above 0. Requests per day must be a whole number.')).toBeNull();
   await userEvent.type(field(name), value);
   expect(save.disabled).toBe(true);
-  expect(within(dialog()).getByText('Enter a number above 0. Requests per day must be a whole number.')).toBeDefined();
+  const why = within(dialog()).getByText('Enter a number above 0. Requests per day must be a whole number.');
+  expect(save.getAttribute('aria-describedby')).toBe(why.id);
   await userEvent.click(save);
   expect(port.setLimitOverride).not.toHaveBeenCalled();
+});
+
+test('a comma is accepted as the decimal separator in a cost field', async () => {
+  const port = mount();
+  await openLimits();
+  await userEvent.type(field('Month cost limit, USD'), '1,5');
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save limits' }));
+  expect(port.setLimitOverride).toHaveBeenCalledWith({ uid: 'learner-1', override: { monthCost: 1.5 } });
 });
 
 test('a failed save shows the code and keeps the dialog open', async () => {
