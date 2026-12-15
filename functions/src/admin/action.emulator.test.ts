@@ -1,15 +1,19 @@
 import { ADMIN_ACTIONS, type AdminAction } from '@repentitor/core/platform/admin-actions';
 import { auditDetailsSchema } from '@repentitor/core/store/audit-log';
 import { learnerPath, platformConfigPath, sourcePath, usagePath } from '@repentitor/core/store/paths';
+import { TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { newLearnerUsage } from '@repentitor/core/store/usage';
+import { parsePipelineSettings } from '@repentitor/pipeline/models';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, type Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import parameters from '../../../docs/parameters.md?raw';
 import { createSetServiceStateAction } from '../platform/service-state.ts';
 import { blockAccountDefinition, setLimitOverrideDefinition, unblockAccountDefinition } from './accounts.ts';
 import { type AdminRequest, createAdminHandler } from './action.ts';
+import { regenerateLessonsDefinition } from './regenerate.ts';
 import { recordIssueDefinition, rejectReportDefinition } from './reports.ts';
 import { setRegistrationAction } from './set-registration.ts';
 import { unlinkSourceDefinition } from './unlink-source.ts';
@@ -71,6 +75,30 @@ const CASES = {
     seed: async (db) => {
       await db.doc(`docLinks/${'c'.repeat(64)}`).set({ uid: 'case-account', sourceId: 'c'.repeat(64) });
       await db.doc(sourcePath('case-account', 'c'.repeat(64))).set({ docId: 'doc-case', sections: {} });
+    },
+  },
+  regenerateLessons: {
+    create: ({ db }) => createAdminHandler(regenerateLessonsDefinition, { db }),
+    data: { uid: 'case-account', dryRun: false },
+    seed: async (db) => {
+      await db.doc(platformConfigPath()).set({
+        prices: { [parsePipelineSettings(parameters).model]: { input: 2, output: 10, cacheWrite5m: 2.5, cacheRead: 0.2 } },
+        batchFactor: 0.5,
+        limits: {
+          dailyRequests: 200,
+          monthCost: 4,
+          burstPerMinute: 10,
+          weekOneCost: 1,
+          weekOneDays: 7,
+          learnerShare: 40,
+          callTimeoutMs: 300_000,
+          lessonRegeneration: 10,
+        },
+        taskClasses: Object.fromEntries(TASK_CLASSES.map((name) => [name, { model: 'model-a', effort: 'low', maxTokens: 2048 }])),
+      });
+      await db.doc(learnerPath('case-account')).set({ displayName: 'Anna' });
+      await db.doc(`${learnerPath('case-account')}/lessons/L01`).set({ order: 1, promptVersion: 0 });
+      await db.doc(sourcePath('case-account', 'c'.repeat(64))).set({ docId: 'doc-case', sections: { L01: { hash: 'h' } } });
     },
   },
   setRegistration: { create: ({ db }) => createAdminHandler(setRegistrationAction, { db }), data: { state: 'open' } },

@@ -39,7 +39,7 @@ export type Store = {
   fail: (cause: FailCause) => Promise<false | { failedRuns: number; pausedNow: boolean }>;
 };
 
-const holds = (state: SectionState | undefined): boolean => state !== undefined && state.missing !== true && state.inOtherSource !== true;
+export const holds = (state: SectionState | undefined): boolean => state !== undefined && state.missing !== true && state.inOtherSource !== true;
 
 const stateOf = (id: string, own: SectionState | undefined, inDoc: boolean, others: readonly Sections[]): SectionState | undefined => {
   const heldElsewhere = others.some((sections) => holds(sections[id]));
