@@ -18,6 +18,7 @@ function controlled(isAdmin: () => Promise<boolean> = async () => false): {
       return () => undefined;
     },
     signIn: async () => undefined,
+    reauthenticate: vi.fn(async () => undefined),
     signOut: async () => undefined,
     isAdmin,
   };

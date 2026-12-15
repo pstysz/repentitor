@@ -1,5 +1,5 @@
 import type { FirebaseApp } from 'firebase/app';
-import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { GoogleAuthProvider, getAuth, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { appCheckWarm } from '../boot/app-check.ts';
 import type { AuthPort, AuthUser } from './auth.tsx';
 import { type GuardEnv, guardStandaloneSignIn, opensStandaloneWindow } from './standalone-guard.ts';
@@ -40,6 +40,13 @@ export function firebaseAuthPort(app: FirebaseApp, env?: GuardEnv): AuthPort {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       await guardStandaloneSignIn(() => signInWithPopup(auth, provider).then(() => undefined), env ?? browserEnv());
+    },
+    reauthenticate: async () => {
+      const user = auth.currentUser;
+      if (user === null) throw new Error('No signed-in user');
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await guardStandaloneSignIn(() => reauthenticateWithPopup(user, provider).then(() => undefined), env ?? browserEnv());
     },
     ready: async () => {
       const timers = env ?? browserEnv();
