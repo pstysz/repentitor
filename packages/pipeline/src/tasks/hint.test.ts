@@ -100,8 +100,29 @@ describe('maskHint', () => {
 describe('hint prompt', () => {
   const prompt = loadPrompt(readFileSync(new URL('../../prompts/hint.md', import.meta.url), 'utf8'));
 
-  test('it is version 1', () => {
-    expect(prompt.version).toBe(1);
+  test('it is version 2', () => {
+    expect(prompt.version).toBe(2);
+  });
+
+  test.each(['definition', 'synonym', 'antonym', 'collocation'])('it names the fact source %s', (source) => {
+    expect(prompt.body).toContain(source);
+  });
+
+  test('it forbids restating the grammar the card shows', () => {
+    expect(prompt.body).toContain('It never restates the grammar, the subject or the tense that the card shows.');
+  });
+
+  test.each([
+    "For `fix`, the hint is one short phrase that names only the kind of error, such as 'a verb ending is wrong'. It never names the subject, the tense or the rule. It never hints at the corrected form.",
+    'An antonym must be a true opposite. If none exists, give a definition, a synonym or a collocation instead.',
+    'Use no word or detail of the prompt or the native meaning, such as a time, a place or an object the card shows. A collocation names things the card does not show.',
+    '`hint` repeats no word or detail of the card.',
+  ])('it pins the rule %s', (rule) => {
+    expect(prompt.body).toContain(rule);
+  });
+
+  test('it says what each card type already shows', () => {
+    expect(prompt.body).toContain('The learner already sees these parts of the card.');
   });
 
   test('it keeps the rule of generated names of ADR 0011', () => {
