@@ -19,6 +19,7 @@ import type { ModelPrices } from '@repentitor/pipeline/prices';
 import { toProfile } from '@repentitor/pipeline/request';
 import { type BatchRecord, isFirstImport, planRun, type RunReport, type RunResult, type SourceState } from '@repentitor/pipeline/run';
 import type { ReadDoc } from '../grant/read-doc.ts';
+import { settingsFor } from '../model/call.ts';
 import { type LogWrite, logModelCall, type ModelCallLine } from '../model/log.ts';
 import { type DocRead, docRead } from './doc-read.ts';
 import type { LevelRun } from './level.ts';
@@ -161,7 +162,8 @@ const suggestLevel = async (
 const sync = async (leased: Leased): Promise<void> => {
   const { deps, ids, store, lease, start } = leased;
   const { uid } = ids;
-  const { settings, prompt, write } = deps;
+  const { prompt, write } = deps;
+  const settings = { ...deps.settings, model: settingsFor(leased.config, 'lesson', deps.settings.allowlist).model };
   const others = await store.otherSources();
   if (lease.docId === undefined) return docFailed(leased, { case: 'readError' });
   const read = docRead(await deps.readDoc(uid, lease.docId));

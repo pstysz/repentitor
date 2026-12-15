@@ -167,6 +167,21 @@ describe('regenerateLessons', () => {
     await expect(regenerate(false)).resolves.toMatchObject({ below: result.below, marked: result.marked });
   });
 
+  test('a dry run prices the reservation by the lesson model of the config', async () => {
+    const pricier = { input: 6, output: 30, cacheWrite5m: 7.5, cacheRead: 0.6 };
+    const config = settingsWith({ ...LIMITS, lessonRegeneration: 2 });
+    await db.doc(platformConfigPath()).set({
+      ...config,
+      prices: { ...config.prices, 'model-b': pricier },
+      taskClasses: { ...config.taskClasses, lesson: { model: 'model-b', effort: 'low', maxTokens: 2048 } },
+    });
+    await seedNewest();
+
+    const result = await regenerate(true);
+
+    expect(result.reservation).toBeCloseTo(reservationOf(2, pricier, promptTokensOf(parameters), PIPELINE.maxTokens, 0.5), 6);
+  });
+
   test('returns not-found when the learner is absent', async () => {
     await expect(regenerate(false, 'u-absent')).rejects.toMatchObject({ code: 'not-found' });
     expect(await entries()).toStrictEqual([]);

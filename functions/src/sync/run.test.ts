@@ -734,6 +734,29 @@ describe('the request', () => {
     expect(h.guardOptions).toStrictEqual([{ limits: LIMITS, admin: false, modelFeatures: 'off' }]);
   });
 
+  test('the requests use the lesson model of the config and the logs name it', async () => {
+    const other = 'claude-opus-5-5';
+    const lesson = { model: other, effort: 'low', maxTokens: 2048 };
+    const config = { ...CONFIG, taskClasses: { ...CONFIG.taskClasses, lesson } };
+    const h = await harness({ config });
+    h.deps.settings = { ...SETTINGS, allowlist: [MODEL, other] };
+    await createSyncRun(h.deps)(TASK);
+    expect(h.streams.map(({ model }) => model)).toStrictEqual([other, other]);
+    expect(h.lines('modelCall')).toMatchObject([{ model: other }, { model: other }]);
+  });
+
+  test('a lesson model outside the allowlist records failed with error and sends nothing', async () => {
+    const lesson = { model: 'claude-opus-5-5', effort: 'low', maxTokens: 2048 };
+    const config = { ...CONFIG, taskClasses: { ...CONFIG.taskClasses, lesson } };
+    const h = await harness({ config });
+    await h.run(TASK);
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error');
+    expect(h.lines('syncError')).toHaveLength(1);
+    expect(h.streams).toStrictEqual([]);
+    expect(h.batches.create).not.toHaveBeenCalled();
+    expect(h.store.finish).not.toHaveBeenCalled();
+  });
+
   test('a changed seeded section sends the imported lesson as the previous JSON', async () => {
     const imported = { ...LESSON, title: 'Imported' };
     const h = await harness({ stored: { L02: imported, L03: imported } });

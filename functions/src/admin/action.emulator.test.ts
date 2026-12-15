@@ -94,7 +94,12 @@ const CASES = {
           callTimeoutMs: 300_000,
           lessonRegeneration: 10,
         },
-        taskClasses: Object.fromEntries(TASK_CLASSES.map((name) => [name, { model: 'model-a', effort: 'low', maxTokens: 2048 }])),
+        taskClasses: Object.fromEntries(
+          TASK_CLASSES.map((name) => [
+            name,
+            { model: name === 'lesson' ? parsePipelineSettings(parameters).model : 'model-a', effort: 'low', maxTokens: 2048 },
+          ]),
+        ),
       });
       await db.doc(learnerPath('case-account')).set({ displayName: 'Anna' });
       await db.doc(`${learnerPath('case-account')}/lessons/L01`).set({ order: 1, promptVersion: 0 });
