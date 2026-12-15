@@ -191,8 +191,9 @@ test('the pipeline model gives a lesson on doc-private', () => {
   expect(privateOutcome(settings.model).kind).toBe('lesson');
 });
 
-const readCaseIds = (taskClass: string): string[] =>
-  (JSON.parse(readFileSync(new URL(`../../../seed/cases/${taskClass}.json`, import.meta.url), 'utf8')) as { id: string }[]).map(({ id }) => id);
+const readCases = (taskClass: string): unknown => JSON.parse(readFileSync(new URL(`../../../seed/cases/${taskClass}.json`, import.meta.url), 'utf8'));
+
+const readCaseIds = (taskClass: string): string[] => (readCases(taskClass) as { id: string }[]).map(({ id }) => id);
 
 const casesOf = Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((taskClass) => [taskClass, readCaseIds(taskClass)]));
 
@@ -205,12 +206,7 @@ describe.each(INTERACTIVE_TASK_CLASSES)('the %s cases', (taskClass) => {
 });
 
 const hintAnswers = new Map(
-  (
-    JSON.parse(readFileSync(new URL('../../../seed/cases/hint.json', import.meta.url), 'utf8')) as {
-      id: string;
-      input: { card: { answer: string } };
-    }[]
-  ).map(({ id, input }) => [id, input.card.answer]),
+  (readCases('hint') as { id: string; input: { card: { answer: string } } }[]).map(({ id, input }) => [id, input.card.answer]),
 );
 
 describe.each(settings.allowlist)('golden hints of %s', (model) => {
