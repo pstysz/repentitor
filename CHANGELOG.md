@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.11.0](https://github.com/pstysz/repentitor/compare/v0.10.3...v0.11.0) (2026-12-15)
+
+
+### Features
+
+* add the model feature switch and the model per task class ([#978](https://github.com/pstysz/repentitor/issues/978)) ([95031b3](https://github.com/pstysz/repentitor/commit/95031b364aacce58a8ffa24947810f1fc0bf10b7)), closes [#860](https://github.com/pstysz/repentitor/issues/860)
+* **app:** create sanitized issues from the admin report queue ([#961](https://github.com/pstysz/repentitor/issues/961)) ([cf1f737](https://github.com/pstysz/repentitor/commit/cf1f737a25d786fc03e553c504ba328d869b355e)), closes [#862](https://github.com/pstysz/repentitor/issues/862)
+* **app:** list, block, unblock and unlink accounts in the admin panel ([#968](https://github.com/pstysz/repentitor/issues/968)) ([96b2c18](https://github.com/pstysz/repentitor/commit/96b2c1800b12523e1d1d4c81501fe097368adb76)), closes [#863](https://github.com/pstysz/repentitor/issues/863)
+* **app:** show the statistics and the model cost in the admin panel ([#963](https://github.com/pstysz/repentitor/issues/963)) ([2ecb122](https://github.com/pstysz/repentitor/commit/2ecb12294d92963b5fc26af673c8d5c9c9e5912a)), closes [#866](https://github.com/pstysz/repentitor/issues/866)
+* **app:** show the telemetry counters in the admin panel ([#962](https://github.com/pstysz/repentitor/issues/962)) ([61a73cf](https://github.com/pstysz/repentitor/commit/61a73cf5f4ffe6ac2026a96b680ca3d6fe5eacd3)), closes [#861](https://github.com/pstysz/repentitor/issues/861)
+* count errors and API calls and show them in the Health tab ([#980](https://github.com/pstysz/repentitor/issues/980)) ([d7c80ef](https://github.com/pstysz/repentitor/commit/d7c80ef0993d673a959eb3d13adfe13e6666d5a2)), closes [#867](https://github.com/pstysz/repentitor/issues/867)
+* defer first imports when the daily import pool is drained ([#955](https://github.com/pstysz/repentitor/issues/955)) ([cf1ecba](https://github.com/pstysz/repentitor/commit/cf1ecba1451fd59ecde3282a3973d884e46aab75)), closes [#855](https://github.com/pstysz/repentitor/issues/855)
+* **functions:** add the registration close, account cap and switch ([#960](https://github.com/pstysz/repentitor/issues/960)) ([66e92b2](https://github.com/pstysz/repentitor/commit/66e92b2a1f39763c0ae80fa92dffdaba651f5050)), closes [#859](https://github.com/pstysz/repentitor/issues/859)
+* **functions:** raise the service state from budget messages ([#977](https://github.com/pstysz/repentitor/issues/977)) ([0d544fc](https://github.com/pstysz/repentitor/commit/0d544fc148bd728fe0720f49ea23ef89b6190629)), closes [#857](https://github.com/pstysz/repentitor/issues/857)
+* override the limits of one learner from the admin panel ([#969](https://github.com/pstysz/repentitor/issues/969)) ([5281391](https://github.com/pstysz/repentitor/commit/52813912d3576b71d29e2e9c7ec1713f1b9f2ffd)), closes [#864](https://github.com/pstysz/repentitor/issues/864)
+* regenerate lessons after a prompt change from the admin panel ([#971](https://github.com/pstysz/repentitor/issues/971)) ([868d5b6](https://github.com/pstysz/repentitor/commit/868d5b693a85a9653ddc26f4e7e198f0aac83d0c)), closes [#865](https://github.com/pstysz/repentitor/issues/865)
+* set the service state and pause the scheduled jobs in hardStop ([#965](https://github.com/pstysz/repentitor/issues/965)) ([64e9bcb](https://github.com/pstysz/repentitor/commit/64e9bcb48054211bc2209c06e1c48d747343d304)), closes [#856](https://github.com/pstysz/repentitor/issues/856)
+
+
+### Bug Fixes
+
+* **pipeline:** make the describe hint add a fact about the target word ([#974](https://github.com/pstysz/repentitor/issues/974)) ([4a37212](https://github.com/pstysz/repentitor/commit/4a37212e242364554924bc74410cfb4f83ea2cac)), closes [#919](https://github.com/pstysz/repentitor/issues/919)
+
 ## [0.10.3](https://github.com/pstysz/repentitor/compare/v0.10.2...v0.10.3) (2026-12-14)
 
 
