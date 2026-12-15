@@ -19,6 +19,8 @@ export const row = style([
 
 export const title = style([sheetTitle, { outline: 'none' }]);
 
+export const paragraphs = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-4'] });
+
 export const exportLink = style({ alignSelf: 'flex-start', gap: vars.space['space-1'] });
 
 export const exportChevron = style({ display: 'flex', color: vars.color['ink-3'] });

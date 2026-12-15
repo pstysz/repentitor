@@ -1,7 +1,7 @@
 import { type AccountRow, setLimitOverrideInput } from '@repentitor/core/platform/admin-actions';
 import type { LimitOverride, Limits } from '@repentitor/core/store/platform-config';
 import { type JSX, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { Loading } from '../auth/auth.tsx';
+import { Loading, useAuthUser } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
@@ -440,6 +440,7 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
   const t = useT();
   const online = useOnline();
   const port = useAdminPort();
+  const own = account.uid === useAuthUser().uid;
   const heading = useRef<HTMLHeadingElement>(null);
   const [confirm, setConfirm] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
@@ -471,9 +472,11 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
         <button type="button" className={secondary} disabled={disabled} onClick={() => setRegenerateOpen(true)}>
           {t('admin.accounts.regenerate')}
         </button>
-        <button type="button" className={destructive} disabled={disabled} onClick={() => setDeleteOpen(true)}>
-          {t('admin.accounts.delete')}
-        </button>
+        {!own && (
+          <button type="button" className={destructive} disabled={disabled} onClick={() => setDeleteOpen(true)}>
+            {t('admin.accounts.delete')}
+          </button>
+        )}
       </div>
       <Sources account={account} disabled={disabled} refresh={marks} onDone={onChanged} />
       <section className={styles.sourcesSection}>
@@ -482,15 +485,17 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
       </section>
       <BlockDialog account={account} blocking={!account.blocked} open={confirm} onClose={() => setConfirm(false)} onDone={onChanged} />
       <LimitsDialog account={account} open={limitsOpen} onClose={() => setLimitsOpen(false)} onDone={onChanged} />
-      <DeleteDialog
-        account={account}
-        open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
-        onDone={() => {
-          onChanged();
-          onBack();
-        }}
-      />
+      {!own && (
+        <DeleteDialog
+          account={account}
+          open={deleteOpen}
+          onClose={() => setDeleteOpen(false)}
+          onDone={() => {
+            onChanged();
+            onBack();
+          }}
+        />
+      )}
       <RegenerateDialog
         account={account}
         open={regenerateOpen}

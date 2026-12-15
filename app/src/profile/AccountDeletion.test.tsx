@@ -224,6 +224,48 @@ test('a refusal for an old sign-in returns to the first step with the failed lin
   expect(auth.signOut).not.toHaveBeenCalled();
 });
 
+test.each(['unauthenticated', 'invalid-argument', 'permission-denied'] as const)(
+  'a %s refusal returns to the first step with the failed line',
+  async (code) => {
+    request.mockRejectedValue(new FunctionsError(code, code));
+    mount();
+    openDialog();
+    await confirm();
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete your account?' });
+    expect(within(dialog).getByRole('alert').textContent).toBe('Sign-in did not finish. Nothing was deleted.');
+    expect(screen.queryByRole('alertdialog', { name: 'Delete did not finish' })).toBeNull();
+  },
+);
+
+test('the dialog description holds the text and the warning', () => {
+  mount();
+  const dialog = openDialog();
+  const ids = (dialog.getAttribute('aria-describedby') ?? '').split(' ');
+  const description = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+  expect(description).toContain('This removes your account, lessons, progress, own words and reports.');
+  expect(description).toContain('This cannot be undone. Export your data first if you want a copy.');
+});
+
+test('the Confirm button is described by the confirm note', () => {
+  mount();
+  const dialog = openDialog();
+  fireEvent.click(button('Delete account'));
+  const note = within(dialog).getByText(/^Google asks you to sign in once more/);
+  expect(note.id).not.toBe('');
+  expect(button('Confirm').getAttribute('aria-describedby')).toBe(note.id);
+});
+
+test('offline Confirm is described by the confirm note and the offline reason', async () => {
+  mount();
+  const dialog = openDialog();
+  fireEvent.click(button('Delete account'));
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  const note = within(dialog).getByText(/^Google asks you to sign in once more/);
+  const line = within(dialog).getByText('Deleting needs a connection.');
+  expect(button('Confirm').getAttribute('aria-describedby')?.split(' ')).toEqual([note.id, line.id]);
+});
+
 test('the call shows the deleting step with no actions', async () => {
   request.mockReturnValue(new Promise(() => undefined));
   mount();

@@ -300,6 +300,17 @@ test('a failed delete shows the code and keeps the dialog open', async () => {
   expect(await within(dialog()).findByText('The change failed: permission-denied. Nothing changed.')).toBeDefined();
 });
 
+test('the signed-in operator own account has no Delete while another account keeps it', async () => {
+  const own = accountRow({ uid: 'operator-1', email: 'grace@example.com' });
+  mount({ listAccounts: vi.fn(async () => [own, ann]) });
+  await open(/grace@example.com/);
+  await screen.findByRole('button', { name: 'Block account' });
+  expect(screen.queryByRole('button', { name: 'Delete account' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /Back/ }));
+  await open(/ann@example.com/);
+  expect(await screen.findByRole('button', { name: 'Delete account' })).toBeDefined();
+});
+
 test('offline disables every action', async () => {
   mount();
   await open(/ann@example.com/);

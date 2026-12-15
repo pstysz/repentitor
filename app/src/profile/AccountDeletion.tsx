@@ -17,6 +17,13 @@ import * as styles from './account-deletion.css.ts';
 
 const DELETE_ACCOUNT_TIMEOUT_MS = 70_000;
 
+const REFUSED_BEFORE_DELETE = new Set([
+  'functions/failed-precondition',
+  'functions/unauthenticated',
+  'functions/invalid-argument',
+  'functions/permission-denied',
+]);
+
 type Step = 'first' | 'confirm' | 'signIn' | 'deleting' | 'failed';
 
 const TITLES: Record<Step, MessageKey> = {
@@ -40,6 +47,7 @@ export function AccountDeletionProvider({ learner, children }: { learner: Learne
   const { online, call } = useCallable('deleteAccount', DELETE_ACCOUNT_TIMEOUT_MS);
   const [, navigate] = useHashLocation();
   const offlineId = useId();
+  const noteId = useId();
   const [shown, setShown] = useState(false);
   const [step, setStep] = useState<Step>('first');
   const [signInFailed, setSignInFailed] = useState(false);
@@ -110,7 +118,7 @@ export function AccountDeletionProvider({ learner, children }: { learner: Learne
     try {
       await call({});
     } catch (error) {
-      if ((error as { code?: unknown }).code === 'functions/failed-precondition') refuseSignIn();
+      if (REFUSED_BEFORE_DELETE.has((error as { code?: unknown }).code as string)) refuseSignIn();
       else setStep('failed');
       return;
     }
@@ -119,6 +127,7 @@ export function AccountDeletionProvider({ learner, children }: { learner: Learne
 
   const available = online && call !== null;
   const choosing = step === 'first' || step === 'confirm';
+  const describedBy = [step === 'confirm' ? noteId : undefined, online ? undefined : offlineId].filter(Boolean).join(' ') || undefined;
 
   return (
     <AccountDeletionContext value={value}>
@@ -133,8 +142,10 @@ export function AccountDeletionProvider({ learner, children }: { learner: Learne
               </AlertDialog.Title>
               {choosing && (
                 <>
-                  <AlertDialog.Description className={sheet.text}>{t('accountDeletion.text')}</AlertDialog.Description>
-                  <p className={sheet.text}>{t('accountDeletion.warning')}</p>
+                  <AlertDialog.Description render={<div />} className={styles.paragraphs}>
+                    <p className={sheet.text}>{t('accountDeletion.text')}</p>
+                    <p className={sheet.text}>{t('accountDeletion.warning')}</p>
+                  </AlertDialog.Description>
                   <button type="button" className={`${textButton} ${styles.exportLink}`} onClick={openExport}>
                     {t('accountDeletion.export')}
                     <span className={styles.exportChevron}>
@@ -152,7 +163,11 @@ export function AccountDeletionProvider({ learner, children }: { learner: Learne
                       </p>
                     )}
                   </div>
-                  {step === 'confirm' && <p className={form.status}>{t('accountDeletion.confirmNote')}</p>}
+                  {step === 'confirm' && (
+                    <p id={noteId} className={form.status}>
+                      {t('accountDeletion.confirmNote')}
+                    </p>
+                  )}
                   <div className={sheet.actions}>
                     <button type="button" className={primary} onClick={close}>
                       {t('accountDeletion.keep')}
@@ -161,7 +176,7 @@ export function AccountDeletionProvider({ learner, children }: { learner: Learne
                       type="button"
                       className={destructive}
                       disabled={!available}
-                      aria-describedby={online ? undefined : offlineId}
+                      aria-describedby={describedBy}
                       onClick={step === 'first' ? () => setStep('confirm') : confirm}
                     >
                       {t(step === 'first' ? 'accountDeletion.delete' : 'accountDeletion.confirm')}
