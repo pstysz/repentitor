@@ -70,6 +70,14 @@ it('unlinkSource calls the unlinkSource action with the exact input', async () =
   expect(call).toHaveBeenCalledWith('unlinkSource', { uid: 'u1', sourceId: SOURCE });
 });
 
+it('setLimitOverride calls the setLimitOverride action with the exact input', async () => {
+  await port().setLimitOverride({ uid: 'u1', override: { dailyRequests: 300, monthCost: 5.5 } });
+  await port().setLimitOverride({ uid: 'u2', override: null });
+
+  expect(call).toHaveBeenNthCalledWith(1, 'setLimitOverride', { uid: 'u1', override: { dailyRequests: 300, monthCost: 5.5 } });
+  expect(call).toHaveBeenNthCalledWith(2, 'setLimitOverride', { uid: 'u2', override: null });
+});
+
 it('a failed action rejects', async () => {
   call.mockRejectedValueOnce(new Error('permission-denied'));
 

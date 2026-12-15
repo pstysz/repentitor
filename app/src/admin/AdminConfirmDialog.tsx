@@ -19,6 +19,7 @@ type Props = {
   busyVerb: string;
   keep?: string;
   busy: boolean;
+  invalid?: boolean;
   failure: string | undefined;
   onConfirm: () => void;
   onCancel: () => void;
@@ -41,6 +42,7 @@ export function AdminConfirmDialog({
   busyVerb,
   keep,
   busy,
+  invalid = false,
   failure,
   onConfirm,
   onCancel,
@@ -54,7 +56,7 @@ export function AdminConfirmDialog({
       type="button"
       ref={keep === undefined ? lead : undefined}
       className={`${keep === undefined ? primary : destructive} ${styles.confirm}`}
-      disabled={busy || !online}
+      disabled={busy || !online || invalid}
       aria-busy={busy || undefined}
       onClick={onConfirm}
     >

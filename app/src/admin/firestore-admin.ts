@@ -12,7 +12,7 @@ import {
   reportPath,
   sourcePath,
 } from '@repentitor/core/store/paths';
-import { serviceStateOf } from '@repentitor/core/store/platform-config';
+import { modelSettingsSchema, serviceStateOf } from '@repentitor/core/store/platform-config';
 import { platformDaySchema } from '@repentitor/core/store/platform-day';
 import { registrationRefusal } from '@repentitor/core/store/registration';
 import { reportSchema } from '@repentitor/core/store/report';
@@ -155,6 +155,13 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     unlinkSource: async (input) => {
       await call('unlinkSource', input);
+    },
+    limits: async () => {
+      const parsed = modelSettingsSchema.shape.limits.safeParse((await getDocFromServer(doc(db, platformConfigPath()))).get('limits'));
+      return parsed.success ? parsed.data : undefined;
+    },
+    setLimitOverride: async (input) => {
+      await call('setLimitOverride', input);
     },
     statistics: async ({ days, previousMonth }) => {
       const [first, last] = [days[0], days.at(-1)] as [string, string];

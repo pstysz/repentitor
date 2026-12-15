@@ -1,6 +1,13 @@
-import type { AccountRow, RecordIssueInput, RejectReportInput, UnlinkSourceInput } from '@repentitor/core/platform/admin-actions';
+import type {
+  AccountRow,
+  RecordIssueInput,
+  RejectReportInput,
+  SetLimitOverrideInput,
+  UnlinkSourceInput,
+} from '@repentitor/core/platform/admin-actions';
 import type { StatisticsInput, StatisticsWindow } from '@repentitor/core/platform/stats';
 import type { AuditEntry } from '@repentitor/core/store/audit-log';
+import type { Limits } from '@repentitor/core/store/platform-config';
 import type { PlatformDay } from '@repentitor/core/store/platform-day';
 import type { RegistrationRefusal } from '@repentitor/core/store/registration';
 import type { Report } from '@repentitor/core/store/report';
@@ -53,4 +60,6 @@ export type AdminPort = {
   blockAccount: (uid: string) => Promise<void>;
   unblockAccount: (uid: string) => Promise<void>;
   unlinkSource: (input: UnlinkSourceInput) => Promise<void>;
+  limits: () => Promise<Limits | undefined>;
+  setLimitOverride: (input: SetLimitOverrideInput) => Promise<void>;
 };

@@ -1,8 +1,10 @@
 import type { AccountRow } from '@repentitor/core/platform/admin-actions';
+import type { Limits } from '@repentitor/core/store/platform-config';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 import { AuthGate } from '../auth/auth.tsx';
+import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { ModelCallsProvider } from '../model/ModelCalls.tsx';
 import { ToastProvider } from '../notices/toast.tsx';
 import { ProfileGate } from '../profile/ProfileGate.tsx';
@@ -11,6 +13,16 @@ import { admin } from '../test-auth.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 import { AdminDataProvider } from './AdminData.tsx';
 import type { AdminPort, AdminReport } from './port.ts';
+
+const fakeLimits: Limits = {
+  dailyRequests: 200,
+  monthCost: 4,
+  burstPerMinute: 10,
+  weekOneCost: 1,
+  weekOneDays: 7,
+  learnerShare: 0.5,
+  callTimeoutMs: 60_000,
+};
 
 export const fakeAdminPort = (over: Partial<AdminPort> = {}): AdminPort => ({
   auditLog: vi.fn(async () => ({ entries: [], next: null })),
@@ -30,6 +42,8 @@ export const fakeAdminPort = (over: Partial<AdminPort> = {}): AdminPort => ({
   blockAccount: vi.fn(async () => undefined),
   unblockAccount: vi.fn(async () => undefined),
   unlinkSource: vi.fn(async () => undefined),
+  limits: vi.fn(async () => fakeLimits),
+  setLimitOverride: vi.fn(async () => undefined),
   ...over,
 });
 
@@ -59,18 +73,22 @@ export const adminReport = (over: Partial<AdminReport> = {}): AdminReport => ({
   ...over,
 });
 
-export function mountAdmin(ui: ReactNode, port: AdminPort | undefined = fakeAdminPort()): void {
+export function mountAdmin(ui: ReactNode, port: AdminPort | undefined = fakeAdminPort(), uiLanguage?: string): void {
   render(
-    <SessionProvider>
-      <ToastProvider>
-        <AuthGate auth={admin}>
-          <ModelCallsProvider>
-            <ProfileGate profile={fakeProfile({ status: 'present', data: presentData })}>
-              <AdminDataProvider port={port}>{ui}</AdminDataProvider>
-            </ProfileGate>
-          </ModelCallsProvider>
-        </AuthGate>
-      </ToastProvider>
-    </SessionProvider>,
+    <LanguageProvider>
+      <SessionProvider>
+        <ToastProvider>
+          <AuthGate auth={admin}>
+            <ModelCallsProvider>
+              <ProfileGate
+                profile={fakeProfile({ status: 'present', data: uiLanguage === undefined ? presentData : { ...presentData, uiLanguage } })}
+              >
+                <AdminDataProvider port={port}>{ui}</AdminDataProvider>
+              </ProfileGate>
+            </ModelCallsProvider>
+          </AuthGate>
+        </ToastProvider>
+      </SessionProvider>
+    </LanguageProvider>,
   );
 }
