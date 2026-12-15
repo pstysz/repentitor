@@ -94,6 +94,15 @@ describe('modelSettingsOf', () => {
     expect(modelSettingsOf(settings)).toEqual(settings);
   });
 
+  test('accepts limits with a lesson regeneration size', () => {
+    const settings = { ...fullSettings, limits: { ...fullSettings.limits, lessonRegeneration: 10 } };
+    expect(modelSettingsOf(settings)).toEqual(settings);
+  });
+
+  test('accepts limits without a lesson regeneration size', () => {
+    expect(modelSettingsOf(fullSettings).limits).not.toHaveProperty('lessonRegeneration');
+  });
+
   test.each([
     ['missing prices', without('prices')],
     ['missing batchFactor', without('batchFactor')],
@@ -117,6 +126,8 @@ describe('modelSettingsOf', () => {
     ['a fractional account cap', { ...fullSettings, limits: { ...fullSettings.limits, accountCap: 1.5 } }],
     ['a fractional inactive learner pause', { ...fullSettings, limits: { ...fullSettings.limits, inactiveDays: 1.5 } }],
     ['an import pool of 0', { ...fullSettings, limits: { ...fullSettings.limits, importPool: 0 } }],
+    ['a lesson regeneration size of 0', { ...fullSettings, limits: { ...fullSettings.limits, lessonRegeneration: 0 } }],
+    ['a fractional lesson regeneration size', { ...fullSettings, limits: { ...fullSettings.limits, lessonRegeneration: 1.5 } }],
     ['an undefined document', undefined],
   ])('throws on %s', (_name, input) => {
     expect(() => modelSettingsOf(input)).toThrow('platform/config has no model settings');
