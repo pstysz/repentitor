@@ -67,6 +67,7 @@ export function configValues(markdown: string): ModelSettings {
   const [accountCap = 0] = groups(markdown, 'New accounts', /^at most (\d+) a day/);
   const [importPool = 0] = groups(markdown, 'First import pool', /^([\d.]+) USD a day/);
   const [lessonRegeneration = 0] = groups(markdown, 'Lesson regeneration size', /^at most (\d+) lessons per mark/);
+  const [healthRetentionDays = 0] = groups(markdown, 'Health counter retention', /^(\d+) days of hourly counters$/);
   const [maintenancePercent = 0, hardStopPercent = 0] = groups(markdown, 'Google Cloud budget', /`maintenance` at (\d+)% and `hardStop` at (\d+)%/);
   return {
     prices,
@@ -86,6 +87,7 @@ export function configValues(markdown: string): ModelSettings {
       lessonRegeneration,
       budgetMaintenance: maintenancePercent / 100,
       budgetHardStop: hardStopPercent / 100,
+      healthRetentionDays,
     },
     taskClasses: {
       ...(Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((name) => [name, taskClassSettings(markdown, name, allowlist)])) as Record<

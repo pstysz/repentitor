@@ -1,8 +1,10 @@
 import { LESSON_ID } from '../entry/key.ts';
 import { DOC_LINK_KEY, isCalendarDate, MONTH_KEY, PAGE_ID, REPORT_ID } from './ids.ts';
+import { HOUR_KEY } from './usage.ts';
 
 const DOC_ID = /^(?!\.\.?$)(?!__.*__$)[^/]+$/;
 const DAY_KEY = { test: isCalendarDate };
+const HOUR_KEY_PATH = { test: (value: string): boolean => HOUR_KEY.test(value) && isCalendarDate(value.slice(0, 10)) };
 
 const part = (value: string, pattern: Pick<RegExp, 'test'>, name: string): string => {
   if (!pattern.test(value)) throw new Error(`${value}: not a ${name}`);
@@ -50,6 +52,10 @@ export const platformUsageMonthPath = (month: string): string => `platform/usage
 export const platformDayPath = (day: string): string => `platform/stats/days/${part(day, DAY_KEY, 'day key')}`;
 
 export const platformHealthPath = (): string => 'platform/health';
+
+export const platformHealthHoursPath = (): string => 'platform/health/hours';
+
+export const platformHealthHourPath = (hour: string): string => `${platformHealthHoursPath()}/${part(hour, HOUR_KEY_PATH, 'hour key')}`;
 
 export const adminReportPath = (uid: string, reportId: string): string =>
   `platform/admin/reports/${id(uid)}_${part(reportId, REPORT_ID, 'report id')}`;

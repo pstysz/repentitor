@@ -64,6 +64,7 @@ const limitsSchema = z.object({
   lessonRegeneration: z.int().positive().exactOptional(),
   budgetMaintenance: z.number().positive().exactOptional(),
   budgetHardStop: z.number().positive().exactOptional(),
+  healthRetentionDays: z.int().positive().exactOptional(),
 });
 
 export const limitOverrideSchema = z.strictObject({
@@ -104,6 +105,13 @@ const inactiveDaysSchema = z.object({ limits: z.object({ inactiveDays: limitsSch
 export const inactiveDaysOf = (data: unknown): number | undefined => {
   const config = inactiveDaysSchema.safeParse(data);
   return config.success ? config.data.limits.inactiveDays : undefined;
+};
+
+const healthRetentionDaysSchema = z.object({ limits: z.object({ healthRetentionDays: limitsSchema.shape.healthRetentionDays }) });
+
+export const healthRetentionDaysOf = (data: unknown): number | undefined => {
+  const config = healthRetentionDaysSchema.safeParse(data);
+  return config.success ? config.data.limits.healthRetentionDays : undefined;
 };
 
 const budgetThresholdsSchema = z.object({

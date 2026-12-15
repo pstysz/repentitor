@@ -4,6 +4,7 @@ import {
   budgetThresholdsOf,
   CALL_TASK_CLASSES,
   consentKeyOf,
+  healthRetentionDaysOf,
   INTERACTIVE_TASK_CLASSES,
   inactiveDaysOf,
   legalVersionsOf,
@@ -101,6 +102,15 @@ describe('modelSettingsOf', () => {
     expect(modelSettingsOf(settings)).toEqual(settings);
   });
 
+  test('accepts limits with a health counter retention', () => {
+    const settings = { ...fullSettings, limits: { ...fullSettings.limits, healthRetentionDays: 30 } };
+    expect(modelSettingsOf(settings)).toEqual(settings);
+  });
+
+  test('accepts limits without a health counter retention', () => {
+    expect(modelSettingsOf(fullSettings).limits).not.toHaveProperty('healthRetentionDays');
+  });
+
   test('accepts limits with the registration close and the account cap', () => {
     const settings = { ...fullSettings, limits: { ...fullSettings.limits, registrationClose: 32, accountCap: 5 } };
     expect(modelSettingsOf(settings)).toEqual(settings);
@@ -158,6 +168,8 @@ describe('modelSettingsOf', () => {
     ['an account cap of 0', { ...fullSettings, limits: { ...fullSettings.limits, accountCap: 0 } }],
     ['a fractional account cap', { ...fullSettings, limits: { ...fullSettings.limits, accountCap: 1.5 } }],
     ['a fractional inactive learner pause', { ...fullSettings, limits: { ...fullSettings.limits, inactiveDays: 1.5 } }],
+    ['a health counter retention of 0 days', { ...fullSettings, limits: { ...fullSettings.limits, healthRetentionDays: 0 } }],
+    ['a fractional health counter retention', { ...fullSettings, limits: { ...fullSettings.limits, healthRetentionDays: 1.5 } }],
     ['an import pool of 0', { ...fullSettings, limits: { ...fullSettings.limits, importPool: 0 } }],
     ['a lesson regeneration size of 0', { ...fullSettings, limits: { ...fullSettings.limits, lessonRegeneration: 0 } }],
     ['a fractional lesson regeneration size', { ...fullSettings, limits: { ...fullSettings.limits, lessonRegeneration: 1.5 } }],
@@ -184,6 +196,22 @@ describe('inactiveDaysOf', () => {
     ['a zero value', { limits: { inactiveDays: 0 } }],
   ])('returns undefined for %s', (_name, input) => {
     expect(inactiveDaysOf(input)).toBeUndefined();
+  });
+});
+
+describe('healthRetentionDaysOf', () => {
+  test('returns the days of the health counter retention', () => {
+    expect(healthRetentionDaysOf({ limits: { healthRetentionDays: 30 } })).toBe(30);
+  });
+
+  test.each([
+    ['an undefined document', undefined],
+    ['an empty config', {}],
+    ['empty limits', { limits: {} }],
+    ['a text value', { limits: { healthRetentionDays: 'x' } }],
+    ['a zero value', { limits: { healthRetentionDays: 0 } }],
+  ])('returns undefined for %s', (_name, input) => {
+    expect(healthRetentionDaysOf(input)).toBeUndefined();
   });
 });
 
