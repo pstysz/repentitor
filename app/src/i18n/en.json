@@ -238,7 +238,7 @@
   "admin.accounts.regenerate.limit.text": "The reservation is above what is left of the month cost limit. The run drops the marks it cannot reserve.",
   "admin.accounts.regenerate.none": "No lesson is below the current prompt version.",
   "admin.accounts.regenerate.done": "{count, plural, one {# lesson marked.} other {# lessons marked.}}",
-  "admin.accounts.regenerate.dropped": "{count, plural, one {The last run dropped # regeneration mark at the limit.} other {The last run dropped # regeneration marks at the limit.}}",
+  "admin.accounts.regenerate.dropped": "{count, plural, one {A sync run dropped # regeneration mark at the limit.} other {A sync run dropped # regeneration marks at the limit.}}",
   "admin.confirm.subject": "Report",
   "admin.confirm.cancel": "Cancel",
   "admin.confirm.failed": "The change failed: {code}. Nothing changed.",

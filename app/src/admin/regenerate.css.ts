@@ -38,14 +38,4 @@ export const rowValue = style({
   letterSpacing: vars.type.title.letterSpacing,
 });
 
-export const none = style({
-  display: 'flex',
-  alignItems: 'center',
-  gap: vars.space['space-2'],
-  margin: 0,
-  color: vars.color['ink-2'],
-  fontFamily: vars.type.body.fontFamily,
-  fontSize: vars.type.body.fontSize,
-  fontWeight: vars.type.body.fontWeight,
-  lineHeight: vars.type.body.lineHeight,
-});
+export const result = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-2'] });

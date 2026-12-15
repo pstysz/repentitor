@@ -4,8 +4,10 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { CheckIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { useToast } from '../notices/toast.tsx';
+import * as form from '../views/form.css.ts';
 import { AdminConfirmDialog } from './AdminConfirmDialog.tsx';
 import { useAdminPort } from './AdminData.tsx';
+import * as admin from './admin.css.ts';
 import { useRun } from './ReportView.tsx';
 import * as styles from './regenerate.css.ts';
 
@@ -61,7 +63,7 @@ export function RegenerateDialog({ account, open, formatUsd, onClose, onDone }: 
       title={t('admin.accounts.regenerate.title')}
       subjectLabel={t('admin.accounts.subject')}
       subject={account.email ?? account.uid}
-      effects={t(dry === undefined ? 'admin.accounts.regenerate.effect' : 'admin.accounts.regenerate.effect.result')}
+      effects={t(marking ? 'admin.accounts.regenerate.effect.result' : 'admin.accounts.regenerate.effect')}
       verb={marking ? t('admin.accounts.regenerate.mark', { count }) : t('admin.accounts.regenerate.dryRun')}
       busyVerb={t(marking ? 'admin.accounts.regenerate.mark.busy' : 'admin.accounts.regenerate.dryRun.busy')}
       cancel={none ? t('admin.accounts.regenerate.close') : undefined}
@@ -78,26 +80,29 @@ export function RegenerateDialog({ account, open, formatUsd, onClose, onDone }: 
       }
       onCancel={dismiss}
     >
-      {none && (
-        <p id={`${id}-none`} className={styles.none}>
-          <CheckIcon />
-          {t('admin.accounts.regenerate.none')}
-        </p>
-      )}
-      {marking && (
-        <>
-          <dl className={styles.summary}>
-            <Row label={t('admin.accounts.regenerate.below')} value={String(dry.result.below)} />
-            <Row label={t('admin.accounts.regenerate.marked')} value={String(dry.result.marked)} />
-            <Row label={t('admin.accounts.regenerate.reservation')} value={formatUsd(dry.result.reservation)} />
-          </dl>
-          {dry.headroom !== undefined && dry.result.reservation > dry.headroom && (
-            <Notice tone="warn" title={t('admin.accounts.regenerate.limit.title')}>
-              {t('admin.accounts.regenerate.limit.text')}
-            </Notice>
-          )}
-        </>
-      )}
+      <div role="status" className={styles.result}>
+        {none && (
+          <p id={`${id}-none`} className={admin.outcome}>
+            <CheckIcon />
+            {t('admin.accounts.regenerate.none')}
+          </p>
+        )}
+        {marking && (
+          <>
+            <dl className={styles.summary}>
+              <Row label={t('admin.accounts.regenerate.below')} value={String(dry.result.below)} />
+              <Row label={t('admin.accounts.regenerate.marked')} value={String(dry.result.marked)} />
+              <Row label={t('admin.accounts.regenerate.reservation')} value={formatUsd(dry.result.reservation)} />
+            </dl>
+            {dry.headroom === undefined && <p className={form.help}>{t('admin.accounts.limits.unloaded')}</p>}
+            {dry.headroom !== undefined && dry.result.reservation > dry.headroom && (
+              <Notice tone="warn" title={t('admin.accounts.regenerate.limit.title')}>
+                {t('admin.accounts.regenerate.limit.text')}
+              </Notice>
+            )}
+          </>
+        )}
+      </div>
     </AdminConfirmDialog>
   );
 }

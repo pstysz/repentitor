@@ -487,10 +487,22 @@ test('the headroom takes the override of the account into account', async () => 
   expect(await within(dialog()).findByText("Above this learner's limit")).toBeDefined();
 });
 
+test('unloaded global limits show the unloaded line in the marking state and keep the Primary enabled', async () => {
+  await openRegenerate({ limits: vi.fn().mockRejectedValue(new Error('denied')) });
+  await runDry();
+  const mark = (await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' })) as HTMLButtonElement;
+  expect(within(dialog()).getByText('The global limits could not be loaded.')).toBeDefined();
+  expect(within(dialog()).queryByText("Above this learner's limit")).toBeNull();
+  expect(mark.disabled).toBe(false);
+});
+
 test('no lesson below the version shows the check line, disables the Primary and labels Cancel Close', async () => {
   const port = await openRegenerate({ regenerateLessons: vi.fn(async () => ({ below: 0, marked: 0, reservation: 0 })) });
   await runDry();
-  expect(await within(dialog()).findByText('No lesson is below the current prompt version.')).toBeDefined();
+  const none = await within(dialog()).findByText('No lesson is below the current prompt version.');
+  expect(none.closest('[role="status"]')).not.toBeNull();
+  expect(within(dialog()).getByText(/It writes nothing\./)).toBeDefined();
+  expect(within(dialog()).queryByText(/The dry run wrote nothing/)).toBeNull();
   expect(within(dialog()).queryByText('Batch reservation, USD')).toBeNull();
   expect(within(dialog()).queryByRole('button', { name: /^Mark/ })).toBeNull();
   const primary = within(dialog()).getByRole('button', { name: 'Run dry run' }) as HTMLButtonElement;
@@ -522,8 +534,8 @@ test('a source with dropped regeneration marks shows its meta line', async () =>
     accountSources: vi.fn(async () => [source({ regenerationDropped: 3 }), source({ id: SECOND, title: 'Old notes', regenerationDropped: 1 })]),
   });
   await open(/ann@example.com/);
-  expect(await screen.findByText('The last run dropped 3 regeneration marks at the limit.')).toBeDefined();
-  expect(screen.getByText('The last run dropped 1 regeneration mark at the limit.')).toBeDefined();
+  expect(await screen.findByText('A sync run dropped 3 regeneration marks at the limit.')).toBeDefined();
+  expect(screen.getByText('A sync run dropped 1 regeneration mark at the limit.')).toBeDefined();
 });
 
 test('a source without dropped marks shows no such line', async () => {
