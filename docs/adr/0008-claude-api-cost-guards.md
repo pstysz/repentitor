@@ -306,7 +306,7 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
     - Persistent resources such as compute and storage are not paused.
     - The roles are Billing Account Administrator, or Billing Account Costs Manager plus Editor on the project.
     - The pages do not state the launch stage. This ADR keeps Preview.
-  - Pub/Sub, Firestore and Scheduler: a spend cap budget covers one service. So a cap on Cloud Run functions does not pause them. This is not proven, because the cap never enforced.
+  - Pub/Sub, Firestore and Scheduler: the documented scope of a spend cap budget is one service. So the pages do not document them as paused by a cap on Cloud Run functions. The pause scope is unproven, because the cap never enforced.
   - Lift: an API `PATCH` of `spendCap.inputState` to `AWAITING_NEXT_PERIOD` on a cap in `CONFIGURED` was refused with `FAILED_PRECONDITION`. Only an enforced cap can be lifted. The lift steps and the time until functions answer again are unproven.
   - Documented lift behavior: services can take up to one hour to return to normal. A lifted cap does not trigger again in the period unless the amount is raised and `inputState` is set to `CONFIGURED`. While a cap is enforced, other updates of the budget fail.
   - Unproven: the enforcement, the pause scope and the lift time. Each needs a real overrun of 1 USD. The issue of this evaluation excludes real spend.
