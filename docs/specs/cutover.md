@@ -1,6 +1,6 @@
 # Stage spec: Cutover
 
-Status: Approved. It holds the mechanisms of stage "Cutover" in [roadmap.md](../roadmap.md#stage-10-cutover).
+Status: Approved by the owner on 2026-12-15. It holds the mechanisms of stage "Cutover" in [roadmap.md](../roadmap.md#stage-10-cutover).
 
 [migration.md](../migration.md) holds the steps of [Cutover](../migration.md#cutover) and [Rollback](../migration.md#rollback) and their reasons.
 This file holds the code, the operator commands and the tests behind those steps. It links each step by its number.
@@ -197,7 +197,6 @@ The window of [Rollback](../migration.md#rollback) ends one day after the import
 - The one-time tools: the `--doc` and `--doc-meta` flags of the import with their code, and `tools/cutover/`.
 
 - The mapping, the import and the verify mode stay for the [Forward fix](../migration.md#forward-fix).
-- The issue keeps the `parked` label until the day after the import day closes. The main session removes the label then.
 
 ## Handoffs
 
