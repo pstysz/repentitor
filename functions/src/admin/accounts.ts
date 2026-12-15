@@ -1,9 +1,15 @@
-import { type AccountInput, type AccountRow, accountInput } from '@repentitor/core/platform/admin-actions';
+import {
+  type AccountInput,
+  type AccountRow,
+  accountInput,
+  type SetLimitOverrideInput,
+  setLimitOverrideInput,
+} from '@repentitor/core/platform/admin-actions';
 import { platformConfigPath, usagePath } from '@repentitor/core/store/paths';
 import { modelSettingsOf } from '@repentitor/core/store/platform-config';
-import { learnerUsageSchema, newLearnerUsage, usageFigures } from '@repentitor/core/store/usage';
+import { type LearnerUsage, learnerUsageSchema, newLearnerUsage, usageFigures } from '@repentitor/core/store/usage';
 import { type Auth, getAuth, type UserRecord } from 'firebase-admin/auth';
-import { FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, type Firestore, getFirestore, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { ADMIN_CALLABLE_OPTIONS, type AdminActionDefinition, type AdminRequest, adminAction } from './action.ts';
 
@@ -20,6 +26,11 @@ const setDisabled = (auth: Auth, uid: string, disabled: boolean): Promise<UserRe
     throw userNotFound(error);
   });
 
+const newUsage = async (db: Firestore, tx: Transaction, user: UserRecord): Promise<LearnerUsage> => {
+  const { limits } = modelSettingsOf((await tx.get(db.doc(platformConfigPath()))).data());
+  return newLearnerUsage(Date.now(), Date.parse(user.metadata.creationTime) + limits.weekOneDays * DAY_MS);
+};
+
 const rowOf = (user: UserRecord, usageData: unknown, sourceIds: string[], now: number): AccountRow => {
   const usage = usageData === undefined ? undefined : learnerUsageSchema.parse(usageData);
   const lastSignInAt = Date.parse(user.metadata.lastSignInTime);
@@ -29,6 +40,7 @@ const rowOf = (user: UserRecord, usageData: unknown, sourceIds: string[], now: n
     createdAt: Date.parse(user.metadata.creationTime),
     ...(Number.isNaN(lastSignInAt) ? {} : { lastSignInAt }),
     blocked: user.disabled || usage?.blocked === true,
+    ...(usage?.override === undefined ? {} : { override: usage.override }),
     ...usageFigures(usage, now),
     sourceIds,
   };
@@ -70,12 +82,29 @@ export const blockAccountDefinition = (auth: () => Auth): AdminActionDefinition<
         tx.update(ref, { blocked: true });
         return;
       }
-      const { limits } = modelSettingsOf((await tx.get(db.doc(platformConfigPath()))).data());
-      const weekOneEnd = Date.parse(user.metadata.creationTime) + limits.weekOneDays * DAY_MS;
-      tx.set(ref, { ...newLearnerUsage(Date.now(), weekOneEnd), blocked: true });
+      tx.set(ref, { ...(await newUsage(db, tx, user)), blocked: true });
     });
     await settle('ok');
   },
+});
+
+export const setLimitOverrideDefinition = (auth: () => Auth): AdminActionDefinition<SetLimitOverrideInput, void> => ({
+  name: 'setLimitOverride',
+  input: setLimitOverrideInput,
+  run: ({ db, input: { uid, override }, audit }) =>
+    db.runTransaction(async (tx) => {
+      const ref = db.doc(usagePath(uid));
+      if ((await tx.get(ref)).exists) tx.update(ref, { override: override ?? FieldValue.delete() });
+      else if (override !== null) {
+        const user = await auth()
+          .getUser(uid)
+          .catch((error: unknown) => {
+            throw userNotFound(error);
+          });
+        tx.set(ref, { ...(await newUsage(db, tx, user)), override });
+      }
+      audit.inTransaction(tx, { subjectUid: uid, details: override ?? {} });
+    }),
 });
 
 export const unblockAccountDefinition = (auth: () => Auth): AdminActionDefinition<AccountInput, void> => ({
@@ -101,3 +130,4 @@ export const listAccounts = onCall(ADMIN_CALLABLE_OPTIONS, (request) => {
 
 export const blockAccount = adminAction(blockAccountDefinition(() => getAuth()));
 export const unblockAccount = adminAction(unblockAccountDefinition(() => getAuth()));
+export const setLimitOverride = adminAction(setLimitOverrideDefinition(() => getAuth()));

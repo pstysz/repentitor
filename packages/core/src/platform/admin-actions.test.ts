@@ -23,7 +23,7 @@ describe('ADMIN_ACTIONS', () => {
     expect(name).toMatch(ACTION_NAME);
   });
 
-  test('holds the report, registration, service state, account and source actions', () => {
+  test('holds the report, registration, service state, account, limit override and source actions', () => {
     expect(ADMIN_ACTIONS).toStrictEqual([
       'recordIssue',
       'rejectReport',
@@ -31,6 +31,7 @@ describe('ADMIN_ACTIONS', () => {
       'setServiceState',
       'blockAccount',
       'unblockAccount',
+      'setLimitOverride',
       'unlinkSource',
     ]);
   });

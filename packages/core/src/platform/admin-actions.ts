@@ -12,6 +12,7 @@ export const ADMIN_ACTIONS = [
   'setServiceState',
   'blockAccount',
   'unblockAccount',
+  'setLimitOverride',
   'unlinkSource',
 ] as const satisfies readonly string[];
 

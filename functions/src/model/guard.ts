@@ -5,6 +5,7 @@ import {
   closeSignUps,
   utcDay as dayKey,
   type LearnerUsage,
+  learnerLimits,
   learnerUsageSchema,
   utcMonth as monthKey,
   newLearnerUsage,
@@ -202,13 +203,14 @@ export const firestoreGuard = ({
     const { current, weekOneEnd } = learner;
     const open = Object.values(current.reservations);
     const need = total(call.entries);
-    if (current.requests + call.counts.daily > limits.dailyRequests) return refusal('day', 0);
+    const own = learnerLimits(limits, learner.override);
+    if (current.requests + call.counts.daily > own.dailyRequests) return refusal('day', 0);
     const monthUsed = current.cost + total(open);
-    if (monthUsed + need > limits.monthCost) return refusal('month', limits.monthCost - monthUsed);
+    if (monthUsed + need > own.monthCost) return refusal('month', own.monthCost - monthUsed);
     if (call.budget === 'interactive' && at < weekOneEnd) {
       const weekOneUsed =
         current.weekOneCost + total(open.filter((reservation) => reservation.budget === 'interactive' && reservation.at < weekOneEnd));
-      if (weekOneUsed + need > limits.weekOneCost) return refusal('weekOne', limits.weekOneCost - weekOneUsed);
+      if (weekOneUsed + need > own.weekOneCost) return refusal('weekOne', own.weekOneCost - weekOneUsed);
     }
     const platformRefusal = checkPlatform(call, platform, at, need);
     if (platformRefusal !== undefined) return platformRefusal;
