@@ -1,7 +1,9 @@
-import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
+import { flattenDoc, type GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { hashSection } from '@repentitor/core/lesson/hash';
 import { lessonSchema } from '@repentitor/core/lesson/schema';
+import { splitSections } from '@repentitor/core/lesson/split';
 import { describe, expect, test } from 'vitest';
+import docFixture from '../../../seed/doc-flatten.json' with { type: 'json' };
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import { type Outcome, timedOut } from './failure.ts';
 import type { PipelineSettings } from './models.ts';
@@ -48,6 +50,16 @@ describe('planRun', () => {
     expect(plan.firstImport).toBe(false);
     expect(plan.send).toEqual([]);
     expect(plan.unchanged).toEqual(['L01', 'L02', 'H01', 'L03']);
+  });
+
+  test('a state of the hash of every section of the Doc fixture sends nothing', async () => {
+    const fixtureDoc: GoogleDoc = docFixture.doc;
+    const sections: SourceState['sections'] = {};
+    for (const { id, text } of splitSections(flattenDoc(fixtureDoc)).sections) sections[id] = { hash: await hashSection(text) };
+    const plan = await planRun(fixtureDoc, { sections }, limitsOf(10));
+    expect(plan.send).toEqual([]);
+    expect(plan.firstImport).toBe(false);
+    expect(plan.unchanged).toEqual(['L01', 'H01']);
   });
 
   test('only new or changed sections are sent', async () => {
