@@ -290,6 +290,22 @@ test('the Data section ends with the legal links in a new tab before Sign out', 
   expect(privacy.compareDocumentPosition(signOut) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+const deleteRow = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: /^Delete account/ });
+
+test('the Data section ends with the Delete account row with its sub line and no chevron', () => {
+  open();
+  const items = within(within(dataSection()).getByRole('list')).getAllByRole('listitem');
+  expect(items.at(-1)?.contains(deleteRow())).toBe(true);
+  expect(deleteRow().textContent).toBe('Delete accountRemove your account and all its data.');
+  expect(deleteRow().querySelector('svg')).toBeNull();
+});
+
+test('the Delete account row opens the account deletion dialog', () => {
+  open();
+  fireEvent.click(deleteRow());
+  expect(screen.getByRole('alertdialog', { name: 'Delete your account?' })).toBeTruthy();
+});
+
 test('the count leaves out a mark of a tombstoned lesson and of an unknown entry id', () => {
   mount(
     fakeProfile({ status: 'present', data: withUi }),
@@ -561,10 +577,11 @@ function openLink(model: ModelPort = idleModel(), config: PickerConfig | null = 
   mount(fakeProfile({ status: 'present', data: withUi }), undefined, { status: 'loading' }, model);
 }
 
-test('the Link Doc button sits in the list of the Data section after Export', () => {
+test('the Link Doc button sits in the list of the Data section after Export and before Delete account', () => {
   openLink();
   const items = within(within(dataSection()).getByRole('list')).getAllByRole('listitem');
-  expect(items.at(-1)?.contains(linkButton())).toBe(true);
+  expect(items.at(-2)?.contains(linkButton())).toBe(true);
+  expect(items.at(-1)?.contains(deleteRow())).toBe(true);
   expect(linkButton().disabled).toBe(false);
 });
 
@@ -586,7 +603,7 @@ test('two linked Docs show their titles above the Link another Doc button', () =
   expect(within(row).queryAllByRole('listitem')).toEqual([]);
   expect(screen.queryByRole('button', { name: 'Link Doc' })).toBeNull();
   const items = within(within(dataSection()).getByRole('list')).getAllByRole('listitem');
-  expect(items.at(-1)?.contains(button)).toBe(true);
+  expect(items.at(-2)?.contains(button)).toBe(true);
 });
 
 test('a linked Doc without a title shows the fallback text', () => {
@@ -936,9 +953,9 @@ test('the admin sees a Diagnostics row after Export and before Link Doc', async 
   ).toEqual(['#/profile/removed', '#/profile/reports', '#/settings', '#/export', '#/diagnostics', '#/admin']);
   expect(diagnostics.textContent).toBe('DiagnosticsSafe area and screen sizes');
   const items = within(list).getAllByRole('listitem');
-  expect(items.at(-3)?.contains(diagnostics)).toBe(true);
-  expect(items.at(-2)?.contains(screen.getByRole('link', { name: /^Admin/ }))).toBe(true);
-  expect(items.at(-1)?.contains(linkButton())).toBe(true);
+  expect(items.at(-4)?.contains(diagnostics)).toBe(true);
+  expect(items.at(-3)?.contains(screen.getByRole('link', { name: /^Admin/ }))).toBe(true);
+  expect(items.at(-2)?.contains(linkButton())).toBe(true);
 });
 
 test('the admin Admin row has its sub line', async () => {
