@@ -66,6 +66,7 @@ export function configValues(markdown: string): ModelSettings {
   const [registrationClose = 0] = groups(markdown, 'Registration close', /([\d.]+) USD$/);
   const [accountCap = 0] = groups(markdown, 'New accounts', /^at most (\d+) a day/);
   const [importPool = 0] = groups(markdown, 'First import pool', /^([\d.]+) USD a day/);
+  const [maintenancePercent = 0, hardStopPercent = 0] = groups(markdown, 'Google Cloud budget', /`maintenance` at (\d+)% and `hardStop` at (\d+)%/);
   return {
     prices,
     batchFactor,
@@ -81,6 +82,8 @@ export function configValues(markdown: string): ModelSettings {
       registrationClose,
       accountCap,
       importPool,
+      budgetMaintenance: maintenancePercent / 100,
+      budgetHardStop: hardStopPercent / 100,
     },
     taskClasses: {
       ...(Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((name) => [name, taskClassSettings(markdown, name, allowlist)])) as Record<
