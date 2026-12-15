@@ -24,6 +24,7 @@ export { suggestWord } from './model/suggest-word.ts';
 export { budgetHandler } from './platform/budget.ts';
 export { dailySum } from './platform/daily-sum.ts';
 export { deleteAccount, deletionPass } from './platform/delete-account.ts';
+export { deletionSafetyNet } from './platform/deletion-safety-net.ts';
 export { setServiceState } from './platform/service-state.ts';
 export { reminders } from './reminders.ts';
 export { reportRetry } from './reports/retry.ts';

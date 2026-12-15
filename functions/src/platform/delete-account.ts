@@ -134,7 +134,10 @@ const unlessMissing = (call: Promise<unknown>): Promise<unknown> =>
     if ((error as { code?: unknown }).code !== 'auth/user-not-found') throw error;
   });
 
-const writeAudit = (db: Firestore, entry: { actor: 'self' | 'admin'; actorUid?: string; counts: Record<string, number> }): Promise<unknown> =>
+export const writeAudit = (
+  db: Firestore,
+  entry: { actor: 'self' | 'admin' | 'trigger'; actorUid?: string; counts: Record<string, number> },
+): Promise<unknown> =>
   db
     .collection('auditLog')
     .doc()
