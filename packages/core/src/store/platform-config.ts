@@ -54,6 +54,8 @@ const limitsSchema = z.object({
   accountCap: z.int().positive().exactOptional(),
   importPool: z.number().positive().exactOptional(),
   lessonRegeneration: z.int().positive().exactOptional(),
+  budgetMaintenance: z.number().positive().exactOptional(),
+  budgetHardStop: z.number().positive().exactOptional(),
 });
 
 export const limitOverrideSchema = z.strictObject({
@@ -94,6 +96,19 @@ const inactiveDaysSchema = z.object({ limits: z.object({ inactiveDays: limitsSch
 export const inactiveDaysOf = (data: unknown): number | undefined => {
   const config = inactiveDaysSchema.safeParse(data);
   return config.success ? config.data.limits.inactiveDays : undefined;
+};
+
+const budgetThresholdsSchema = z.object({
+  limits: z.object({ budgetMaintenance: limitsSchema.shape.budgetMaintenance, budgetHardStop: limitsSchema.shape.budgetHardStop }),
+});
+
+export type BudgetThresholds = { maintenance: number; hardStop: number };
+
+export const budgetThresholdsOf = (data: unknown): BudgetThresholds | undefined => {
+  const config = budgetThresholdsSchema.safeParse(data);
+  if (!config.success) return undefined;
+  const { budgetMaintenance, budgetHardStop } = config.data.limits;
+  return budgetMaintenance === undefined || budgetHardStop === undefined ? undefined : { maintenance: budgetMaintenance, hardStop: budgetHardStop };
 };
 
 export const serviceStateOf = (data: unknown): NonNullable<PlatformConfig['serviceState']> => {

@@ -2,6 +2,7 @@ import { setServiceStateInput } from '@repentitor/core/platform/admin-actions';
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { platformConfigPath } from '@repentitor/core/store/paths';
 import { type PlatformConfig, serviceStateOf } from '@repentitor/core/store/platform-config';
+import type { DocumentReference } from 'firebase-admin/firestore';
 import { write as logWrite } from 'firebase-functions/logger';
 import { projectID } from 'firebase-functions/params';
 import { HttpsError } from 'firebase-functions/v2/https';
@@ -24,11 +25,22 @@ export type CloudScheduler = {
 
 export class SchedulerFailure extends Error {
   readonly failed: number;
+  readonly statuses: number[];
 
-  constructor(verb: 'pause' | 'resume', failed: number) {
+  constructor(verb: 'pause' | 'resume', failed: number, statuses: number[] = []) {
     super(`Cloud Scheduler ${verb} failed for ${failed} of ${SCHEDULED_FUNCTIONS.length} jobs`);
     this.name = 'SchedulerFailure';
     this.failed = failed;
+    this.statuses = statuses;
+  }
+}
+
+class SchedulerHttpError extends Error {
+  readonly status: number;
+
+  constructor(method: 'GET' | 'POST', status: number) {
+    super(`Cloud Scheduler ${method} failed with HTTP ${status}`);
+    this.status = status;
   }
 }
 
@@ -40,8 +52,10 @@ export const cloudScheduler = ({ fetch: fetchImpl, token, project }: SchedulerDe
       method,
       headers: { Authorization: `Bearer ${await token()}` },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }).catch(() => {
+      throw new SchedulerHttpError(method, 0);
     });
-    if (!response.ok) throw new Error(`Cloud Scheduler ${method} failed with HTTP ${response.status}`);
+    if (!response.ok) throw new SchedulerHttpError(method, response.status);
     return response;
   };
 
@@ -52,8 +66,10 @@ export const cloudScheduler = ({ fetch: fetchImpl, token, project }: SchedulerDe
       if (job.state === from) await request(`${url}:${verb}`, 'POST');
     };
     const results = await Promise.allSettled(SCHEDULED_FUNCTIONS.map(apply));
-    const failed = results.filter((result) => result.status === 'rejected').length;
-    if (failed > 0) throw new SchedulerFailure(verb, failed);
+    const statuses = results
+      .flatMap((result) => (result.status === 'rejected' ? [result.reason instanceof SchedulerHttpError ? result.reason.status : 0] : []))
+      .sort((a, b) => a - b);
+    if (statuses.length > 0) throw new SchedulerFailure(verb, statuses.length, statuses);
   };
 
   return { pause: () => change('ENABLED', 'pause'), resume: () => change('PAUSED', 'resume') };
@@ -67,6 +83,12 @@ type SchedulerStep = 'pause' | 'resume';
 const stepOf = (from: ServiceState, to: ServiceState): SchedulerStep | undefined => {
   if (to === 'hardStop') return 'pause';
   return from === 'hardStop' ? 'resume' : undefined;
+};
+
+export const applySchedulerStep = async (scheduler: CloudScheduler, ref: DocumentReference, step: SchedulerStep): Promise<void> => {
+  await scheduler[step]();
+  const latest = serviceStateOf((await ref.get()).data()) === 'hardStop' ? 'pause' : 'resume';
+  if (latest !== step) await scheduler[latest]();
 };
 
 export const createSetServiceStateAction = ({
@@ -93,9 +115,7 @@ export const createSetServiceStateAction = ({
     });
     if (planned === undefined) return;
     try {
-      await scheduler[planned.step]();
-      const latest = serviceStateOf((await ref.get()).data()) === 'hardStop' ? 'pause' : 'resume';
-      if (latest !== planned.step) await scheduler[latest]();
+      await applySchedulerStep(scheduler, ref, planned.step);
     } catch (error) {
       write({
         severity: 'ERROR',
@@ -110,7 +130,7 @@ export const createSetServiceStateAction = ({
   },
 });
 
-const lazyScheduler: CloudScheduler = {
+export const lazyScheduler: CloudScheduler = {
   pause: () => liveCloudScheduler().pause(),
   resume: () => liveCloudScheduler().resume(),
 };
