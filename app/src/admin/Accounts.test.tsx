@@ -413,3 +413,152 @@ test('offline disables Change limits', async () => {
   await act(async () => window.dispatchEvent(new Event('offline')));
   expect((screen.getByRole('button', { name: 'Change limits' }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+const dryRun = { below: 12, marked: 10, reservation: 1.76 };
+
+const summary = (label: string): string => within(dialog()).getByText(label).nextElementSibling?.textContent ?? '';
+
+async function openRegenerate(over: Partial<AdminPort> = {}): Promise<AdminPort> {
+  const port = mount({ regenerateLessons: vi.fn(async () => dryRun), ...over });
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Regenerate lessons' }));
+  return port;
+}
+
+const runDry = (): Promise<void> => userEvent.click(within(dialog()).getByRole('button', { name: 'Run dry run' }));
+
+test('Regenerate lessons opens the dialog with the dry run as the Primary and calls nothing', async () => {
+  const port = await openRegenerate();
+  expect(within(dialog()).getByRole('heading', { name: 'Regenerate lessons?' })).toBeDefined();
+  expect(within(dialog()).getByText('ann@example.com')).toBeDefined();
+  expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toBeDefined();
+  expect(within(dialog()).queryByRole('button', { name: /^Mark/ })).toBeNull();
+  expect(port.regenerateLessons).not.toHaveBeenCalled();
+});
+
+test('Run dry run sends dryRun true and shows the three rows and the text that nothing was written', async () => {
+  const port = await openRegenerate();
+  await runDry();
+  expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
+  expect(port.regenerateLessons).toHaveBeenCalledWith({ uid: 'learner-1', dryRun: true });
+  expect(await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' })).toBeDefined();
+  expect(summary('Lessons below the current version')).toBe('12');
+  expect(summary('Lessons to mark, newest first')).toBe('10');
+  expect(summary('Batch reservation, USD')).toBe('1.7600');
+  expect(within(dialog()).getByText(/The dry run wrote nothing/)).toBeDefined();
+  expect(within(dialog()).queryByText("Above this learner's limit")).toBeNull();
+});
+
+test('the Primary marks with dryRun false, names the count in a toast and reloads', async () => {
+  const listAccounts = vi.fn().mockResolvedValue([ann, bob]);
+  const regenerateLessons = vi
+    .fn()
+    .mockResolvedValueOnce(dryRun)
+    .mockResolvedValueOnce({ ...dryRun, below: 12 });
+  const port = await openRegenerate({ regenerateLessons, listAccounts });
+  await runDry();
+  await userEvent.click(await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' }));
+  expect(port.regenerateLessons).toHaveBeenLastCalledWith({ uid: 'learner-1', dryRun: false });
+  expect(await screen.findByText('10 lessons marked.')).toBeDefined();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(listAccounts).toHaveBeenCalledTimes(2);
+});
+
+test('one lesson reads in the singular', async () => {
+  await openRegenerate({ regenerateLessons: vi.fn(async () => ({ below: 1, marked: 1, reservation: 0.18 })) });
+  await runDry();
+  expect(await within(dialog()).findByRole('button', { name: 'Mark 1 lesson' })).toBeDefined();
+});
+
+test('a reservation above the month headroom shows the notice and keeps the Primary enabled', async () => {
+  await openRegenerate({ regenerateLessons: vi.fn(async () => ({ ...dryRun, reservation: 3 })) });
+  await runDry();
+  const mark = (await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' })) as HTMLButtonElement;
+  expect(within(dialog()).getByText("Above this learner's limit")).toBeDefined();
+  expect(mark.disabled).toBe(false);
+});
+
+test('the headroom takes the override of the account into account', async () => {
+  const lowered = accountRow({ sourceIds: [FIRST], override: { monthCost: 2 } });
+  mount({ listAccounts: vi.fn(async () => [lowered]), regenerateLessons: vi.fn(async () => dryRun) });
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Regenerate lessons' }));
+  await runDry();
+  expect(await within(dialog()).findByText("Above this learner's limit")).toBeDefined();
+});
+
+test('unloaded global limits show the unloaded line in the marking state and keep the Primary enabled', async () => {
+  await openRegenerate({ limits: vi.fn().mockRejectedValue(new Error('denied')) });
+  await runDry();
+  const mark = (await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' })) as HTMLButtonElement;
+  expect(within(dialog()).getByText('The global limits could not be loaded.')).toBeDefined();
+  expect(within(dialog()).queryByText("Above this learner's limit")).toBeNull();
+  expect(mark.disabled).toBe(false);
+});
+
+test('no lesson below the version shows the check line, disables the Primary and labels Cancel Close', async () => {
+  const port = await openRegenerate({ regenerateLessons: vi.fn(async () => ({ below: 0, marked: 0, reservation: 0 })) });
+  await runDry();
+  const none = await within(dialog()).findByText('No lesson is below the current prompt version.');
+  expect(none.closest('[role="status"]')).not.toBeNull();
+  expect(within(dialog()).getByText(/It writes nothing\./)).toBeDefined();
+  expect(within(dialog()).queryByText(/The dry run wrote nothing/)).toBeNull();
+  expect(within(dialog()).queryByText('Batch reservation, USD')).toBeNull();
+  expect(within(dialog()).queryByRole('button', { name: /^Mark/ })).toBeNull();
+  const primary = within(dialog()).getByRole('button', { name: 'Run dry run' }) as HTMLButtonElement;
+  expect(primary.disabled).toBe(true);
+  expect(within(dialog()).queryByRole('button', { name: 'Cancel' })).toBeNull();
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
+});
+
+test('a failed dry run shows the code and keeps the dialog open', async () => {
+  await openRegenerate({ regenerateLessons: vi.fn().mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/failed-precondition' })) });
+  await runDry();
+  expect(await within(dialog()).findByText('The change failed: failed-precondition. Nothing changed.')).toBeDefined();
+});
+
+test('Cancel after a dry run calls no second time and the next opening starts again', async () => {
+  const port = await openRegenerate();
+  await runDry();
+  await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' });
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Regenerate lessons' }));
+  expect(within(dialog()).getByRole('button', { name: 'Run dry run' })).toBeDefined();
+  expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
+});
+
+test('a source with dropped regeneration marks shows its meta line', async () => {
+  mount({
+    accountSources: vi.fn(async () => [source({ regenerationDropped: 3 }), source({ id: SECOND, title: 'Old notes', regenerationDropped: 1 })]),
+  });
+  await open(/ann@example.com/);
+  expect(await screen.findByText('A sync run dropped 3 regeneration marks at the limit.')).toBeDefined();
+  expect(screen.getByText('A sync run dropped 1 regeneration mark at the limit.')).toBeDefined();
+});
+
+test('a source without dropped marks shows no such line', async () => {
+  mount();
+  await open(/ann@example.com/);
+  await screen.findByText('Week notes');
+  expect(screen.queryByText(/dropped/)).toBeNull();
+});
+
+test('offline disables Regenerate lessons', async () => {
+  mount();
+  await open(/ann@example.com/);
+  await screen.findByText('Week notes');
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect((screen.getByRole('button', { name: 'Regenerate lessons' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('with the pl UI language the dialog uses the Polish texts', async () => {
+  const port = fakeAdminPort({ listAccounts: vi.fn(async () => [ann]), regenerateLessons: vi.fn(async () => dryRun) });
+  mountAdmin(<Accounts />, port, 'pl');
+  await open(/ann@example.com/);
+  await userEvent.click(await screen.findByRole('button', { name: 'Wygeneruj lekcje ponownie' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Uruchom przebieg próbny' }));
+  expect(await within(dialog()).findByRole('button', { name: 'Oznacz 10 lekcji' })).toBeDefined();
+});

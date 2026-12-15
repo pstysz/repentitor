@@ -408,6 +408,83 @@ describe('runBatch', () => {
     expect(h.create).not.toHaveBeenCalled();
   });
 
+  describe('marked entries', () => {
+    const WITH_NEW_L04 = [...LINES, '# Lesson 4', 'elderberry'];
+    const REFUSAL = { remaining: 0.25, limit: 'monthCost' };
+
+    const markedState = async (...ids: string[]): Promise<SourceState> => {
+      const state = await storedState();
+      for (const id of ids) state.sections[id] = { ...state.sections[id], regenerate: true };
+      return state;
+    };
+
+    const refuseOnce = (h: ReturnType<typeof harness>, refusal: { remaining: number; limit?: string } = REFUSAL): void => {
+      vi.mocked(h.guard.reserve).mockImplementationOnce(async (call) => {
+        h.reserves.push(call);
+        return { ok: false, ...refusal };
+      });
+    };
+
+    const idsOf = ({ entries }: ReserveCall): string[] => entries.map(({ id }) => id);
+
+    test('a marked section with a matching hash is sent in the batch', async () => {
+      const h = harness();
+      const result = okOf(await runBatch(inputOf(h.deps, { doc: docOf(LINES), state: await markedState('L02') })));
+      expect(result.report.sent).toStrictEqual(['L02']);
+      expect(result.lessons.map(({ sectionId }) => sectionId)).toStrictEqual(['L02']);
+      expect(result.state.sections.L02).toStrictEqual({ hash: await hashSection('# Lesson 2\nbanana') });
+    });
+
+    test('a refusal drops the marks and reserves once more with the unmarked entries', async () => {
+      const h = harness();
+      refuseOnce(h);
+      const result = okOf(await runBatch(inputOf(h.deps, { doc: docOf(WITH_NEW_L04), state: await markedState('L02') })));
+      expect(h.reserves.map(idsOf)).toStrictEqual([['run1-L02', 'run1-L04'], ['run1-L04']]);
+      expect(h.create.mock.calls[0]?.[0].requests.map(({ custom_id }) => custom_id)).toStrictEqual(['L04']);
+      expect(result.report.regenerationDropped).toStrictEqual({ ids: ['L02'], limit: 'monthCost' });
+      expect(result.state.sections.L02).toStrictEqual({ hash: await hashSection('# Lesson 2\nbanana') });
+      expect(h.saves[0]?.sections.L02).not.toHaveProperty('regenerate');
+    });
+
+    test('a refusal without a limit reports the dropped ids with no limit', async () => {
+      const h = harness();
+      refuseOnce(h, { remaining: 0.25 });
+      const result = okOf(await runBatch(inputOf(h.deps, { doc: docOf(WITH_NEW_L04), state: await markedState('L02') })));
+      expect(result.report.regenerationDropped).toStrictEqual({ ids: ['L02'] });
+    });
+
+    test('a refusal of only marked entries returns the refusal with the marks removed', async () => {
+      const h = harness();
+      refuseOnce(h);
+      const result = await runBatch(inputOf(h.deps, { doc: docOf(LINES), state: await markedState('L02') }));
+      expect(result).toMatchObject({ ok: false, remaining: 0.25, limit: 'monthCost' });
+      expect(h.reserves).toHaveLength(1);
+      expect(h.create).not.toHaveBeenCalled();
+      expect(result.state.sections.L02).toStrictEqual({ hash: await hashSection('# Lesson 2\nbanana') });
+      expect(result.report.regenerationDropped).toStrictEqual({ ids: ['L02'], limit: 'monthCost' });
+    });
+
+    test('a second refusal is returned with the marks removed', async () => {
+      const h = harness();
+      refuseOnce(h);
+      refuseOnce(h, { remaining: 0.1, limit: 'dailyCount' });
+      const result = await runBatch(inputOf(h.deps, { doc: docOf(WITH_NEW_L04), state: await markedState('L02') }));
+      expect(result).toMatchObject({ ok: false, remaining: 0.1, limit: 'dailyCount' });
+      expect(h.reserves.map(idsOf)).toStrictEqual([['run1-L02', 'run1-L04'], ['run1-L04']]);
+      expect(h.create).not.toHaveBeenCalled();
+      expect(result.state.sections.L02).not.toHaveProperty('regenerate');
+      expect(result.report.regenerationDropped).toStrictEqual({ ids: ['L02'], limit: 'monthCost' });
+    });
+
+    test('a refusal with no marked entry behaves as before', async () => {
+      const h = harness({ refuse: 0.25 });
+      const result = await runBatch(inputOf(h.deps, { doc: docOf(WITH_L04), state: await storedState() }));
+      expect(result).toMatchObject({ ok: false, remaining: 0.25 });
+      expect(h.reserves).toHaveLength(1);
+      expect(result.report).not.toHaveProperty('regenerationDropped');
+    });
+  });
+
   test('a refusal without a limit returns no limit', async () => {
     const h = harness({ refuse: 0.25 });
     const result = await runBatch(inputOf(h.deps, { state: await storedState() }));

@@ -15,7 +15,7 @@ import type { ReadDoc } from '../grant/read-doc.ts';
 import { type LogWrite, logModelCall, type ModelCallLine } from '../model/log.ts';
 import { type DocRead, docRead } from './doc-read.ts';
 import type { LevelRun } from './level.ts';
-import { logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncSkipped, type SyncRunLine } from './log.ts';
+import { logRegenerationDropped, logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncSkipped, type SyncRunLine } from './log.ts';
 import { type Lease, type Outcome, prepareState, type RunKey, type Store } from './write.ts';
 
 export type SyncRunDeps = {
@@ -121,11 +121,24 @@ const docFailed = async ({ deps, ids, store, lease, start }: Leased, failure: Do
   );
 };
 
-const changedIds = async (doc: Extract<DocRead, { ok: true }>['doc'], state: SourceState, settings: PipelineSettings): Promise<string[]> => {
-  const plan = await planRun(doc, state, settings);
+const changedIds = async (
+  doc: Extract<DocRead, { ok: true }>['doc'],
+  state: SourceState,
+  settings: PipelineSettings,
+  trigger: Ids['trigger'],
+): Promise<string[]> => {
+  const plan = await planRun(doc, state, { ...settings, regenerate: trigger !== 'refresh' });
   const planned = plan.send.filter(({ change }) => change === 'changed').map(({ section }) => section.id);
   const batched = Object.entries(state.batch?.sections ?? {}).flatMap(([id, { change }]) => (change === 'changed' ? [id] : []));
   return [...new Set([...planned, ...batched])];
+};
+
+const droppedCount = (dropped: RunReport['regenerationDropped']): { regenerationDropped?: number } =>
+  dropped === undefined ? {} : { regenerationDropped: dropped.ids.length };
+
+const logDropped = ({ deps, ids }: Leased, dropped: RunReport['regenerationDropped']): void => {
+  if (dropped === undefined) return;
+  logRegenerationDropped({ ...ids, ids: dropped.ids, ...(dropped.limit === undefined ? {} : { limit: dropped.limit }) }, deps.write);
 };
 
 const suggestLevel = async (
@@ -147,7 +160,7 @@ const sync = async (leased: Leased): Promise<void> => {
   const read = docRead(await deps.readDoc(uid, lease.docId));
   if (!read.ok) return docFailed(leased, read.failure);
   const state: SourceState = { ...lease.state, sections: prepareState(lease.state.sections, others, read.ids) };
-  const stored = await store.storedLessons(await changedIds(read.doc, state, settings));
+  const stored = await store.storedLessons(await changedIds(read.doc, state, settings, ids.trigger));
   const profile = toProfile(learnerSchema.parse(leased.learner));
   const timeZone = await deps.timezone(uid);
   if (timeZone === undefined) throw new Error('the account has no timezone');
@@ -211,6 +224,7 @@ const sync = async (leased: Leased): Promise<void> => {
     );
   }
   const outcome = outcomeOf(result);
+  const { regenerationDropped: dropped } = report;
   const finished = await store.finish({
     state: result.state,
     leased: lease.state.sections,
@@ -218,9 +232,11 @@ const sync = async (leased: Leased): Promise<void> => {
     title: read.title,
     docIds: read.ids,
     outcome,
+    ...droppedCount(dropped),
   });
   if (!result.ok && 'error' in result) logSyncError({ ...ids, error: result.error }, write);
   if (finished === false) return;
+  logDropped(leased, dropped);
   const counts = countsOf(report, finished.taken);
   logSyncRun(
     {

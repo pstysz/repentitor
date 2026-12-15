@@ -18,6 +18,7 @@ type Props = {
   verb: string;
   busyVerb: string;
   keep?: string;
+  cancel?: string | undefined;
   busy: boolean;
   invalid?: string | undefined;
   failure: string | undefined;
@@ -41,6 +42,7 @@ export function AdminConfirmDialog({
   verb,
   busyVerb,
   keep,
+  cancel,
   busy,
   invalid,
   failure,
@@ -95,7 +97,7 @@ export function AdminConfirmDialog({
                 <>
                   {action}
                   <button type="button" className={`${textButton} ${styles.cancel}`} disabled={busy} onClick={onCancel}>
-                    {t('admin.confirm.cancel')}
+                    {cancel ?? t('admin.confirm.cancel')}
                   </button>
                 </>
               ) : (

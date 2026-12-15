@@ -277,6 +277,21 @@ describe('save', () => {
     expect(await sourceOf()).toMatchObject({ sections: {}, firstImport: true, batch: BATCH });
   });
 
+  test('keeps a mark that was set on the source after the lease', async () => {
+    await setSource({ docId: DOC_ID, sections: { L01: { hash: 'h1' }, L02: { hash: 'h2' } } });
+    await store.takeLease(T, TIMEOUT_MS);
+    await db.doc(sourcePath(UID, SOURCE)).update({ 'sections.L01.regenerate': true });
+    await store.save({ sections: { L01: { hash: 'h1' }, L02: { hash: 'h2', regenerate: true } }, batch: BATCH });
+    expect((await sourceOf())?.sections).toStrictEqual({ L01: { hash: 'h1', regenerate: true }, L02: { hash: 'h2', regenerate: true } });
+  });
+
+  test('leaves a mark that the run removed from a leased state', async () => {
+    await setSource({ docId: DOC_ID, sections: { L01: { hash: 'h1', regenerate: true } } });
+    await store.takeLease(T, TIMEOUT_MS);
+    await store.save({ sections: { L01: { hash: 'h1' } } });
+    expect((await sourceOf())?.sections).toStrictEqual({ L01: { hash: 'h1' } });
+  });
+
   test.each([
     ['a foreign lease', leased(FOREIGN)],
     ['a missing lease', { docId: DOC_ID, sections: {} }],
@@ -293,6 +308,32 @@ describe('save', () => {
 });
 
 describe('finish', () => {
+  test('keeps a mark that was set on the source after the lease and drops the mark of a written section', async () => {
+    const leasedSections = { L01: { hash: 'h0' }, L02: { hash: 'h2' }, L03: { hash: 'h3' } };
+    await setSource({ docId: DOC_ID, sections: leasedSections });
+    await store.takeLease(T, TIMEOUT_MS);
+    await db.doc(sourcePath(UID, SOURCE)).update({ 'sections.L01.regenerate': true, 'sections.L02.regenerate': true });
+    const state: SourceState = { sections: { L01: { hash: 'h-new' }, L02: { hash: 'h2' }, L03: { hash: 'h3' } } };
+    await store.finish(finishInput(state, [LESSON], ['L01', 'L02', 'L03'], leasedSections));
+    expect((await sourceOf())?.sections).toStrictEqual({
+      L01: { hash: 'h-new' },
+      L02: { hash: 'h2', regenerate: true },
+      L03: { hash: 'h3' },
+    });
+  });
+
+  test('sets sync.regenerationDropped for a dropped count above 0', async () => {
+    await setSource(leased());
+    await store.finish({ ...finishInput({ sections: {} }), regenerationDropped: 2 });
+    expect((await sourceOf())?.sync).toMatchObject({ regenerationDropped: 2 });
+  });
+
+  test.each([[undefined], [0]])('keeps sync.regenerationDropped of an earlier run for a dropped count of %s', async (dropped) => {
+    await setSource({ ...leased(), sync: { regenerationDropped: 2 } });
+    await store.finish({ ...finishInput({ sections: {} }), ...(dropped === undefined ? {} : { regenerationDropped: dropped }) });
+    expect((await sourceOf())?.sync).toMatchObject({ regenerationDropped: 2 });
+  });
+
   test.each([
     ['a gone source', undefined],
     ['a missing lease', { docId: DOC_ID, sections: { L01: { hash: 'h0' } } }],

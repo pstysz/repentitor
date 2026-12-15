@@ -66,6 +66,7 @@ export function configValues(markdown: string): ModelSettings {
   const [registrationClose = 0] = groups(markdown, 'Registration close', /([\d.]+) USD$/);
   const [accountCap = 0] = groups(markdown, 'New accounts', /^at most (\d+) a day/);
   const [importPool = 0] = groups(markdown, 'First import pool', /^([\d.]+) USD a day/);
+  const [lessonRegeneration = 0] = groups(markdown, 'Lesson regeneration size', /^at most (\d+) lessons per mark/);
   return {
     prices,
     batchFactor,
@@ -81,6 +82,7 @@ export function configValues(markdown: string): ModelSettings {
       registrationClose,
       accountCap,
       importPool,
+      lessonRegeneration,
     },
     taskClasses: {
       ...(Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((name) => [name, taskClassSettings(markdown, name, allowlist)])) as Record<

@@ -533,6 +533,53 @@ describe('the sync result', () => {
   });
 });
 
+describe('regenerated sections', () => {
+  const markedState = async (): Promise<SourceState> => {
+    const state = await storedState();
+    state.sections.L02 = { ...state.sections.L02, regenerate: true };
+    return state;
+  };
+
+  test('a refused reservation of only marked sections writes one regenerationDropped line and passes the count to finish', async () => {
+    const lease = { kind: 'taken', docId: 'doc-1', state: await markedState() } as const;
+    const h = await harness({ lease, read: { document: documentOf(LINES) }, refuse: true, limit: 'learnerShare' });
+    await h.run({ ...TASK, trigger: 'schedule' });
+    expect(h.lines('regenerationDropped')).toStrictEqual([
+      { severity: 'WARNING', message: 'regenerationDropped', ...IDS, trigger: 'schedule', ids: ['L02'], limit: 'learnerShare' },
+    ]);
+    expect(h.store.finish.mock.calls[0]?.[0]).toMatchObject({ outcome: { result: 'limited' }, regenerationDropped: 1 });
+    expect(h.store.finish.mock.calls[0]?.[0].state.sections.L02).toStrictEqual({ hash: (await storedState()).sections.L02?.hash });
+  });
+
+  test('a run that drops nothing writes no line and passes no count', async () => {
+    const h = await harness();
+    await h.run(TASK);
+    expect(h.lines('regenerationDropped')).toStrictEqual([]);
+    expect(h.store.finish.mock.calls[0]?.[0]).not.toHaveProperty('regenerationDropped');
+  });
+
+  test('a lost lease at the final write writes no regenerationDropped line', async () => {
+    const lease = { kind: 'taken', docId: 'doc-1', state: await markedState() } as const;
+    const h = await harness({ lease, read: { document: documentOf(LINES) }, refuse: true, finish: false });
+    await h.run({ ...TASK, trigger: 'schedule' });
+    expect(h.lines('regenerationDropped')).toStrictEqual([]);
+  });
+
+  test('a section marked with a matching hash loads its stored lesson', async () => {
+    const lease = { kind: 'taken', docId: 'doc-1', state: await markedState() } as const;
+    const h = await harness({ lease, read: { document: documentOf(LINES) } });
+    await h.run({ ...TASK, trigger: 'schedule' });
+    expect(h.store.storedLessons).toHaveBeenCalledWith(['L02']);
+  });
+
+  test('a Refresh run loads no stored lesson of a marked unchanged section', async () => {
+    const lease = { kind: 'taken', docId: 'doc-1', state: await markedState() } as const;
+    const h = await harness({ lease, read: { document: documentOf(LINES) } });
+    await h.run(TASK);
+    expect(h.store.storedLessons).toHaveBeenCalledWith([]);
+  });
+});
+
 describe('the batch state and the modelCall lines', () => {
   test('each single call writes one modelCall line with the task class lesson', async () => {
     const h = await harness();

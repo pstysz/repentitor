@@ -1,5 +1,5 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { type AdminAction, listAccountsResult } from '@repentitor/core/platform/admin-actions';
+import { type AdminAction, listAccountsResult, regenerateLessonsResult } from '@repentitor/core/platform/admin-actions';
 import { issueText } from '@repentitor/core/report/issue';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
 import {
@@ -163,6 +163,7 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     setLimitOverride: async (input) => {
       await call('setLimitOverride', input);
     },
+    regenerateLessons: async (input) => regenerateLessonsResult.parse(dataOf(await call('regenerateLessons', input))),
     statistics: async ({ days, previousMonth }) => {
       const [first, last] = [days[0], days.at(-1)] as [string, string];
       const [usage, closed, snapshot] = await Promise.all([

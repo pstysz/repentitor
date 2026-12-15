@@ -23,6 +23,7 @@ describe('configValues', () => {
       registrationClose: 32,
       accountCap: 5,
       importPool: 5,
+      lessonRegeneration: 10,
     });
     expect(values.taskClasses).toEqual({
       hint: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000 },
@@ -87,6 +88,7 @@ describe('configValues', () => {
     ['| Inactive learner pause |', 'Inactive learner pause'],
     ['| Registration close |', 'Registration close'],
     ['| New accounts |', 'New accounts'],
+    ['| Lesson regeneration size |', 'Lesson regeneration size'],
     ['| Interactive effort and `max_tokens`, `report` |', 'Interactive effort and `max_tokens`, `report`'],
     ['| Interactive call model, `level` |', 'Interactive call model, `level`'],
     ['| Interactive effort and `max_tokens`, `sentences` |', 'Interactive effort and `max_tokens`, `sentences`'],
@@ -99,6 +101,7 @@ describe('configValues', () => {
     ['refresh in the last 7 days', 'refresh in the last week', 'Inactive learner pause'],
     ['80% of the learner share, 32 USD', 'most of the learner share', 'Registration close'],
     ['at most 5 a day', 'five a day', 'New accounts'],
+    ['at most 10 lessons per mark', 'ten lessons per mark', 'Lesson regeneration size'],
     [
       '| Interactive effort and `max_tokens`, `report` | effort `low`',
       '| Interactive effort and `max_tokens`, `report` | effort `lowest`',

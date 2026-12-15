@@ -68,6 +68,14 @@ describe('sourceOf', () => {
     expect(sourceOf('s1', data)).not.toHaveProperty(field);
   });
 
+  test('reads the count of dropped regeneration marks', () => {
+    expect(sourceOf('s1', { sync: { regenerationDropped: 3 } })).toMatchObject({ regenerationDropped: 3 });
+  });
+
+  test.each([['3'], [null], [true], [{ count: 3 }]])('ignores a regenerationDropped of %j', (value) => {
+    expect(sourceOf('s1', { sync: { regenerationDropped: value } })).not.toHaveProperty('regenerationDropped');
+  });
+
   test('a malformed failedRuns or paused takes its default', () => {
     expect(sourceOf('s1', { sync: { failedRuns: '2', paused: 'yes' } })).toMatchObject({ failedRuns: 0, paused: false });
   });
