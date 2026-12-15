@@ -3,6 +3,7 @@ import {
   closedMonthSchema,
   closeSignUps,
   FAILURE_CLASSES,
+  learnerLimits,
   learnerReservationSchema,
   learnerUsageSchema,
   newLearnerUsage,
@@ -55,6 +56,51 @@ describe('learnerUsageSchema', () => {
     ['a missing week one end', { current }],
   ])('rejects %s', (_name, input) => {
     expect(learnerUsageSchema.safeParse(input).success).toBe(false);
+  });
+
+  test.each([
+    ['dailyRequests', { dailyRequests: 400 }],
+    ['monthCost', { monthCost: 8.5 }],
+    ['weekOneCost', { weekOneCost: 2 }],
+    ['all three keys', { dailyRequests: 400, monthCost: 8.5, weekOneCost: 2 }],
+  ])('accepts an override of %s', (_name, override) => {
+    const input = { ...learnerUsage, override };
+    expect(learnerUsageSchema.parse(input)).toEqual(input);
+  });
+
+  test.each([
+    ['burstPerMinute', { burstPerMinute: 20 }],
+    ['learnerShare', { learnerShare: 0.5 }],
+    ['a zero value', { monthCost: 0 }],
+    ['a negative value', { dailyRequests: -1 }],
+    ['a fractional dailyRequests', { dailyRequests: 1.5 }],
+  ])('rejects an override with %s', (_name, override) => {
+    expect(learnerUsageSchema.safeParse({ ...learnerUsage, override }).success).toBe(false);
+  });
+});
+
+describe('learnerLimits', () => {
+  const limits = {
+    dailyRequests: 200,
+    monthCost: 4,
+    burstPerMinute: 10,
+    weekOneCost: 1,
+    weekOneDays: 7,
+    learnerShare: 0.5,
+    callTimeoutMs: 60_000,
+  };
+
+  test('returns the limits unchanged without an override', () => {
+    expect(learnerLimits(limits, undefined)).toStrictEqual(limits);
+  });
+
+  test('changes only the key that the override sets', () => {
+    expect(learnerLimits(limits, { monthCost: 8 })).toStrictEqual({ ...limits, monthCost: 8 });
+  });
+
+  test('changes the three keys and keeps the others', () => {
+    const override = { dailyRequests: 300, monthCost: 8, weekOneCost: 2 };
+    expect(learnerLimits(limits, override)).toStrictEqual({ ...limits, ...override });
   });
 });
 

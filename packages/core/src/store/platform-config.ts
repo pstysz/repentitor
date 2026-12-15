@@ -55,6 +55,12 @@ const limitsSchema = z.object({
   importPool: z.number().positive().exactOptional(),
 });
 
+export const limitOverrideSchema = z.strictObject({
+  dailyRequests: limitsSchema.shape.dailyRequests.exactOptional(),
+  monthCost: limitsSchema.shape.monthCost.exactOptional(),
+  weekOneCost: limitsSchema.shape.weekOneCost.exactOptional(),
+});
+
 const taskClassSettingsSchema = z.object({
   model: z.string().min(1),
   effort: z.enum(['low', 'medium', 'high']),
@@ -72,6 +78,7 @@ export const modelSettingsSchema = z.object({
 
 export type ModelPricesConfig = z.infer<typeof modelPricesSchema>;
 export type Limits = z.infer<typeof limitsSchema>;
+export type LimitOverride = z.infer<typeof limitOverrideSchema>;
 export type TaskClassSettings = z.infer<typeof taskClassSettingsSchema>;
 export type ModelSettings = z.infer<typeof modelSettingsSchema>;
 

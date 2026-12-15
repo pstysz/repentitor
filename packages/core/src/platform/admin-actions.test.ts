@@ -9,6 +9,7 @@ import {
   listAccountsResult,
   recordIssueInput,
   rejectReportInput,
+  setLimitOverrideInput,
   setServiceStateInput,
   unlinkSourceInput,
 } from './admin-actions.ts';
@@ -109,6 +110,15 @@ describe('accountRowSchema', () => {
     expect(accountRowSchema.parse(rest)).toStrictEqual(rest);
   });
 
+  test('accepts a row with an override', () => {
+    const withOverride = { ...row, override: { dailyRequests: 400, monthCost: 8.5 } };
+    expect(accountRowSchema.parse(withOverride)).toStrictEqual(withOverride);
+  });
+
+  test('refuses a row with an override that has a stray key', () => {
+    expect(accountRowSchema.safeParse({ ...row, override: { burstPerMinute: 20 } }).success).toBe(false);
+  });
+
   test('refuses a row with an extra key', () => {
     expect(accountRowSchema.safeParse({ ...row, extra: 1 }).success).toBe(false);
   });
@@ -116,6 +126,27 @@ describe('accountRowSchema', () => {
   test('listAccountsResult holds rows', () => {
     expect(listAccountsResult.parse({ accounts: [row] })).toStrictEqual({ accounts: [row] });
     expect(listAccountsResult.safeParse({ accounts: [row], extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('setLimitOverrideInput', () => {
+  test.each([
+    ['an override of one key', { uid: 'u1', override: { dailyRequests: 400 } }],
+    ['an override of all three keys', { uid: 'u1', override: { dailyRequests: 400, monthCost: 8.5, weekOneCost: 2 } }],
+    ['a null override', { uid: 'u1', override: null }],
+  ])('accepts %s', (_name, input) => {
+    expect(setLimitOverrideInput.parse(input)).toStrictEqual(input);
+  });
+
+  test.each([
+    ['an empty override', { uid: 'u1', override: {} }],
+    ['a missing override', { uid: 'u1' }],
+    ['a stray key in the override', { uid: 'u1', override: { dailyRequests: 400, burstPerMinute: 20 } }],
+    ['a stray top-level key', { uid: 'u1', override: null, force: true }],
+    ['an invalid uid', { uid: 'a/b', override: null }],
+    ['a zero value', { uid: 'u1', override: { monthCost: 0 } }],
+  ])('refuses %s', (_name, input) => {
+    expect(setLimitOverrideInput.safeParse(input).success).toBe(false);
   });
 });
 

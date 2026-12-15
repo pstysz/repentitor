@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { MAX_ID_LENGTH } from '../store/audit-log.ts';
 import { DOC_LINK_KEY, epochMs, REPORT_ID } from '../store/ids.ts';
 import { learnerPath } from '../store/paths.ts';
-import { SERVICE_STATES } from '../store/platform-config.ts';
+import { limitOverrideSchema, SERVICE_STATES } from '../store/platform-config.ts';
 import { REPORT_TEXT_MAX } from '../store/report.ts';
 
 export const ADMIN_ACTIONS = [
@@ -45,7 +45,13 @@ export const accountInput = z.strictObject({ uid });
 
 export const unlinkSourceInput = z.strictObject({ uid, sourceId: z.string().regex(DOC_LINK_KEY) });
 
+export const setLimitOverrideInput = z.strictObject({
+  uid,
+  override: limitOverrideSchema.refine((override) => Object.keys(override).length > 0, 'must set at least one limit').nullable(),
+});
+
 export type AccountInput = z.infer<typeof accountInput>;
+export type SetLimitOverrideInput = z.infer<typeof setLimitOverrideInput>;
 export type UnlinkSourceInput = z.infer<typeof unlinkSourceInput>;
 
 export const accountRowSchema = z.strictObject({
@@ -57,6 +63,7 @@ export const accountRowSchema = z.strictObject({
   monthCost: z.number().nonnegative(),
   dayRequests: z.int().nonnegative(),
   sourceIds: z.array(z.string().regex(DOC_LINK_KEY)),
+  override: limitOverrideSchema.exactOptional(),
 });
 
 export const listAccountsResult = z.strictObject({ accounts: z.array(accountRowSchema) });
