@@ -230,6 +230,60 @@ describe('firestoreGuard on the emulator', () => {
     expect(await costGuard.reserve(single('call-1', 0.125))).toEqual({ ok: true });
   });
 
+  describe('a limit override', () => {
+    const overridden = (override: NonNullable<LearnerUsage['override']>, current: Partial<LearnerUsage['current']> = {}): LearnerUsage => ({
+      ...learnerDoc(current),
+      override,
+    });
+
+    test('lets a call pass the day limit that refuses it without the override', async () => {
+      await db.doc(usagePath(UID)).set(learnerDoc({ requests: 200 }));
+      expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: false, remaining: 0, limit: 'day' });
+      await db.doc(usagePath(UID)).set(overridden({ dailyRequests: 300 }, { requests: 200 }));
+      expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: true });
+    });
+
+    test('lets a call pass the month cost that refuses it without the override', async () => {
+      await db.doc(usagePath(UID)).set(learnerDoc({ cost: 3.5 }));
+      expect(await guard().reserve(single('call-1', 0.75))).toEqual({ ok: false, remaining: 0.5, limit: 'month' });
+      await db.doc(usagePath(UID)).set(overridden({ monthCost: 5 }, { cost: 3.5 }));
+      expect(await guard().reserve(single('call-1', 0.75))).toEqual({ ok: true });
+    });
+
+    test('lets an interactive call pass the week one cost that refuses it without the override', async () => {
+      await db.doc(usagePath(UID)).set(learnerDoc({ weekOneCost: 0.75 }));
+      expect(await guard().reserve(single('call-1', 0.375))).toEqual({ ok: false, remaining: 0.25, limit: 'weekOne' });
+      await db.doc(usagePath(UID)).set(overridden({ weekOneCost: 2 }, { weekOneCost: 0.75 }));
+      expect(await guard().reserve(single('call-1', 0.375))).toEqual({ ok: true });
+    });
+
+    test('refuses a call that the global limit passes and takes the remaining cost from the override', async () => {
+      await db.doc(usagePath(UID)).set(overridden({ monthCost: 2 }, { cost: 1.75 }));
+      expect(await guard().reserve(single('call-1', 0.5))).toEqual({ ok: false, remaining: 0.25, limit: 'month' });
+      await db.doc(usagePath(UID)).set(overridden({ dailyRequests: 5 }, { requests: 5 }));
+      expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: false, remaining: 0, limit: 'day' });
+      await db.doc(usagePath(UID)).set(overridden({ weekOneCost: 0.5 }, { weekOneCost: 0.375 }));
+      expect(await guard().reserve(single('call-1', 0.25))).toEqual({ ok: false, remaining: 0.125, limit: 'weekOne' });
+    });
+
+    test('leaves the burst limit and the learner share without an override', async () => {
+      const all = { dailyRequests: 1000, monthCost: 100, weekOneCost: 100 };
+      await db.doc(usagePath(UID)).set(overridden(all));
+      const costGuard = guard();
+      for (let call = 1; call <= 10; call += 1) expect(await costGuard.reserve(single(`call-${call}`, 0.0625))).toEqual({ ok: true });
+      expect(await costGuard.reserve(single('call-11', 0.0625))).toMatchObject({ ok: false, limit: 'burst' });
+      await db.doc(usagePath('learner-2')).set(overridden(all));
+      await db.doc(platformUsagePath()).set(platformDoc({ cost: 39.75 }));
+      expect(await guard().reserve(single('call-1', 0.5, 'interactive', 'learner-2'))).toEqual({ ok: false, remaining: 0.25, limit: 'learnerShare' });
+    });
+
+    test('stays in usage after a passing reserve', async () => {
+      await db.doc(usagePath(UID)).set(overridden({ dailyRequests: 300, monthCost: 5 }));
+      expect(await guard().reserve(single('call-1', 0.125))).toEqual({ ok: true });
+      expect((await learner())?.override).toEqual({ dailyRequests: 300, monthCost: 5 });
+    });
+  });
+
   test('rolls the month and writes the closed month', async () => {
     const batch = { key: 'k0', maxCost: 0.25, at: T - 40 * DAY, budget: 'sync' as const, batch: true };
     await db.doc(usagePath(UID)).set({

@@ -273,3 +273,143 @@ test('offline disables every action', async () => {
   expect((screen.getByRole('button', { name: 'Block account' }) as HTMLButtonElement).disabled).toBe(true);
   for (const button of screen.getAllByRole('button', { name: 'Unlink source' })) expect((button as HTMLButtonElement).disabled).toBe(true);
 });
+
+const overridden = accountRow({ override: { dailyRequests: 300, monthCost: 5.5 } });
+
+const factValue = (label: string): string => screen.getByText(label).nextElementSibling?.textContent ?? '';
+
+const field = (name: string): HTMLInputElement => within(dialog()).getByLabelText(name) as HTMLInputElement;
+
+async function openLimits(): Promise<void> {
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Change limits' }));
+}
+
+test('the account view lists the three global limits', async () => {
+  const port = mount();
+  await open(/ann@example.com/);
+  expect(await screen.findByText('Limits')).toBeDefined();
+  expect(port.limits).toHaveBeenCalledTimes(1);
+  expect(factValue('Requests per day')).toBe('200');
+  expect(factValue('Month cost limit, USD')).toBe('4.0000');
+  expect(factValue('Week-one cost limit, USD')).toBe('1.0000');
+});
+
+test('an override shows next to the limit it replaces', async () => {
+  mount({ listAccounts: vi.fn(async () => [overridden]) });
+  await open(/ann@example.com/);
+  await screen.findByText('Limits');
+  expect(factValue('Requests per day')).toBe('300 (override, global 200)');
+  expect(factValue('Month cost limit, USD')).toBe('5.5000 (override, global 4.0000)');
+  expect(factValue('Week-one cost limit, USD')).toBe('1.0000');
+});
+
+test.each([
+  ['an absent config', vi.fn(async () => undefined)],
+  ['a failed read', vi.fn().mockRejectedValue(new Error('denied'))],
+])('%s shows the line for unloaded limits', async (_name, limits) => {
+  mount({ limits });
+  await open(/ann@example.com/);
+  expect(await screen.findByText('The global limits could not be loaded.')).toBeDefined();
+  expect(screen.queryByText('Requests per day')).toBeNull();
+});
+
+test('Change limits opens the dialog with the fields prefilled from the override', async () => {
+  mount({ listAccounts: vi.fn(async () => [overridden]) });
+  await openLimits();
+  expect(within(dialog()).getByRole('heading', { name: 'Change the limits of this account?' })).toBeDefined();
+  expect(within(dialog()).getByText('ann@example.com')).toBeDefined();
+  expect(field('Requests per day').value).toBe('300');
+  expect(field('Month cost limit, USD').value).toBe('5.5');
+  expect(field('Week-one cost limit, USD').value).toBe('');
+});
+
+test('Save sends the filled values, closes the dialog and reloads', async () => {
+  const listAccounts = vi.fn().mockResolvedValueOnce([overridden]).mockResolvedValue([ann]);
+  const port = mount({ listAccounts });
+  await openLimits();
+  await userEvent.clear(field('Requests per day'));
+  await userEvent.type(field('Requests per day'), '250');
+  await userEvent.type(field('Week-one cost limit, USD'), '2');
+  expect(port.setLimitOverride).not.toHaveBeenCalled();
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save limits' }));
+  expect(port.setLimitOverride).toHaveBeenCalledWith({ uid: 'learner-1', override: { dailyRequests: 250, monthCost: 5.5, weekOneCost: 2 } });
+  expect(await screen.findByText('Limits saved.')).toBeDefined();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(listAccounts).toHaveBeenCalledTimes(2);
+});
+
+test('all fields empty send null and name the removal', async () => {
+  const port = mount({ listAccounts: vi.fn(async () => [overridden]) });
+  await openLimits();
+  await userEvent.clear(field('Requests per day'));
+  await userEvent.clear(field('Month cost limit, USD'));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save limits' }));
+  expect(port.setLimitOverride).toHaveBeenCalledWith({ uid: 'learner-1', override: null });
+  expect(await screen.findByText('Override removed.')).toBeDefined();
+});
+
+test('Cancel keeps no draft and calls nothing', async () => {
+  const port = mount({ listAccounts: vi.fn(async () => [overridden]) });
+  await openLimits();
+  await userEvent.clear(field('Requests per day'));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+  expect(port.setLimitOverride).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Change limits' }));
+  expect(field('Requests per day').value).toBe('300');
+});
+
+test('with the pl UI language a cost override is prefilled and sent as the raw number', async () => {
+  const port = fakeAdminPort({ listAccounts: vi.fn(async () => [overridden]) });
+  mountAdmin(<Accounts />, port, 'pl');
+  await open(/ann@example.com/);
+  await userEvent.click(await screen.findByRole('button', { name: 'Zmień limity' }));
+  expect((within(dialog()).getByLabelText('Limit kosztu w miesiącu, USD') as HTMLInputElement).value).toBe('5.5');
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Zapisz limity' }));
+  expect(port.setLimitOverride).toHaveBeenCalledWith({ uid: 'learner-1', override: { dailyRequests: 300, monthCost: 5.5 } });
+});
+
+test.each([
+  ['Requests per day', '0'],
+  ['Requests per day', '-3'],
+  ['Requests per day', '1.5'],
+  ['Requests per day', 'many'],
+  ['Month cost limit, USD', '0'],
+  ['Week-one cost limit, USD', '-1'],
+  ['Requests per day', '1,5'],
+])('%s with %s disables Save and says why', async (name, value) => {
+  const port = mount();
+  await openLimits();
+  const save = within(dialog()).getByRole('button', { name: 'Save limits' }) as HTMLButtonElement;
+  expect(within(dialog()).queryByText('Enter a number above 0. Requests per day must be a whole number.')).toBeNull();
+  await userEvent.type(field(name), value);
+  expect(save.disabled).toBe(true);
+  const why = within(dialog()).getByText('Enter a number above 0. Requests per day must be a whole number.');
+  expect(save.getAttribute('aria-describedby')).toBe(why.id);
+  await userEvent.click(save);
+  expect(port.setLimitOverride).not.toHaveBeenCalled();
+});
+
+test('a comma is accepted as the decimal separator in a cost field', async () => {
+  const port = mount();
+  await openLimits();
+  await userEvent.type(field('Month cost limit, USD'), '1,5');
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save limits' }));
+  expect(port.setLimitOverride).toHaveBeenCalledWith({ uid: 'learner-1', override: { monthCost: 1.5 } });
+});
+
+test('a failed save shows the code and keeps the dialog open', async () => {
+  mount({ setLimitOverride: vi.fn().mockRejectedValue(denied) });
+  await openLimits();
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save limits' }));
+  expect(await within(dialog()).findByText('The change failed: permission-denied. Nothing changed.')).toBeDefined();
+});
+
+test('offline disables Change limits', async () => {
+  mount();
+  await open(/ann@example.com/);
+  await screen.findByText('Limits');
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect((screen.getByRole('button', { name: 'Change limits' }) as HTMLButtonElement).disabled).toBe(true);
+});

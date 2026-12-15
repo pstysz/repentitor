@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { epochMs, isCalendarDate, MONTH_KEY } from './ids.ts';
+import { type LimitOverride, type Limits, limitOverrideSchema } from './platform-config.ts';
 
 const cost = z.number().nonnegative();
 const monthKey = z.string().regex(MONTH_KEY);
@@ -38,6 +39,7 @@ export const learnerReservationSchema = z.object({
 export const learnerUsageSchema = z.looseObject({
   weekOneEnd: epochMs,
   blocked: z.literal(true).exactOptional(),
+  override: limitOverrideSchema.exactOptional(),
   current: z.looseObject({
     day: dayKey,
     requests: z.int().nonnegative(),
@@ -86,6 +88,13 @@ export const newLearnerUsage = (now: number, weekOneEnd: number): LearnerUsage =
     burst: 0,
     reservations: {},
   },
+});
+
+export const learnerLimits = (limits: Limits, override: LimitOverride | undefined): Limits => ({
+  ...limits,
+  dailyRequests: override?.dailyRequests ?? limits.dailyRequests,
+  monthCost: override?.monthCost ?? limits.monthCost,
+  weekOneCost: override?.weekOneCost ?? limits.weekOneCost,
 });
 
 export const usageFigures = (usage: LearnerUsage | undefined, now: number): { monthCost: number; dayRequests: number } => ({

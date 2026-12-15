@@ -1,5 +1,6 @@
-import type { AccountRow } from '@repentitor/core/platform/admin-actions';
-import { type JSX, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type AccountRow, setLimitOverrideInput } from '@repentitor/core/platform/admin-actions';
+import type { LimitOverride, Limits } from '@repentitor/core/store/platform-config';
+import { type JSX, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
@@ -62,6 +63,154 @@ function Facts({ account }: { account: AccountRow }): JSX.Element {
       <Fact label={t('admin.accounts.col.cost')} value={usd.format(account.monthCost)} />
       <Fact label={t('admin.accounts.col.requests')} value={String(account.dayRequests)} />
     </dl>
+  );
+}
+
+const LIMIT_KEYS = ['dailyRequests', 'monthCost', 'weekOneCost'] as const;
+
+type Draft = Record<(typeof LIMIT_KEYS)[number], string>;
+
+const draftOf = (override: LimitOverride | undefined): Draft => ({
+  dailyRequests: String(override?.dailyRequests ?? ''),
+  monthCost: String(override?.monthCost ?? ''),
+  weekOneCost: String(override?.weekOneCost ?? ''),
+});
+
+function parseDraft(draft: Draft): ReturnType<typeof setLimitOverrideInput.shape.override.safeParse> {
+  const filled = LIMIT_KEYS.filter((key) => draft[key].trim() !== '').map((key) => [
+    key,
+    Number(key === 'dailyRequests' ? draft[key] : draft[key].replace(',', '.')),
+  ]);
+  return setLimitOverrideInput.shape.override.safeParse(filled.length === 0 ? null : Object.fromEntries(filled));
+}
+
+function LimitFacts({ account, limits }: { account: AccountRow; limits: Limits }): JSX.Element {
+  const t = useT();
+  const usd = useUsd();
+  const shown = (key: (typeof LIMIT_KEYS)[number]): string => {
+    const format = (value: number): string => (key === 'dailyRequests' ? String(value) : usd.format(value));
+    const override = account.override?.[key];
+    return override === undefined
+      ? format(limits[key])
+      : t('admin.accounts.limits.overridden', { value: format(override), limit: format(limits[key]) });
+  };
+  return (
+    <dl className={admin.facts}>
+      {LIMIT_KEYS.map((key) => (
+        <Fact key={key} label={t(`admin.accounts.limits.${key}`)} value={shown(key)} />
+      ))}
+    </dl>
+  );
+}
+
+function LimitsSection({ account }: { account: AccountRow }): JSX.Element {
+  const t = useT();
+  const port = useAdminPort();
+  const online = useOnline();
+  const [limits, setLimits] = useState<Limits | undefined | null>(null);
+
+  useEffect(() => {
+    if (port === undefined || !online) return undefined;
+    let live = true;
+    port.limits().then(
+      (found) => {
+        if (live) setLimits(found);
+      },
+      () => {
+        if (live) setLimits(undefined);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [port, online]);
+
+  return (
+    <section className={styles.sourcesSection}>
+      <h3 className={dataHeading}>{t('admin.accounts.limits')}</h3>
+      {limits === null && online && port !== undefined && <Loading />}
+      {limits === undefined && (
+        <p role="status" className={form.help}>
+          {t('admin.accounts.limits.unloaded')}
+        </p>
+      )}
+      {limits !== undefined && limits !== null && <LimitFacts account={account} limits={limits} />}
+    </section>
+  );
+}
+
+function LimitsDialog({
+  account,
+  open,
+  onClose,
+  onDone,
+}: {
+  account: AccountRow;
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}): JSX.Element {
+  const t = useT();
+  const toast = useToast();
+  const port = useAdminPort();
+  const id = useId();
+  const [draft, setDraft] = useState<Draft | undefined>(undefined);
+  const fields = draft ?? draftOf(account.override);
+  const parsed = parseDraft(fields);
+  const { busy, failure, dismiss, run } = useRun(() => {
+    setDraft(undefined);
+    onClose();
+  });
+  return (
+    <AdminConfirmDialog
+      open={open}
+      title={t('admin.accounts.limits.title')}
+      subjectLabel={t('admin.accounts.subject')}
+      subject={account.email ?? account.uid}
+      effects={t('admin.accounts.limits.effect')}
+      verb={t('admin.accounts.limits.save')}
+      busyVerb={t('admin.accounts.limits.busy')}
+      busy={busy}
+      invalid={parsed.success ? undefined : `${id}-invalid`}
+      failure={failure}
+      onConfirm={() =>
+        void run(
+          async () => {
+            if (port === undefined || !parsed.success) throw new Error('not ready');
+            await port.setLimitOverride({ uid: account.uid, override: parsed.data });
+          },
+          () => {
+            toast(t(parsed.data === null ? 'admin.accounts.limits.removed' : 'admin.accounts.limits.done'));
+            dismiss();
+            onDone();
+          },
+        )
+      }
+      onCancel={dismiss}
+    >
+      {LIMIT_KEYS.map((key) => (
+        <div key={key} className={form.field}>
+          <label className={form.label} htmlFor={`${id}-${key}`}>
+            {t(`admin.accounts.limits.${key}`)}
+          </label>
+          <input
+            id={`${id}-${key}`}
+            className={form.input}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            aria-describedby={parsed.success ? undefined : `${id}-invalid`}
+            value={fields[key]}
+            onChange={(event) => setDraft({ ...fields, [key]: event.target.value })}
+          />
+        </div>
+      ))}
+      {!parsed.success && (
+        <p id={`${id}-invalid`} className={form.help}>
+          {t('admin.accounts.limits.invalid')}
+        </p>
+      )}
+    </AdminConfirmDialog>
   );
 }
 
@@ -234,6 +383,7 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
   const port = useAdminPort();
   const heading = useRef<HTMLHeadingElement>(null);
   const [confirm, setConfirm] = useState(false);
+  const [limitsOpen, setLimitsOpen] = useState(false);
   const disabled = !online || port === undefined;
   useEffect(() => {
     heading.current?.focus();
@@ -247,9 +397,13 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
         {account.email ?? account.uid}
       </h2>
       <Facts account={account} />
+      <LimitsSection account={account} />
       <div className={styles.actions}>
         <button type="button" className={secondary} disabled={disabled} onClick={() => setConfirm(true)}>
           {t(account.blocked ? 'admin.accounts.unblock' : 'admin.accounts.block')}
+        </button>
+        <button type="button" className={secondary} disabled={disabled} onClick={() => setLimitsOpen(true)}>
+          {t('admin.accounts.limits.change')}
         </button>
       </div>
       <Sources account={account} disabled={disabled} onDone={onChanged} />
@@ -258,6 +412,7 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
         <AccountReports uid={account.uid} />
       </section>
       <BlockDialog account={account} blocking={!account.blocked} open={confirm} onClose={() => setConfirm(false)} onDone={onChanged} />
+      <LimitsDialog account={account} open={limitsOpen} onClose={() => setLimitsOpen(false)} onDone={onChanged} />
     </section>
   );
 }

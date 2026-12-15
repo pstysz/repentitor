@@ -8,7 +8,7 @@ import { type Firestore, getFirestore, type Timestamp } from 'firebase-admin/fir
 import { HttpsError } from 'firebase-functions/v2/https';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createSetServiceStateAction } from '../platform/service-state.ts';
-import { blockAccountDefinition, unblockAccountDefinition } from './accounts.ts';
+import { blockAccountDefinition, setLimitOverrideDefinition, unblockAccountDefinition } from './accounts.ts';
 import { type AdminRequest, createAdminHandler } from './action.ts';
 import { recordIssueDefinition, rejectReportDefinition } from './reports.ts';
 import { setRegistrationAction } from './set-registration.ts';
@@ -54,6 +54,15 @@ const CASES = {
         { db },
       ),
     data: { uid: 'case-account' },
+    seed: seedAccount,
+  },
+  setLimitOverride: {
+    create: ({ db }) =>
+      createAdminHandler(
+        setLimitOverrideDefinition(() => getAuth(app)),
+        { db },
+      ),
+    data: { uid: 'case-account', override: { dailyRequests: 300 } },
     seed: seedAccount,
   },
   unlinkSource: {

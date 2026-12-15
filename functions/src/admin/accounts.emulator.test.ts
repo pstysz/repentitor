@@ -7,7 +7,7 @@ import { type Auth, getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { firestoreGuard } from '../model/guard.ts';
-import { blockAccountDefinition, createListAccounts, unblockAccountDefinition } from './accounts.ts';
+import { blockAccountDefinition, createListAccounts, setLimitOverrideDefinition, unblockAccountDefinition } from './accounts.ts';
 import type { AdminRequest } from './action.ts';
 import { createAdminHandler } from './action.ts';
 
@@ -133,6 +133,19 @@ describe('listAccounts', () => {
     expect(await entries()).toStrictEqual([]);
   });
 
+  test('returns the override of an account that has one and none for a row without it', async () => {
+    await auth.createUser({ uid: 'list-a' });
+    await auth.createUser({ uid: 'list-b' });
+    const now = Date.now();
+    await db.doc(usagePath('list-a')).set({ ...newLearnerUsage(now, now + DAY), override: { monthCost: 8.5 } });
+    await db.doc(usagePath('list-b')).set(newLearnerUsage(now, now + DAY));
+
+    const { accounts } = await list(asAdmin());
+
+    expect(accounts.find((account) => account.uid === 'list-a')?.override).toStrictEqual({ monthCost: 8.5 });
+    expect(accounts.find((account) => account.uid === 'list-b')).not.toHaveProperty('override');
+  });
+
   test('returns an empty list without accounts', async () => {
     await expect(list(asAdmin())).resolves.toStrictEqual({ accounts: [] });
   });
@@ -203,6 +216,123 @@ describe('blockAccount', () => {
     await block(uid);
     expect((await auth.getUser(uid)).disabled).toBe(true);
     expect((await usageOf(uid))?.blocked).toBe(true);
+  });
+});
+
+describe('setLimitOverride', () => {
+  const uid = 'u-limit';
+  const setOverride = (override: unknown, target = uid) =>
+    createAdminHandler(
+      setLimitOverrideDefinition(() => auth),
+      { db },
+    )(asAdmin({ uid: target, override }));
+  const seedUsage = async (extra: Record<string, unknown> = {}) => {
+    const now = Date.now();
+    const current = newLearnerUsage(now, now + DAY);
+    await db.doc(usagePath(uid)).set({ ...current, current: { ...current.current, requests: 200, cost: 1.5 }, ...extra });
+    return current;
+  };
+
+  test('sets the override on an existing usage and keeps every other field', async () => {
+    await auth.createUser({ uid });
+    const current = await seedUsage({ blocked: true });
+
+    await setOverride({ dailyRequests: 300 });
+
+    expect(await usageOf(uid)).toStrictEqual({
+      ...current,
+      current: { ...current.current, requests: 200, cost: 1.5 },
+      blocked: true,
+      override: { dailyRequests: 300 },
+    });
+  });
+
+  test('replaces the override as a whole', async () => {
+    await auth.createUser({ uid });
+    await seedUsage();
+
+    await setOverride({ dailyRequests: 300, monthCost: 8 });
+    await setOverride({ weekOneCost: 2 });
+
+    expect((await usageOf(uid))?.override).toStrictEqual({ weekOneCost: 2 });
+  });
+
+  test('removes the override with null and keeps the rest', async () => {
+    await auth.createUser({ uid });
+    await seedUsage({ override: { monthCost: 8 } });
+
+    await setOverride(null);
+
+    expect(await usageOf(uid)).not.toHaveProperty('override');
+    expect(learnerUsageSchema.parse(await usageOf(uid)).current).toMatchObject({ requests: 200, cost: 1.5 });
+  });
+
+  test('writes no usage document for null on an absent usage and writes one entry', async () => {
+    await auth.createUser({ uid });
+
+    await setOverride(null);
+
+    expect(await usageOf(uid)).toBeUndefined();
+    expect(await entries()).toMatchObject([{ action: 'setLimitOverride', subjectUid: uid, details: {}, result: 'ok' }]);
+  });
+
+  test('creates the full usage shape with the override for an account without usage', async () => {
+    await db.doc(platformConfigPath()).set(SETTINGS);
+    await auth.createUser({ uid });
+    const created = Date.parse((await auth.getUser(uid)).metadata.creationTime);
+
+    await setOverride({ monthCost: 8 });
+
+    const usage = learnerUsageSchema.parse(await usageOf(uid));
+    expect(usage.override).toStrictEqual({ monthCost: 8 });
+    expect(usage.weekOneEnd).toBe(created + 7 * DAY);
+    expect(usage.current).toMatchObject({ month: utcMonth(Date.now()), cost: 0, requests: 0, reservations: {} });
+    expect(usage).not.toHaveProperty('blocked');
+  });
+
+  test('returns not-found for an unknown uid without usage and writes no usage and no entry', async () => {
+    await db.doc(platformConfigPath()).set(SETTINGS);
+
+    await expect(setOverride({ monthCost: 8 }, 'nobody')).rejects.toMatchObject({ code: 'not-found' });
+
+    expect(await usageOf('nobody')).toBeUndefined();
+    expect(await entries()).toStrictEqual([]);
+  });
+
+  test('returns invalid-argument for an empty override and writes no entry', async () => {
+    await auth.createUser({ uid });
+    await seedUsage();
+
+    await expect(setOverride({})).rejects.toMatchObject({ code: 'invalid-argument' });
+
+    expect(await entries()).toStrictEqual([]);
+  });
+
+  test('writes the set values as flat details and an empty details for a removal', async () => {
+    await auth.createUser({ uid });
+    await seedUsage();
+
+    await setOverride({ dailyRequests: 300, monthCost: 8.5 });
+    await setOverride(null);
+
+    const written = await entries();
+    expect(written).toHaveLength(2);
+    expect(written).toContainEqual(
+      expect.objectContaining({ action: 'setLimitOverride', subjectUid: uid, result: 'ok', details: { dailyRequests: 300, monthCost: 8.5 } }),
+    );
+    expect(written).toContainEqual(expect.objectContaining({ action: 'setLimitOverride', subjectUid: uid, result: 'ok', details: {} }));
+  });
+
+  test('lets the guard pass a call that the limit refuses without the override', async () => {
+    await auth.createUser({ uid });
+    await seedUsage();
+    const call = { ...reserve, learner: uid };
+    const guard = () => firestoreGuard({ db, limits: LIMITS, creationTime: async () => Date.now() - DAY });
+    expect(await guard().reserve(call)).toMatchObject({ ok: false, limit: 'day' });
+
+    await setOverride({ dailyRequests: 300 });
+
+    expect(await guard().reserve(call)).toStrictEqual({ ok: true });
   });
 });
 

@@ -419,6 +419,25 @@ describe('issueText', () => {
   });
 });
 
+describe('firestoreAdminPort limits', () => {
+  const limits = { dailyRequests: 200, monthCost: 4, burstPerMinute: 10, weekOneCost: 1, weekOneDays: 7, learnerShare: 0.5, callTimeoutMs: 60_000 };
+  const seedConfig = (data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), platformConfigPath()), data));
+
+  it('reads the limits of the config', async () => {
+    await seedConfig({ serviceState: 'normal', limits });
+    expect(await portOf(adminDb()).limits()).toEqual(limits);
+  });
+
+  it('reads an absent config as undefined', async () => {
+    expect(await portOf(adminDb()).limits()).toBeUndefined();
+  });
+
+  it('reads a config without valid limits as undefined', async () => {
+    await seedConfig({ limits: { dailyRequests: 'many' } });
+    expect(await portOf(adminDb()).limits()).toBeUndefined();
+  });
+});
+
 describe('firestoreAdminPort statistics', () => {
   const window = statisticsWindow(Date.parse('2026-12-14T12:00:00Z'));
   const seedPlatform = (path: string, data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), path), data));
