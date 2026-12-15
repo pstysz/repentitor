@@ -20,6 +20,7 @@ export type SectionState = {
   short?: true;
   missing?: true;
   inOtherSource?: true;
+  regenerate?: true;
 };
 
 export type BatchSection = { hash: string; fields: CodeFields; change: 'new' | 'changed' };
@@ -51,12 +52,13 @@ export type Plan = {
 
 type Skip = 'unchanged' | 'empty' | 'notImported' | 'held' | 'short' | 'inOtherSource';
 
-const skipOf = (section: Section, stored: SectionState | undefined, hash: string, threshold: number): Skip | undefined => {
+const skipOf = (section: Section, stored: SectionState | undefined, hash: string, threshold: number, regenerate: boolean): Skip | undefined => {
   if (stored?.inOtherSource) return 'inOtherSource';
   if (stored?.notImported) return 'notImported';
   if (section.chars === 0) return 'empty';
   const failures = stored?.failures;
   if (failures !== undefined && failures.count >= HOLD_AFTER && failures.hash === hash) return 'held';
+  if (regenerate && stored?.regenerate === true) return undefined;
   if (stored?.hash === hash) return 'unchanged';
   if (stored?.hash !== undefined && section.chars < threshold) return 'short';
   return undefined;
@@ -78,14 +80,20 @@ export const isFirstImport = (state: SourceState): boolean => {
 const markMissing = (next: SourceState['sections'], stored: SourceState['sections'], sections: readonly Section[]): void => {
   const inDoc = new Set(sections.map(({ id }) => id));
   for (const [id, state] of Object.entries(stored)) {
-    if (!inDoc.has(id) && state.inOtherSource !== true) next[id] = { ...state, missing: true };
+    if (inDoc.has(id) || state.inOtherSource === true) continue;
+    const { regenerate: _dropped, ...rest } = state;
+    next[id] = { ...rest, missing: true };
   }
 };
 
 export const planRun = async (
   doc: GoogleDoc,
   state: SourceState,
-  { firstImportSize, shortSectionThreshold }: Pick<PipelineSettings, 'firstImportSize' | 'shortSectionThreshold'>,
+  {
+    firstImportSize,
+    shortSectionThreshold,
+    regenerate = false,
+  }: Pick<PipelineSettings, 'firstImportSize' | 'shortSectionThreshold'> & { regenerate?: boolean },
 ): Promise<Plan> => {
   const { sections, duplicates } = splitSections(flattenDoc(doc));
   if (duplicates.length > 0) throw new Error(`duplicate section headings: ${duplicates.join(', ')}`);
@@ -109,7 +117,7 @@ export const planRun = async (
   for (const [index, section] of sections.entries()) {
     const stored = state.sections[section.id];
     const hash = await hashSection(section.text);
-    const skip = skipOf(section, stored, hash, shortSectionThreshold);
+    const skip = skipOf(section, stored, hash, shortSectionThreshold, regenerate);
     const rechecked = recheck(stored, hash, skip === 'short');
     if (rechecked !== undefined) plan.state.sections[section.id] = rechecked;
     if (skip !== undefined) plan[skip].push(section.id);
@@ -157,6 +165,7 @@ export type RunReport = {
   batchOpen?: string;
   batch?: BatchReport;
   stopped?: true;
+  regenerationDropped?: { ids: string[]; limit?: string };
 };
 
 export type RunInput = {

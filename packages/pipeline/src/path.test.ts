@@ -223,6 +223,27 @@ describe('runPath', () => {
     expect(h.create).not.toHaveBeenCalled();
   });
 
+  test('a Refresh run does not send a marked section with a matching hash', async () => {
+    const h = harness();
+    const state = await storedState();
+    state.sections.L02 = { ...state.sections.L02, regenerate: true };
+    const result = await runPath(inputOf(h, { trigger: 'refresh', state, doc: docOf(LINES) }));
+    expect(h.stream).not.toHaveBeenCalled();
+    expect(h.create).not.toHaveBeenCalled();
+    expect(result.state.sections.L02?.regenerate).toBe(true);
+  });
+
+  test('a schedule run sends a marked section with a matching hash on the Batch path', async () => {
+    const h = harness();
+    const state = await storedState();
+    state.sections.L02 = { ...state.sections.L02, regenerate: true };
+    const result = await runPath(inputOf(h, { trigger: 'schedule', state, doc: docOf(LINES) }));
+    expect(h.create).toHaveBeenCalledTimes(1);
+    expect(h.stream).not.toHaveBeenCalled();
+    expect(result.report.written).toStrictEqual(['L02']);
+    expect(result.state.sections.L02).toStrictEqual({ hash: await hashSection('# Lesson 2\nbanana') });
+  });
+
   test.each<Trigger>(['schedule', 'refresh'])('a first import takes the Batch path on either trigger: %s', async (trigger) => {
     const h = harness();
     await runPath(inputOf(h, { trigger, state: { sections: {} }, doc: docOf(LINES) }));

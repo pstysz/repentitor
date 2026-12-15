@@ -3,7 +3,7 @@ import { APIError } from '@anthropic-ai/sdk';
 import { buildParams, countPromptTokens, type MessagesApi, readUsage, type TokenUsage } from './client.ts';
 import { cost } from './cost.ts';
 import { apiFailure, type CheckCounts, checkResponse, countChecks, type Outcome, type ResponseContext } from './failure.ts';
-import { type CostGuard, guardEntry, reserveThen, settleResult } from './guard.ts';
+import { type CostGuard, type GuardEntry, guardEntry, type Refusal, reserveThen, settleResult } from './guard.ts';
 import { sum } from './ledger.ts';
 import type { PipelineSettings } from './models.ts';
 import type { ModelPrices } from './prices.ts';
@@ -11,6 +11,7 @@ import {
   applyOutcomes,
   type BatchRecord,
   type BatchSection,
+  type Plan,
   type PlannedSection,
   planRun,
   type RunInput,
@@ -132,9 +133,44 @@ export const runBatch = async (input: BatchRunInput): Promise<RunResult> => {
   return submit(input, state);
 };
 
+type Counted = { planned: PlannedSection; request: RunRequest; entry: GuardEntry };
+
+const reserveBatch = async (
+  input: BatchRunInput,
+  plan: Plan,
+  report: RunReport,
+  batched: Counted[],
+): Promise<{ reservation: Refusal | { ok: true }; batched: Counted[] }> => {
+  const reserveAll = (list: Counted[]) =>
+    reserveThen(
+      input.batch.guard,
+      {
+        learner: input.learner,
+        budget: plan.firstImport ? 'firstImport' : 'sync',
+        entries: list.map(({ entry }) => entry),
+        ...(input.trigger === undefined ? {} : { trigger: input.trigger }),
+      },
+      async () => undefined,
+    );
+  const reservation = await reserveAll(batched);
+  if (reservation.ok) return { reservation, batched };
+  const marked = batched.filter(({ planned }) => plan.state.sections[planned.section.id]?.regenerate === true);
+  if (marked.length === 0) return { reservation, batched };
+  for (const { planned } of marked) {
+    const { regenerate: _dropped, ...rest } = plan.state.sections[planned.section.id] ?? {};
+    plan.state.sections[planned.section.id] = rest;
+  }
+  report.regenerationDropped = {
+    ids: marked.map(({ planned }) => planned.section.id),
+    ...(reservation.limit === undefined ? {} : { limit: reservation.limit }),
+  };
+  const unmarked = batched.filter((item) => !marked.includes(item));
+  return { reservation: unmarked.length === 0 ? reservation : await reserveAll(unmarked), batched: unmarked };
+};
+
 const submit = async (input: BatchRunInput, before: SourceState): Promise<RunResult> => {
   const { batch: deps, learner } = input;
-  const plan = await planRun(input.doc, before, input.settings);
+  const plan = await planRun(input.doc, before, { ...input.settings, regenerate: true });
   const { firstImport, unchanged, empty, notImported, held, short, inOtherSource } = plan;
   const report: RunReport = {
     firstImport,
@@ -171,24 +207,21 @@ const submit = async (input: BatchRunInput, before: SourceState): Promise<RunRes
     failure === undefined ? [] : [{ sectionId: request.sectionId, hash: request.hash, found: failure }],
   );
   applyOutcomes({ state: plan.state, report, promptVersion: input.prompt.version, finished: failed });
-  const batched = counted.flatMap(({ planned, request, entry }) => (entry === undefined ? [] : [{ planned, request, entry }]));
-  const first = batched[0];
-  if (first === undefined) return { ok: true, state: plan.state, lessons: [], report };
-  const entries = batched.map(({ entry }) => entry);
-  let reserved: Awaited<ReturnType<typeof reserveThen<void>>>;
+  const counts = counted.flatMap(({ planned, request, entry }) => (entry === undefined ? [] : [{ planned, request, entry }]));
+  if (counts.length === 0) return { ok: true, state: plan.state, lessons: [], report };
+  let reserved: Awaited<ReturnType<typeof reserveBatch>>;
   try {
-    reserved = await reserveThen(
-      deps.guard,
-      { learner, budget: firstImport ? 'firstImport' : 'sync', entries, ...(input.trigger === undefined ? {} : { trigger: input.trigger }) },
-      async () => undefined,
-    );
+    reserved = await reserveBatch(input, plan, report, counts);
   } catch (error) {
     return { ok: false, error, state: plan.state, lessons: [], report };
   }
-  if (!reserved.ok) {
-    const { remaining, limit } = reserved;
+  const { batched, reservation } = reserved;
+  if (!reservation.ok) {
+    const { remaining, limit } = reservation;
     return { ok: false, remaining, ...(limit === undefined ? {} : { limit }), state: plan.state, lessons: [], report };
   }
+  const first = batched[0];
+  if (first === undefined) return { ok: true, state: plan.state, lessons: [], report };
   const pending: BatchRecord = {
     runId: input.runId,
     model: first.request.call.model,
