@@ -3,6 +3,7 @@ import { initializeApp } from 'firebase-admin/app';
 initializeApp();
 
 export { blockAccount, listAccounts, setLimitOverride, unblockAccount } from './admin/accounts.ts';
+export { regenerateLessons } from './admin/regenerate.ts';
 export { recordIssue, rejectReport } from './admin/reports.ts';
 export { setRegistration } from './admin/set-registration.ts';
 export { unlinkSource } from './admin/unlink-source.ts';

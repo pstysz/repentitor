@@ -53,6 +53,7 @@ const limitsSchema = z.object({
   registrationClose: z.number().positive().exactOptional(),
   accountCap: z.int().positive().exactOptional(),
   importPool: z.number().positive().exactOptional(),
+  lessonRegeneration: z.int().positive().exactOptional(),
   budgetMaintenance: z.number().positive().exactOptional(),
   budgetHardStop: z.number().positive().exactOptional(),
 });

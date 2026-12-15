@@ -1,22 +1,22 @@
 {
   "model": "claude-haiku-5-5",
-  "promptVersion": 1,
+  "promptVersion": 2,
   "taskClass": "hint",
   "caseId": "translate",
   "message": {
     "model": "claude-haiku-5-5",
-    "id": "msg_011Chn4ukK1s6GTvgcbzn2wS",
+    "id": "msg_011Ci3N36ThkuS6wMY9q9RQV",
     "type": "message",
     "role": "assistant",
     "content": [
       {
         "type": "thinking",
         "thinking": "",
-        "signature": "CAQS0QoKEAgUGAI4AUIIdGhpbmtpbmcSDBO1kiplux94wGIL1RoMW25BU3Fs+z0UWE3UIjBWpFzbwKH+gh5CBKr0dF7Ofk2sJluk4i51LaXK/asc2SQ8hoXgpe1TpMU1FV2GNI8q7gmA9S3/pxAnT2+WhHE2g7ZY9fv2fHRBfi9X3/pfV4mFyXvJlYqmDqj4P5rVVjJjHms8acdiF30/MldUzQWemYMrLNxDeABm4S5PrAmuzVAizY/phsO4QGliTovbT3L5o5nDd5NuZ7+e6YQ0NvCoIe3Ql7Z4oqceSpMJO66rblArlKbSFD3x3IQQ+T0xCwRywZ1Xe75feReeIhycmoVRdL9pNIVT2MACHgl9xRvlglDT5Zdwzxh1O4tcv+9j7UnhhnBPpLv1QQY/g9zzxUF6q8PjmVG/y1z3d6Aci1vE1HR382VWGwkL+QHJ7faCg9pRp+cJBbPZZklSNpixOjeeigYeAfhw6c82p2Q0J9gqvvK38P2QH3blrKzu+WR5sZtbhWXgW+jkMeIMZKZrlWKgH3YmOJwgsafzoCU72N19AlREm04K+gYOM+GT1INwn+QtUC2n8nKcnumVjuHJUpuHAZAuCicr+dWpMgnMDHqSQ8wVf2oabH7FgGDly0a+Y6QgORJ0laE5UZ6+J9UUQhCOGLQgvdcb00WqRgyCwurvesGikX+Ibyib8qOl0a6yk/R+sLPAoEuijb0F9aW9GTP9cwDaoDuTTIyL/WSTerdkNasbyd6Zcl9XEd50UaQAeW1CDZrXGxwiVGRGfBrPWNLlDg7MZ5UobUYRzcd1pkPC0HkDRBo4vqsdpWC67desj4eMGAXpIpIfNrYQlZGDDYeCaDWSWuffO0ArRfYa0l2/YFKqaVmrSSu5QKlsGCyqZGP+iMdnbpXK4aPqIi7SCyP01EthbB/qNN66vWsyzzFFI88bRwfsdCR14jB7QHNh9vqPf4Z6HjtF4RP2qopYUonQu1Rgi3p6yTvB0DDX7bouwRvi9C+OjRjoeM7t8zj0efOeq4ud5KKSNk8C49oMuRLuRl+278DRK/0aXZkoDxtzAQJu57ctaAvLJFFkAzafP8y8Vk5j4qOK8fRQd56BMpuTlHT1FJfVINU7UNVSlbG8GsxrmuXziToMH4q8KSSSekJZLgCMdI0XfpVUfx/TVfIFIuM4hwwy46mfQiDIsRTjVRQqR6iwh4tDbbujxoFo4iB5g7slVE9nkvwckY5Peerf5T0PQoYj+hHkAhFoLwjy0PvSQFppbGuXxsnJ9U8a9Tv7BSkM1aN8+ZWN3yeVjE60PvaGzOp26Kb9OXK+3sL4EnVaCDeR/bB6Qjs73KyeWpioVmh6Xm2+NglL7iAJu1t8Rt9h4cwucly+1qjpMt/g1wqrDCkMDYJGEzL1xdaANKJ+vzTY3EQVp0vprOqd63x38V8jAO9KpgtRdsJOyWbzy6BtdU1yuAigYScBvVzZ7OU1VSx1cvTnwxoI9aexBTquTfVe96rkoq9dizp3GIE2YGQMRgB5QMsx4UxAjQd+J7EVNFr8ixz535xOVxEZll8Zu72l8yYZCl26g1w2tQdS1vgOX8Rh3byIFF9p/1sAqMBUP+sKBcDUiRSv88bcxaxleGUolJPTAeLzxor5h4h71Mc+7sHddkzVNin426gOIhfSOXV1glocVvZ6fUOOAfSzD/05tsBCW2juEv9vO7aLscSMe2++/0yIwb2nm8XVi/mST5U0bBqGRCUnahMK+IoGsi0yfXIrYplaoWmKQJ4OHiF+bZ5y9kqURXmmxICEH2Vs7bvGuttVX0A/qYIQVl48uBgB"
+        "signature": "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"
       },
       {
         "type": "text",
-        "text": "{\"hint\":\"Say when you get out of bed each morning, giving the time as a number, using a simple present-tense sentence.\"}"
+        "text": "{\"hint\":\"Its opposite is falling asleep, and it describes a daily morning routine.\"}"
       }
     ],
     "container": null,
@@ -24,19 +24,19 @@
     "stop_sequence": null,
     "stop_details": null,
     "usage": {
-      "input_tokens": 622,
+      "input_tokens": 942,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 0,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 0,
         "ephemeral_1h_input_tokens": 0
       },
-      "output_tokens": 315,
+      "output_tokens": 389,
       "service_tier": "standard",
       "inference_geo": "global",
       "speed": "standard",
       "output_tokens_details": {
-        "thinking_tokens": 273
+        "thinking_tokens": 356
       }
     },
     "diagnostics": null,

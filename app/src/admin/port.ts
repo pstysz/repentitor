@@ -1,6 +1,8 @@
 import type {
   AccountRow,
   RecordIssueInput,
+  RegenerateLessonsInput,
+  RegenerateLessonsResult,
   RejectReportInput,
   SetLimitOverrideInput,
   UnlinkSourceInput,
@@ -62,4 +64,5 @@ export type AdminPort = {
   unlinkSource: (input: UnlinkSourceInput) => Promise<void>;
   limits: () => Promise<Limits | undefined>;
   setLimitOverride: (input: SetLimitOverrideInput) => Promise<void>;
+  regenerateLessons: (input: RegenerateLessonsInput) => Promise<RegenerateLessonsResult>;
 };

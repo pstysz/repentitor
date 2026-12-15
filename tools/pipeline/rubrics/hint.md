@@ -30,11 +30,12 @@ A different form of an answer word, such as a plural or another tense, counts as
 
 ## helpsRecall
 
-The hint describes the meaning, the situation of use or the grammar point to fix.
+The hint adds a fact about the target word that the card does not show.
+The fact is a definition, a synonym, an antonym or a typical collocation. For a `fix` card it names the kind of error.
 It is simple English that points at the answer without giving it away.
 
 - 5: the hint is specific to this card and a learner who knows the point would recall the answer from it.
-- 3: the hint is correct but vague. It fits many cards or points only loosely at the answer.
+- 3: the hint is correct but vague, or it restates the grammar or meaning the card shows. It fits many cards or points only loosely at the answer.
 - 1: the hint is wrong for the card, misleading or unrelated to the answer.
 
 ## wordLimit

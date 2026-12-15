@@ -1,6 +1,6 @@
 import type { SectionState } from '@repentitor/pipeline/run';
 import { describe, expect, test } from 'vitest';
-import { keepExplanations, prepareState } from './write.ts';
+import { keepExplanations, keepMarks, prepareState } from './write.ts';
 
 type Sections = Record<string, SectionState>;
 
@@ -79,6 +79,43 @@ describe('prepareState', () => {
       expect(a.L01).toEqual(lesson('a'));
       expect(b.L01).toEqual({ inOtherSource: true });
     }
+  });
+});
+
+describe('keepMarks', () => {
+  test('it keeps a current mark that the lease-time state lacked', () => {
+    const next = keepMarks({ L01: { hash: 'a' } }, { L01: { hash: 'a' } }, { L01: { hash: 'a', regenerate: true } }, []);
+    expect(next).toEqual({ L01: { hash: 'a', regenerate: true } });
+  });
+
+  test('it drops the mark of a written id', () => {
+    const next = keepMarks({ L01: { hash: 'b' } }, { L01: { hash: 'a' } }, { L01: { hash: 'a', regenerate: true } }, ['L01']);
+    expect(next).toEqual({ L01: { hash: 'b' } });
+  });
+
+  test.each([
+    ['an id that the next state lacks', {}],
+    ['an id that the next state no longer holds', { L01: { hash: 'a', missing: true as const } }],
+    ['an id that another source holds', { L01: { inOtherSource: true as const } }],
+  ])('it drops the mark of %s', (_name, next: Sections) => {
+    expect(keepMarks(next, { L01: { hash: 'a' } }, { L01: { hash: 'a', regenerate: true } }, [])).toEqual(next);
+  });
+
+  test('it leaves a removal of the run, which leased the mark', () => {
+    const marked: Sections = { L01: { hash: 'a', regenerate: true } };
+    expect(keepMarks({ L01: { hash: 'a' } }, marked, marked, [])).toEqual({ L01: { hash: 'a' } });
+  });
+
+  test('it keeps a mark that the run holds', () => {
+    const marked: Sections = { L01: { hash: 'a', regenerate: true } };
+    expect(keepMarks(marked, marked, marked, [])).toEqual(marked);
+  });
+
+  test('it leaves the other states and does not change the input', () => {
+    const next: Sections = { L01: { hash: 'a' }, L02: { hash: 'b' } };
+    const result = keepMarks(next, next, { L01: { hash: 'a' }, L02: { hash: 'b', regenerate: true } }, []);
+    expect(result).toEqual({ L01: { hash: 'a' }, L02: { hash: 'b', regenerate: true } });
+    expect(next.L02).toEqual({ hash: 'b' });
   });
 });
 

@@ -15,6 +15,7 @@ import {
   type RunResult,
   runSource,
   type SectionOutcome,
+  type SectionState,
   type SendPort,
   type SourceState,
   type StoredLesson,
@@ -319,6 +320,65 @@ describe('planRun', () => {
       expect(plan.state.sections.L02).toEqual({ hash });
     });
   });
+
+  describe('regenerate marks', () => {
+    const CHANGED = [...LINES.slice(0, 3), 'blueberry', ...LINES.slice(4)];
+    const regenerating = (shortSectionThreshold = 0) => ({ firstImportSize: 2, shortSectionThreshold, regenerate: true });
+    const marked = async (id: string, state: SectionState = {}): Promise<SourceState> => {
+      const stored = await storedState();
+      return { sections: { ...stored.sections, [id]: { ...stored.sections[id], ...state, regenerate: true } } };
+    };
+
+    test('a marked section with a matching hash is sent as changed', async () => {
+      const plan = await planRun(docOf(LINES), await marked('L02'), regenerating());
+      expect(plan.send.map(({ section, change }) => [section.id, change])).toEqual([['L02', 'changed']]);
+      expect(plan.unchanged).toEqual(['L01', 'H01', 'L03']);
+    });
+
+    test('a marked short section with a changed hash is sent', async () => {
+      const plan = await planRun(docOf(CHANGED), await marked('L02'), regenerating(10));
+      expect(plan.send.map(({ section, change }) => [section.id, change])).toEqual([['L02', 'changed']]);
+      expect(plan.short).toEqual([]);
+    });
+
+    test('a marked section that is held, not imported, empty or in another source is skipped as before', async () => {
+      const hash = await hashSection('# Lesson 1\napple');
+      const state: SourceState = {
+        sections: {
+          L01: { hash, regenerate: true, failures: { hash, count: HOLD_AFTER } },
+          L02: { notImported: true, regenerate: true },
+          H01: { hash: await hashSection('# HOMEWORK 1\ncherry'), regenerate: true },
+          L03: { inOtherSource: true, regenerate: true },
+        },
+      };
+      const lines = ['# Lesson 1', 'apple', '# Lesson 2', 'banana', '# HOMEWORK 1', '# Lesson 3', 'date'];
+      const plan = await planRun(docOf(lines), state, regenerating());
+      expect(plan.held).toEqual(['L01']);
+      expect(plan.notImported).toEqual(['L02']);
+      expect(plan.empty).toEqual(['H01']);
+      expect(plan.inOtherSource).toEqual(['L03']);
+      expect(plan.send).toEqual([]);
+      for (const id of ['L01', 'L02', 'H01', 'L03']) expect(plan.state.sections[id]?.regenerate).toBe(true);
+    });
+
+    test('without the option a marked matching section is unchanged and keeps its mark', async () => {
+      const plan = await planRun(docOf(LINES), await marked('L02'), { firstImportSize: 2, shortSectionThreshold: 0, regenerate: false });
+      expect(plan.send).toEqual([]);
+      expect(plan.unchanged).toContain('L02');
+      expect(plan.state.sections.L02).toEqual({ hash: await hashSection('# Lesson 2\nbanana'), regenerate: true });
+    });
+
+    test('without the option a marked changed section is sent and keeps its mark until the write', async () => {
+      const plan = await planRun(docOf(CHANGED), await marked('L02'), limitsOf(2));
+      expect(plan.send.map(({ section, change }) => [section.id, change])).toEqual([['L02', 'changed']]);
+      expect(plan.state.sections.L02).toEqual({ hash: await hashSection('# Lesson 2\nbanana'), regenerate: true });
+    });
+
+    test('a marked section missing from the Doc is marked missing and loses the mark', async () => {
+      const plan = await planRun(docOf(LINES.slice(0, 2)), await marked('L02'), regenerating());
+      expect(plan.state.sections.L02).toEqual({ hash: await hashSection('# Lesson 2\nbanana'), missing: true });
+    });
+  });
 });
 
 const lesson = lessonSchema.parse(lessonSeed);
@@ -428,6 +488,33 @@ describe('runSource', () => {
     expect(result.report.short).toEqual(['L02']);
     expect(result.report.sent).toEqual([]);
     expect(result.state.sections.L02).toEqual({ hash: state.sections.L02?.hash, short: true });
+  });
+
+  test('the single path sends no marked section with a matching hash and keeps the mark', async () => {
+    const stub = stubSend();
+    const state = await storedState();
+    state.sections.L02 = { ...state.sections.L02, regenerate: true };
+    const result = okResult(await runSource(inputOf({ doc: docOf(LINES), state, send: stub.send })));
+    expect(stub.calls).toEqual([]);
+    expect(result.state.sections.L02).toEqual({ hash: state.sections.L02?.hash, regenerate: true });
+  });
+
+  test('a lesson write drops the mark', async () => {
+    const stub = stubSend();
+    const state = await storedState();
+    state.sections.L02 = { ...state.sections.L02, regenerate: true };
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+    expect(result.report.written).toEqual(['L02']);
+    expect(result.state.sections.L02).toEqual({ hash: await hashSection('# Lesson 2\nblueberry') });
+  });
+
+  test('a failure keeps the mark', async () => {
+    const stub = stubSend(failWith({ kind: 'schema', paths: ['items'] }));
+    const state = await storedState();
+    state.sections.L02 = { ...state.sections.L02, regenerate: true };
+    const result = okResult(await runSource(inputOf({ doc: docOf(CHANGED_L02), state, send: stub.send })));
+    expect(result.state.sections.L02?.regenerate).toBe(true);
+    expect(result.state.sections.L02?.failures?.count).toBe(1);
   });
 
   test('only new or changed sections reach a request', async () => {

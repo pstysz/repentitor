@@ -14,6 +14,7 @@ export const ADMIN_ACTIONS = [
   'unblockAccount',
   'setLimitOverride',
   'unlinkSource',
+  'regenerateLessons',
 ] as const satisfies readonly string[];
 
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -51,9 +52,19 @@ export const setLimitOverrideInput = z.strictObject({
   override: limitOverrideSchema.refine((override) => Object.keys(override).length > 0, 'must set at least one limit').nullable(),
 });
 
+export const regenerateLessonsInput = z.strictObject({ uid, dryRun: z.boolean() });
+
+export const regenerateLessonsResult = z.strictObject({
+  below: z.int().nonnegative(),
+  marked: z.int().nonnegative(),
+  reservation: z.number().nonnegative(),
+});
+
 export type AccountInput = z.infer<typeof accountInput>;
 export type SetLimitOverrideInput = z.infer<typeof setLimitOverrideInput>;
 export type UnlinkSourceInput = z.infer<typeof unlinkSourceInput>;
+export type RegenerateLessonsInput = z.infer<typeof regenerateLessonsInput>;
+export type RegenerateLessonsResult = z.infer<typeof regenerateLessonsResult>;
 
 export const accountRowSchema = z.strictObject({
   uid,

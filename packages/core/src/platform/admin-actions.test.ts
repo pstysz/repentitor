@@ -8,6 +8,8 @@ import {
   accountRowSchema,
   listAccountsResult,
   recordIssueInput,
+  regenerateLessonsInput,
+  regenerateLessonsResult,
   rejectReportInput,
   setLimitOverrideInput,
   setServiceStateInput,
@@ -33,7 +35,49 @@ describe('ADMIN_ACTIONS', () => {
       'unblockAccount',
       'setLimitOverride',
       'unlinkSource',
+      'regenerateLessons',
     ]);
+  });
+});
+
+describe('regenerateLessonsInput', () => {
+  test.each([
+    ['a dry run', { uid: 'u1', dryRun: true }],
+    ['a mark run', { uid: 'u1', dryRun: false }],
+  ])('accepts %s', (_name, input) => {
+    expect(regenerateLessonsInput.parse(input)).toStrictEqual(input);
+  });
+
+  test.each([
+    ['a missing dryRun', { uid: 'u1' }],
+    ['a dryRun given as text', { uid: 'u1', dryRun: 'true' }],
+    ['a uid with a slash', { uid: 'a/b', dryRun: true }],
+    ['an extra key', { uid: 'u1', dryRun: true, size: 3 }],
+  ])('refuses %s', (_name, input) => {
+    expect(regenerateLessonsInput.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('regenerateLessonsResult', () => {
+  const valid = { below: 12, marked: 10, reservation: 1.76 };
+
+  test('accepts the counts and a reservation', () => {
+    expect(regenerateLessonsResult.parse(valid)).toStrictEqual(valid);
+  });
+
+  test('accepts zeros', () => {
+    const zero = { below: 0, marked: 0, reservation: 0 };
+    expect(regenerateLessonsResult.parse(zero)).toStrictEqual(zero);
+  });
+
+  test.each([
+    ['a negative count', { ...valid, below: -1 }],
+    ['a fractional count', { ...valid, marked: 1.5 }],
+    ['a negative reservation', { ...valid, reservation: -0.1 }],
+    ['a missing reservation', { below: 1, marked: 1 }],
+    ['an extra key', { ...valid, size: 10 }],
+  ])('refuses %s', (_name, input) => {
+    expect(regenerateLessonsResult.safeParse(input).success).toBe(false);
   });
 });
 

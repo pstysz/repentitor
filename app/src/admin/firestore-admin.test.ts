@@ -78,6 +78,20 @@ it('setLimitOverride calls the setLimitOverride action with the exact input', as
   expect(call).toHaveBeenNthCalledWith(2, 'setLimitOverride', { uid: 'u2', override: null });
 });
 
+it('regenerateLessons calls the action with the exact input and returns the parsed result', async () => {
+  const result = { below: 12, marked: 10, reservation: 1.76 };
+  call.mockResolvedValueOnce({ data: result });
+
+  expect(await port().regenerateLessons({ uid: 'u1', dryRun: true })).toEqual(result);
+  expect(call).toHaveBeenCalledWith('regenerateLessons', { uid: 'u1', dryRun: true });
+});
+
+it('regenerateLessons rejects a result of the wrong shape', async () => {
+  call.mockResolvedValueOnce({ data: { below: -1, marked: 0, reservation: 0 } });
+
+  await expect(port().regenerateLessons({ uid: 'u1', dryRun: false })).rejects.toThrow();
+});
+
 it('a failed action rejects', async () => {
   call.mockRejectedValueOnce(new Error('permission-denied'));
 

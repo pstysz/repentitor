@@ -1,6 +1,16 @@
 import { expect, test, vi } from 'vitest';
 import { type LogWrite, logModelCall } from '../model/log.ts';
-import { logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncScheduled, logSyncSkipped, SYNC_EVENTS, type SyncRunLine } from './log.ts';
+import {
+  logRegenerationDropped,
+  logSyncDocFailed,
+  logSyncError,
+  logSyncPaused,
+  logSyncRun,
+  logSyncScheduled,
+  logSyncSkipped,
+  SYNC_EVENTS,
+  type SyncRunLine,
+} from './log.ts';
 
 const ids = { uid: 'uid-1', sourceId: 'src-1', trigger: 'refresh' } as const;
 
@@ -22,6 +32,7 @@ test('the event names live in one constant', () => {
     run: 'syncRun',
     docFailed: 'syncDocFailed',
     paused: 'syncPaused',
+    regenerationDropped: 'regenerationDropped',
     error: 'syncError',
     modelCall: 'modelCall',
   });
@@ -59,6 +70,15 @@ const rows: Record<EventKey, Row> = {
     severity: 'WARNING',
     fields: ['uid', 'sourceId', 'failedRuns'],
     write: (out) => logSyncPaused({ uid: 'uid-1', sourceId: 'src-1', failedRuns: 3, ...leak }, out),
+  },
+  regenerationDropped: {
+    severity: 'WARNING',
+    fields: ['uid', 'sourceId', 'runId', 'trigger', 'ids', 'limit'],
+    write: (out) =>
+      logRegenerationDropped(
+        { ...ids, runId: 'run-1', ids: ['L01'], limit: 'learnerShare', ...leak } as Parameters<typeof logRegenerationDropped>[0],
+        out,
+      ),
   },
   error: {
     severity: 'ERROR',
@@ -170,6 +190,27 @@ test('a syncPaused line is a warning that holds only the fields of its row', () 
   const entry = write.mock.calls[0]?.[0];
   expect(entry).toEqual({ severity: 'WARNING', message: 'syncPaused', uid: 'uid-1', sourceId: 'src-1', failedRuns: 3 });
   expect(JSON.stringify(entry)).not.toContain('My private Doc');
+});
+
+test('a regenerationDropped line holds the ids and the limit', () => {
+  const write = vi.fn();
+  logRegenerationDropped({ uid: 'uid-1', sourceId: 'src-1', runId: 'run-1', trigger: 'schedule', ids: ['L01', 'L02'], limit: 'learnerShare' }, write);
+  expect(write).toHaveBeenCalledExactlyOnceWith({
+    severity: 'WARNING',
+    message: 'regenerationDropped',
+    uid: 'uid-1',
+    sourceId: 'src-1',
+    runId: 'run-1',
+    trigger: 'schedule',
+    ids: ['L01', 'L02'],
+    limit: 'learnerShare',
+  });
+});
+
+test('a regenerationDropped line without a limit holds none', () => {
+  const write = vi.fn();
+  logRegenerationDropped({ uid: 'uid-1', sourceId: 'src-1', runId: 'run-1', trigger: 'schedule', ids: ['L01'] }, write);
+  expect(Object.keys(write.mock.calls[0]?.[0])).not.toContain('limit');
 });
 
 test('a syncRun line holds only the fields of its row', () => {

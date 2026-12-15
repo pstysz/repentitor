@@ -1,17 +1,17 @@
 {
   "model": "claude-sonnet-5-5",
-  "promptVersion": 1,
+  "promptVersion": 2,
   "taskClass": "hint",
   "caseId": "gap",
   "message": {
     "model": "claude-sonnet-5-5",
-    "id": "msg_011Chn4uW3XT5BEJ4MGmoJVA",
+    "id": "msg_011Ci3N2g6zDz2WYpoETkezW",
     "type": "message",
     "role": "assistant",
     "content": [
       {
         "type": "text",
-        "text": "{\"hint\":\"Think about the verb form after he, she or it in a daily habit. The verb needs a special ending for this.\"}"
+        "text": "{\"hint\":\"This verb means to swallow a liquid. It often goes with water, tea or juice, and its opposite action is eating solid food.\"}"
       }
     ],
     "container": null,
@@ -19,14 +19,14 @@
     "stop_sequence": null,
     "stop_details": null,
     "usage": {
-      "input_tokens": 615,
+      "input_tokens": 935,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 0,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 0,
         "ephemeral_1h_input_tokens": 0
       },
-      "output_tokens": 41,
+      "output_tokens": 48,
       "service_tier": "standard",
       "inference_geo": "global",
       "speed": "standard",
