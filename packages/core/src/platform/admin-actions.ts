@@ -17,6 +17,7 @@ export const ADMIN_ACTIONS = [
   'regenerateLessons',
   'setModelFeatures',
   'setTaskModel',
+  'retrySync',
 ] as const satisfies readonly string[];
 
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -49,6 +50,8 @@ export const accountInput = z.strictObject({ uid });
 
 export const unlinkSourceInput = z.strictObject({ uid, sourceId: z.string().regex(DOC_LINK_KEY) });
 
+export const retrySyncInput = z.strictObject({ uid, sourceId: z.string().regex(DOC_LINK_KEY) });
+
 export const setLimitOverrideInput = z.strictObject({
   uid,
   override: limitOverrideSchema.refine((override) => Object.keys(override).length > 0, 'must set at least one limit').nullable(),
@@ -65,6 +68,7 @@ export const regenerateLessonsResult = z.strictObject({
 export type AccountInput = z.infer<typeof accountInput>;
 export type SetLimitOverrideInput = z.infer<typeof setLimitOverrideInput>;
 export type UnlinkSourceInput = z.infer<typeof unlinkSourceInput>;
+export type RetrySyncInput = z.infer<typeof retrySyncInput>;
 export type RegenerateLessonsInput = z.infer<typeof regenerateLessonsInput>;
 export type RegenerateLessonsResult = z.infer<typeof regenerateLessonsResult>;
 
