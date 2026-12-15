@@ -9,7 +9,7 @@ const dayKey = z.string().refine(isCalendarDate, 'must be a calendar date');
 export const FAILURE_CLASSES = ['refusal', 'truncated', 'stopped', 'schema', 'api'] as const;
 export type FailureClass = (typeof FAILURE_CLASSES)[number];
 
-const HOUR_KEY = /^\d{4}-(0[1-9]|1[0-2])-\d{2}T([01]\d|2[0-3])$/;
+export const HOUR_KEY = /^\d{4}-(0[1-9]|1[0-2])-\d{2}T([01]\d|2[0-3])$/;
 const MAX_HOURS = 744;
 
 const signUps = z.record(dayKey, z.int().positive());

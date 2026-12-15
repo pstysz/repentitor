@@ -5,11 +5,12 @@ import {
   learnerPath,
   platformConfigPath,
   platformDayPath,
+  platformHealthHoursPath,
   platformHealthPath,
   platformUsagePath,
   statsMonthPath,
 } from '@repentitor/core/store/paths';
-import { serviceStateOf } from '@repentitor/core/store/platform-config';
+import { healthRetentionDaysOf, serviceStateOf } from '@repentitor/core/store/platform-config';
 import { platformDaySchema } from '@repentitor/core/store/platform-day';
 import { platformHealthSchema } from '@repentitor/core/store/platform-health';
 import { type StatsMonth, statsMonthSchema } from '@repentitor/core/store/stats';
@@ -28,6 +29,7 @@ const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 7;
 const FUNNEL_DAYS = 30;
 const USERS_PER_PAGE = 1000;
+const HOUR_KEY_LENGTH = 13;
 
 const dayCap = (markdown: string): number => {
   const match = /^each telemetry counter of one learner day counts at most ([\d,]+)$/.exec(parameterCell(markdown, 'Daily sum day cap'));
@@ -90,6 +92,15 @@ export const createDailySum = ({ db, auth, now, log }: { db: Firestore; auth: Au
       const usage = platformUsageSchema.safeParse((await tx.get(ref)).data());
       if (usage.success && usage.data.current.importPool !== undefined) tx.update(ref, new FieldPath('current', 'importPool', 'waiting'), waiting);
     });
+  };
+
+  const prune = async (at: number, days: number): Promise<void> => {
+    const oldest = new Date(at - days * DAY_MS).toISOString().slice(0, HOUR_KEY_LENGTH);
+    const expired = await db.collection(platformHealthHoursPath()).where(FieldPath.documentId(), '<', oldest).get();
+    const writer = db.bulkWriter();
+    const deletes = expired.docs.map(({ ref }) => writer.delete(ref));
+    await writer.close();
+    await Promise.all(deletes);
   };
 
   const stepsOf = async (user: UserRecord, at: number) => {
@@ -170,11 +181,14 @@ export const createDailySum = ({ db, auth, now, log }: { db: Firestore; auth: Au
 
   return async () => {
     const counts: Counts = { released: 0, learners: 0, invalid: 0 };
-    if (serviceStateOf((await db.doc(platformConfigPath()).get()).data()) !== 'hardStop') {
+    const config = (await db.doc(platformConfigPath()).get()).data();
+    if (serviceStateOf(config) !== 'hardStop') {
       const at = now();
       counts.released = await release(at);
       await recount().catch(() => undefined);
       await sum(at, counts);
+      const retention = healthRetentionDaysOf(config);
+      if (retention !== undefined) await prune(at, retention).catch(() => undefined);
     }
     log({ severity: 'INFO', message: 'dailySum', ...counts });
     return counts;

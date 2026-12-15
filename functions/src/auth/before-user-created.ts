@@ -4,8 +4,9 @@ import { REGISTRATION_CLOSED } from '@repentitor/core/store/platform-config';
 import { configRefusal, usageRefusal } from '@repentitor/core/store/registration';
 import { newPlatformUsage, platformUsageSchema, utcDay } from '@repentitor/core/store/usage';
 import { FieldPath, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
-import { error } from 'firebase-functions/logger';
+import { write } from 'firebase-functions/logger';
 import { HttpsError, beforeUserCreated as onBeforeUserCreated } from 'firebase-functions/v2/identity';
+import { healthCount, logError } from '../platform/log-error.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
 const closed = (): HttpsError => new HttpsError('permission-denied', REGISTRATION_CLOSED);
@@ -16,8 +17,9 @@ const codeOf = (cause: unknown): number | string => {
 };
 
 export const guardSignUp = async ({ read, db, now }: { read: () => Promise<unknown>; db: Firestore; now: () => number }): Promise<void> => {
-  const limits = await read().then(configRefusal, (cause: unknown) => {
-    error('platform config read failed', { code: codeOf(cause) });
+  const errors = { write, count: healthCount({ db, now, write }) };
+  const limits = await read().then(configRefusal, async (cause: unknown) => {
+    await logError(errors, 'beforeUserCreated', { message: 'platform config read failed', code: codeOf(cause) });
     return 'close';
   });
   if (typeof limits === 'string') throw closed();
@@ -38,8 +40,8 @@ export const guardSignUp = async ({ read, db, now }: { read: () => Promise<unkno
       }
       return false;
     })
-    .catch((cause: unknown) => {
-      error('sign-up transaction failed', { code: codeOf(cause) });
+    .catch(async (cause: unknown) => {
+      await logError(errors, 'beforeUserCreated', { message: 'sign-up transaction failed', code: codeOf(cause) });
       return true;
     });
   if (refused) throw closed();

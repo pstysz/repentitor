@@ -26,6 +26,7 @@ describe('configValues', () => {
       lessonRegeneration: 10,
       budgetMaintenance: 0.8,
       budgetHardStop: 1,
+      healthRetentionDays: 30,
     });
     expect(values.taskClasses).toEqual({
       hint: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000 },
@@ -100,6 +101,7 @@ describe('configValues', () => {
 
   test.each([
     ['| Burst limit |', 'Burst limit'],
+    ['| Health counter retention |', 'Health counter retention'],
     ['| Inactive learner pause |', 'Inactive learner pause'],
     ['| Registration close |', 'Registration close'],
     ['| New accounts |', 'New accounts'],
@@ -117,6 +119,7 @@ describe('configValues', () => {
     ['refresh in the last 7 days', 'refresh in the last week', 'Inactive learner pause'],
     ['80% of the learner share, 32 USD', 'most of the learner share', 'Registration close'],
     ['at most 5 a day', 'five a day', 'New accounts'],
+    ['30 days of hourly counters', 'a month of counters', 'Health counter retention'],
     ['at most 10 lessons per mark', 'ten lessons per mark', 'Lesson regeneration size'],
     ['`maintenance` at 80% and `hardStop` at 100%', '`maintenance` at 80%', 'Google Cloud budget'],
     [

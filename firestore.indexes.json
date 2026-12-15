@@ -39,6 +39,10 @@
     { "collectionGroup": "platform", "fieldPath": "current.hours", "indexes": [] },
     { "collectionGroup": "months", "fieldPath": "hours", "indexes": [] },
     { "collectionGroup": "platform", "fieldPath": "current.signUps", "indexes": [] },
-    { "collectionGroup": "months", "fieldPath": "signUps", "indexes": [] }
+    { "collectionGroup": "months", "fieldPath": "signUps", "indexes": [] },
+    { "collectionGroup": "hours", "fieldPath": "errors", "indexes": [] },
+    { "collectionGroup": "hours", "fieldPath": "docs", "indexes": [] },
+    { "collectionGroup": "hours", "fieldPath": "sync", "indexes": [] },
+    { "collectionGroup": "hours", "fieldPath": "fcm", "indexes": [] }
   ]
 }

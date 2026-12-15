@@ -16,6 +16,7 @@ import { type AdminRequest, createAdminHandler } from './action.ts';
 import { setModelFeaturesAction, setTaskModelAction } from './model-controls.ts';
 import { regenerateLessonsDefinition } from './regenerate.ts';
 import { recordIssueDefinition, rejectReportDefinition } from './reports.ts';
+import { retrySyncDefinition } from './retry-sync.ts';
 import { setRegistrationAction } from './set-registration.ts';
 import { unlinkSourceDefinition } from './unlink-source.ts';
 
@@ -76,6 +77,13 @@ const CASES = {
     seed: async (db) => {
       await db.doc(`docLinks/${'c'.repeat(64)}`).set({ uid: 'case-account', sourceId: 'c'.repeat(64) });
       await db.doc(sourcePath('case-account', 'c'.repeat(64))).set({ docId: 'doc-case', sections: {} });
+    },
+  },
+  retrySync: {
+    create: ({ db }) => createAdminHandler(retrySyncDefinition, { db }),
+    data: { uid: 'case-account', sourceId: 'c'.repeat(64) },
+    seed: async (db) => {
+      await db.doc(sourcePath('case-account', 'c'.repeat(64))).set({ docId: 'doc-case', sections: {}, sync: { failedRuns: 3, paused: true } });
     },
   },
   regenerateLessons: {

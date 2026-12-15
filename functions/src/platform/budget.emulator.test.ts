@@ -1,4 +1,4 @@
-import { platformConfigPath, platformHealthPath } from '@repentitor/core/store/paths';
+import { platformConfigPath, platformHealthHourPath, platformHealthHoursPath, platformHealthPath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import type { LogEntry } from 'firebase-functions/logger';
@@ -17,6 +17,7 @@ let db: Firestore;
 const configRef = () => db.doc(platformConfigPath());
 const healthRef = () => db.doc(platformHealthPath());
 const configOf = async () => (await configRef().get()).data();
+const errorsOf = async () => (await db.doc(platformHealthHourPath('2026-12-15T00')).get()).data();
 const healthOf = async () => (await healthRef().get()).data();
 const entries = async (): Promise<Record<string, unknown>[]> => (await db.collection('auditLog').get()).docs.map((doc) => doc.data());
 const setConfig = (serviceState: string, limits: Record<string, unknown> = LIMITS): Promise<unknown> =>
@@ -57,6 +58,7 @@ beforeEach(async () => {
   await db.recursiveDelete(db.collection('auditLog'));
   await configRef().delete();
   await healthRef().delete();
+  await db.recursiveDelete(db.collection(platformHealthHoursPath()));
 });
 
 afterAll(async () => {
@@ -140,6 +142,7 @@ describe('budgetHandler', () => {
       budgetLine(1, 'hardStop'),
       { severity: 'ERROR', message: 'budgetSchedulerFailed', state: 'hardStop', failed: 1, statuses: [401] },
     ]);
+    expect(await errorsOf()).toStrictEqual({ errors: { budgetHandler: 1 } });
   });
 
   test('an unexpected pause error counts every job as failed with no statuses', async () => {
@@ -152,6 +155,7 @@ describe('budgetHandler', () => {
       budgetLine(1, 'hardStop'),
       { severity: 'ERROR', message: 'budgetSchedulerFailed', state: 'hardStop', failed: 4, statuses: [] },
     ]);
+    expect(await errorsOf()).toStrictEqual({ errors: { budgetHandler: 1 } });
     expect((await entries())[0]).toMatchObject({ result: { failed: 'unavailable' } });
   });
 
@@ -165,6 +169,7 @@ describe('budgetHandler', () => {
     expect(await healthOf()).toStrictEqual({ dailySumAt: NOW - 1000, budget: { ratio: 0.5, at: NOW, costIntervalStart: PERIOD_MS } });
     expect(scheduler.pause).not.toHaveBeenCalled();
     expect(lines).toStrictEqual([budgetLine(0.5, 'hardStop')]);
+    expect(await errorsOf()).toBeUndefined();
   });
 
   test('a message of an older period changes nothing', async () => {
@@ -188,6 +193,7 @@ describe('budgetHandler', () => {
     const { lines, scheduler, run } = setup();
     await run(data);
     expect(lines).toStrictEqual([{ severity: 'ERROR', message: 'budgetMessageInvalid', paths }]);
+    expect(await errorsOf()).toStrictEqual({ errors: { budgetHandler: 1 } });
     expect(await configOf()).toStrictEqual({ serviceState: 'normal', limits: LIMITS, switches: { registration: 'open' } });
     expect(await healthOf()).toBeUndefined();
     expect(await entries()).toStrictEqual([]);
@@ -203,6 +209,7 @@ describe('budgetHandler', () => {
       throw new SyntaxError('Unexpected token');
     });
     expect(lines).toStrictEqual([{ severity: 'ERROR', message: 'budgetMessageInvalid', paths: ['$'] }]);
+    expect(await errorsOf()).toStrictEqual({ errors: { budgetHandler: 1 } });
     expect(await healthOf()).toBeUndefined();
     expect(await entries()).toStrictEqual([]);
   });
@@ -212,6 +219,7 @@ describe('budgetHandler', () => {
     const { lines, scheduler, run } = setup();
     await run(messageOf(1));
     expect(lines).toStrictEqual([budgetLine(1, 'maintenance'), { severity: 'ERROR', message: 'budgetThresholdsMissing' }]);
+    expect(await errorsOf()).toStrictEqual({ errors: { budgetHandler: 1 } });
     expect(await configOf()).toStrictEqual({ serviceState: 'maintenance', limits: {}, switches: { registration: 'open' } });
     expect(await healthOf()).toBeUndefined();
     expect(await entries()).toStrictEqual([]);

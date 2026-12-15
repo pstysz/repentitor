@@ -61,6 +61,7 @@ Neither check needs a lookup read.
 | `platform/usage` | a global `current` block: learner cost, admin cost, open reservations of learner calls, the import pool `day`, `cost` and `waiting`, `pool` on a first import reservation, sign-ups, hourly buckets of cost, admin cost, requests and failures | none | |
 | `platform/usage/months/{YYYY-MM}` | closed months: learner cost and admin cost, the sign-ups per UTC day, and the hourly buckets of the month | none | |
 | `platform/health` | `dailySumAt`, `imports`, `budget` (the ratio, the time and the `costIntervalStart` of the newest budget message, per [Budget handler](platform.md#budget-handler)) | none | |
+| `platform/health/hours/{YYYY-MM-DDTHH}` | the counters of one UTC hour, per [Health tab](platform.md#health-tab): `errors`, `docs`, `sync` and `fcm` | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate: `active`, the `telemetry` sums, and on the newest day `weekActive`, `modelLearners` and `funnel` | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports per [Admin mirrors](#admin-mirrors), with the `uid` | none | |
 | `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | none | |
@@ -293,8 +294,12 @@ Daily writes of an active learner:
 | sync sections, 4 per section at 8 sections a month | 1 |
 | stats and summary | 11 |
 | sync lease, 2 per run at 4 runs a day per source, from the 6-hour check of [ADR 0005](../adr/0005-lesson-pipeline-code-and-claude-api.md#decision) | 8 |
+| health counters, 1 per sync run at 4 runs a day per source | 4 |
+| health counters of reminders, at most 1 per learner | 1 |
 
-Each linked source causes the 8 lease writes, also when its learner does not train.
+Each linked source causes the 8 lease writes and the 4 counter writes, also when its learner does not train.
+
+A reminder run adds at most one counter write, so the project adds at most 288 a day, per the 5-minute step of [ADR 0019](../adr/0019-reminder-schedule.md).
 
 [Cost at scale](../parameters.md#cost-at-scale) holds the write overage, backups, PITR and stored data at 20, 75 and 100 learners.
 It states that reads and egress stay in the free quota with delta starts.

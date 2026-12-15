@@ -4,6 +4,7 @@ import type {
   RegenerateLessonsInput,
   RegenerateLessonsResult,
   RejectReportInput,
+  RetrySyncInput,
   SetLimitOverrideInput,
   SetTaskModelInput,
   UnlinkSourceInput,
@@ -12,8 +13,10 @@ import type { StatisticsInput, StatisticsWindow } from '@repentitor/core/platfor
 import type { AuditEntry } from '@repentitor/core/store/audit-log';
 import type { Limits, ModelFeatures, ModelSettings } from '@repentitor/core/store/platform-config';
 import type { PlatformDay } from '@repentitor/core/store/platform-day';
+import type { HealthHour } from '@repentitor/core/store/platform-health';
 import type { RegistrationRefusal } from '@repentitor/core/store/registration';
 import type { Report } from '@repentitor/core/store/report';
+import type { PlatformUsage } from '@repentitor/core/store/usage';
 import type { ServiceState } from '../service/ServiceState.tsx';
 import type { Source } from '../sync/source.ts';
 
@@ -47,6 +50,30 @@ export type AdminReport = {
   resolution?: { at: number; code?: NonNullable<Report['resolution']>['code']; issue?: number; note?: string };
 };
 
+export type FailedSync = {
+  uid: string;
+  sourceId: string;
+  cause: string | undefined;
+  failedRuns: number;
+  paused: boolean;
+  at: number | undefined;
+  held: number;
+};
+
+export type HealthInput = {
+  project: string;
+  serviceState: ServiceState;
+  modelFeatures: ModelFeatures;
+  registration: RegistrationStatus['state'];
+  dailySumAt: number | undefined;
+  budget: { ratio: number; at: number } | undefined;
+  waiting: number;
+  oldestDeferredAt: number | undefined;
+  hours: Record<string, HealthHour>;
+  usageHours: NonNullable<PlatformUsage['current']['hours']>;
+  failedSyncs: FailedSync[];
+};
+
 export type AdminPort = {
   auditLog: (after?: Cursor) => Promise<AuditPage>;
   registration: () => Promise<RegistrationStatus>;
@@ -71,4 +98,6 @@ export type AdminPort = {
   limits: () => Promise<Limits | undefined>;
   setLimitOverride: (input: SetLimitOverrideInput) => Promise<void>;
   regenerateLessons: (input: RegenerateLessonsInput) => Promise<RegenerateLessonsResult>;
+  health: (at: number) => Promise<HealthInput>;
+  retrySync: (input: RetrySyncInput) => Promise<void>;
 };

@@ -12,6 +12,7 @@ import { write } from 'firebase-functions/logger';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { IntlMessageFormat } from 'intl-messageformat';
 import type { LogWrite } from './model/log.ts';
+import { healthCount } from './platform/log-error.ts';
 import { RUNTIME_ACCOUNT } from './service-accounts.ts';
 
 const PAGE_SIZE = 100;
@@ -64,6 +65,8 @@ const nextOf = (queried: Account, account: Account, at: number): number | undefi
 };
 
 export const createReminders = ({ db, send, now, log }: { db: Firestore; send: Send; now: () => number; log: LogWrite }): (() => Promise<Counts>) => {
+  const count = healthCount({ db, now, write: log });
+
   const monthOf = async (uid: string, month: string): Promise<StatsMonth | undefined> =>
     (await db.doc(statsMonthPath(uid, month)).get()).data() as StatsMonth | undefined;
 
@@ -139,6 +142,7 @@ export const createReminders = ({ db, send, now, log }: { db: Firestore; send: S
       }
     }
     log({ severity: 'INFO', message: 'reminders', ...counts });
+    await count({ fcm: { sent: counts.sent, failed: counts.failed } });
     return counts;
   };
 };

@@ -11,6 +11,7 @@ import {
   regenerateLessonsInput,
   regenerateLessonsResult,
   rejectReportInput,
+  retrySyncInput,
   setLimitOverrideInput,
   setModelFeaturesInput,
   setServiceStateInput,
@@ -40,6 +41,7 @@ describe('ADMIN_ACTIONS', () => {
       'regenerateLessons',
       'setModelFeatures',
       'setTaskModel',
+      'retrySync',
     ]);
   });
 });
@@ -167,6 +169,23 @@ describe('unlinkSourceInput', () => {
     ['a missing source id', { uid: 'u1' }],
   ])('refuses %s', (_name, input) => {
     expect(unlinkSourceInput.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('retrySyncInput', () => {
+  const valid = { uid: 'u1', sourceId: 'a'.repeat(64) };
+
+  test('accepts a uid and a source id', () => {
+    expect(retrySyncInput.parse(valid)).toStrictEqual(valid);
+  });
+
+  test.each([
+    ['an extra key', { ...valid, force: true }],
+    ['a short source id', { ...valid, sourceId: 'a'.repeat(63) }],
+    ['a missing source id', { uid: 'u1' }],
+    ['a missing uid', { sourceId: 'a'.repeat(64) }],
+  ])('refuses %s', (_name, input) => {
+    expect(retrySyncInput.safeParse(input).success).toBe(false);
   });
 });
 

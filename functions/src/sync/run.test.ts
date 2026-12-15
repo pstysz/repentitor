@@ -192,6 +192,7 @@ const harness = async (options: Options = {}) => {
     vi.setSystemTime(Date.now() + ms);
   });
   const level = vi.fn(async (_call: Parameters<SyncRunDeps['level']>[0]) => undefined);
+  const count = vi.fn(async (_counters: Parameters<SyncRunDeps['count']>[0]) => undefined);
   const deps: SyncRunDeps = {
     store: vi.fn(() => store),
     learner: async () => ('learner' in options ? options.learner : LEARNER),
@@ -220,9 +221,10 @@ const harness = async (options: Options = {}) => {
     write: (entry) => {
       writes.push(entry);
     },
+    count,
   };
   const lines = (name: string) => writes.filter((entry) => entry.message === name);
-  return { deps, store, level, guardOptions, reserves, settles, streams, batches, wait, lines, writes, run: createSyncRun(deps) };
+  return { deps, store, level, count, guardOptions, reserves, settles, streams, batches, wait, lines, writes, run: createSyncRun(deps) };
 };
 
 const recordOf = (patch: Partial<BatchRecord> = {}): BatchRecord => ({
@@ -798,5 +800,101 @@ describe('the request', () => {
     await h.run(TASK);
     expect(h.store.otherSources).toHaveBeenCalledOnce();
     expect(h.lines('syncRun')).toMatchObject([{ sent: ['L02', 'L03'], counts: { inOtherSource: 1 } }]);
+  });
+});
+
+describe('health counters', () => {
+  test('a finished run counts docs.ok and sync.ok in one write', async () => {
+    const h = await harness();
+    await h.run(TASK);
+    expect(h.count).toHaveBeenCalledExactlyOnceWith({ docs: { ok: 1 }, sync: { ok: 1 } });
+  });
+
+  test('a run counts the stored result', async () => {
+    const h = await harness({ read: { document: documentOf(LINES) } });
+    await h.run(TASK);
+    expect(h.count).toHaveBeenCalledExactlyOnceWith({ docs: { ok: 1 }, sync: { noChanges: 1 } });
+  });
+
+  test('a readError with a status counts docs.failed and sync.failed', async () => {
+    const h = await harness({ read: { status: 403 } });
+    await h.run(TASK);
+    expect(h.count).toHaveBeenCalledExactlyOnceWith({ docs: { failed: 1 }, sync: { failed: 1 } });
+  });
+
+  test.each([
+    ['emptyBody', [' ']],
+    ['duplicateHeadings', ['# Lesson 1', 'a', '# Lesson 1', 'b']],
+  ])('%s counts docs.ok and sync.failed', async (_case, lines) => {
+    const h = await harness({ read: { document: documentOf(lines) } });
+    await h.run(TASK);
+    expect(h.count).toHaveBeenCalledExactlyOnceWith({ docs: { ok: 1 }, sync: { failed: 1 } });
+  });
+
+  test('a missing docId counts sync.failed and no docs', async () => {
+    const h = await harness({ lease: { kind: 'taken', docId: undefined, state: await storedState() } });
+    await h.run(TASK);
+    expect(h.count).toHaveBeenCalledExactlyOnceWith({ sync: { failed: 1 } });
+  });
+
+  test.each([
+    ['noLearner', { learner: undefined }],
+    ['serviceState', { config: { ...CONFIG, serviceState: 'maintenance' } }],
+    ['leased', { lease: { kind: 'leased' } }],
+  ] as const)('a run skipped with %s counts nothing', async (_reason, options) => {
+    const h = await harness(options);
+    await h.run(TASK);
+    expect(h.count).not.toHaveBeenCalled();
+  });
+
+  test('a lost lease at the failure write counts nothing', async () => {
+    const h = await harness({ read: { status: 404 }, failed: false });
+    await h.run(TASK);
+    expect(h.count).not.toHaveBeenCalled();
+  });
+
+  test('a lost lease at the final write counts no docs and no sync', async () => {
+    const h = await harness({ finish: false });
+    await h.run(TASK);
+    expect(h.count).not.toHaveBeenCalled();
+  });
+
+  test('a lost lease with a returned pipeline error counts only errors.syncSource', async () => {
+    const h = await harness({ reserveError: new Error('guard down'), finish: false });
+    await h.run(TASK);
+    expect(h.count).toHaveBeenCalledExactlyOnceWith({ errors: { syncSource: 1 } });
+  });
+
+  test('a returned pipeline error counts errors.syncSource and sync.failed', async () => {
+    const h = await harness({ reserveError: new TypeError('guard down') });
+    await h.run(TASK);
+    expect(h.count.mock.calls.map(([counters]) => counters)).toStrictEqual([{ errors: { syncSource: 1 } }, { docs: { ok: 1 }, sync: { failed: 1 } }]);
+  });
+
+  test('a thrown error counts sync.failed after the failure record and then errors.syncSource', async () => {
+    const h = await harness({
+      read: async () => {
+        throw new Error('read');
+      },
+    });
+    await h.run(TASK);
+    expect(h.count.mock.calls.map(([counters]) => counters)).toStrictEqual([{ sync: { failed: 1 } }, { errors: { syncSource: 1 } }]);
+  });
+
+  test('a thrown error with a lost lease counts only errors.syncSource', async () => {
+    const h = await harness({
+      read: async () => {
+        throw new Error('read');
+      },
+      failed: false,
+    });
+    await h.run(TASK);
+    expect(h.count).toHaveBeenCalledExactlyOnceWith({ errors: { syncSource: 1 } });
+  });
+
+  test('an invalid payload counts errors.syncSource', async () => {
+    const h = await harness();
+    await h.run({ ...TASK, trigger: 'manual' });
+    expect(h.count).toHaveBeenCalledExactlyOnceWith({ errors: { syncSource: 1 } });
   });
 });

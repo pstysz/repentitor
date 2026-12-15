@@ -7,6 +7,23 @@ export const platformHealthSchema = z.looseObject({
   budget: z.object({ ratio: z.number(), at: epochMs, costIntervalStart: epochMs }).exactOptional(),
 });
 
+export const ERROR_FUNCTIONS = ['beforeUserCreated', 'clientError', 'budgetHandler', 'setServiceState', 'syncSource'] as const;
+export type ErrorFunction = (typeof ERROR_FUNCTIONS)[number];
+
+export const SYNC_RESULTS = ['ok', 'noChanges', 'waiting', 'limited', 'deferred', 'failed'] as const;
+export type SyncResult = (typeof SYNC_RESULTS)[number];
+
+const count = z.int().positive();
+
+export const healthHourSchema = z.strictObject({
+  errors: z.partialRecord(z.enum(ERROR_FUNCTIONS), count).exactOptional(),
+  docs: z.strictObject({ ok: count.exactOptional(), failed: count.exactOptional() }).exactOptional(),
+  sync: z.partialRecord(z.enum(SYNC_RESULTS), count).exactOptional(),
+  fcm: z.strictObject({ sent: count.exactOptional(), failed: count.exactOptional() }).exactOptional(),
+});
+
+export type HealthHour = z.infer<typeof healthHourSchema>;
+
 export const budgetMessageSchema = z
   .looseObject({
     costAmount: z.number(),

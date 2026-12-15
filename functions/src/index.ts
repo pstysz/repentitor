@@ -6,6 +6,7 @@ export { blockAccount, listAccounts, setLimitOverride, unblockAccount } from './
 export { setModelFeatures, setTaskModel } from './admin/model-controls.ts';
 export { regenerateLessons } from './admin/regenerate.ts';
 export { recordIssue, rejectReport } from './admin/reports.ts';
+export { retrySync } from './admin/retry-sync.ts';
 export { setRegistration } from './admin/set-registration.ts';
 export { unlinkSource } from './admin/unlink-source.ts';
 export { beforeUserCreated } from './auth/before-user-created.ts';

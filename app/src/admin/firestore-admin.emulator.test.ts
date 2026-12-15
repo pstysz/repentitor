@@ -8,10 +8,13 @@ import {
   lessonPath,
   platformConfigPath,
   platformDayPath,
+  platformHealthHourPath,
+  platformHealthPath,
   platformUsageMonthPath,
   platformUsagePath,
   reportPath,
   sourcePath,
+  syncFailurePath,
 } from '@repentitor/core/store/paths';
 import { TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { utcDay, utcMonth } from '@repentitor/core/store/usage';
@@ -505,5 +508,86 @@ describe('firestoreAdminPort statistics', () => {
   it('is refused without the admin claim', async () => {
     const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
     await assertFails(firestoreAdminPort(learner, noCall).statistics(window));
+  });
+});
+
+describe('firestoreAdminPort health', () => {
+  const AT = Date.parse('2026-12-14T10:30:00Z');
+  const seedPlatform = (path: string, data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), path), data));
+  const read = () => firestoreAdminPort(adminDb(), noCall).health(AT);
+
+  it('reads the config, the counters, the usage hours of both months and the failed syncs', async () => {
+    await seedPlatform(platformConfigPath(), { serviceState: 'maintenance', switches: { registration: 'open', modelFeatures: 'off' } });
+    await seedPlatform(platformHealthPath(), {
+      dailySumAt: 1_000,
+      imports: { oldestDeferredAt: 2_000 },
+      budget: { ratio: 0.8, at: 3_000, costIntervalStart: 4_000 },
+    });
+    await seedPlatform(platformUsagePath(), {
+      current: {
+        month: '2026-12',
+        cost: 1,
+        importPool: { day: '2026-12-14', cost: 0, waiting: 3 },
+        hours: { '2026-12-14T09': { cost: 0, adminCost: 0, requests: 2, failed: {} } },
+        reservations: {},
+      },
+    });
+    await seedPlatform(platformHealthHourPath('2026-12-14T09'), { sync: { ok: 2 } });
+    await seedPlatform(syncFailurePath('u1'), {
+      sources: { 'doc-1': { cause: 'emptyBody', failedRuns: 2, paused: true, at: new Timestamp(BASE, 0), held: { s1: null } } },
+    });
+    const input = await read();
+
+    expect(input).toEqual({
+      project: 'demo-repentitor',
+      serviceState: 'maintenance',
+      modelFeatures: 'off',
+      registration: 'open',
+      dailySumAt: 1_000,
+      budget: { ratio: 0.8, at: 3_000 },
+      waiting: 3,
+      oldestDeferredAt: 2_000,
+      hours: { '2026-12-14T09': { sync: { ok: 2 } } },
+      usageHours: { '2026-12-14T09': { cost: 0, adminCost: 0, requests: 2, failed: {} } },
+      failedSyncs: [{ uid: 'u1', sourceId: 'doc-1', cause: 'emptyBody', failedRuns: 2, paused: true, at: BASE * 1000, held: 1 }],
+    });
+  });
+
+  it('returns the hours inside the window only', async () => {
+    await seedPlatform(platformHealthHourPath('2026-12-13T10'), { sync: { ok: 1 } });
+    await seedPlatform(platformHealthHourPath('2026-12-13T11'), { sync: { ok: 2 } });
+    await seedPlatform(platformHealthHourPath('2026-12-14T10'), { sync: { ok: 3 } });
+    expect(Object.keys((await read()).hours)).toEqual(['2026-12-13T11', '2026-12-14T10']);
+  });
+
+  it('reads the previous month when the window crosses a month', async () => {
+    await seedPlatform(platformUsagePath(), { current: { month: '2027-01', cost: 0, reservations: {} } });
+    await seedPlatform(platformUsageMonthPath('2026-12'), {
+      cost: 5,
+      hours: { '2026-12-31T23': { cost: 0, adminCost: 0, requests: 6, failed: { api: 1 } } },
+    });
+    const input = await firestoreAdminPort(adminDb(), noCall).health(Date.parse('2027-01-01T05:00:00Z'));
+    expect(Object.keys(input.usageHours)).toEqual(['2026-12-31T23']);
+  });
+
+  it('reads absent documents as an empty input', async () => {
+    expect(await read()).toEqual({
+      project: 'demo-repentitor',
+      serviceState: 'normal',
+      modelFeatures: 'on',
+      registration: 'closed',
+      dailySumAt: undefined,
+      budget: undefined,
+      waiting: 0,
+      oldestDeferredAt: undefined,
+      hours: {},
+      usageHours: {},
+      failedSyncs: [],
+    });
+  });
+
+  it('is refused without the admin claim', async () => {
+    const learner = env.authenticatedContext('u1').firestore() as unknown as Firestore;
+    await assertFails(firestoreAdminPort(learner, noCall).health(AT));
   });
 });

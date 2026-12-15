@@ -1,6 +1,7 @@
 import { write } from 'firebase-functions/logger';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createClientErrorSink } from './client-error.ts';
+import type { HealthCount } from './platform/log-error.ts';
 
 vi.mock('firebase-functions/logger', () => ({ write: vi.fn() }));
 
@@ -8,7 +9,8 @@ const payload = { name: 'TypeError', frames: ['    at f (https://x/app.js:1:2)']
 
 let clock = 0;
 const readConfig = vi.fn<() => Promise<unknown>>();
-const sink = () => createClientErrorSink({ readConfig, now: () => clock });
+const count = vi.fn<HealthCount>().mockResolvedValue(undefined);
+const sink = () => createClientErrorSink({ readConfig, now: () => clock, count });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -19,6 +21,7 @@ beforeEach(() => {
 test('refuses a call without an account', async () => {
   await expect(sink()(undefined, payload)).rejects.toMatchObject({ code: 'unauthenticated' });
   expect(write).not.toHaveBeenCalled();
+  expect(count).not.toHaveBeenCalled();
 });
 
 test('refuses an invalid payload', async () => {
@@ -42,6 +45,7 @@ test('writes one Error Reporting entry', async () => {
     serviceContext: { service: 'app', version: '0.2.0' },
     context: { user: 'uid-1', httpRequest: { url: '/lesson/L01' } },
   });
+  expect(count).toHaveBeenCalledExactlyOnceWith({ errors: { clientError: 1 } });
 });
 
 test('drops the 21st call of a uid within an hour', async () => {
@@ -50,6 +54,7 @@ test('drops the 21st call of a uid within an hour', async () => {
   expect(write).toHaveBeenCalledTimes(20);
   await expect(report('uid-1', payload)).resolves.toBeUndefined();
   expect(write).toHaveBeenCalledTimes(20);
+  expect(count).toHaveBeenCalledTimes(20);
   await report('uid-2', payload);
   expect(write).toHaveBeenCalledTimes(21);
   clock = 3_600_000;

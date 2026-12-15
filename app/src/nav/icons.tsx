@@ -132,6 +132,16 @@ export function BadIcon(): JSX.Element {
   );
 }
 
+export function AlertIcon(): JSX.Element {
+  return (
+    <Icon size={16}>
+      <path d="M12 4l9 16H3z" strokeWidth="3" />
+      <path d="M12 10v4" strokeWidth="3" />
+      <path d="M12 17.5v.5" strokeWidth="3" />
+    </Icon>
+  );
+}
+
 export function BanIcon(): JSX.Element {
   return (
     <Icon size={16}>

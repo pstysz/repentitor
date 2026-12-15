@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { budgetMessageSchema, platformHealthSchema } from './platform-health.ts';
+import { budgetMessageSchema, ERROR_FUNCTIONS, healthHourSchema, platformHealthSchema, SYNC_RESULTS } from './platform-health.ts';
 
 const budget = { ratio: 0.85, at: 1_767_225_600_000, costIntervalStart: 1_764_576_000_000 };
 
@@ -57,5 +57,37 @@ describe('budgetMessageSchema', () => {
     const result = budgetMessageSchema.safeParse(input);
     expect(result.success).toBe(false);
     expect(new Set(result.error?.issues.map((issue) => issue.path.join('.')))).toEqual(new Set([path]));
+  });
+});
+
+describe('healthHourSchema', () => {
+  const hour = {
+    errors: { syncSource: 2, clientError: 1 },
+    docs: { ok: 3, failed: 1 },
+    sync: { ok: 2, failed: 1 },
+    fcm: { sent: 4, failed: 2 },
+  };
+
+  test.each([
+    ['a full hour', hour],
+    ['an empty hour', {}],
+    ['only errors', { errors: { budgetHandler: 1 } }],
+    ['every error function', { errors: Object.fromEntries(ERROR_FUNCTIONS.map((name) => [name, 1])) }],
+    ['every sync result', { sync: Object.fromEntries(SYNC_RESULTS.map((name) => [name, 1])) }],
+  ])('accepts %s', (_name, input) => {
+    expect(healthHourSchema.parse(input)).toEqual(input);
+  });
+
+  test.each([
+    ['an error key that is a uid', { errors: { u1: 1 } }],
+    ['an unknown error function', { errors: { other: 1 } }],
+    ['an error count of 0', { errors: { syncSource: 0 } }],
+    ['an unknown sync result', { sync: { other: 1 } }],
+    ['a fractional sync count', { sync: { ok: 1.5 } }],
+    ['an unknown docs field', { docs: { ok: 1, other: 1 } }],
+    ['a negative fcm count', { fcm: { sent: -1 } }],
+    ['an unknown field', { uid: 'u1' }],
+  ])('rejects %s', (_name, input) => {
+    expect(healthHourSchema.safeParse(input).success).toBe(false);
   });
 });
