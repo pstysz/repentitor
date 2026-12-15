@@ -57,14 +57,14 @@ Neither check needs a lookup read.
 | `grants/{uid}` | `token` ciphertext, `createdAt`, per [Doc grant](claude-integration.md#doc-grant) | none | |
 | `usage/{uid}` | `override`, the limit override of [Limit override](platform.md#limit-override), `blocked`, the end of week one, a `current` block for the month and the day, open cost reservations | none | `blocked` follows [Accounts](platform.md#accounts) |
 | `usage/{uid}/months/{YYYY-MM}` | closed months | none | |
-| `platform/config` | `serviceState`, switches, limits, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
+| `platform/config` | `serviceState`, switches, limits with the budget thresholds, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
 | `platform/usage` | a global `current` block: learner cost, admin cost, open reservations of learner calls, the import pool `day`, `cost` and `waiting`, `pool` on a first import reservation, sign-ups, hourly buckets of cost, admin cost, requests and failures | none | |
 | `platform/usage/months/{YYYY-MM}` | closed months: learner cost and admin cost, the sign-ups per UTC day, and the hourly buckets of the month | none | |
-| `platform/health` | `dailySumAt`, `imports` | none | |
+| `platform/health` | `dailySumAt`, `imports`, `budget` (the ratio, the time and the `costIntervalStart` of the newest budget message, per [Budget handler](platform.md#budget-handler)) | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate: `active`, the `telemetry` sums, and on the newest day `weekActive`, `modelLearners` and `funnel` | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports per [Admin mirrors](#admin-mirrors), with the `uid` | none | |
 | `platform/admin/syncFailures/{uid}` | admin mirror of failing syncs | none | |
-| `auditLog/{id}` | admin actions: `at`, `action`, `actor`, `actorUid`, `subjectUid`, `details` and `result`, per [Audit log](platform.md#audit-log) | none | |
+| `auditLog/{id}` | admin actions and the raises of the budget handler: `at`, `action`, `actor`, `actorUid`, `subjectUid`, `details` and `result`, per [Audit log](platform.md#audit-log) | none | |
 
 The learner profile is the four profile fields of `learners/{uid}`: display name, native language, CEFR level and interests.
 The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.

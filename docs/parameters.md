@@ -183,6 +183,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Platform totals cutoff | answers synced after 7 days stay out of the daily sum | 2026-11-05 | [0007](adr/0007-data-model.md) | [0007](adr/0007-data-model.md) | table edit |
 | Daily sum day cap | each telemetry counter of one learner day counts at most 2,000 | 2026-12-10 | [Platform stage spec](specs/platform.md#daily-sum) | [Platform stage spec](specs/platform.md#daily-sum) | table edit |
 | `dailySum` limits | timeout 300 s, at most 1 instance | 2026-12-10 | [Platform stage spec](specs/platform.md#daily-sum) | [Platform stage spec](specs/platform.md#daily-sum) | table edit |
+| `budgetHandler` limits | timeout 60 s, at most 1 instance | 2026-12-15 | [Platform stage spec](specs/platform.md#budget-handler) | [Platform stage spec](specs/platform.md#budget-handler) | table edit |
 | Firestore scheduled backups | daily, each kept 30 days | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0007](adr/0007-data-model.md), [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | Cloud Logging EU bucket retention | 30 days | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0011](adr/0011-privacy-and-data-rights.md) | new ADR |
 | App Check token TTL | 1 hour | 2026-11-05 | [0010](adr/0010-app-check-and-consent.md) | [0010](adr/0010-app-check-and-consent.md) | new ADR |
