@@ -13,6 +13,7 @@ import parameters from '../../../docs/parameters.md?raw';
 import { createSetServiceStateAction } from '../platform/service-state.ts';
 import { blockAccountDefinition, setLimitOverrideDefinition, unblockAccountDefinition } from './accounts.ts';
 import { type AdminRequest, createAdminHandler } from './action.ts';
+import { setModelFeaturesAction, setTaskModelAction } from './model-controls.ts';
 import { regenerateLessonsDefinition } from './regenerate.ts';
 import { recordIssueDefinition, rejectReportDefinition } from './reports.ts';
 import { setRegistrationAction } from './set-registration.ts';
@@ -94,11 +95,37 @@ const CASES = {
           callTimeoutMs: 300_000,
           lessonRegeneration: 10,
         },
-        taskClasses: Object.fromEntries(TASK_CLASSES.map((name) => [name, { model: 'model-a', effort: 'low', maxTokens: 2048 }])),
+        taskClasses: Object.fromEntries(
+          TASK_CLASSES.map((name) => [
+            name,
+            { model: name === 'lesson' ? parsePipelineSettings(parameters).model : 'model-a', effort: 'low', maxTokens: 2048 },
+          ]),
+        ),
       });
       await db.doc(learnerPath('case-account')).set({ displayName: 'Anna' });
       await db.doc(`${learnerPath('case-account')}/lessons/L01`).set({ order: 1, promptVersion: 0 });
       await db.doc(sourcePath('case-account', 'c'.repeat(64))).set({ docId: 'doc-case', sections: { L01: { hash: 'h' } } });
+    },
+  },
+  setModelFeatures: { create: ({ db }) => createAdminHandler(setModelFeaturesAction, { db }), data: { state: 'off' } },
+  setTaskModel: {
+    create: ({ db }) => createAdminHandler(setTaskModelAction, { db }),
+    data: { taskClass: 'hint', model: parsePipelineSettings(parameters).model },
+    seed: async (db) => {
+      await db.doc(platformConfigPath()).set({
+        prices: { [parsePipelineSettings(parameters).model]: { input: 2, output: 10, cacheWrite5m: 2.5, cacheRead: 0.2 } },
+        batchFactor: 0.5,
+        limits: {
+          dailyRequests: 200,
+          monthCost: 4,
+          burstPerMinute: 10,
+          weekOneCost: 1,
+          weekOneDays: 7,
+          learnerShare: 40,
+          callTimeoutMs: 300_000,
+        },
+        taskClasses: Object.fromEntries(TASK_CLASSES.map((name) => [name, { model: 'model-a', effort: 'low', maxTokens: 2048 }])),
+      });
     },
   },
   setRegistration: { create: ({ db }) => createAdminHandler(setRegistrationAction, { db }), data: { state: 'open' } },

@@ -303,6 +303,35 @@ describe('modelCall on the emulator', () => {
     expect(h.entries).toEqual([{ severity: 'WARNING', message: 'modelCallRejected', uid: UID, taskClass: 'hint', reason: limit }]);
   });
 
+  describe('the model features switch', () => {
+    const switchOff = () => db.doc(platformConfigPath()).set({ serviceState: 'normal', switches: { modelFeatures: 'off' }, ...settings() });
+
+    test('off rejects a learner call with modelFeatures, starts no model call and writes one modelCallRejected line', async () => {
+      await switchOff();
+      const h = harness();
+      await expect(h.handler(UID, { text: 'bird' })).rejects.toMatchObject({
+        code: 'resource-exhausted',
+        message: 'modelFeatures',
+        details: { limit: 'modelFeatures' },
+      });
+      expect(h.stream).not.toHaveBeenCalled();
+      expect(h.entries).toEqual([{ severity: 'WARNING', message: 'modelCallRejected', uid: UID, taskClass: 'hint', reason: 'modelFeatures' }]);
+      expect((await learner())?.current.reservations).toEqual({});
+    });
+
+    test('off passes an admin call', async () => {
+      await switchOff();
+      const h = harness();
+      expect(await h.handler(UID, { text: 'bird' }, true)).toEqual({ hint: 'a word for a bird' });
+      expect(h.stream).toHaveBeenCalledTimes(1);
+    });
+
+    test('on passes a learner call', async () => {
+      await db.doc(platformConfigPath()).set({ serviceState: 'normal', switches: { modelFeatures: 'on' }, ...settings() });
+      expect(await harness().handler(UID, { text: 'bird' })).toEqual({ hint: 'a word for a bird' });
+    });
+  });
+
   test('the burst limit returns a retry time', async () => {
     await db.doc(usagePath(UID)).set(learnerDoc({ burst: 10 }));
     const retryAt = (Math.floor(T / MINUTE) + 1) * MINUTE;

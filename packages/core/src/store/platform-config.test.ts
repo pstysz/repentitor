@@ -2,10 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { CONSENT_KEY } from './ids.ts';
 import {
   budgetThresholdsOf,
+  CALL_TASK_CLASSES,
   consentKeyOf,
   INTERACTIVE_TASK_CLASSES,
   inactiveDaysOf,
   legalVersionsOf,
+  modelFeaturesOf,
   modelSettingsOf,
   platformConfigSchema,
   REGISTRATION_CLOSED,
@@ -50,8 +52,27 @@ describe('task classes', () => {
     expect(INTERACTIVE_TASK_CLASSES).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level']);
   });
 
-  test('TASK_CLASSES lists them plus report', () => {
-    expect(TASK_CLASSES).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level', 'report']);
+  test('CALL_TASK_CLASSES lists them plus report', () => {
+    expect(CALL_TASK_CLASSES).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level', 'report']);
+  });
+
+  test('TASK_CLASSES lists the call classes plus lesson', () => {
+    expect(TASK_CLASSES).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level', 'report', 'lesson']);
+  });
+});
+
+describe('modelFeaturesOf', () => {
+  test.each([
+    ['a missing document', undefined, 'on'],
+    ['an empty config', {}, 'on'],
+    ['an empty switches group', { switches: {} }, 'on'],
+    ['an on switch', { switches: { modelFeatures: 'on' } }, 'on'],
+    ['an off switch', { switches: { modelFeatures: 'off' } }, 'off'],
+    ['an unknown switch value', { switches: { modelFeatures: 'x' } }, 'off'],
+    ['a boolean switch value', { switches: { modelFeatures: false } }, 'off'],
+    ['a null document', null, 'off'],
+  ])('reads %s as %s', (_name, input, expected) => {
+    expect(modelFeaturesOf(input)).toBe(expected);
   });
 });
 
@@ -121,6 +142,7 @@ describe('modelSettingsOf', () => {
     ['missing taskClasses', without('taskClasses')],
     ['a missing task class', { ...fullSettings, taskClasses: { hint: taskClass } }],
     ['task classes without report', { ...fullSettings, taskClasses: Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((name) => [name, taskClass])) }],
+    ['task classes without lesson', { ...fullSettings, taskClasses: Object.fromEntries(CALL_TASK_CLASSES.map((name) => [name, taskClass])) }],
     [
       'a negative price',
       {
@@ -198,6 +220,7 @@ describe('platformConfigSchema', () => {
     ['an empty config', {}],
     ['maintenance', { serviceState: 'maintenance' }],
     ['registration closed', { switches: { registration: 'closed' } }],
+    ['model features off', { switches: { modelFeatures: 'off' } }],
     ['both legal versions', { policyVersion: '2026-12-07', termsVersion: '2026-12-01' }],
     ['only a policy version', { policyVersion: '2026-12-07' }],
     ['only a terms version', { termsVersion: '2026-12-01' }],
@@ -213,6 +236,7 @@ describe('platformConfigSchema', () => {
     ['an unknown service state', { serviceState: 'open' }],
     ['a boolean registration switch', { switches: { registration: true } }],
     ['a string switches field', { switches: 'open' }],
+    ['an unknown model features switch', { switches: { modelFeatures: 'paused' } }],
     ['a numeric policy version', { policyVersion: 20261207 }],
     ['a numeric terms version', { termsVersion: 20261201 }],
   ])('rejects %s', (_name, input) => {

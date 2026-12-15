@@ -35,8 +35,9 @@ describe('configValues', () => {
       sentences: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 6000 },
       level: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
       report: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
+      lesson: { model: 'claude-sonnet-5-5', effort: 'high', maxTokens: 32000 },
     });
-    expect(Object.keys(values.taskClasses)).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level', 'report']);
+    expect(Object.keys(values.taskClasses)).toEqual(['hint', 'check', 'explain', 'word', 'sentences', 'level', 'report', 'lesson']);
     expect(values.prices['claude-haiku-5-5']?.input).toBe(0.1);
   });
 
@@ -70,12 +71,24 @@ describe('configValues', () => {
     expect(after).toEqual({ ...before, report: { ...before.report, effort: 'high', maxTokens: 12000 } });
   });
 
-  test('a changed lesson pipeline model row changes the report model', () => {
+  test('a changed lesson pipeline model row changes the report and lesson models', () => {
     const row = '| Lesson pipeline model | Claude Sonnet 5.5.';
     expect(parameters).toContain(row);
     const before = configValues(parameters).taskClasses;
     const after = configValues(parameters.replace(row, '| Lesson pipeline model | Claude Opus 5.5.')).taskClasses;
-    expect(after).toEqual({ ...before, report: { ...before.report, model: 'claude-opus-5-5' } });
+    expect(after).toEqual({
+      ...before,
+      report: { ...before.report, model: 'claude-opus-5-5' },
+      lesson: { ...before.lesson, model: 'claude-opus-5-5' },
+    });
+  });
+
+  test('a changed lesson pipeline row changes only lesson', () => {
+    const row = '| Lesson pipeline effort | `high`';
+    expect(parameters).toContain(row);
+    const before = configValues(parameters).taskClasses;
+    const after = configValues(parameters.replace(row, '| Lesson pipeline effort | `low`')).taskClasses;
+    expect(after).toEqual({ ...before, lesson: { ...before.lesson, effort: 'low' } });
   });
 
   test('the interactive classes keep their own rows', () => {

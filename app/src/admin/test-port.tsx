@@ -1,5 +1,5 @@
 import type { AccountRow } from '@repentitor/core/platform/admin-actions';
-import type { Limits } from '@repentitor/core/store/platform-config';
+import { type Limits, TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
@@ -12,7 +12,7 @@ import { SessionProvider } from '../session.tsx';
 import { admin } from '../test-auth.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 import { AdminDataProvider } from './AdminData.tsx';
-import type { AdminPort, AdminReport } from './port.ts';
+import type { AdminPort, AdminReport, ModelControls } from './port.ts';
 
 const fakeLimits: Limits = {
   dailyRequests: 200,
@@ -24,12 +24,24 @@ const fakeLimits: Limits = {
   callTimeoutMs: 60_000,
 };
 
+export const fakeModelControls = (over: Partial<ModelControls> = {}): ModelControls => ({
+  features: 'on',
+  models: ['model-a', 'model-b'],
+  taskClasses: Object.fromEntries(
+    TASK_CLASSES.map((name) => [name, { model: 'model-a', effort: name === 'report' ? 'low' : 'medium', maxTokens: 1000 }]),
+  ) as ModelControls['taskClasses'],
+  ...over,
+});
+
 export const fakeAdminPort = (over: Partial<AdminPort> = {}): AdminPort => ({
   auditLog: vi.fn(async () => ({ entries: [], next: null })),
   registration: vi.fn(async () => ({ state: 'open' as const, refusal: undefined })),
   setRegistration: vi.fn(async () => undefined),
   serviceState: vi.fn(async () => ({ state: 'normal' as const, setBy: undefined })),
   setServiceState: vi.fn(async () => undefined),
+  models: vi.fn(async () => fakeModelControls()),
+  setModelFeatures: vi.fn(async () => undefined),
+  setTaskModel: vi.fn(async () => undefined),
   platformDays: vi.fn(async () => []),
   reportQueue: vi.fn(async () => []),
   accountReports: vi.fn(async () => []),

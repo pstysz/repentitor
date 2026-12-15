@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { ACTION_NAME } from '../store/audit-log.ts';
-import { SERVICE_STATES } from '../store/platform-config.ts';
+import { MODEL_FEATURES, SERVICE_STATES, TASK_CLASSES } from '../store/platform-config.ts';
 import { REPORT_TEXT_MAX } from '../store/report.ts';
 import {
   ADMIN_ACTIONS,
@@ -12,7 +12,9 @@ import {
   regenerateLessonsResult,
   rejectReportInput,
   setLimitOverrideInput,
+  setModelFeaturesInput,
   setServiceStateInput,
+  setTaskModelInput,
   unlinkSourceInput,
 } from './admin-actions.ts';
 
@@ -36,7 +38,41 @@ describe('ADMIN_ACTIONS', () => {
       'setLimitOverride',
       'unlinkSource',
       'regenerateLessons',
+      'setModelFeatures',
+      'setTaskModel',
     ]);
+  });
+});
+
+describe('setModelFeaturesInput', () => {
+  test.each(MODEL_FEATURES.map((state) => [state]))('parses %s', (state) => {
+    expect(setModelFeaturesInput.parse({ state })).toStrictEqual({ state });
+  });
+
+  test.each([
+    ['an unknown state', { state: 'paused' }],
+    ['a missing state', {}],
+    ['an extra key', { state: 'on', note: 'x' }],
+  ])('refuses %s', (_name, input) => {
+    expect(setModelFeaturesInput.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('setTaskModelInput', () => {
+  test.each(TASK_CLASSES.map((taskClass) => [taskClass]))('accepts the class %s', (taskClass) => {
+    const input = { taskClass, model: 'claude-haiku-5-5' };
+    expect(setTaskModelInput.parse(input)).toStrictEqual(input);
+  });
+
+  test.each([
+    ['an unknown class', { taskClass: 'translate', model: 'm' }],
+    ['an empty model', { taskClass: 'hint', model: '' }],
+    ['a model over 128 characters', { taskClass: 'hint', model: 'm'.repeat(129) }],
+    ['a missing model', { taskClass: 'hint' }],
+    ['a missing class', { model: 'm' }],
+    ['an extra key', { taskClass: 'hint', model: 'm', effort: 'low' }],
+  ])('refuses %s', (_name, input) => {
+    expect(setTaskModelInput.safeParse(input).success).toBe(false);
   });
 });
 

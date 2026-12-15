@@ -1,3 +1,5 @@
+import type { SetTaskModelInput } from '@repentitor/core/platform/admin-actions';
+import type { ModelFeatures } from '@repentitor/core/store/platform-config';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -6,7 +8,7 @@ import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 import type { AdminPort, RegistrationStatus, ServiceStateStatus } from './port.ts';
-import { fakeAdminPort } from './test-port.tsx';
+import { fakeAdminPort, fakeModelControls } from './test-port.tsx';
 
 type Registration = RegistrationStatus['state'];
 
@@ -198,7 +200,7 @@ test('offline disables the switch', async () => {
 test('a state that cannot be read shows the failure and no switch', async () => {
   await open(portOf(status('open'), { registration: vi.fn(async () => Promise.reject(new Error('denied'))) }));
   expect(await screen.findByText('The switches could not be loaded. Open the tab again when you are online.')).toBeDefined();
-  expect(screen.queryByRole('switch')).toBeNull();
+  expect(screen.queryByRole('switch', { name: 'Registration', hidden: true })).toBeNull();
 });
 
 test('without a port the tab shows the failure', async () => {
@@ -335,4 +337,220 @@ test('offline disables the service state switch', async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   await act(async () => window.dispatchEvent(new Event('offline')));
   expect((await segment('Maintenance')).hasAttribute('disabled')).toBe(true);
+});
+
+const featuresSwitch = async (): Promise<HTMLElement> => screen.findByRole('switch', { name: 'Claude features', hidden: true });
+
+const modelSelect = async (name: string): Promise<HTMLSelectElement> => screen.findByRole<HTMLSelectElement>('combobox', { name, hidden: true });
+
+function featuresPortOf(first: ModelFeatures): AdminPort {
+  let features = first;
+  return portOf(status('open'), {
+    models: vi.fn(async () => fakeModelControls({ features })),
+    setModelFeatures: vi.fn(async (state: ModelFeatures) => {
+      features = state;
+    }),
+  });
+}
+
+test('model features on show the switch on and name the state', async () => {
+  await open(portOf(status('open')));
+  expect((await featuresSwitch()).getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByText('Claude features are on. Maintenance and Hard stop still pause them.')).toBeDefined();
+});
+
+test('model features off show the switch off and name the state', async () => {
+  await open(featuresPortOf('off'));
+  expect((await featuresSwitch()).getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByText('Claude features are off. Learners see them paused, and the lesson sync and report patches wait.')).toBeDefined();
+});
+
+test('a tap on the model features switch opens the dialog and the switch stays', async () => {
+  await open(featuresPortOf('on'));
+  await userEvent.click(await featuresSwitch());
+  const dialog = await screen.findByRole('alertdialog', { name: 'Turn off Claude features?' });
+  expect(within(dialog).getByText('On → Off')).toBeDefined();
+  expect(within(dialog).getByRole('button', { name: 'Turn off Claude features' })).toBeDefined();
+  expect((await featuresSwitch()).getAttribute('aria-checked')).toBe('true');
+});
+
+test('Cancel on the model features dialog makes no call', async () => {
+  const port = featuresPortOf('on');
+  await open(port);
+  await userEvent.click(await featuresSwitch());
+  await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(port.setModelFeatures).not.toHaveBeenCalled();
+});
+
+test('a confirmed model features change calls the port and the switch moves after it succeeds', async () => {
+  const port = featuresPortOf('on');
+  await open(port);
+  await userEvent.click(await featuresSwitch());
+  await userEvent.click(await screen.findByRole('button', { name: 'Turn off Claude features' }));
+  expect(port.setModelFeatures).toHaveBeenCalledWith('off');
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect((await featuresSwitch()).getAttribute('aria-checked')).toBe('false');
+  expect(await screen.findByText('Claude features are off.')).toBeDefined();
+});
+
+test('turning model features on asks to turn them on', async () => {
+  await open(featuresPortOf('off'));
+  await userEvent.click(await featuresSwitch());
+  const dialog = await screen.findByRole('alertdialog', { name: 'Turn on Claude features?' });
+  expect(within(dialog).getByText('Off → On')).toBeDefined();
+});
+
+test('a model features change that succeeds stays shown when the read after it fails', async () => {
+  const port = featuresPortOf('on');
+  vi.mocked(port.models)
+    .mockResolvedValueOnce(fakeModelControls({ features: 'on' }))
+    .mockRejectedValue(new Error('offline'));
+  await open(port);
+  await userEvent.click(await featuresSwitch());
+  await userEvent.click(await screen.findByRole('button', { name: 'Turn off Claude features' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect((await featuresSwitch()).getAttribute('aria-checked')).toBe('false');
+});
+
+test('a failed model features call shows the code, keeps the dialog and leaves the switch', async () => {
+  const port = portOf(status('open'), {
+    setModelFeatures: vi.fn(async () => {
+      throw Object.assign(new Error('denied'), { code: 'functions/permission-denied' });
+    }),
+  });
+  await open(port);
+  await userEvent.click(await featuresSwitch());
+  await userEvent.click(await screen.findByRole('button', { name: 'Turn off Claude features' }));
+  const dialog = await screen.findByRole('alertdialog');
+  expect(await within(dialog).findByText('The change failed: permission-denied. Nothing changed.')).toBeDefined();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect((await featuresSwitch()).getAttribute('aria-checked')).toBe('true');
+});
+
+test('the Models section has a row per task class with its model, effort and cap', async () => {
+  const taskClasses = fakeModelControls().taskClasses;
+  await open(
+    portOf(status('open'), {
+      models: vi.fn(async () =>
+        fakeModelControls({ taskClasses: { ...taskClasses, lesson: { model: 'model-b', effort: 'high', maxTokens: 64_000 } } }),
+      ),
+    }),
+  );
+  expect(await screen.findByRole('heading', { name: 'Models' })).toBeDefined();
+  expect(within(await screen.findByRole('list', { name: 'Models', hidden: true })).getAllByRole('listitem', { hidden: true })).toHaveLength(8);
+  const hint = (await modelSelect('Hint model')).closest('li') as HTMLElement;
+  expect(within(hint).getByText('Hint')).toBeDefined();
+  expect(within(hint).getByText('Medium')).toBeDefined();
+  expect(within(hint).getByText('1,000')).toBeDefined();
+  const lesson = (await modelSelect('Lesson model')).closest('li') as HTMLElement;
+  expect((within(lesson).getByRole('combobox', { hidden: true }) as HTMLSelectElement).value).toBe('model-b');
+  expect(within(lesson).getByText('High')).toBeDefined();
+  expect(within(lesson).getByText('64,000')).toBeDefined();
+});
+
+test('the model select offers the priced models', async () => {
+  await open(portOf(status('open')));
+  const options = within(await modelSelect('Hint model')).getAllByRole('option', { hidden: true });
+  expect(options.map((option) => option.textContent)).toEqual(['model-a', 'model-b']);
+});
+
+test('a stored model without a price stays shown in its select', async () => {
+  const taskClasses = fakeModelControls().taskClasses;
+  await open(
+    portOf(status('open'), {
+      models: vi.fn(async () => fakeModelControls({ taskClasses: { ...taskClasses, word: { model: 'old-model', effort: 'low', maxTokens: 500 } } })),
+    }),
+  );
+  expect((await modelSelect('Word model')).value).toBe('old-model');
+});
+
+test('a select change opens the dialog for the change and the model stays', async () => {
+  await open(portOf(status('open')));
+  await userEvent.selectOptions(await modelSelect('Hint model'), 'model-b');
+  const dialog = await screen.findByRole('alertdialog', { name: 'Change the Hint model?' });
+  expect(within(dialog).getByText('model-a → model-b')).toBeDefined();
+  expect(within(dialog).getByRole('button', { name: 'Change model' })).toBeDefined();
+  expect((await modelSelect('Hint model')).value).toBe('model-a');
+});
+
+test('Cancel on the model dialog makes no call', async () => {
+  const port = portOf(status('open'));
+  await open(port);
+  await userEvent.selectOptions(await modelSelect('Hint model'), 'model-b');
+  await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(port.setTaskModel).not.toHaveBeenCalled();
+});
+
+test('a confirmed model change calls the port and the select moves after it succeeds', async () => {
+  let taskClasses = fakeModelControls().taskClasses;
+  const port = portOf(status('open'), {
+    models: vi.fn(async () => fakeModelControls({ taskClasses })),
+    setTaskModel: vi.fn(async ({ taskClass, model }: SetTaskModelInput) => {
+      taskClasses = { ...taskClasses, [taskClass]: { ...taskClasses[taskClass], model } };
+    }),
+  });
+  await open(port);
+  await userEvent.selectOptions(await modelSelect('Check model'), 'model-b');
+  await userEvent.click(await screen.findByRole('button', { name: 'Change model' }));
+  expect(port.setTaskModel).toHaveBeenCalledWith({ taskClass: 'check', model: 'model-b' });
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect((await modelSelect('Check model')).value).toBe('model-b');
+  expect((await modelSelect('Hint model')).value).toBe('model-a');
+  expect(await screen.findByText('Check model is model-b.')).toBeDefined();
+});
+
+test('a model change that succeeds stays shown when the read after it fails', async () => {
+  const port = portOf(status('open'));
+  vi.mocked(port.models).mockResolvedValueOnce(fakeModelControls()).mockRejectedValue(new Error('offline'));
+  await open(port);
+  await userEvent.selectOptions(await modelSelect('Word model'), 'model-b');
+  await userEvent.click(await screen.findByRole('button', { name: 'Change model' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect((await modelSelect('Word model')).value).toBe('model-b');
+});
+
+test('a failed model change shows the code, keeps the dialog and leaves the select', async () => {
+  const port = portOf(status('open'), {
+    setTaskModel: vi.fn(async () => {
+      throw Object.assign(new Error('refused'), { code: 'functions/invalid-argument' });
+    }),
+  });
+  await open(port);
+  await userEvent.selectOptions(await modelSelect('Hint model'), 'model-b');
+  await userEvent.click(await screen.findByRole('button', { name: 'Change model' }));
+  const dialog = await screen.findByRole('alertdialog');
+  expect(await within(dialog).findByText('The change failed: invalid-argument. Nothing changed.')).toBeDefined();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect((await modelSelect('Hint model')).value).toBe('model-a');
+});
+
+test('models that cannot be read show the failure and the registration switch stays', async () => {
+  await open(portOf(status('open'), { models: vi.fn(async () => Promise.reject(new Error('denied'))) }));
+  expect(
+    await screen.findByText('The Claude features switch and the models could not be loaded. Open the tab again when you are online.'),
+  ).toBeDefined();
+  expect(screen.queryByRole('combobox', { hidden: true })).toBeNull();
+  expect(screen.queryByRole('switch', { name: 'Claude features', hidden: true })).toBeNull();
+  expect((await registrationSwitch()).getAttribute('aria-checked')).toBe('true');
+});
+
+test('without a port the Models section shows its failure', async () => {
+  await open(undefined);
+  expect(
+    await screen.findByText('The Claude features switch and the models could not be loaded. Open the tab again when you are online.'),
+  ).toBeDefined();
+});
+
+test('offline disables the model features switch and the model selects', async () => {
+  await open(portOf(status('open')));
+  expect((await featuresSwitch()).hasAttribute('disabled')).toBe(false);
+  expect((await modelSelect('Hint model')).hasAttribute('disabled')).toBe(false);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect((await featuresSwitch()).hasAttribute('disabled')).toBe(true);
+  expect((await modelSelect('Hint model')).hasAttribute('disabled')).toBe(true);
 });

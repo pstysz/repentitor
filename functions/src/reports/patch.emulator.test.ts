@@ -375,6 +375,20 @@ describe('Report patch with a stubbed model client', () => {
     expect((await dataOf(mirrorRef))?.status).toBe('limited');
   });
 
+  test('the model features switch off gives limited with limitedBy modelFeatures and starts no model call', async () => {
+    await seed();
+    await db.doc(platformConfigPath()).set({ serviceState: 'normal', switches: { modelFeatures: 'off' }, ...settings() });
+    await db.doc(usagePath(UID)).set(learnerUsage());
+    const h = harness();
+    await create(h);
+    expect(h.stream).not.toHaveBeenCalled();
+    const current = await report();
+    expect(current.status).toBe('limited');
+    expect(current.handling?.limitedBy).toBe('modelFeatures');
+    expect(current.handling?.claimedAt).toBeUndefined();
+    expect(await counters()).toStrictEqual({ openReports: 1, answeredReports: undefined });
+  });
+
   test('the same create event delivered again during the model call makes one model call and lowers openReports once', async () => {
     await seed();
     const start = await reportRef().get();

@@ -1,4 +1,4 @@
-import type { TaskClass } from '@repentitor/core/store/platform-config';
+import type { CallTaskClass } from '@repentitor/core/store/platform-config';
 import type { ModelCall } from '../client.ts';
 import type { TaskParser } from '../failure.ts';
 import { checkJsonSchema, checkSchema } from './check.ts';
@@ -11,7 +11,7 @@ import { wordJsonSchema, wordSuggestionSchema } from './word.ts';
 
 type TaskOutput = { output: TaskParser<unknown>; schema: NonNullable<ModelCall['format']>['schema'] };
 
-export const TASK_OUTPUTS: Record<TaskClass, TaskOutput> = {
+export const TASK_OUTPUTS: Record<CallTaskClass, TaskOutput> = {
   hint: { output: hintSchema, schema: hintJsonSchema },
   check: { output: checkSchema, schema: checkJsonSchema },
   explain: { output: explanationSchema, schema: explainJsonSchema },

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { MAX_ID_LENGTH } from '../store/audit-log.ts';
 import { DOC_LINK_KEY, epochMs, REPORT_ID } from '../store/ids.ts';
 import { learnerPath } from '../store/paths.ts';
-import { limitOverrideSchema, SERVICE_STATES } from '../store/platform-config.ts';
+import { limitOverrideSchema, MODEL_FEATURES, SERVICE_STATES, TASK_CLASSES } from '../store/platform-config.ts';
 import { REPORT_TEXT_MAX } from '../store/report.ts';
 
 export const ADMIN_ACTIONS = [
@@ -15,6 +15,8 @@ export const ADMIN_ACTIONS = [
   'setLimitOverride',
   'unlinkSource',
   'regenerateLessons',
+  'setModelFeatures',
+  'setTaskModel',
 ] as const satisfies readonly string[];
 
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -85,3 +87,10 @@ export type AccountRow = z.infer<typeof accountRowSchema>;
 export const setRegistrationInput = z.strictObject({ state: z.enum(['open', 'closed']) });
 
 export const setServiceStateInput = z.strictObject({ state: z.enum(SERVICE_STATES) });
+
+export const setModelFeaturesInput = z.strictObject({ state: z.enum(MODEL_FEATURES) });
+
+export const setTaskModelInput = z.strictObject({ taskClass: z.enum(TASK_CLASSES), model: z.string().min(1).max(MAX_ID_LENGTH) });
+
+export type SetModelFeaturesInput = z.infer<typeof setModelFeaturesInput>;
+export type SetTaskModelInput = z.infer<typeof setTaskModelInput>;

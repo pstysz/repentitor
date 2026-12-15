@@ -49,7 +49,7 @@ const reportSettings = (markdown: string, model: string): TaskClassSettings => {
 
 export function configValues(markdown: string): ModelSettings {
   const { models, batchFactor } = parsePrices(markdown);
-  const { allowlist, callTimeoutMs, model: pipelineModel } = parsePipelineSettings(markdown);
+  const { allowlist, callTimeoutMs, model: pipelineModel, effort: pipelineEffort, maxTokens: pipelineMaxTokens } = parsePipelineSettings(markdown);
   const prices: ModelSettings['prices'] = {};
   for (const [name, id] of Object.entries(MODEL_IDS)) {
     if (!allowlist.includes(id)) continue;
@@ -93,6 +93,7 @@ export function configValues(markdown: string): ModelSettings {
         TaskClassSettings
       >),
       report: reportSettings(markdown, pipelineModel),
+      lesson: { model: pipelineModel, effort: pipelineEffort, maxTokens: pipelineMaxTokens },
     },
   };
 }

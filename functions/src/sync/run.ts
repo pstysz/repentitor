@@ -1,7 +1,14 @@
 import { type SyncTask, syncTaskSchema } from '@repentitor/core/platform/sync-task';
 import { dayKey } from '@repentitor/core/stats/flush';
 import { learnerSchema } from '@repentitor/core/store/learner';
-import { type Limits, type ModelPricesConfig, modelSettingsOf, serviceStateOf } from '@repentitor/core/store/platform-config';
+import {
+  type Limits,
+  type ModelFeatures,
+  type ModelPricesConfig,
+  modelFeaturesOf,
+  modelSettingsOf,
+  serviceStateOf,
+} from '@repentitor/core/store/platform-config';
 import type { BatchesApi } from '@repentitor/pipeline/batch';
 import type { MessagesApi, TokenUsage } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
@@ -12,6 +19,7 @@ import type { ModelPrices } from '@repentitor/pipeline/prices';
 import { toProfile } from '@repentitor/pipeline/request';
 import { type BatchRecord, isFirstImport, planRun, type RunReport, type RunResult, type SourceState } from '@repentitor/pipeline/run';
 import type { ReadDoc } from '../grant/read-doc.ts';
+import { settingsFor } from '../model/call.ts';
 import { type LogWrite, logModelCall, type ModelCallLine } from '../model/log.ts';
 import { type DocRead, docRead } from './doc-read.ts';
 import type { LevelRun } from './level.ts';
@@ -26,7 +34,7 @@ export type SyncRunDeps = {
   timezone: (uid: string) => Promise<string | undefined>;
   isAdmin: (uid: string) => Promise<boolean>;
   readDoc: (uid: string, docId: string) => Promise<ReadDoc>;
-  guard: (options: { limits: Limits; admin: boolean }) => CostGuard;
+  guard: (options: { limits: Limits; admin: boolean; modelFeatures: ModelFeatures }) => CostGuard;
   messages: () => MessagesApi;
   batches: () => BatchesApi;
   settings: PipelineSettings;
@@ -154,11 +162,12 @@ const suggestLevel = async (
 const sync = async (leased: Leased): Promise<void> => {
   const { deps, ids, store, lease, start } = leased;
   const { uid } = ids;
-  const { settings, prompt, write } = deps;
+  const { prompt, write } = deps;
   const others = await store.otherSources();
   if (lease.docId === undefined) return docFailed(leased, { case: 'readError' });
   const read = docRead(await deps.readDoc(uid, lease.docId));
   if (!read.ok) return docFailed(leased, read.failure);
+  const settings = { ...deps.settings, model: settingsFor(leased.config, 'lesson', deps.settings.allowlist).model };
   const state: SourceState = { ...lease.state, sections: prepareState(lease.state.sections, others, read.ids) };
   const stored = await store.storedLessons(await changedIds(read.doc, state, settings, ids.trigger));
   const profile = toProfile(learnerSchema.parse(leased.learner));
@@ -166,7 +175,7 @@ const sync = async (leased: Leased): Promise<void> => {
   if (timeZone === undefined) throw new Error('the account has no timezone');
   const { prices, batchFactor, limits } = modelSettingsOf(leased.config);
   const admin = await deps.isAdmin(uid);
-  const guard = deps.guard({ limits, admin });
+  const guard = deps.guard({ limits, admin, modelFeatures: modelFeaturesOf(leased.config) });
   const pricesOf = pricesFrom(prices);
   const deadline = start + deps.timeoutMs - deps.marginMs;
   const messages = deps.messages();

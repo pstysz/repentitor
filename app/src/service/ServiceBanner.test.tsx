@@ -18,7 +18,7 @@ afterEach(() => {
 
 const portOf = (state: ServiceState): ServiceStatePort => ({
   watch: (listener) => {
-    listener(state);
+    listener(state, 'on');
     return () => undefined;
   },
 });

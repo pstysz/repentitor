@@ -1,4 +1,4 @@
-import { TASK_CLASSES } from '@repentitor/core/store/platform-config';
+import { CALL_TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { expect, test } from 'vitest';
 import { checkJsonSchema, checkSchema } from './check.ts';
 import { explainJsonSchema, explanationSchema } from './explain.ts';
@@ -9,8 +9,8 @@ import { reportAnswerSchema, reportJsonSchema } from './report.ts';
 import { sentencesJsonSchema, sentencesSchema } from './sentences.ts';
 import { wordJsonSchema, wordSuggestionSchema } from './word.ts';
 
-test('TASK_OUTPUTS holds every task class', () => {
-  expect(Object.keys(TASK_OUTPUTS)).toStrictEqual([...TASK_CLASSES]);
+test('TASK_OUTPUTS holds every call task class', () => {
+  expect(Object.keys(TASK_OUTPUTS)).toStrictEqual([...CALL_TASK_CLASSES]);
 });
 
 test('TASK_OUTPUTS maps each class to its output schema and JSON schema', () => {

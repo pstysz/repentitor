@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { platformUsageMonthPath, platformUsagePath, usageMonthPath, usagePath } from '@repentitor/core/store/paths';
-import type { Limits } from '@repentitor/core/store/platform-config';
+import type { Limits, ModelFeatures } from '@repentitor/core/store/platform-config';
 import {
   closeSignUps,
   utcDay as dayKey,
@@ -21,7 +21,7 @@ type Hours = NonNullable<PlatformUsage['current']['hours']>;
 
 type Current = PlatformUsage['current'];
 
-type GuardLimit = 'blocked' | 'day' | 'month' | 'weekOne' | 'importPool' | 'learnerShare' | 'burst';
+type GuardLimit = 'blocked' | 'modelFeatures' | 'day' | 'month' | 'weekOne' | 'importPool' | 'learnerShare' | 'burst';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
@@ -31,6 +31,8 @@ const total = (values: readonly { maxCost: number }[]): number => values.reduce(
 const refusal = (limit: GuardLimit, remaining: number): Refusal => ({ ok: false, remaining: Math.max(0, remaining), limit });
 
 const blockedRefusal = (learner: LearnerUsage): Refusal | undefined => (learner.blocked === true ? refusal('blocked', 0) : undefined);
+
+const switchRefusal = (modelFeatures: ModelFeatures): Refusal | undefined => (modelFeatures === 'off' ? refusal('modelFeatures', 0) : undefined);
 
 export const importPoolUse = (current: Current, day: string): number =>
   (current.importPool?.day === day ? current.importPool.cost : 0) +
@@ -102,6 +104,7 @@ export const firestoreGuard = ({
   creationTime = authCreationTime,
   newKey = randomUUID,
   admin = false,
+  modelFeatures = 'on',
 }: {
   db: Firestore;
   limits: Limits;
@@ -109,6 +112,7 @@ export const firestoreGuard = ({
   creationTime?: (uid: string) => Promise<number>;
   newKey?: () => string;
   admin?: boolean;
+  modelFeatures?: ModelFeatures;
 }): CostGuard => {
   const platformRef = db.doc(platformUsagePath());
 
@@ -257,7 +261,7 @@ export const firestoreGuard = ({
         const before = platform.current.importPool;
         if (pooled(call) && rollPool(platform.current, dayKey(at)) !== before) changed.platform = true;
         assertNotOpen(learner, call);
-        const refused = admin ? undefined : (blockedRefusal(learner) ?? check(call, learner, platform, at));
+        const refused = admin ? undefined : (blockedRefusal(learner) ?? switchRefusal(modelFeatures) ?? check(call, learner, platform, at));
         if (refused === undefined) add(call, learner, platform, at);
         persist(tx, stored, { learner, platform }, changed, refused === undefined);
         return refused ?? { ok: true };

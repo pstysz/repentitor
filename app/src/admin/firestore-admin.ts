@@ -12,7 +12,7 @@ import {
   reportPath,
   sourcePath,
 } from '@repentitor/core/store/paths';
-import { modelSettingsSchema, serviceStateOf } from '@repentitor/core/store/platform-config';
+import { modelFeaturesOf, modelSettingsSchema, serviceStateOf } from '@repentitor/core/store/platform-config';
 import { platformDaySchema } from '@repentitor/core/store/platform-day';
 import { registrationRefusal } from '@repentitor/core/store/registration';
 import { reportSchema } from '@repentitor/core/store/report';
@@ -109,6 +109,20 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     setServiceState: async (state) => {
       await call('setServiceState', { state });
+    },
+    models: async () => {
+      const config = await getDocFromServer(doc(db, platformConfigPath()));
+      return {
+        features: modelFeaturesOf(config.data()),
+        models: Object.keys(modelSettingsSchema.shape.prices.parse(config.get('prices'))).sort(),
+        taskClasses: modelSettingsSchema.shape.taskClasses.parse(config.get('taskClasses')),
+      };
+    },
+    setModelFeatures: async (state) => {
+      await call('setModelFeatures', { state });
+    },
+    setTaskModel: async (input) => {
+      await call('setTaskModel', input);
     },
     platformDays: async (days) => {
       const snapshots = await Promise.all(days.map((day) => getDocFromServer(doc(db, platformDayPath(day)))));

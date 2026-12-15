@@ -70,9 +70,9 @@ export const regenerateLessonsDefinition: AdminActionDefinition<RegenerateLesson
     db.runTransaction(async (tx) => {
       const [learner, config] = await tx.getAll(db.doc(learnerPath(uid)), db.doc(platformConfigPath()));
       if (learner?.exists !== true) throw new HttpsError('not-found', 'LEARNER_NOT_FOUND');
-      const { limits, prices, batchFactor } = modelSettingsOrRefuse(config?.data());
+      const { limits, prices, batchFactor, taskClasses } = modelSettingsOrRefuse(config?.data());
       const size = limits.lessonRegeneration;
-      const modelPrices = prices[settings.model];
+      const modelPrices = prices[taskClasses.lesson.model];
       if (size === undefined) throw precondition('NO_REGENERATION_SIZE');
       if (modelPrices === undefined) throw precondition('NO_MODEL_PRICES');
       const [lessonDocs, sourceDocs] = await Promise.all([
