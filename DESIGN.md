@@ -931,7 +931,6 @@ The route `/admin`, per [Admin panel](docs/specs/platform.md#admin-panel). The b
 
 - **Width**: the column is 640 px below 1024 px and `admin-max` from 1024 px. Rows of records become tables from 1024 px.
 - **Offline**: a struck-out cloud line "The admin panel needs a connection." sits under the tabs. Every action is disabled.
-- **Coming later**: a tab without its section shows a base Notice titled "Coming later".
 - **Primary**: a view with several actions has no Primary. Each action is a Secondary or a Destructive and opens an [Admin confirm dialog](#admin-confirm-dialog). The report view has one Primary, "Record issue".
 - **Colour**: every state has an icon and a word. Green and red keep their verdict meaning.
 

@@ -80,21 +80,22 @@ function reportOf(uid: string, id: string, data: DocumentData): AdminReport | un
   };
 }
 
-const mirrorSchema = z.object({
-  sources: z.record(
-    z.string(),
-    z.looseObject({
-      cause: z.string().exactOptional(),
-      failedRuns: z.number(),
-      paused: z.boolean(),
-      at: z.instanceof(Timestamp).exactOptional(),
-      held: z.record(z.string(), z.unknown()).exactOptional(),
-    }),
-  ),
-});
+const mirrorSchema = () =>
+  z.object({
+    sources: z.record(
+      z.string(),
+      z.looseObject({
+        cause: z.string().exactOptional(),
+        failedRuns: z.number(),
+        paused: z.boolean(),
+        at: z.instanceof(Timestamp).exactOptional(),
+        held: z.record(z.string(), z.unknown()).exactOptional(),
+      }),
+    ),
+  });
 
 function failedSyncsOf(uid: string, data: DocumentData): FailedSync[] {
-  const parsed = mirrorSchema.safeParse(data);
+  const parsed = mirrorSchema().safeParse(data);
   if (!parsed.success) return [];
   return Object.entries(parsed.data.sources).map(([sourceId, entry]) => ({
     uid,
