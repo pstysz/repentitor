@@ -1,5 +1,5 @@
 import { platformUsageMonthPath, platformUsagePath, usageMonthPath, usagePath } from '@repentitor/core/store/paths';
-import type { Limits } from '@repentitor/core/store/platform-config';
+import type { Limits, ModelFeatures } from '@repentitor/core/store/platform-config';
 import type { LearnerUsage, PlatformUsage } from '@repentitor/core/store/usage';
 import type { Budget, GuardEntry, ReserveCall, Trigger } from '@repentitor/pipeline/guard';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
@@ -639,6 +639,65 @@ describe('firestoreGuard of a blocked learner on the emulator', () => {
     await db.doc(platformUsagePath()).set(platformDoc({ reservations: { k1: { maxCost: 0.25, at: T, batch: false } } }));
     await guard().settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125 }] });
     expect(await learner()).toMatchObject({ blocked: true, current: { cost: 0.125, reservations: {} } });
+  });
+});
+
+describe('firestoreGuard with the model features switch on the emulator', () => {
+  const switched = (modelFeatures?: ModelFeatures, admin = false) =>
+    firestoreGuard({
+      db,
+      limits: LIMITS,
+      now: () => clock,
+      creationTime: async () => CREATED,
+      admin,
+      newKey: () => 'k1',
+      ...(modelFeatures === undefined ? {} : { modelFeatures }),
+    });
+
+  test('off refuses a learner reserve with modelFeatures and adds no reservation', async () => {
+    await db.doc(usagePath(UID)).set(learnerDoc());
+    await db.doc(platformUsagePath()).set(platformDoc());
+    expect(await switched('off').reserve(single('call-1', 0.25))).toEqual({ ok: false, remaining: 0, limit: 'modelFeatures' });
+    expect(await learner()).toEqual(learnerDoc());
+    expect(await platform()).toEqual(platformDoc());
+  });
+
+  test('off refuses a learner with no usage document and writes no reservation', async () => {
+    expect(await switched('off').reserve(single('call-1', 0.25))).toEqual({ ok: false, remaining: 0, limit: 'modelFeatures' });
+    expect((await learner())?.current.reservations).toEqual({});
+  });
+
+  test('off passes an admin reserve', async () => {
+    await db.doc(usagePath(ADMIN)).set(learnerDoc());
+    expect(await switched('off', true).reserve(single('call-1', 0.25, 'interactive', ADMIN))).toEqual({ ok: true });
+    expect(((await read(usagePath(ADMIN))) as LearnerUsage).current.reservations).toHaveProperty('call-1');
+  });
+
+  test('off refuses a first import reserve of a learner', async () => {
+    expect(await switched('off').reserve(firstImport('import-1', 0.25))).toEqual({ ok: false, remaining: 0, limit: 'modelFeatures' });
+  });
+
+  test('blocked is reported before modelFeatures', async () => {
+    await db.doc(usagePath(UID)).set({ ...learnerDoc(), blocked: true });
+    expect(await switched('off').reserve(single('call-1', 0.25))).toEqual({ ok: false, remaining: 0, limit: 'blocked' });
+  });
+
+  test('modelFeatures is reported before a spent limit', async () => {
+    await db.doc(usagePath(UID)).set(learnerDoc({ requests: LIMITS.dailyRequests }));
+    expect(await switched('off').reserve(single('call-1', 0.25))).toEqual({ ok: false, remaining: 0, limit: 'modelFeatures' });
+  });
+
+  test.each([['on' as const], [undefined]])('%s passes a learner reserve', async (modelFeatures) => {
+    await db.doc(usagePath(UID)).set(learnerDoc());
+    expect(await switched(modelFeatures).reserve(single('call-1', 0.25))).toEqual({ ok: true });
+  });
+
+  test('a settle still works while the switch is off', async () => {
+    const reservation = { key: 'k1', maxCost: 0.25, at: T, budget: 'interactive' as const, batch: false };
+    await db.doc(usagePath(UID)).set(learnerDoc({ reservations: { 'call-1': reservation } }));
+    await db.doc(platformUsagePath()).set(platformDoc({ reservations: { k1: { maxCost: 0.25, at: T, batch: false } } }));
+    await switched('off').settle({ learner: UID, costs: [{ id: 'call-1', actual: 0.125 }] });
+    expect(await learner()).toMatchObject({ current: { cost: 0.125, reservations: {} } });
   });
 });
 

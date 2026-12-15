@@ -481,6 +481,12 @@ describe('the sync result', () => {
     expect(h.level).not.toHaveBeenCalled();
   });
 
+  test('a refused reservation with modelFeatures gives limited', async () => {
+    const h = await harness({ refuse: true, limit: 'modelFeatures' });
+    await h.run(TASK);
+    expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'limited' });
+  });
+
   test('a refused first import reservation with another limit gives limited', async () => {
     const lease = { kind: 'taken', docId: 'doc-1', state: { sections: {} } } as const;
     const h = await harness({ lease, refuse: true, limit: 'learnerShare' });
@@ -719,7 +725,13 @@ describe('the request', () => {
   test.each([true, false])('the guard gets admin %s from the claim and the limits of the config', async (admin) => {
     const h = await harness({ admin });
     await h.run(TASK);
-    expect(h.guardOptions).toStrictEqual([{ limits: LIMITS, admin }]);
+    expect(h.guardOptions).toStrictEqual([{ limits: LIMITS, admin, modelFeatures: 'on' }]);
+  });
+
+  test('the guard gets the model features switch of the config', async () => {
+    const h = await harness({ config: { ...CONFIG, switches: { modelFeatures: 'off' } } });
+    await h.run(TASK);
+    expect(h.guardOptions).toStrictEqual([{ limits: LIMITS, admin: false, modelFeatures: 'off' }]);
   });
 
   test('a changed seeded section sends the imported lesson as the previous JSON', async () => {

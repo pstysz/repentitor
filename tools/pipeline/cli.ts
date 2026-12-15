@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
 import { dayKey } from '@repentitor/core/stats/flush';
-import { INTERACTIVE_TASK_CLASSES, type InteractiveTaskClass, TASK_CLASSES, type TaskClass } from '@repentitor/core/store/platform-config';
+import { CALL_TASK_CLASSES, type CallTaskClass, INTERACTIVE_TASK_CLASSES, type InteractiveTaskClass } from '@repentitor/core/store/platform-config';
 import { type BatchesApi, releaseBatch } from '@repentitor/pipeline/batch';
 import { createSdk, type MessagesApi, readKey } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
@@ -455,14 +455,14 @@ async function record(values: Values, deps: Deps): Promise<number> {
   });
 }
 
-const readClasses = (task: string | undefined): readonly TaskClass[] => {
+const readClasses = (task: string | undefined): readonly CallTaskClass[] => {
   if (task === undefined) return INTERACTIVE_TASK_CLASSES;
-  const found = TASK_CLASSES.find((name) => name === task);
-  if (found === undefined) throw new Error(`--task must be one of ${TASK_CLASSES.join(', ')}`);
+  const found = CALL_TASK_CLASSES.find((name) => name === task);
+  if (found === undefined) throw new Error(`--task must be one of ${CALL_TASK_CLASSES.join(', ')}`);
   return [found];
 };
 
-const summaryOf = (taskClass: TaskClass, choice: Choice | 'incomplete' | null): string => {
+const summaryOf = (taskClass: CallTaskClass, choice: Choice | 'incomplete' | null): string => {
   if (choice === 'incomplete') return `${taskClass}: incomplete, run again with --task ${taskClass}`;
   if (choice === null) return `${taskClass}: no configuration passes`;
   const { model, effort, maxTokens, meanCost, meanInputTokens, largestOutput } = choice;

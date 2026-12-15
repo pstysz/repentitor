@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { platformConfigPath } from '@repentitor/core/store/paths';
-import { modelSettingsOf, serviceStateOf, type TaskClass } from '@repentitor/core/store/platform-config';
+import { modelFeaturesOf, modelSettingsOf, serviceStateOf, type TaskClass } from '@repentitor/core/store/platform-config';
 import type { FailureClass } from '@repentitor/core/store/usage';
 import {
   type CallOutcome,
@@ -68,7 +68,7 @@ export const settingsFor = (config: unknown, taskClass: TaskClass, allowlist: re
   if (!allowlist.includes(settings.model)) throw new Error(`the model ${settings.model} is not in the allowlist`);
   const modelPrices = Object.hasOwn(prices, settings.model) ? prices[settings.model] : undefined;
   if (modelPrices === undefined) throw new Error(`the model ${settings.model} has no prices`);
-  return { ...settings, prices: modelPrices, batchFactor, limits };
+  return { ...settings, prices: modelPrices, batchFactor, limits, modelFeatures: modelFeaturesOf(config) };
 };
 
 const priceEntry = async (api: MessagesApi, call: ModelCall & { maxTokens: number }, prices: ModelPrices, batchFactor: number) => {
@@ -141,7 +141,7 @@ export type ModelRunResult<O> =
 export const runModelCall = async <O>(run: ModelRun<O>, deps: ModelCallDeps): Promise<ModelRunResult<O>> => {
   const { db, timeoutMs, now = Date.now, creationTime, write } = deps;
   const { settings, uid, taskClass, promptVersion, admin, budget } = run;
-  const { model, effort, maxTokens, prices, batchFactor, limits } = settings;
+  const { model, effort, maxTokens, prices, batchFactor, limits, modelFeatures } = settings;
   const begin = run.begin ?? now();
   const api = deps.messages();
   const call = { ...run.request, model, effort, maxTokens, format: run.format } satisfies ModelCall;
@@ -172,7 +172,7 @@ export const runModelCall = async <O>(run: ModelRun<O>, deps: ModelCallDeps): Pr
     return { kind: 'failed', failure: 'api', paid: false };
   }
 
-  const guard = firestoreGuard({ db, limits, now, admin, ...(creationTime === undefined ? {} : { creationTime }) });
+  const guard = firestoreGuard({ db, limits, now, admin, modelFeatures, ...(creationTime === undefined ? {} : { creationTime }) });
   const deadline = begin + Math.min(timeoutMs, limits.callTimeoutMs) - SETTLE_MARGIN_MS;
   const reserved = await reserveThen(guard, { learner: uid, budget, entries: [entry] }, timedStream(api, call, deadline, now));
   if (!reserved.ok) {

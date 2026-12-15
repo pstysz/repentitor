@@ -5,9 +5,14 @@ export const REGISTRATION_CLOSED = 'REGISTRATION_CLOSED';
 
 export const SERVICE_STATES = ['normal', 'maintenance', 'hardStop'] as const;
 
+export const MODEL_FEATURES = ['on', 'off'] as const;
+export type ModelFeatures = (typeof MODEL_FEATURES)[number];
+
 export const platformConfigSchema = z.object({
   serviceState: fn(z.enum(SERVICE_STATES).exactOptional()),
-  switches: fn(z.object({ registration: z.enum(['open', 'closed']).exactOptional() }).exactOptional()),
+  switches: fn(
+    z.object({ registration: z.enum(['open', 'closed']).exactOptional(), modelFeatures: z.enum(MODEL_FEATURES).exactOptional() }).exactOptional(),
+  ),
   policyVersion: fn(z.string().exactOptional()),
   termsVersion: fn(z.string().exactOptional()),
 });
@@ -28,7 +33,10 @@ export const consentKeyOf = ({ policyVersion, termsVersion }: LegalVersions): st
 export const INTERACTIVE_TASK_CLASSES = ['hint', 'check', 'explain', 'word', 'sentences', 'level'] as const;
 export type InteractiveTaskClass = (typeof INTERACTIVE_TASK_CLASSES)[number];
 
-export const TASK_CLASSES = [...INTERACTIVE_TASK_CLASSES, 'report'] as const;
+export const CALL_TASK_CLASSES = [...INTERACTIVE_TASK_CLASSES, 'report'] as const;
+export type CallTaskClass = (typeof CALL_TASK_CLASSES)[number];
+
+export const TASK_CLASSES = [...CALL_TASK_CLASSES, 'lesson'] as const;
 export type TaskClass = (typeof TASK_CLASSES)[number];
 
 const price = z.number().nonnegative();
@@ -100,4 +108,10 @@ export const serviceStateOf = (data: unknown): NonNullable<PlatformConfig['servi
   if (data === undefined) return 'normal';
   const config = platformConfigSchema.safeParse(data);
   return config.success ? (config.data.serviceState ?? 'normal') : 'hardStop';
+};
+
+export const modelFeaturesOf = (data: unknown): ModelFeatures => {
+  if (data === undefined) return 'on';
+  const config = platformConfigSchema.safeParse(data);
+  return config.success ? (config.data.switches?.modelFeatures ?? 'on') : 'off';
 };

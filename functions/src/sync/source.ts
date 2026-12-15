@@ -50,7 +50,7 @@ export const syncDeps = (db: Firestore, clients: Clients): SyncRunDeps => ({
   },
   isAdmin: clients.isAdmin,
   readDoc: (uid, docId) => readDoc(clients.doc, uid, docId),
-  guard: ({ limits, admin }) => firestoreGuard({ db, limits, admin }),
+  guard: ({ limits, admin, modelFeatures }) => firestoreGuard({ db, limits, admin, modelFeatures }),
   messages: () => clients.sdk().messages,
   batches: () => clients.sdk().messages.batches,
   settings: parsePipelineSettings(parameters),

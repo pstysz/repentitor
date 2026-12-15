@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { toStructuredSchema } from '@repentitor/core/lesson/json-schema';
 import { entryKey } from '@repentitor/core/store/ids';
-import type { TaskClass } from '@repentitor/core/store/platform-config';
+import type { CallTaskClass } from '@repentitor/core/store/platform-config';
 import { REPORT_REASONS } from '@repentitor/core/store/report';
 import { wordSchema } from '@repentitor/core/store/words';
 import {
@@ -82,7 +82,7 @@ export const CONFIGS: readonly Config[] = ['Claude Haiku 5.5', 'Claude Sonnet 5.
   (['low', 'medium'] as const).map((effort) => ({ model: modelId(name), effort })),
 );
 
-export const configsOf = (taskClass: TaskClass): readonly Config[] =>
+export const configsOf = (taskClass: CallTaskClass): readonly Config[] =>
   taskClass === 'report' ? (['low', 'medium'] as const).map((effort) => ({ model: readPipelineSettings().model, effort })) : CONFIGS;
 
 type ClassRequest = { request: Pick<ModelCall, 'system' | 'messages' | 'format'>; output: TaskParser<unknown> };
@@ -118,7 +118,7 @@ const reportBuild = (prompt: string, input: unknown) => {
   return reportRequest(prompt, { profile, report, content }, snapshotCap(readParameters()));
 };
 
-const BUILDS: Record<TaskClass, (prompt: string, input: unknown) => Pick<ModelCall, 'system' | 'messages'>> = {
+const BUILDS: Record<CallTaskClass, (prompt: string, input: unknown) => Pick<ModelCall, 'system' | 'messages'>> = {
   hint: (prompt, input) => hintRequest(prompt, hintInputSchema.parse(input)),
   check: (prompt, input) => checkRequest(prompt, checkInputSchema.parse(input)),
   explain: (prompt, input) => explainRequest(prompt, explainInputSchema.parse(input)),
@@ -128,7 +128,7 @@ const BUILDS: Record<TaskClass, (prompt: string, input: unknown) => Pick<ModelCa
   report: reportBuild,
 };
 
-export const requestOf = (taskClass: TaskClass, prompt: string, input: unknown): ClassRequest => {
+export const requestOf = (taskClass: CallTaskClass, prompt: string, input: unknown): ClassRequest => {
   const { output, schema } = TASK_OUTPUTS[taskClass];
   return { request: { ...BUILDS[taskClass](prompt, input), format: { type: 'json_schema', schema } }, output };
 };
@@ -207,7 +207,7 @@ export type Row = Config & {
 
 type Case = { id: string; input: unknown };
 
-export type ClassPlan = { taskClass: TaskClass; prompt: string; cases: readonly Case[]; rubric: string; nativeLanguage: string };
+export type ClassPlan = { taskClass: CallTaskClass; prompt: string; cases: readonly Case[]; rubric: string; nativeLanguage: string };
 
 type Measured = { rows: Row[]; remaining: number | null };
 
@@ -267,7 +267,7 @@ const passes = (rows: readonly Row[], criteria: readonly string[]): boolean =>
   rows.every(({ outcome }) => !MODEL_FAILURES.includes(outcome.kind)) &&
   criteria.every((criterion) => mean(rows.map(({ scores }) => scores?.[criterion]?.score ?? 0)) >= PASS_MEAN);
 
-export const choose = (rows: readonly Row[], criteria: readonly string[], taskClass: TaskClass): Choice | 'incomplete' | null => {
+export const choose = (rows: readonly Row[], criteria: readonly string[], taskClass: CallTaskClass): Choice | 'incomplete' | null => {
   if (rows.some(({ outcome, scores }) => outcome.kind === 'api' || (outcome.kind === 'ok' && scores === null))) return 'incomplete';
   let best: Choice | null = null;
   for (const { model, effort } of configsOf(taskClass)) {

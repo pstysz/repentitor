@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { GoogleDoc } from '@repentitor/core/lesson/flatten';
-import type { TaskClass } from '@repentitor/core/store/platform-config';
+import type { CallTaskClass } from '@repentitor/core/store/platform-config';
 import { readUsage } from './client.ts';
 import { checkResponse, checkTaskResponse, type Outcome, type TaskOutcome } from './failure.ts';
 import type { CodeFields } from './request.ts';
@@ -37,9 +37,9 @@ export const replay = (
   return checkResponse({ message, usage: readUsage(message.usage) }, { fields, previous: null });
 };
 
-export type TaskRecording = { model: string; promptVersion: number; taskClass: TaskClass; caseId: string; message: Anthropic.Message };
+export type TaskRecording = { model: string; promptVersion: number; taskClass: CallTaskClass; caseId: string; message: Anthropic.Message };
 
-export const taskGoldenFile = (model: string, taskClass: TaskClass, caseId: string, kind: 'recording' | 'expected'): string =>
+export const taskGoldenFile = (model: string, taskClass: CallTaskClass, caseId: string, kind: 'recording' | 'expected'): string =>
   `${model}/${taskClass}-${caseId}${kind === 'expected' ? '.expected' : ''}.json`;
 
 export const replayTask = (recording: TaskRecording, { promptVersion }: { promptVersion: number }): TaskOutcome<unknown> => {

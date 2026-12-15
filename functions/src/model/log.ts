@@ -4,7 +4,7 @@ import { type LogEntry, write } from 'firebase-functions/logger';
 
 export type ModelCallLine = {
   uid: string;
-  taskClass: TaskClass | 'lesson';
+  taskClass: TaskClass;
   model: string;
   effort: 'low' | 'medium' | 'high';
   promptVersion: number;
@@ -18,7 +18,7 @@ export type ModelCallLine = {
   result: 'ok' | FailureClass;
 };
 
-export type RejectReason = 'blocked' | 'day' | 'month' | 'weekOne' | 'learnerShare' | 'burst' | 'maintenance' | 'hardStop';
+export type RejectReason = 'blocked' | 'modelFeatures' | 'day' | 'month' | 'weekOne' | 'learnerShare' | 'burst' | 'maintenance' | 'hardStop';
 
 export type ModelCallRejectedLine = { uid: string; taskClass: TaskClass; reason: RejectReason };
 

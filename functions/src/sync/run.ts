@@ -1,7 +1,14 @@
 import { type SyncTask, syncTaskSchema } from '@repentitor/core/platform/sync-task';
 import { dayKey } from '@repentitor/core/stats/flush';
 import { learnerSchema } from '@repentitor/core/store/learner';
-import { type Limits, type ModelPricesConfig, modelSettingsOf, serviceStateOf } from '@repentitor/core/store/platform-config';
+import {
+  type Limits,
+  type ModelFeatures,
+  type ModelPricesConfig,
+  modelFeaturesOf,
+  modelSettingsOf,
+  serviceStateOf,
+} from '@repentitor/core/store/platform-config';
 import type { BatchesApi } from '@repentitor/pipeline/batch';
 import type { MessagesApi, TokenUsage } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
@@ -26,7 +33,7 @@ export type SyncRunDeps = {
   timezone: (uid: string) => Promise<string | undefined>;
   isAdmin: (uid: string) => Promise<boolean>;
   readDoc: (uid: string, docId: string) => Promise<ReadDoc>;
-  guard: (options: { limits: Limits; admin: boolean }) => CostGuard;
+  guard: (options: { limits: Limits; admin: boolean; modelFeatures: ModelFeatures }) => CostGuard;
   messages: () => MessagesApi;
   batches: () => BatchesApi;
   settings: PipelineSettings;
@@ -166,7 +173,7 @@ const sync = async (leased: Leased): Promise<void> => {
   if (timeZone === undefined) throw new Error('the account has no timezone');
   const { prices, batchFactor, limits } = modelSettingsOf(leased.config);
   const admin = await deps.isAdmin(uid);
-  const guard = deps.guard({ limits, admin });
+  const guard = deps.guard({ limits, admin, modelFeatures: modelFeaturesOf(leased.config) });
   const pricesOf = pricesFrom(prices);
   const deadline = start + deps.timeoutMs - deps.marginMs;
   const messages = deps.messages();
