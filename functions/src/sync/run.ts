@@ -21,6 +21,7 @@ import { type BatchRecord, isFirstImport, planRun, type RunReport, type RunResul
 import type { ReadDoc } from '../grant/read-doc.ts';
 import { settingsFor } from '../model/call.ts';
 import { type LogWrite, logModelCall, type ModelCallLine } from '../model/log.ts';
+import type { HealthCount } from '../platform/log-error.ts';
 import { type DocRead, docRead } from './doc-read.ts';
 import type { LevelRun } from './level.ts';
 import { logRegenerationDropped, logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncSkipped, type SyncRunLine } from './log.ts';
@@ -46,6 +47,7 @@ export type SyncRunDeps = {
   newRunId: () => string;
   level: LevelRun;
   write?: LogWrite;
+  count: HealthCount;
 };
 
 type Ids = Pick<SyncTask, 'uid' | 'sourceId' | 'trigger'> & { runId: string };
@@ -108,6 +110,11 @@ const recordFailure = async ({ deps, ids, store }: Pick<Leased, 'deps' | 'ids' |
   return true;
 };
 
+const docsOf = (failure: DocFailure): { docs?: { ok?: number; failed?: number } } => {
+  if ('status' in failure) return { docs: { failed: 1 } };
+  return failure.case === 'readError' ? {} : { docs: { ok: 1 } };
+};
+
 const docFailed = async ({ deps, ids, store, lease, start }: Leased, failure: DocFailure): Promise<void> => {
   const { write } = deps;
   if (failure.case !== 'duplicateHeadings')
@@ -127,6 +134,7 @@ const docFailed = async ({ deps, ids, store, lease, start }: Leased, failure: Do
     },
     write,
   );
+  await deps.count({ ...docsOf(failure), sync: { failed: 1 } });
 };
 
 const changedIds = async (
@@ -156,7 +164,7 @@ const suggestLevel = async (
   if (!firstImport || written === 0) return;
   await deps
     .level({ uid: ids.uid, config, admin, timeoutMs: deadline - deps.now(), write: deps.write })
-    .catch((error: unknown) => logSyncError({ ...ids, error }, deps.write));
+    .catch((error: unknown) => logSyncError({ ...ids, error }, deps));
 };
 
 const sync = async (leased: Leased): Promise<void> => {
@@ -243,7 +251,7 @@ const sync = async (leased: Leased): Promise<void> => {
     outcome,
     ...droppedCount(dropped),
   });
-  if (!result.ok && 'error' in result) logSyncError({ ...ids, error: result.error }, write);
+  if (!result.ok && 'error' in result) await logSyncError({ ...ids, error: result.error }, deps);
   if (finished === false) return;
   logDropped(leased, dropped);
   const counts = countsOf(report, finished.taken);
@@ -260,7 +268,13 @@ const sync = async (leased: Leased): Promise<void> => {
     },
     write,
   );
+  await deps.count({ docs: { ok: 1 }, sync: { [finished.result]: 1 } });
   await suggestLevel(leased, { firstImport: report.firstImport, written: counts.written, admin, deadline });
+};
+
+const thrown = async ({ deps, ids, store }: Pick<Leased, 'deps' | 'ids'> & { store: Store | undefined }, error: unknown): Promise<void> => {
+  if (store !== undefined && (await recordFailure({ deps, ids, store }, 'error').catch(() => false))) await deps.count({ sync: { failed: 1 } });
+  await logSyncError({ ...ids, error }, deps);
 };
 
 export const createSyncRun =
@@ -270,7 +284,7 @@ export const createSyncRun =
     const start = deps.now();
     const parsed = syncTaskSchema.safeParse(data);
     if (!parsed.success) {
-      logSyncError({ error: parsed.error }, write);
+      await logSyncError({ error: parsed.error }, deps);
       return;
     }
     const { uid, sourceId, trigger } = parsed.data;
@@ -289,7 +303,6 @@ export const createSyncRun =
       leased = store;
       await sync({ deps, ids, store, lease, learner, config, start });
     } catch (error) {
-      if (leased !== undefined) await recordFailure({ deps, ids, store: leased }, 'error').catch(() => false);
-      logSyncError({ ...ids, error }, write);
+      await thrown({ deps, ids, store: leased }, error);
     }
   };

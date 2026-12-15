@@ -5,6 +5,7 @@ import { createSdk } from '@repentitor/pipeline/client';
 import { parameterCell, parsePipelineSettings } from '@repentitor/pipeline/models';
 import { loadPrompt } from '@repentitor/pipeline/request';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { write as logWrite } from 'firebase-functions/logger';
 import { projectID } from 'firebase-functions/params';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import parameters from '../../../docs/parameters.md?raw';
@@ -15,6 +16,7 @@ import { createOAuth, OAUTH_CLIENT, parseOAuthClient } from '../grant/oauth.ts';
 import { type DocsApi, docsFor, readDoc } from '../grant/read-doc.ts';
 import { ALLOWLIST, MODEL_KEY } from '../model/call.ts';
 import { firestoreGuard } from '../model/guard.ts';
+import { healthCount } from '../platform/log-error.ts';
 import { isAdmin } from '../reports/trigger.ts';
 import { DOC_SYNC_ACCOUNT } from '../service-accounts.ts';
 import { createLevelRun } from './level.ts';
@@ -61,6 +63,7 @@ export const syncDeps = (db: Firestore, clients: Clients): SyncRunDeps => ({
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   newRunId: randomUUID,
   level: createLevelRun({ db, messages: () => clients.sdk().messages, allowlist: ALLOWLIST }),
+  count: healthCount({ db, now: Date.now, write: logWrite }),
 });
 
 let handler: ((data: unknown) => Promise<void>) | undefined;

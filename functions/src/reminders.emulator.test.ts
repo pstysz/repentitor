@@ -1,5 +1,12 @@
 import { nextReminderAt } from '@repentitor/core/reminders/next';
-import { accountPath, learnerPath, platformConfigPath, statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
+import {
+  accountPath,
+  learnerPath,
+  platformConfigPath,
+  platformHealthHoursPath,
+  statsMonthPath,
+  statsSummaryPath,
+} from '@repentitor/core/store/paths';
 import { SCHEMA_VERSION } from '@repentitor/core/store/version';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, Transaction } from 'firebase-admin/firestore';
@@ -62,6 +69,8 @@ const rejecting =
 const runWith = ({ send = vi.fn<Send>(delivered), now = T, log = vi.fn() }: { send?: Send; now?: number; log?: () => void } = {}) =>
   createReminders({ db, send, now: () => now, log })();
 
+const hours = async () => (await db.collection(platformHealthHoursPath()).get()).docs.map((doc) => ({ id: doc.id, data: doc.data() }));
+
 const daysOf = (from: number, to: number): Record<string, { n: number }> =>
   Object.fromEntries(Array.from({ length: to - from + 1 }, (_, index) => [String(from + index).padStart(2, '0'), { n: 1 }]));
 
@@ -74,6 +83,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await Promise.all(['accounts', 'learners'].map((name) => db.recursiveDelete(db.collection(name))));
   await db.doc(platformConfigPath()).delete();
+  await db.recursiveDelete(db.collection(platformHealthHoursPath()));
 });
 
 afterAll(async () => {
@@ -88,6 +98,21 @@ describe('Study reminder job: a daily push', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith(['fid-due'], { title: 'Time to study', body: 'No cards due.' });
     expect((await accountOf('due'))?.reminders.nextAt).toBe(nextOf(remindersOf()));
     expect(counts).toStrictEqual({ sent: 1, skipped: 0, failed: 0 });
+  });
+
+  test('a sending run raises fcm.sent and fcm.failed on the hour document', async () => {
+    await seed('sent');
+    await seed('failed');
+    const send: Send = async (fids) => ({ responses: fids.map(() => ({ success: fids[0] === 'fid-sent' })) });
+    await runWith({ send });
+    expect(await hours()).toStrictEqual([{ id: '2026-12-09T17', data: { fcm: { sent: 1, failed: 1 } } }]);
+  });
+
+  test('a run with nothing to send writes no hour document', async () => {
+    await runWith();
+    await seed('quiet', { pushTokens: [] });
+    await runWith();
+    expect(await hours()).toStrictEqual([]);
   });
 
   test.each([

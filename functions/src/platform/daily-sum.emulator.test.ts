@@ -2,6 +2,8 @@ import {
   learnerPath,
   platformConfigPath,
   platformDayPath,
+  platformHealthHourPath,
+  platformHealthHoursPath,
   platformHealthPath,
   platformUsagePath,
   sourcePath,
@@ -70,6 +72,7 @@ const clear = async () => {
     db.recursiveDelete(db.doc(platformUsagePath())),
     db.recursiveDelete(db.doc('platform/stats')),
     db.recursiveDelete(db.doc(platformHealthPath())),
+    db.recursiveDelete(db.collection(platformHealthHoursPath())),
     db.doc(platformConfigPath()).delete(),
   ]);
 };
@@ -278,6 +281,50 @@ describe('the daily sum', () => {
     await run();
     expect(log).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 1, learners: 2, invalid: 0 });
+  });
+});
+
+describe('the health counter retention', () => {
+  const HOURS = ['2026-11-09T23', '2026-11-10T11', '2026-11-10T12', '2026-12-09T10'];
+
+  const seedHours = () => Promise.all(HOURS.map((hour) => db.doc(platformHealthHourPath(hour)).set({ fcm: { sent: 1 } })));
+
+  const hourIds = async () => (await db.collection(platformHealthHoursPath()).get()).docs.map((doc) => doc.id).sort();
+
+  test('an hour older than the retention is deleted and a newer one stays', async () => {
+    await db.doc(platformConfigPath()).set({ limits: { healthRetentionDays: 30 } });
+    await seedHours();
+    await run();
+    expect(await hourIds()).toStrictEqual(['2026-11-10T12', '2026-12-09T10']);
+  });
+
+  test('without the limit nothing is deleted', async () => {
+    await seedHours();
+    await run();
+    expect(await hourIds()).toStrictEqual(HOURS);
+  });
+
+  test('hardStop deletes nothing', async () => {
+    await db.doc(platformConfigPath()).set({ serviceState: 'hardStop', limits: { healthRetentionDays: 30 } });
+    await seedHours();
+    await run();
+    expect(await hourIds()).toStrictEqual(HOURS);
+  });
+
+  test('a rejected deletion still writes the day documents and the log line', async () => {
+    await db.doc(platformConfigPath()).set({ limits: { healthRetentionDays: 30 } });
+    await seedHours();
+    const spy = vi.spyOn(db, 'bulkWriter').mockImplementation(() => {
+      throw new Error('prune refused');
+    });
+    try {
+      await run();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await hourIds()).toStrictEqual(HOURS);
+    for (const day of WINDOW) expect((await db.doc(platformDayPath(day)).get()).exists).toBe(true);
+    expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 0, learners: 0, invalid: 0 });
   });
 });
 

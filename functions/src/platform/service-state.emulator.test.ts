@@ -1,4 +1,4 @@
-import { platformConfigPath } from '@repentitor/core/store/paths';
+import { platformConfigPath, platformHealthHoursPath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import type { LogEntry } from 'firebase-functions/logger';
@@ -13,6 +13,7 @@ let db: Firestore;
 
 const asAdmin = (data: unknown): AdminRequest => ({ auth: { uid: ADMIN_UID, token: { admin: true } }, data });
 const configOf = async () => (await db.doc(platformConfigPath()).get()).data();
+const hours = async () => (await db.collection(platformHealthHoursPath()).get()).docs.map((doc) => doc.data());
 const entries = async (): Promise<Record<string, unknown>[]> => (await db.collection('auditLog').get()).docs.map((doc) => doc.data());
 const setConfig = (serviceState: string): Promise<unknown> => db.doc(platformConfigPath()).set({ serviceState, switches: { registration: 'open' } });
 
@@ -38,11 +39,13 @@ beforeAll(() => {
 
 beforeEach(async () => {
   await db.recursiveDelete(db.collection('auditLog'));
+  await db.recursiveDelete(db.collection(platformHealthHoursPath()));
   await db.doc(platformConfigPath()).delete();
 });
 
 afterAll(async () => {
   await db.recursiveDelete(db.collection('auditLog'));
+  await db.recursiveDelete(db.collection(platformHealthHoursPath()));
   await db.doc(platformConfigPath()).delete();
   await deleteApp(app);
 });
@@ -115,6 +118,7 @@ describe('setServiceState', () => {
     const written = await entries();
     expect(written).toHaveLength(1);
     expect(written[0]).toMatchObject({ details: { state: to, from }, result: 'ok' });
+    expect(await hours()).toStrictEqual([]);
   });
 
   test.each([
@@ -129,6 +133,7 @@ describe('setServiceState', () => {
     expect(written).toHaveLength(1);
     expect(written[0]).toMatchObject({ details: { state: to, from }, result: { failed: 'unavailable' } });
     expect(lines).toStrictEqual([{ severity: 'ERROR', message: 'serviceStateSchedulerFailed', state: to, failed: 2 }]);
+    expect(await hours()).toStrictEqual([{ errors: { setServiceState: 1 } }]);
   });
 
   test('a state that changes during the pause is followed by a resume', async () => {
@@ -157,6 +162,7 @@ describe('setServiceState', () => {
     const handler = createAdminHandler(createSetServiceStateAction({ scheduler: { pause, resume }, write: (entry) => lines.push(entry) }), { db });
     await expect(handler(asAdmin({ state: 'hardStop' }))).rejects.toMatchObject({ code: 'unavailable', message: 'SCHEDULER_FAILED' });
     expect(lines).toStrictEqual([{ severity: 'ERROR', message: 'serviceStateSchedulerFailed', state: 'hardStop', failed: 1 }]);
+    expect(await hours()).toStrictEqual([{ errors: { setServiceState: 1 } }]);
     expect((await entries())[0]).toMatchObject({ result: { failed: 'unavailable' } });
   });
 
@@ -167,6 +173,7 @@ describe('setServiceState', () => {
     expect(lines).toStrictEqual([
       { severity: 'ERROR', message: 'serviceStateSchedulerFailed', state: 'hardStop', failed: SCHEDULED_FUNCTIONS.length },
     ]);
+    expect(await hours()).toStrictEqual([{ errors: { setServiceState: 1 } }]);
     expect((await entries())[0]).toMatchObject({ result: { failed: 'unavailable' } });
   });
 

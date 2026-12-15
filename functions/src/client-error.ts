@@ -4,6 +4,7 @@ import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { getFirestore } from 'firebase-admin/firestore';
 import { write } from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { type HealthCount, healthCount, logError } from './platform/log-error.ts';
 import { RUNTIME_ACCOUNT } from './service-accounts.ts';
 
 const RATE_LIMIT = 20;
@@ -15,9 +16,11 @@ type ServiceState = ReturnType<typeof serviceStateOf>;
 export const createClientErrorSink = ({
   readConfig,
   now,
+  count,
 }: {
   readConfig: () => Promise<unknown>;
   now: () => number;
+  count: HealthCount;
 }): ((uid: string | undefined, data: unknown) => Promise<void>) => {
   const windows = new Map<string, { start: number; count: number }>();
   let cached: { state: ServiceState; at: number } | undefined;
@@ -50,8 +53,7 @@ export const createClientErrorSink = ({
     if ((await serviceState()) === 'hardStop') throw new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
     if (!admits(uid)) return;
     const { name, frames, route, version } = parsed.data;
-    write({
-      severity: 'ERROR',
+    await logError({ write, count }, 'clientError', {
       message: [`${name}: [message removed]`, ...frames].join('\n'),
       '@type': 'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent',
       serviceContext: { service: 'app', version },
@@ -63,6 +65,7 @@ export const createClientErrorSink = ({
 const sink = createClientErrorSink({
   readConfig: async () => (await getFirestore().doc(platformConfigPath()).get()).data(),
   now: Date.now,
+  count: (counters) => healthCount({ db: getFirestore(), now: Date.now, write })(counters),
 });
 
 export const clientError = onCall(

@@ -39,7 +39,9 @@ test('the event names live in one constant', () => {
 });
 
 type EventKey = keyof typeof SYNC_EVENTS;
-type Row = { severity: 'INFO' | 'WARNING' | 'ERROR'; fields: string[]; write: (out: LogWrite) => void };
+type Row = { severity: 'INFO' | 'WARNING' | 'ERROR'; fields: string[]; write: (out: LogWrite) => void | Promise<void> };
+
+const errorDeps = (write: LogWrite, count = vi.fn().mockResolvedValue(undefined)) => ({ write, count });
 
 const leak = { title: 'My private Doc' };
 const LEAK_TEXT = 'My private Doc';
@@ -83,7 +85,7 @@ const rows: Record<EventKey, Row> = {
   error: {
     severity: 'ERROR',
     fields: ['uid', 'sourceId', 'runId', 'trigger', 'errorName'],
-    write: (out) => logSyncError({ ...ids, runId: 'run-1', error: new Error(LEAK_TEXT), ...leak }, out),
+    write: (out) => logSyncError({ ...ids, runId: 'run-1', error: new Error(LEAK_TEXT), ...leak }, errorDeps(out)),
   },
   modelCall: {
     severity: 'INFO',
@@ -131,10 +133,10 @@ test('the field table has one row per event', () => {
   expect(eventKeys.toSorted()).toEqual(Object.keys(SYNC_EVENTS).toSorted());
 });
 
-test.each(eventKeys)('the %s line holds only the fields of its row', (key) => {
+test.each(eventKeys)('the %s line holds only the fields of its row', async (key) => {
   const write = vi.fn();
   const row = rows[key];
-  row.write(write);
+  await row.write(write);
   expect(write).toHaveBeenCalledOnce();
   const entry = write.mock.calls[0]?.[0];
   const allowed = new Set([...ENVELOPE, ...row.fields]);
@@ -247,11 +249,11 @@ test('a syncDocFailed line without a status holds none', () => {
   expect(Object.keys(write.mock.calls[0]?.[0])).not.toContain('status');
 });
 
-test('a syncError line holds the name and the frames and no message', () => {
+test('a syncError line holds the name and the frames and no message', async () => {
   const write = vi.fn();
   const error = new TypeError('Anna wrote\nsecret text');
   error.stack = `TypeError: Anna wrote\nsecret text\n    at run (/srv/run.ts:10:5)\n    at task (/srv/source.ts:4:1)`;
-  logSyncError({ ...ids, runId: 'run-1', error }, write);
+  await logSyncError({ ...ids, runId: 'run-1', error }, errorDeps(write));
   const entry = write.mock.calls[0]?.[0];
   expect(entry).toEqual({
     severity: 'ERROR',
@@ -265,31 +267,40 @@ test('a syncError line holds the name and the frames and no message', () => {
   expect(JSON.stringify(entry)).not.toContain('secret text');
 });
 
-test('a syncError line drops a message line that looks like a stack frame', () => {
+test('a syncError line drops a message line that looks like a stack frame', async () => {
   const write = vi.fn();
   const error = new Error('Anna wrote\n    at leak (secret text)');
   error.stack = `Error: Anna wrote\n    at leak (secret text)\n    at run (/srv/run.ts:10:5)`;
-  logSyncError({ error }, write);
+  await logSyncError({ error }, errorDeps(write));
   const entry = write.mock.calls[0]?.[0];
   expect(entry.stack_trace).toBe('Error: [message removed]\n    at run (/srv/run.ts:10:5)');
   expect(JSON.stringify(entry)).not.toContain('secret text');
 });
 
-test('a syncError line for a thrown value that is no error holds a fixed name', () => {
+test('a syncError line for a thrown value that is no error holds a fixed name', async () => {
   const write = vi.fn();
-  logSyncError({ error: 'Anna wrote this' }, write);
+  await logSyncError({ error: 'Anna wrote this' }, errorDeps(write));
   const entry = write.mock.calls[0]?.[0];
   expect(entry.stack_trace).toBe('Error: [message removed]');
   expect(entry.errorName).toBe('Error');
   expect(JSON.stringify(entry)).not.toContain('Anna');
 });
 
-test('a syncError line before the payload parsed holds no ids', () => {
+test('a syncError line before the payload parsed holds no ids', async () => {
   const write = vi.fn();
-  logSyncError({ error: new Error('x') }, write);
+  await logSyncError({ error: new Error('x') }, errorDeps(write));
   const keys = Object.keys(write.mock.calls[0]?.[0]);
   expect(keys).not.toContain('uid');
   expect(keys).not.toContain('sourceId');
   expect(keys).not.toContain('runId');
   expect(keys).not.toContain('trigger');
+});
+
+test('a syncError line counts one error of syncSource after the line', async () => {
+  const order: string[] = [];
+  const write = vi.fn(() => void order.push('write'));
+  const count = vi.fn(async () => void order.push('count'));
+  await logSyncError({ ...ids, error: new Error('x') }, { write, count });
+  expect(order).toEqual(['write', 'count']);
+  expect(count).toHaveBeenCalledExactlyOnceWith({ errors: { syncSource: 1 } });
 });

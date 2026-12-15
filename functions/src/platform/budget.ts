@@ -8,6 +8,7 @@ import { write as logWrite } from 'firebase-functions/logger';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import type { LogWrite } from '../model/log.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
+import { healthCount, logError } from './log-error.ts';
 import { applySchedulerStep, type CloudScheduler, lazyScheduler, SCHEDULED_FUNCTIONS, SchedulerFailure } from './service-state.ts';
 
 type ServiceState = (typeof SERVICE_STATES)[number];
@@ -69,13 +70,13 @@ const readMessage = (read: () => unknown): unknown => {
 type BudgetDeps = { db: Firestore; scheduler: CloudScheduler; now: () => number; write: LogWrite };
 
 export const createBudgetHandler = ({ db, scheduler, now, write }: BudgetDeps): ((read: () => unknown) => Promise<void>) => {
+  const errors = { write, count: healthCount({ db, now, write }) };
   const pause = async (configRef: DocumentReference, entry: DocumentReference): Promise<void> => {
     try {
       await applySchedulerStep(scheduler, configRef, 'pause');
     } catch (error) {
       const failure = error instanceof SchedulerFailure ? error : undefined;
-      write({
-        severity: 'ERROR',
+      await logError(errors, 'budgetHandler', {
         message: 'budgetSchedulerFailed',
         state: 'hardStop',
         failed: failure?.failed ?? SCHEDULED_FUNCTIONS.length,
@@ -90,7 +91,7 @@ export const createBudgetHandler = ({ db, scheduler, now, write }: BudgetDeps): 
   return async (read) => {
     const parsed = parseBudgetMessage(readMessage(read));
     if (!parsed.ok) {
-      write({ severity: 'ERROR', message: 'budgetMessageInvalid', paths: parsed.paths });
+      await logError(errors, 'budgetHandler', { message: 'budgetMessageInvalid', paths: parsed.paths });
       return;
     }
     const configRef = db.doc(platformConfigPath());
@@ -117,7 +118,7 @@ export const createBudgetHandler = ({ db, scheduler, now, write }: BudgetDeps): 
     });
     const state = decision.kind === 'raise' ? decision.to : decision.state;
     write({ severity: 'INFO', message: 'budgetMessage', ratio: ratioOf(parsed.message), state });
-    if (decision.kind === 'noThresholds') write({ severity: 'ERROR', message: 'budgetThresholdsMissing' });
+    if (decision.kind === 'noThresholds') await logError(errors, 'budgetHandler', { message: 'budgetThresholdsMissing' });
     if (entry !== undefined && state === 'hardStop') await pause(configRef, entry);
   };
 };

@@ -1,6 +1,7 @@
 import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import { write } from 'firebase-functions/logger';
 import { type LogWrite, MODEL_EVENTS } from '../model/log.ts';
+import { type HealthCount, logError } from '../platform/log-error.ts';
 import type { DocCase } from './doc-read.ts';
 
 export const SYNC_EVENTS = {
@@ -95,10 +96,12 @@ const framesOf = (error: unknown): string[] => {
   return frames.split('\n').filter((line) => /^\s+at /.test(line));
 };
 
-export const logSyncError = ({ uid, sourceId, runId, trigger, error }: SyncErrorLine, out: LogWrite = write): void => {
+export const logSyncError = (
+  { uid, sourceId, runId, trigger, error }: SyncErrorLine,
+  { write: out = write, count }: { write?: LogWrite; count: HealthCount },
+): Promise<void> => {
   const name = nameOf(error);
-  out({
-    severity: 'ERROR',
+  return logError({ write: out, count }, 'syncSource', {
     message: SYNC_EVENTS.error,
     '@type': REPORTED_ERROR,
     stack_trace: [`${name}: [message removed]`, ...framesOf(error)].join('\n'),

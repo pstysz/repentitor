@@ -9,6 +9,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { type AdminActionDefinition, adminAction } from '../admin/action.ts';
 import { adcAccessToken } from '../grant/kms.ts';
 import type { LogWrite } from '../model/log.ts';
+import { healthCount, logError } from './log-error.ts';
 
 export const SCHEDULED_FUNCTIONS = ['syncSchedule', 'reminders', 'dailySum', 'reportRetry'] as const;
 
@@ -117,8 +118,7 @@ export const createSetServiceStateAction = ({
     try {
       await applySchedulerStep(scheduler, ref, planned.step);
     } catch (error) {
-      write({
-        severity: 'ERROR',
+      await logError({ write, count: healthCount({ db, now: Date.now, write }) }, 'setServiceState', {
         message: 'serviceStateSchedulerFailed',
         state,
         failed: error instanceof SchedulerFailure ? error.failed : SCHEDULED_FUNCTIONS.length,
