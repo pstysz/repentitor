@@ -293,3 +293,21 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
   - The week-one cap and the per-learner month limit now bind on interactive calls alone. That is their purpose. No limit value changes.
   - The registration close stays the 32 USD spend threshold. Only the derived counts change. The design capacity is about 64 typical learners (40 / 0.622). Registration closes at about 51 typical learners (32 / 0.622).
   - In the sign-up month about 2.67 USD remains after the first import and the interactive calls (4 - 1.23 - 0.10).
+- 2026-12-15: The spend cap evaluation of [Open until the Platform stage spec](#open-until-the-platform-stage-spec) ran on the scratch project, per [Spend cap evaluation](../specs/platform.md#spend-cap-evaluation). The billing account currency is PLN. The decision stays. Use of the cap in production needs a superseding ADR.
+  - Creation: the Cloud Billing Budget API v1 creates a budget with a spend cap. The console and `gcloud billing budgets create` were not used. The `gcloud` command has no spend cap flag and v1beta1 has no `spendCap` field. The Budget API had to be enabled on the project first.
+  - The measured budget: one project, one service (Cloud Run functions), calendar month, credits excluded, thresholds 0.5, 0.8 and 1.0, amount 4 PLN (about 1 USD) and `spendCap.inputState` `CONFIGURED`. The response returned `spendCap.outputState` `CONFIGURED`.
+  - An amount in USD on a PLN account was refused with `INVALID_ARGUMENT`. The amount must use the account currency.
+  - The function `clientError` in `europe-west4` answered HTTP 400 to an empty request in 0.2 s. So it was alive while the cap was `CONFIGURED`.
+  - Documented limits, read on 2026-12-15 in the [spend cap guide](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps) and the [Budget API spend cap page](https://docs.cloud.google.com/billing/docs/how-to/budget-api-spend-cap):
+    - Eligible services are Gemini API, Gemini Enterprise Agent Platform, Cloud Run and Cloud Run functions.
+    - A budget covers one project and one service.
+    - The cap enforces when the gross estimated cost exceeds 100% of the target.
+    - Usage of the named service is paused for the rest of the budget period.
+    - Persistent resources such as compute and storage are not paused.
+    - The roles are Billing Account Administrator, or Billing Account Costs Manager plus Editor on the project.
+    - The pages do not state the launch stage. This ADR keeps Preview.
+  - Pub/Sub, Firestore and Scheduler: the documented scope of a spend cap budget is one service. So the pages do not document them as paused by a cap on Cloud Run functions. The pause scope is unproven, because the cap never enforced.
+  - Lift: an API `PATCH` of `spendCap.inputState` to `AWAITING_NEXT_PERIOD` on a cap in `CONFIGURED` was refused with `FAILED_PRECONDITION`. Only an enforced cap can be lifted. The lift steps and the time until functions answer again are unproven.
+  - Documented lift behavior: services can take up to one hour to return to normal. A lifted cap does not trigger again in the period unless the amount is raised and `inputState` is set to `CONFIGURED`. While a cap is enforced, other updates of the budget fail.
+  - Unproven: the enforcement, the pause scope and the lift time. Each needs a real overrun of 1 USD. The issue of this evaluation excludes real spend.
+  - Consequence: the cap is a candidate backstop only for Cloud Run functions. Creating it needs no console. Its enforcement stays unproven. The hard stop B of this ADR does not depend on it.

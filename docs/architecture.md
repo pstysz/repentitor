@@ -414,7 +414,7 @@ Sources: https://firebase.google.com/docs/hosting/manage-hosting-resources (Host
 | Item | Kind | Home | Resolved by |
 |---|---|---|---|
 | Auth triggers and `onUserDeleted` | Preview release | [ADR 0011](adr/0011-privacy-and-data-rights.md#context) | none yet |
-| Google Cloud spend cap enforcement | Preview release | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
+| Google Cloud spend cap enforcement. Answered: a candidate backstop for Cloud Run functions only. A budget with a cap is created through the API and needs no console. Enforcement, pause scope and lift stay unproven, because they need a real overrun | Preview release | [ADR 0008](adr/0008-claude-api-cost-guards.md#amendments) | Answered by the 2026-12-15 amendment. Use in production needs a superseding ADR |
 | The cost accounting items open for the Platform stage spec | open question | [ADR 0008](adr/0008-claude-api-cost-guards.md#open-until-the-platform-stage-spec) | [Stage 9](roadmap.md#stage-9-platform) |
 | Offline UX follow-ups | risk | [ADR 0004](adr/0004-react-vite-pwa.md#consequences) | [Stage 4](roadmap.md#stage-4-app-mvp) |
 | Hosting egress has no guard | risk | [Threats](#threats) | none yet |
