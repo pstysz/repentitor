@@ -197,6 +197,7 @@ The window of [Rollback](../migration.md#rollback) ends one day after the import
 - The one-time tools: the `--doc` and `--doc-meta` flags of the import with their code, and `tools/cutover/`.
 
 - The mapping, the import and the verify mode stay for the [Forward fix](../migration.md#forward-fix).
+- The same PR first adds the pipeline test of [Tests](#tests) to `packages/pipeline/src/run.test.ts`. Then it removes the seed code and its tests. The link day can fall weeks later.
 
 ## Handoffs
 
@@ -213,6 +214,7 @@ The window of [Rollback](../migration.md#rollback) ends one day after the import
 ## Tests
 
 - A unit test seeds a state from the synthetic `documents.get` fixture in `seed/`. `planRun` on the same fixture and that state sends no section.
+- A unit test in `packages/pipeline/src/run.test.ts` builds a state of `{hash}` per section of the same fixture with `flattenDoc`, `splitSections` and `hashSection`, and no seed code. `planRun` on the fixture and that state sends no section. It outlives [Reference removal](#reference-removal) and guards step 6.
 - A unit test fails the condition for a `modifiedTime` less than 1 hour before `lastSyncAt`, and for `lastResult` `error`.
 - An emulator test refuses a source with a Doc link and an existing `docLinks` entry. A second run on an unlinked source keeps its states.
 - An emulator test of the verify mode reports a changed section hash.
