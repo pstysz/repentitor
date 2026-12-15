@@ -132,7 +132,7 @@
   "admin.controls.registration.toClosed.busy": "Zamykanie rejestracji…",
   "admin.controls.registration.toClosed.done": "Rejestracja jest zamknięta.",
   "admin.controls.modelFeatures.label": "Funkcje Claude'a",
-  "admin.controls.modelFeatures.on": "Funkcje Claude'a są włączone dla uczących się.",
+  "admin.controls.modelFeatures.on": "Funkcje Claude'a są włączone. Prace serwisowe i twarde wyłączenie nadal je wstrzymują.",
   "admin.controls.modelFeatures.off": "Funkcje Claude'a są wyłączone. Uczący się widzą je jako wstrzymane, a synchronizacja lekcji i poprawki raportów czekają.",
   "admin.controls.modelFeatures.toOff.title": "Wyłączyć funkcje Claude'a?",
   "admin.controls.modelFeatures.toOff.subject": "Włączone → Wyłączone",

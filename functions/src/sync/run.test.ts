@@ -310,6 +310,16 @@ describe('Doc read', () => {
     expect(h.lines('syncDocFailed')).toStrictEqual([{ severity: 'WARNING', message: 'syncDocFailed', ...IDS, case: 'readError' }]);
   });
 
+  test('a failed Doc read with a lesson model outside the allowlist records the Doc failure', async () => {
+    const lesson = { model: 'claude-opus-5-5', effort: 'low', maxTokens: 2048 };
+    const config = { ...CONFIG, taskClasses: { ...CONFIG.taskClasses, lesson } };
+    const h = await harness({ config, read: { status: 403 } });
+    await h.run(TASK);
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError');
+    expect(h.lines('syncDocFailed')).toHaveLength(1);
+    expect(h.lines('syncError')).toStrictEqual([]);
+  });
+
   test('a lost lease at the failure write writes no syncRun line and no syncPaused line', async () => {
     const h = await harness({ read: { status: 404 }, failed: false });
     await h.run(TASK);

@@ -132,7 +132,7 @@
   "admin.controls.registration.toClosed.busy": "Closing registration…",
   "admin.controls.registration.toClosed.done": "Registration is closed.",
   "admin.controls.modelFeatures.label": "Claude features",
-  "admin.controls.modelFeatures.on": "Claude features are on for learners.",
+  "admin.controls.modelFeatures.on": "Claude features are on. Maintenance and Hard stop still pause them.",
   "admin.controls.modelFeatures.off": "Claude features are off. Learners see them paused, and the lesson sync and report patches wait.",
   "admin.controls.modelFeatures.toOff.title": "Turn off Claude features?",
   "admin.controls.modelFeatures.toOff.subject": "On → Off",

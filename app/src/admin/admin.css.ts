@@ -181,7 +181,7 @@ export const modelFact = style({ display: 'flex', columnGap: vars.space['space-2
 
 export const modelFactLabel = style({
   '@media': {
-    [wide]: { display: 'none' },
+    [wide]: { position: 'absolute', width: '1px', height: '1px', margin: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' },
   },
 });
 

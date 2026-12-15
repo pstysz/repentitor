@@ -163,11 +163,11 @@ const sync = async (leased: Leased): Promise<void> => {
   const { deps, ids, store, lease, start } = leased;
   const { uid } = ids;
   const { prompt, write } = deps;
-  const settings = { ...deps.settings, model: settingsFor(leased.config, 'lesson', deps.settings.allowlist).model };
   const others = await store.otherSources();
   if (lease.docId === undefined) return docFailed(leased, { case: 'readError' });
   const read = docRead(await deps.readDoc(uid, lease.docId));
   if (!read.ok) return docFailed(leased, read.failure);
+  const settings = { ...deps.settings, model: settingsFor(leased.config, 'lesson', deps.settings.allowlist).model };
   const state: SourceState = { ...lease.state, sections: prepareState(lease.state.sections, others, read.ids) };
   const stored = await store.storedLessons(await changedIds(read.doc, state, settings, ids.trigger));
   const profile = toProfile(learnerSchema.parse(leased.learner));

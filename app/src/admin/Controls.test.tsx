@@ -356,7 +356,7 @@ function featuresPortOf(first: ModelFeatures): AdminPort {
 test('model features on show the switch on and name the state', async () => {
   await open(portOf(status('open')));
   expect((await featuresSwitch()).getAttribute('aria-checked')).toBe('true');
-  expect(screen.getByText('Claude features are on for learners.')).toBeDefined();
+  expect(screen.getByText('Claude features are on. Maintenance and Hard stop still pause them.')).toBeDefined();
 });
 
 test('model features off show the switch off and name the state', async () => {
