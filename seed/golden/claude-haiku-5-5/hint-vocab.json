@@ -1,17 +1,22 @@
 {
   "model": "claude-haiku-5-5",
-  "promptVersion": 1,
+  "promptVersion": 2,
   "taskClass": "hint",
   "caseId": "vocab",
   "message": {
     "model": "claude-haiku-5-5",
-    "id": "msg_011Chn4sxZuEieSG1FubYiEW",
+    "id": "msg_011Ci3MzbV7qUhAfe3jBypjL",
     "type": "message",
     "role": "assistant",
     "content": [
       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "CAQS6woKEAgUGAI4AUIIdGhpbmtpbmcSDEOxhyhWrnTmGlq7ahoMo6bMp0LxwQyimFd1IjBD3IAAyII4IsONOV6rNuE0cPLKwPZia8W/36GuhiLHkg3w8rLh0cuUhw+iTn5OnOsqiApB6RxIIYktWXs9SJRd/Q9FLS2oa6bHdZqZpnDGdnZtJeO7XsuxXRzeumPdT9Dn/+obolgw5a3GpBBxM8dsR8q6rMn6Ekzowynfv0RvC2kCTsCBfiepQKjJN0eYXL//kNdXJImxSlRa9EEDKQkCrkcQXpY4udCauWZhgHuGZxNO5FfHa27REtl+5EkJR55iLTsutoKMY3jQoD6pCRgDOWoTFxDQtvqXCOigUHs74v5Od9cv23l92Ep4Bo2Z9yHt8lfTnQ8/Gk/bVSR+GvZi52+UWYKtt5LKti6JW6utJt8WTttu4+cHvqaVNg/Nbidd5Uvb7q3mZXcPTRIfg7O4dwR8XWYjPb5OLtUo2o/twvAXjtYdIzGLHyJ/9BJVzsPV31TxAurSxRfRVwNlEnE6ECW1ZMlZTfrrEqT4dnxlY58/66YKvq9ctXSHulUlk536aOg5pgTAVnmZpojJ5Gs3UBlxRzj9V9FB6tImHV4ECa/QJtyV2Vkz3iDHJWKFnc2uzzOv5QEq0LfpjFVau1l5ixZDf5W1x2NTI4sRP03WA/0xQha6pdgTZbjr3iAs2prv50ngd2LJaB4aE62F40+l6O0E3cYr2urvUSVByDXKJV1uVwIjJRXWsLL0T8xJHFMKM+0tukyYVr6VxVtDsWKYhC3eK30Nca0usi+QBxXTprBIIn9dT29Z6VL709riBAJQpZJw0R74rdIre1ytEgKN3o+AhKrpTJxUgpE4KVFThXfEeRgg78g1eEJWXDPw8dpTYbzCPKfkrmUQAVa7V++kSGZPbtlgGn8n8iN+PT5fSJHh+qIcQkqqewhIazxUnOZ3Pqc2VALnyp1PvtZ8mlN3n7WYrbJ96/XtTEvQ0nU7evluCzi1Nz7e0G1BFBhOm0K0cafkq27DdEdcYElIKv1y6fLeHwQrtswn6beq9vnPVZ3n1qKg6qFEAhuplNGwAUOJ4idUecNOT2QP8aOXUGiABugPA56v3lcNnWTg6pToL0BmM+jf+eKi46RwxGX6UGT+MWSVMsygtJ5tStdVnqNieEDmv170D/Kr807pxA+1teSXJNcCXzzi1Dv/l3fHrWAab+dTkMbCQPXHFlfTRK7Q2ACr0Uf0cfjdpTSPK7glYuIQUyIyzdl8jiv9bTCFzfbiqRL+j40E7cFqo8y82GdPv6OwB3vj+hweZmD5ycFd1fUhAHnRTeOe0qEg4GToDpbKokmIWlBbBqhBVFe40wY3AQtHfeuJ5/6OzKZYEHDm/vvAHnEOoRf7VF1Z5/whyLIDB7CyKaHrwzmvJhvvXb+mipR5KDpbc9IZtk0VxOT3Grf23U7ksYekxFTKj+o3BmtkQ8OqlxELHVdjHC8uIRsiynbS49mgdyKwMZ39ojA1UBZqJEgALGKUg3+7tsNGk681KCmTrnbfSc+bwskad+1l4rffN6cjFzjQoF47jsdWy4RgQapMxik9RTD6ZLbWF3Ow4dxHsY2BubZeigEkOALuEXEu95y+bWXwAcDLzP5BHAGwkjjUULbhv/Vi1dj1erjJgCvi1ObIuTsCrGjOCbHzNwUjKqyRt8uomfPjqfldzSqfiNFfkAVtIVihR1IhustiWo3tcEyjqlNuDzWH81RcS7A4aGi2Yzr/H8sGC4w7BuHXPYlkJib+q2/QxjhI2C2QiicdCV0S6MYoFPz3I6TCuEyiPizVolbN3qpbINXEkChctggLrG9a72IsGAE="
+      },
+      {
         "type": "text",
-        "text": "{\"hint\":\"Think of a phrasal verb meaning to stop sleeping. The verb is wake, plus the particle up.\"}"
+        "text": "{\"hint\":\"Its opposite is fall asleep, which means going into sleep.\"}"
       }
     ],
     "container": null,
@@ -19,19 +24,19 @@
     "stop_sequence": null,
     "stop_details": null,
     "usage": {
-      "input_tokens": 615,
+      "input_tokens": 935,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 0,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 0,
         "ephemeral_1h_input_tokens": 0
       },
-      "output_tokens": 44,
+      "output_tokens": 348,
       "service_tier": "standard",
       "inference_geo": "global",
       "speed": "standard",
       "output_tokens_details": {
-        "thinking_tokens": 0
+        "thinking_tokens": 319
       }
     },
     "diagnostics": null,

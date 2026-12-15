@@ -1,17 +1,22 @@
 {
   "model": "claude-haiku-5-5",
-  "promptVersion": 1,
+  "promptVersion": 2,
   "taskClass": "hint",
   "caseId": "cloze",
   "message": {
     "model": "claude-haiku-5-5",
-    "id": "msg_011Chn4tQz9PBorWG41A4XKp",
+    "id": "msg_011Ci3N1ASGHooJSfCfhij4w",
     "type": "message",
     "role": "assistant",
     "content": [
       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "CAQS+woKEAgUGAI4AUIIdGhpbmtpbmcSDOKTCBDKaYTw44WWTxoMgZ7rF074f6TN70gdIjCmxY8bCtsMelU7/qXWhFV7H80+piI0+FTk5k9jO4DeGcPFQbUzyoPUgOajwy7hHHAqmApl1cYxmyPTlka9IvhsyEuk6MoQfzJjAQG7I2ZTPgxRU1w015vNQ6bqLav9w8jSzA9RPQdaF3jyZvxNC4gE84ovyBDZqoqSRfQ+TvJEs5vAJUG4QSRqundHTOVZ9op1Vj8CqJ5ypS3nx8fkBaRnF63ddz3fj+iEaOzmHIKkgAVcgxbLbNnIbdlAmKUj+PNokFG+KjqOxg9yOCFXgFMnBTxAXBUIVvflpQh2gGBwOB17oaYSu41uCASjP4txPDdk5WqzE+xu4PB+EqLdzE17xJwk1p9M/hiWViQsBRgqcQOk69iq3fzSHhIHqoInTBeo0cWYoGAESXy4hxtEZz7yIr18H3S/bWB1e5qQcyB5V3Li2L2pI4nHRKKFeVo2bMx92SZXBhrgiCuSEP8IblxmnAijEvbNBjTt8TmKQ2SiLiLpaglACxApr46GRY3yZCTReaQo2oSb+6+Bup6SRJHsThsBYLKihmmeWY9QrBy57y5bskBQ9MFHsyut52/P3EoU93H4kpH0yUFrdwcGEbmm+xQ7tYqgxaSuGijGuRVPrkm+AvL5rETGxWo6Rr5a631vLGOxY6fJz5jU0jtr2iIXUbeThLevzU/iWShw0wgGPuT/kKcA8krB1ug0l9QrPClfrOl+CEvyQhhvMGstAEu1puIuZUB2/UwVDp42nHzziTUDaKW64NYUGzz1A6iM9qmHKvdWLED+c4w8SSHw5xqdb4IQAMOCih6qjp8yoVp3rrzxKd9OftlBQuU7clfrQYurCIf1vVSTz3NluulgJHR2uyyGCBh/o/FfjLexaZNtA+6hMCT4DpQcVY/YFBe4fxnxEdeeW8jxpX88ZdkaoVfNeOhkXXQo22CQRtL3aY0KO/mR+sXzPyh1vpo0GlxS9GibpkyTZ8NEks2oogobNnxOo41vtgG1s0Tu1c7luo+Zlwr+lWjEYQ/xMydjQj/7/KB4mkq0tv25MLBy3SCMVz0Jv0Hj7vEgKuZRvgcIfp84/6tifIDsvcsXII1BWKv2ulus4DIaM6fU7psIX2koyAZXZiLsBp6/8uvujcY3mrsla/BtLijH9z45jTMQTQTFWjqBfW6MBE90HTs7glHtwshNO2tQdIaCfy1rsdSL/OAbuXxO/DDZwuwn5dutsrTeXA43rBmsDG4GCsfl6SwvFbNkfXt62mldWGH7G3d2DjjcFrBr0a+sgmYwsScO6+vPDrHjbPLfgCMY5qcxTsg8LwIl1mHywoCtGCOX/uZm4Y6oDzfLuc4pacxfZ77rh4v/GJdjAxIiZfwfL26EU63gT9e2ltQsiKyeqc9yfsa3qUUSXdR6ufnI9EtJtWRfgsgMtgJ0gT/S8O4Yg0fs4OBCsUrckE9USu100ADNzFz+SGy++vC5S9tK2ougggyI9HsSXdTh3nIl83ljBMm9OQm1O6TrpL5f/yFPzGZw6FfSwYp7XgAt3c9BA/fr61Mdlkpiwrefng7gwcoyU/sg2dML+LfKj2A66OfqxB+S9qv5mMATwDPcyKwKNgvGCWjrUFNyo2vjL4aWPDeuEv2T2F6knn/oIGvhb8oGxdH//uOWXSsBDfZkZnr8UyVsTvR9ci/dTcVM3bMewha2cMaNQd2mLnsyV5ujN7rolI+juXpQOslVDdpsdU34MPZK3XJ+eTB4R9qI6ETS/TUHmcCYVKgRQB0o/ja/JUPquQc/Xia8EdVuRe4Aqp1J51t9llAaUdyhOs16NT14FD56kGgqjBgB"
+      },
+      {
         "type": "text",
-        "text": "{\"hint\":\"Think of a common verb for what a person does regularly for a job. Use the third-person singular form with 's' because the subject is she.\"}"
+        "text": "{\"hint\":\"A common synonym is 'is employed', often used with a salary or a company.\"}"
       }
     ],
     "container": null,
@@ -19,19 +24,19 @@
     "stop_sequence": null,
     "stop_details": null,
     "usage": {
-      "input_tokens": 611,
+      "input_tokens": 931,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 0,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 0,
         "ephemeral_1h_input_tokens": 0
       },
-      "output_tokens": 48,
+      "output_tokens": 332,
       "service_tier": "standard",
       "inference_geo": "global",
       "speed": "standard",
       "output_tokens_details": {
-        "thinking_tokens": 0
+        "thinking_tokens": 301
       }
     },
     "diagnostics": null,

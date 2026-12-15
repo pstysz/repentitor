@@ -16,6 +16,7 @@ import {
 } from './golden.ts';
 import { readPipelineSettings } from './models.ts';
 import { loadPrompt } from './request.ts';
+import { maskHint } from './tasks/hint.ts';
 
 const fields = { id: 'L01', kind: 'lesson', number: 1, title: 'Lesson 1', order: 1 } as const;
 
@@ -190,8 +191,9 @@ test('the pipeline model gives a lesson on doc-private', () => {
   expect(privateOutcome(settings.model).kind).toBe('lesson');
 });
 
-const readCaseIds = (taskClass: string): string[] =>
-  (JSON.parse(readFileSync(new URL(`../../../seed/cases/${taskClass}.json`, import.meta.url), 'utf8')) as { id: string }[]).map(({ id }) => id);
+const readCases = (taskClass: string): unknown => JSON.parse(readFileSync(new URL(`../../../seed/cases/${taskClass}.json`, import.meta.url), 'utf8'));
+
+const readCaseIds = (taskClass: string): string[] => (readCases(taskClass) as { id: string }[]).map(({ id }) => id);
 
 const casesOf = Object.fromEntries(INTERACTIVE_TASK_CLASSES.map((taskClass) => [taskClass, readCaseIds(taskClass)]));
 
@@ -200,6 +202,18 @@ const taskVersionOf = (taskClass: string): number => loadPrompt(readFileSync(new
 describe.each(INTERACTIVE_TASK_CLASSES)('the %s cases', (taskClass) => {
   test('the list is not empty', () => {
     expect(casesOf[taskClass]?.length).toBeGreaterThan(0);
+  });
+});
+
+const hintAnswers = new Map(
+  (readCases('hint') as { id: string; input: { card: { answer: string } } }[]).map(({ id, input }) => [id, input.card.answer]),
+);
+
+describe.each(settings.allowlist)('golden hints of %s', (model) => {
+  test.each([...hintAnswers].map(([id, answer]) => ({ id, answer })))('case $id names no answer word of 4 or more letters', ({ id, answer }) => {
+    const expected = readGolden(taskGoldenFile(model, 'hint', id, 'expected')) as { kind: string; answer: { hint: string } };
+    expect(expected.kind).toBe('ok');
+    expect(maskHint(expected.answer.hint, answer)).toBe(expected.answer.hint);
   });
 });
 
