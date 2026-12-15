@@ -44,6 +44,7 @@ export const fakeAdminPort = (over: Partial<AdminPort> = {}): AdminPort => ({
   unlinkSource: vi.fn(async () => undefined),
   limits: vi.fn(async () => fakeLimits),
   setLimitOverride: vi.fn(async () => undefined),
+  regenerateLessons: vi.fn(async () => ({ below: 0, marked: 0, reservation: 0 })),
   ...over,
 });
 

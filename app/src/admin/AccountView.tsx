@@ -17,6 +17,7 @@ import { AdminConfirmDialog } from './AdminConfirmDialog.tsx';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './accounts.css.ts';
 import * as admin from './admin.css.ts';
+import { RegenerateDialog } from './RegenerateDialog.tsx';
 import { useRun } from './ReportView.tsx';
 
 const COST_DECIMALS = 4;
@@ -288,6 +289,9 @@ function SourceItem({
       {source.lastRunAt !== undefined && (
         <p className={styles.sourceMeta}>{t('sync.lastRun', { time: formatRunTime(source.lastRunAt, language, timeZone) })}</p>
       )}
+      {source.regenerationDropped !== undefined && (
+        <p className={styles.sourceMeta}>{t('admin.accounts.regenerate.dropped', { count: source.regenerationDropped })}</p>
+      )}
       <button type="button" className={destructive} disabled={disabled} onClick={() => setOpen(true)}>
         {t('admin.accounts.unlink')}
       </button>
@@ -321,7 +325,17 @@ function SourceItem({
   );
 }
 
-function Sources({ account, disabled, onDone }: { account: AccountRow; disabled: boolean; onDone: () => void }): JSX.Element | null {
+function Sources({
+  account,
+  disabled,
+  refresh,
+  onDone,
+}: {
+  account: AccountRow;
+  disabled: boolean;
+  refresh: number;
+  onDone: () => void;
+}): JSX.Element | null {
   const t = useT();
   const port = useAdminPort();
   const online = useOnline();
@@ -344,7 +358,7 @@ function Sources({ account, disabled, onDone }: { account: AccountRow; disabled:
     return () => {
       live = false;
     };
-  }, [port, online, account.uid, ids]);
+  }, [port, online, account.uid, ids, refresh]);
 
   const shown = Array.isArray(sources) ? sources.filter((source) => !unlinked.includes(source.id)) : sources;
   return (
@@ -384,6 +398,9 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
   const heading = useRef<HTMLHeadingElement>(null);
   const [confirm, setConfirm] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
+  const [regenerateOpen, setRegenerateOpen] = useState(false);
+  const [marks, setMarks] = useState(0);
+  const usd = useUsd();
   const disabled = !online || port === undefined;
   useEffect(() => {
     heading.current?.focus();
@@ -405,14 +422,27 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
         <button type="button" className={secondary} disabled={disabled} onClick={() => setLimitsOpen(true)}>
           {t('admin.accounts.limits.change')}
         </button>
+        <button type="button" className={secondary} disabled={disabled} onClick={() => setRegenerateOpen(true)}>
+          {t('admin.accounts.regenerate')}
+        </button>
       </div>
-      <Sources account={account} disabled={disabled} onDone={onChanged} />
+      <Sources account={account} disabled={disabled} refresh={marks} onDone={onChanged} />
       <section className={styles.sourcesSection}>
         <h3 className={dataHeading}>{t('admin.accounts.reports')}</h3>
         <AccountReports uid={account.uid} />
       </section>
       <BlockDialog account={account} blocking={!account.blocked} open={confirm} onClose={() => setConfirm(false)} onDone={onChanged} />
       <LimitsDialog account={account} open={limitsOpen} onClose={() => setLimitsOpen(false)} onDone={onChanged} />
+      <RegenerateDialog
+        account={account}
+        open={regenerateOpen}
+        formatUsd={usd.format}
+        onClose={() => setRegenerateOpen(false)}
+        onDone={() => {
+          setMarks((current) => current + 1);
+          onChanged();
+        }}
+      />
     </section>
   );
 }

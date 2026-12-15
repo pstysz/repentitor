@@ -25,6 +25,7 @@ export type Source = {
   cause?: SyncCause;
   failedRuns: number;
   paused: boolean;
+  regenerationDropped?: number;
   counts?: { inDoc: number; withLesson: number };
   chips: SectionChip[];
 };
@@ -76,6 +77,7 @@ export function sourceOf(id: string, data: DocumentData): Source {
   const result = oneOf(SYNC_RESULTS, sync.result);
   const cause = oneOf(SYNC_CAUSES, sync.cause);
   const counts = countsOf(sync.sections);
+  const { regenerationDropped } = sync;
   return {
     id,
     ...(docId === undefined ? {} : { docId }),
@@ -88,6 +90,7 @@ export function sourceOf(id: string, data: DocumentData): Source {
     ...(cause === undefined ? {} : { cause }),
     failedRuns: typeof sync.failedRuns === 'number' ? sync.failedRuns : 0,
     paused: sync.paused === true,
+    ...(typeof regenerationDropped === 'number' ? { regenerationDropped } : {}),
     ...(counts === undefined ? {} : { counts }),
     chips: chipsOf(data),
   };
