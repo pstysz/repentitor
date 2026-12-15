@@ -4,6 +4,8 @@ import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { AlertIcon, CheckIcon, NewTabIcon, OfflineIcon } from '../nav/icons.tsx';
+import { useToast } from '../notices/toast.tsx';
+import { PauseIcon } from '../sync/icons.tsx';
 import { formatRunTime } from '../sync/source.ts';
 import { secondary } from '../theme/button.css.ts';
 import { hidden } from '../training/session.css.ts';
@@ -117,6 +119,7 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
   const t = useT();
   const port = useAdminPort();
   const online = useOnline();
+  const toast = useToast();
   const language = useLanguage();
   const timeZone = useTimeZone();
   const [open, setOpen] = useState(false);
@@ -132,7 +135,12 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
             {isCause(cause) ? t(`admin.health.cause.${cause}`) : cause}
           </span>
         )}
-        {row.paused && <span className={styles.plainChip}>{t('admin.health.sync.paused')}</span>}
+        {row.paused && (
+          <span className={styles.plainChip}>
+            <PauseIcon />
+            {t('admin.health.sync.paused')}
+          </span>
+        )}
         {row.held > 0 && <span className={styles.plainChip}>{t('admin.health.sync.held', { count: row.held })}</span>}
       </span>
       <span className={styles.syncCell.account}>
@@ -148,21 +156,15 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
         {row.failedRuns}
       </span>
       <span className={styles.syncCell.action}>
-        {retried ? (
-          <span role="status" className={form.help}>
-            {t('admin.health.retry.set')}
-          </span>
-        ) : (
-          <button
-            type="button"
-            className={secondary}
-            disabled={!online || port === undefined}
-            aria-label={t('admin.health.retry.label', { source: sourceId })}
-            onClick={() => setOpen(true)}
-          >
-            {t('admin.health.retry')}
-          </button>
-        )}
+        <button
+          type="button"
+          className={secondary}
+          disabled={retried || !online || port === undefined}
+          aria-label={t('admin.health.retry.label', { source: sourceId })}
+          onClick={() => setOpen(true)}
+        >
+          {t('admin.health.retry')}
+        </button>
       </span>
       <AdminConfirmDialog
         open={open}
@@ -183,6 +185,7 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
             },
             () => {
               dismiss();
+              toast(t('admin.health.retry.set'));
               onRetried();
             },
           )

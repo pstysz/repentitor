@@ -173,7 +173,7 @@
   "admin.health.api.ok": "Bez błędów",
   "admin.health.api.failed": "{count, plural, one {# błąd} few {# błędy} many {# błędów} other {# błędu}}",
   "admin.health.api.calls": "{count, plural, =0 {Brak wywołań} one {# wywołanie} few {# wywołania} many {# wywołań} other {# wywołania}}",
-  "admin.health.api.last": "Ostatni błąd {time}",
+  "admin.health.api.last": "Ostatni błąd w godzinie od {time}",
   "admin.controls.switches": "Przełączniki",
   "admin.controls.failed": "Nie udało się wczytać przełączników. Otwórz kartę ponownie, gdy będziesz online.",
   "admin.controls.registration.label": "Rejestracja",

@@ -173,7 +173,7 @@
   "admin.health.api.ok": "No failures",
   "admin.health.api.failed": "{count, plural, one {# failure} other {# failures}}",
   "admin.health.api.calls": "{count, plural, =0 {No calls} one {# call} other {# calls}}",
-  "admin.health.api.last": "Last failure {time}",
+  "admin.health.api.last": "Last failure in the hour from {time}",
   "admin.controls.switches": "Switches",
   "admin.controls.failed": "The switches could not be loaded. Open the tab again when you are online.",
   "admin.controls.registration.label": "Registration",

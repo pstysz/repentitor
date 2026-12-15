@@ -146,9 +146,9 @@ test('the sync results show the count per result', async () => {
 
 test('each external service shows its calls, failures and last failure', async () => {
   await open(portOf(vi.fn(async () => FIGURES)));
-  expect((await cellOf('Anthropic API')).textContent).toBe('Anthropic API1 failure20 callsLast failure Dec 14, 09:00');
-  expect((await cellOf('Google Docs API')).textContent).toBe('Google Docs API1 failure8 callsLast failure Dec 14, 09:00');
-  expect((await cellOf('Push messages (FCM)')).textContent).toBe('Push messages (FCM)2 failures9 callsLast failure Dec 14, 10:00');
+  expect((await cellOf('Anthropic API')).textContent).toBe('Anthropic API1 failure20 callsLast failure in the hour from Dec 14, 09:00');
+  expect((await cellOf('Google Docs API')).textContent).toBe('Google Docs API1 failure8 callsLast failure in the hour from Dec 14, 09:00');
+  expect((await cellOf('Push messages (FCM)')).textContent).toBe('Push messages (FCM)2 failures9 callsLast failure in the hour from Dec 14, 10:00');
 });
 
 test('a service without failures shows no failures and no last failure', async () => {
@@ -163,6 +163,7 @@ test('the failed syncs show the account, the source, the cause, the runs and the
   expect(first).toContain('doc-1');
   expect(first).toContain('Doc is empty');
   expect(first).toContain('Paused');
+  expect(screen.getAllByText('Paused')[0]?.querySelector('svg')).not.toBeNull();
   expect(first).toContain('3');
   expect(first).toContain('2 held sections');
   expect(first).toContain('Dec 14, 07:00');
@@ -188,17 +189,18 @@ test('Retry asks for a confirmation and then calls retrySync with the account an
   await waitFor(() => expect(retrySync).toHaveBeenCalledWith({ uid: 'u1', sourceId: 'doc-1' }));
 });
 
-test('after a retry the row stays and says the next check runs it', async () => {
+test('after a retry a toast says the next check runs it and the row cannot be retried again', async () => {
   await open(portOf(vi.fn(async () => FIGURES)));
   await userEvent.click(await screen.findByRole('button', { name: 'Retry the sync of doc-1' }));
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retry sync' }));
   expect(await screen.findByText('Retry set. The next sync check runs it.')).toBeDefined();
-  expect(screen.queryByRole('button', { name: 'Retry the sync of doc-1' })).toBeNull();
+  const retried = screen.getByRole('button', { name: 'Retry the sync of doc-1' }) as HTMLButtonElement;
+  expect(retried.disabled).toBe(true);
   expect(screen.queryByRole('alertdialog')).toBeNull();
   const rows = await rowsOf(SYNCS);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toContain('doc-1');
-  expect(screen.getByRole('button', { name: 'Retry the sync of doc-2' })).toBeDefined();
+  expect((screen.getByRole('button', { name: 'Retry the sync of doc-2' }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 test('a failed retry shows the code and keeps the button', async () => {
