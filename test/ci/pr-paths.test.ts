@@ -22,7 +22,7 @@ describe('the PR path check', () => {
     expect(result.output).toContain('app/main.ts');
   });
 
-  it.each(['seed/lessons/x.json', 'sync/PROMPT.md', 'legacy/index.html', 'firestore.rules', 'firestore.indexes.json', 'firebase.json'])(
+  it.each(['seed/lessons/x.json', 'sync/prompt.md', 'legacy/app.html', 'firestore.rules', 'firestore.indexes.json', 'firebase.json'])(
     'rejects %s mixed with a harness path',
     (path) => {
       const result = check(['.claude/settings.json', path]);
@@ -42,8 +42,8 @@ describe('the PR path check', () => {
         'app/main.ts',
         'functions/index.ts',
         'seed/lessons/x.json',
-        'sync/PROMPT.md',
-        'legacy/index.html',
+        'sync/prompt.md',
+        'legacy/app.html',
         'firestore.rules',
         'firestore.indexes.json',
         'firebase.json',

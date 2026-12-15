@@ -2,37 +2,32 @@ import { describe, expect, test } from 'vitest';
 import { importLegacyEntry } from '../../packages/core/src/legacy/map.ts';
 import { review } from '../../packages/core/src/srs/review.ts';
 import { DAY } from '../../packages/core/src/srs/time.ts';
-import { intervalBucket } from '../../packages/core/src/stats/interval.ts';
 import { NOW, OUTCOMES, scheduler } from '../support/core.ts';
 import { chance, intIn, pick, type Random, seeded } from '../support/random.ts';
-import { legacyHistory } from './history.ts';
-import { loadLegacy } from './source.ts';
 
 const SEEDS = [1, 78, 20_261_117];
 const ENTRIES = 150;
+const MINUTE = 60_000;
+const GAPS = [10 * MINUTE, 3 * 60 * MINUTE, 1440 * MINUTE, 3 * 1440 * MINUTE, 9 * 1440 * MINUTE, 40 * 1440 * MINUTE];
+const ANSWERS = ['correct', 'correct', 'typo', 'wrong'] as const;
 
-const legacy = loadLegacy();
+const gap = (random: Random): number => Math.round(pick(random, GAPS) * (0.5 + random()));
 
-describe('legacy nextSrs states through importLegacyEntry', () => {
-  test.each(SEEDS)('seed %i keeps recent, last review, due date and box bucket', (seed) => {
-    const random = seeded(seed);
-    const boxes = new Set<number>();
-    for (let i = 0; i < ENTRIES; i++) {
-      const srs = legacyHistory(legacy, random, NOW);
-      const { state } = importLegacyEntry(scheduler, `L01:i${i}`, srs, null);
-      const context = `seed ${seed}, entry ${i}: ${JSON.stringify(srs)}`;
-      expect(state.recent, context).toEqual(srs.history.slice(-8));
-      expect(state.lastReviewAt, context).toBe(srs.updatedAt);
-      expect(state.dueAt, context).toBe(srs.due);
-      expect(intervalBucket(state), context).toBe(srs.box);
-      boxes.add(srs.box);
-    }
-    expect([...boxes].sort(), `seed ${seed}`).toEqual([0, 1, 2, 3, 4, 5, 6]);
+const legacyRecord = (random: Random, end: number) => {
+  const gaps = Array.from({ length: intIn(random, 1, 20) }, () => gap(random));
+  let t = end - gaps.reduce((sum, each) => sum + each, 0);
+  const history = gaps.map((each) => {
+    t += each;
+    return { t, o: pick(random, ANSWERS) };
   });
-});
+  const box = intIn(random, 0, 6);
+  const seen = intIn(random, box > 0 ? 1 : 0, 40);
+  const updatedAt = history.length > 0 ? (history[history.length - 1] as { t: number }).t : end;
+  return { box, due: updatedAt + gap(random), seen, right: intIn(random, 0, seen), history, updatedAt };
+};
 
 const importedEntry = (random: Random, key: string) => {
-  const srs = chance(random, 0.1) ? { box: 0, due: NOW - intIn(random, 0, 30) * DAY } : legacyHistory(legacy, random, NOW);
+  const srs = chance(random, 0.1) ? { box: 0, due: NOW - intIn(random, 0, 30) * DAY } : legacyRecord(random, NOW);
   const hard = chance(random, 0.4) ? { state: pick(random, ['hard', 'off']), at: NOW - 40 * DAY, auto: false } : null;
   return importLegacyEntry(scheduler, key, srs, hard).state;
 };

@@ -105,7 +105,7 @@ The reasons are in [Review log](../adr/0014-repetition-algorithm.md#review-log) 
 
 ## Lesson split
 
-The heading strategy of [Lesson sources](../architecture.md#lesson-sources) ports step 2 of `sync/PROMPT.md`.
+The heading strategy of [Lesson sources](../architecture.md#lesson-sources) ports step 2 of the legacy sync prompt.
 
 - `splitSections(text)` returns the sections, the preamble and the repeated ids.
 - Line ends `\r\n` and `\r` become `\n` first. Lines split at `\n` only, so `\v` and other breaks stay inside a line.
@@ -156,7 +156,7 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 - `source` is `tutor`, `homework` or `claude`.
 - Strings are non-empty, except an item `note`, which may be empty. `options` holds at least 2 entries and `examples` at least 1.
 
-The cross-field rules port the validation of step 4 of `sync/PROMPT.md`.
+The cross-field rules port the validation of step 4 of the legacy sync prompt.
 
 - Ids are unique within `items`, within `grammar` and within `exercises`.
 - A `correction` item has exactly one of `cloze` and `wrong`. The shape has both as optional.

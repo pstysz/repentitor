@@ -2,17 +2,14 @@
 
 The new app takes these features as a reference, not as a 1:1 specification, per [Non-goals](architecture.md#non-goals).
 
-Source: `legacy/index.html` (single file, inline JS). Database: artifact DB (document API). Content comes from the tutor's Google Doc (`<GOOGLE_DOC_ID>`), sections `# Lesson N` / `# HOMEWORK N`, no dates.
+Database: artifact DB (document API). Content comes from the tutor's Google Doc (`<GOOGLE_DOC_ID>`), sections `# Lesson N` / `# HOMEWORK N`, no dates.
 
 ## Notes
-- `legacy/index.html` and `sync/*.md` are sanitized references. Production runs its own copies, so they differ.
-- `legacy/index.html` and `sync/*.md` keep the legacy Polish text. They are the only files outside UI locale catalogs and the recorded model responses in `seed/golden/` with non-English text. The removal of `legacy/index.html` is in [Stage 10: Cutover](roadmap.md#stage-10-cutover).
 - Learner runbook: iOS push works only for an app added to the Home Screen.
-- `legacy/index.html` is a sanitized copy of version 6 of 2026-11-02. Commit a24ffad of 2026-11-04 brought it to that version. It had not changed as of 2026-11-17.
 
 ## Scheduled Claude jobs (current)
-- Sync – on a schedule set in the job; prompt `sync/PROMPT.md`.
-- Reports – daily 21:00 + triggered by the page after a report is sent; prompt `sync/REPORTS_PROMPT.md`. Fixes lesson content and page code.
+- Sync – on a schedule set in the job.
+- Reports – daily 21:00 + triggered by the page after a report is sent. Fixes lesson content and page code.
 - Study reminder – daily 19:00, push. Reads `meta/status`; if `lastDay == today` does nothing, otherwise push with streak / due / hard. Time, days and on/off are changed from the page settings.
 
 ## Features (version 6, 2026-11-02)
@@ -95,7 +92,7 @@ A row of stage 1 is done, so its release is `done`.
 | Describe step, the level 2 hint: a model description in English with the answer words masked, cached per card | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | [Hint ladder](specs/core-logic.md#hint-ladder) |
 | Ask Claude "Is my version OK too?" on a wrong or alt verdict, with the verdict box, explanation, correction, loading and error states | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | ported | |
 | Override "count my answer": outcome acceptable, fixes stats, day log and review state, removes the relearn copy | A | [7: Claude integration](roadmap.md#stage-7-claude-integration) | changed | The override also recomputes the exercise entry. Legacy recomputed only the linked item. See [Scheduler](specs/core-logic.md#scheduler). |
-| Hard entry toggle on session cards, lesson corrections, vocabulary details and exercises | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | Stage 6 offers the toggle only on an entry with answers. Legacy also flagged an entry with no answers. The parity test `test/legacy/mix.test.ts` pins this divergence. |
+| Hard entry toggle on session cards, lesson corrections, vocabulary details and exercises | A | [6: App complete](roadmap.md#stage-6-app-complete) | changed | Stage 6 offers the toggle only on an entry with answers. Legacy also flagged an entry with no answers. |
 | Hard entry suggestion after 3 or more mistakes, with a decline | done | [1: Core logic](roadmap.md#stage-1-core-logic) | ported | The rule is in [Entry state](specs/core-logic.md#entry-state). Its prompt ships with the hard entries of stage 6. |
 | Hard entry interval cap | done | [1: Core logic](roadmap.md#stage-1-core-logic) | changed | The cap applies to the FSRS interval instead of box 3. See [Scheduler](adr/0014-repetition-algorithm.md#scheduler) and [Project limits](parameters.md#project-limits). |
 | Hard entry auto-removal after 3 correct answers at least 3 days minus 3 hours apart, with a toast | done | [1: Core logic](roadmap.md#stage-1-core-logic) | ported | The rule is in [Entry state](specs/core-logic.md#entry-state). Its toast ships with the hard entries of stage 6. |
