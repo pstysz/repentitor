@@ -1,5 +1,5 @@
 import { createContext, type JSX, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { useServiceState } from '../service/ServiceState.tsx';
+import { useModelFeatures, useServiceState } from '../service/ServiceState.tsx';
 
 export const MODEL_CALL_TIMEOUT_MS = 300_000;
 
@@ -33,6 +33,7 @@ function retryAtOf(error: unknown): number | undefined {
 export function ModelCallsProvider({ port, children }: { port?: ModelPort | undefined; children?: ReactNode }): JSX.Element {
   const [online, setOnline] = useState(() => navigator.onLine);
   const service = useServiceState();
+  const modelFeatures = useModelFeatures();
   const [off, setOff] = useState(false);
   const [until, setUntil] = useState<number | undefined>();
 
@@ -54,12 +55,12 @@ export function ModelCallsProvider({ port, children }: { port?: ModelPort | unde
 
   const availability = useMemo<ModelAvailability>(() => {
     if (!port) return { status: 'off' };
-    if (service !== 'normal') return { status: 'off', service: true };
+    if (service !== 'normal' || modelFeatures === 'off') return { status: 'off', service: true };
     if (off) return { status: 'off' };
     if (!online) return { status: 'offline' };
     if (until !== undefined) return { status: 'wait', until };
     return { status: 'on' };
-  }, [port, service, off, online, until]);
+  }, [port, service, modelFeatures, off, online, until]);
 
   const call = useCallback(
     async <T,>(name: string, data: unknown): Promise<ModelResult<T>> => {

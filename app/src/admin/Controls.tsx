@@ -1,4 +1,5 @@
-import { SERVICE_STATES } from '@repentitor/core/store/platform-config';
+import type { SetTaskModelInput } from '@repentitor/core/platform/admin-actions';
+import { type ModelFeatures, SERVICE_STATES, TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { type JSX, useEffect, useId, useMemo, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
@@ -14,9 +15,13 @@ import * as settings from '../views/settings.css.ts';
 import { AdminConfirmDialog, codeOf } from './AdminConfirmDialog.tsx';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './admin.css.ts';
-import type { RegistrationStatus, ServiceStateStatus } from './port.ts';
+import type { ModelControls, RegistrationStatus, ServiceStateStatus } from './port.ts';
 
-function Failure({ message = 'admin.controls.failed' }: { message?: 'admin.controls.failed' | 'admin.controls.service.failed' }): JSX.Element {
+function Failure({
+  message = 'admin.controls.failed',
+}: {
+  message?: 'admin.controls.failed' | 'admin.controls.service.failed' | 'admin.controls.models.failed';
+}): JSX.Element {
   const t = useT();
   return (
     <div role="status">
@@ -100,6 +105,161 @@ function RegistrationRow({
         effects={t(`admin.controls.registration.${key}.effects`)}
         verb={t(`admin.controls.registration.${key}.verb`)}
         busyVerb={t(`admin.controls.registration.${key}.busy`)}
+        busy={busy}
+        failure={failure}
+        onConfirm={() => void confirm()}
+        onCancel={dismiss}
+      />
+    </>
+  );
+}
+
+function ModelFeaturesRow({ features, onChange }: { features: ModelFeatures; onChange: (state: ModelFeatures) => Promise<void> }): JSX.Element {
+  const t = useT();
+  const online = useOnline();
+  const hintId = useId();
+  const [target, setTarget] = useState<ModelFeatures | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const on = features === 'on';
+  const key = on ? 'toOff' : 'toOn';
+
+  function dismiss(): void {
+    setTarget(null);
+    setFailure(undefined);
+  }
+
+  async function confirm(): Promise<void> {
+    if (target === null) return;
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      await onChange(target);
+      dismiss();
+    } catch (error) {
+      setFailure(codeOf(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className={form.field}>
+        <label className={settings.switchRow}>
+          {t('admin.controls.modelFeatures.label')}
+          <input
+            className={settings.switchInput}
+            type="checkbox"
+            role="switch"
+            aria-checked={on}
+            aria-describedby={hintId}
+            checked={on}
+            disabled={!online}
+            onChange={() => setTarget(on ? 'off' : 'on')}
+          />
+        </label>
+        <p id={hintId} className={form.help}>
+          {t(`admin.controls.modelFeatures.${features}`)}
+        </p>
+      </div>
+      <AdminConfirmDialog
+        open={target !== null}
+        title={t(`admin.controls.modelFeatures.${key}.title`)}
+        subjectLabel={t('admin.controls.modelFeatures.label')}
+        subject={t(`admin.controls.modelFeatures.${key}.subject`)}
+        effects={t(`admin.controls.modelFeatures.${key}.effects`)}
+        verb={t(`admin.controls.modelFeatures.${key}.verb`)}
+        busyVerb={t(`admin.controls.modelFeatures.${key}.busy`)}
+        busy={busy}
+        failure={failure}
+        onConfirm={() => void confirm()}
+        onCancel={dismiss}
+      />
+    </>
+  );
+}
+
+function ModelRows({ controls, onChange }: { controls: ModelControls; onChange: (input: SetTaskModelInput) => Promise<void> }): JSX.Element {
+  const t = useT();
+  const language = useLanguage();
+  const online = useOnline();
+  const [target, setTarget] = useState<SetTaskModelInput | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const nameOf = (taskClass: SetTaskModelInput['taskClass']): string => t(`admin.controls.models.class.${taskClass}`);
+
+  function dismiss(): void {
+    setTarget(null);
+    setFailure(undefined);
+  }
+
+  async function confirm(): Promise<void> {
+    if (target === null) return;
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      await onChange(target);
+      dismiss();
+    } catch (error) {
+      setFailure(codeOf(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className={styles.modelHead} aria-hidden="true">
+        <span>{t('admin.controls.models.head.class')}</span>
+        <span>{t('admin.controls.models.head.model')}</span>
+        <span>{t('admin.controls.models.head.effort')}</span>
+        <span>{t('admin.controls.models.head.cap')}</span>
+      </div>
+      <ul className={styles.modelList} aria-label={t('admin.controls.models')}>
+        {TASK_CLASSES.map((taskClass) => {
+          const { model, effort, maxTokens } = controls.taskClasses[taskClass];
+          return (
+            <li key={taskClass} className={styles.modelRow}>
+              <p className={styles.modelName}>{nameOf(taskClass)}</p>
+              <div className={form.selectBox}>
+                <select
+                  className={form.select}
+                  aria-label={t('admin.controls.models.select', { class: nameOf(taskClass) })}
+                  value={model}
+                  disabled={!online}
+                  onChange={(event) => setTarget({ taskClass, model: event.target.value })}
+                >
+                  {(controls.models.includes(model) ? controls.models : [model, ...controls.models]).map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <span className={styles.modelFact}>
+                <span className={styles.modelFactLabel}>{t('admin.controls.models.head.effort')}</span>
+                <span>{t(`admin.controls.models.effort.${effort}`)}</span>
+              </span>
+              <span className={styles.modelFact}>
+                <span className={styles.modelFactLabel}>{t('admin.controls.models.head.cap')}</span>
+                <span>{maxTokens.toLocaleString(language)}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <AdminConfirmDialog
+        open={target !== null}
+        title={t('admin.controls.models.change.title', { class: target === null ? '' : nameOf(target.taskClass) })}
+        subjectLabel={t('admin.controls.models.change.subject')}
+        subject={t('admin.controls.models.change.diff', {
+          from: target === null ? '' : controls.taskClasses[target.taskClass].model,
+          to: target?.model ?? '',
+        })}
+        effects={t('admin.controls.models.change.effects')}
+        verb={t('admin.controls.models.change.verb')}
+        busyVerb={t('admin.controls.models.change.busy')}
         busy={busy}
         failure={failure}
         onConfirm={() => void confirm()}
@@ -208,6 +368,79 @@ function ServiceStateRow({
   );
 }
 
+function ModelsSection({
+  models,
+  onChange,
+}: {
+  models: ModelControls | 'failed' | null;
+  onChange: (input: SetTaskModelInput) => Promise<void>;
+}): JSX.Element {
+  const t = useT();
+  const online = useOnline();
+  return (
+    <section>
+      <h2 className={dataHeading}>{t('admin.controls.models')}</h2>
+      {models === 'failed' ? (
+        <Failure message="admin.controls.models.failed" />
+      ) : models === null ? (
+        online && <Loading />
+      ) : (
+        <ModelRows controls={models} onChange={onChange} />
+      )}
+    </section>
+  );
+}
+
+function useModelControls(): {
+  models: ModelControls | 'failed' | null;
+  changeFeatures: (state: ModelFeatures) => Promise<void>;
+  changeModel: (input: SetTaskModelInput) => Promise<void>;
+} {
+  const t = useT();
+  const toast = useToast();
+  const port = useAdminPort();
+  const online = useOnline();
+  const [models, setModels] = useState<ModelControls | 'failed' | null>(null);
+
+  useEffect(() => {
+    if (port === undefined || !online || models !== null) return undefined;
+    let live = true;
+    port.models().then(
+      (controls) => {
+        if (live) setModels(controls);
+      },
+      () => {
+        if (live) setModels('failed');
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [port, online, models]);
+
+  async function changeFeatures(state: ModelFeatures): Promise<void> {
+    if (port === undefined || models === null || models === 'failed') return;
+    await port.setModelFeatures(state);
+    setModels(await port.models().catch((): ModelControls => ({ ...models, features: state })));
+    toast(t(`admin.controls.modelFeatures.${state === 'on' ? 'toOn' : 'toOff'}.done`));
+  }
+
+  async function changeModel({ taskClass, model }: SetTaskModelInput): Promise<void> {
+    if (port === undefined || models === null || models === 'failed') return;
+    await port.setTaskModel({ taskClass, model });
+    setModels(
+      await port
+        .models()
+        .catch(
+          (): ModelControls => ({ ...models, taskClasses: { ...models.taskClasses, [taskClass]: { ...models.taskClasses[taskClass], model } } }),
+        ),
+    );
+    toast(t('admin.controls.models.change.done', { class: t(`admin.controls.models.class.${taskClass}`), model }));
+  }
+
+  return { models, changeFeatures, changeModel };
+}
+
 export function Controls(): JSX.Element {
   const t = useT();
   const toast = useToast();
@@ -215,6 +448,7 @@ export function Controls(): JSX.Element {
   const online = useOnline();
   const [loaded, setLoaded] = useState<RegistrationStatus | 'failed' | null>(null);
   const [service, setService] = useState<ServiceStateStatus | 'failed' | null>(null);
+  const { models, changeFeatures, changeModel } = useModelControls();
   const [partial, setPartial] = useState<string | undefined>(undefined);
 
   useEffect(() => {
@@ -300,7 +534,9 @@ export function Controls(): JSX.Element {
         ) : (
           <RegistrationRow status={loaded} onChange={change} />
         )}
+        {models !== null && models !== 'failed' && <ModelFeaturesRow features={models.features} onChange={changeFeatures} />}
       </section>
+      <ModelsSection models={port === undefined ? 'failed' : models} onChange={changeModel} />
     </div>
   );
 }

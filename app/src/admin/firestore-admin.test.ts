@@ -16,6 +16,18 @@ it('setRegistration calls the setRegistration action with the state', async () =
   expect(call).toHaveBeenCalledWith('setRegistration', { state: 'closed' });
 });
 
+it('setModelFeatures calls the setModelFeatures action with the state', async () => {
+  await port().setModelFeatures('off');
+
+  expect(call).toHaveBeenCalledWith('setModelFeatures', { state: 'off' });
+});
+
+it('setTaskModel calls the setTaskModel action with the exact input', async () => {
+  await port().setTaskModel({ taskClass: 'hint', model: 'model-b' });
+
+  expect(call).toHaveBeenCalledWith('setTaskModel', { taskClass: 'hint', model: 'model-b' });
+});
+
 it('recordIssue calls the recordIssue action with the exact input', async () => {
   await port().recordIssue({ uid: 'u1', reportId: 'r3', issue: 77 });
 

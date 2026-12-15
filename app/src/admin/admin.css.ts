@@ -127,6 +127,64 @@ export const stateLine = style({
   lineHeight: vars.type.body.lineHeight,
 });
 
+const modelColumns = '168px minmax(0, 2fr) 120px 120px';
+
+export const modelHead = style({
+  display: 'none',
+  color: vars.color['ink-2'],
+  ...small,
+  '@media': {
+    [wide]: {
+      display: 'grid',
+      gridTemplateColumns: modelColumns,
+      columnGap: vars.space['space-3'],
+      marginTop: vars.space['space-3'],
+      padding: `${vars.space['space-2']} ${vars.space['space-2']} ${vars.space['space-2']} ${vars.space['space-1']}`,
+      borderBottom: `${controlBorder} solid ${vars.color.ink}`,
+    },
+  },
+});
+
+export const modelList = style({
+  margin: 0,
+  marginTop: vars.space['space-3'],
+  padding: 0,
+  listStyle: 'none',
+  borderTop: `${hairline} solid ${vars.color.rule}`,
+  '@media': {
+    [wide]: { marginTop: 0, borderTop: 'none' },
+  },
+});
+
+export const modelRow = style({
+  display: 'grid',
+  rowGap: vars.space['space-2'],
+  boxSizing: 'border-box',
+  padding: `${vars.space['space-3']} ${vars.space['space-2']} ${vars.space['space-3']} ${vars.space['space-1']}`,
+  borderBottom: `${hairline} solid ${vars.color.rule}`,
+  color: vars.color.ink,
+  '@media': {
+    [wide]: { gridTemplateColumns: modelColumns, columnGap: vars.space['space-3'], alignItems: 'center' },
+  },
+});
+
+export const modelName = style({
+  margin: 0,
+  fontFamily: vars.type.title.fontFamily,
+  fontSize: vars.type.title.fontSize,
+  fontWeight: vars.type.title.fontWeight,
+  lineHeight: vars.type.title.lineHeight,
+  letterSpacing: vars.type.title.letterSpacing,
+});
+
+export const modelFact = style({ display: 'flex', columnGap: vars.space['space-2'], color: vars.color['ink-2'], ...small });
+
+export const modelFactLabel = style({
+  '@media': {
+    [wide]: { display: 'none' },
+  },
+});
+
 export const segments = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',

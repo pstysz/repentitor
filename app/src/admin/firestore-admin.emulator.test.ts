@@ -13,6 +13,7 @@ import {
   reportPath,
   sourcePath,
 } from '@repentitor/core/store/paths';
+import { TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { utcDay, utcMonth } from '@repentitor/core/store/usage';
 import { type DocumentData, doc, type Firestore, setDoc, Timestamp } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -435,6 +436,28 @@ describe('firestoreAdminPort limits', () => {
   it('reads a config without valid limits as undefined', async () => {
     await seedConfig({ limits: { dailyRequests: 'many' } });
     expect(await portOf(adminDb()).limits()).toBeUndefined();
+  });
+});
+
+describe('firestoreAdminPort models', () => {
+  const price = { input: 1, output: 5, cacheWrite5m: 1.25, cacheRead: 0.1 };
+  const taskClass = { model: 'model-b', effort: 'medium', maxTokens: 1000 };
+  const taskClasses = Object.fromEntries(TASK_CLASSES.map((name) => [name, taskClass]));
+  const seedConfig = (data: DocumentData) => env.withSecurityRulesDisabled((context) => setDoc(doc(context.firestore(), platformConfigPath()), data));
+
+  it('reads the switch, the sorted priced models and the task classes', async () => {
+    await seedConfig({ switches: { modelFeatures: 'off' }, prices: { 'model-b': price, 'model-a': price }, taskClasses });
+    expect(await portOf(adminDb()).models()).toEqual({ features: 'off', models: ['model-a', 'model-b'], taskClasses });
+  });
+
+  it('reads an absent switch as on', async () => {
+    await seedConfig({ prices: { 'model-a': price }, taskClasses });
+    expect((await portOf(adminDb()).models()).features).toBe('on');
+  });
+
+  it('rejects a config without task classes', async () => {
+    await seedConfig({ prices: { 'model-a': price } });
+    await expect(portOf(adminDb()).models()).rejects.toThrow();
   });
 });
 

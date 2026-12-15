@@ -5,11 +5,12 @@ import type {
   RegenerateLessonsResult,
   RejectReportInput,
   SetLimitOverrideInput,
+  SetTaskModelInput,
   UnlinkSourceInput,
 } from '@repentitor/core/platform/admin-actions';
 import type { StatisticsInput, StatisticsWindow } from '@repentitor/core/platform/stats';
 import type { AuditEntry } from '@repentitor/core/store/audit-log';
-import type { Limits } from '@repentitor/core/store/platform-config';
+import type { Limits, ModelFeatures, ModelSettings } from '@repentitor/core/store/platform-config';
 import type { PlatformDay } from '@repentitor/core/store/platform-day';
 import type { RegistrationRefusal } from '@repentitor/core/store/registration';
 import type { Report } from '@repentitor/core/store/report';
@@ -27,6 +28,8 @@ export type AuditPage = { entries: AuditRow[]; next: Cursor | null };
 export type RegistrationStatus = { state: 'open' | 'closed'; refusal: RegistrationRefusal | undefined };
 
 export type ServiceStateStatus = { state: ServiceState; setBy: { actor: AuditEntry['actor']; at: number } | undefined };
+
+export type ModelControls = { features: ModelFeatures; models: string[]; taskClasses: ModelSettings['taskClasses'] };
 
 export type DayRow = PlatformDay & { day: string };
 
@@ -50,6 +53,9 @@ export type AdminPort = {
   setRegistration: (state: RegistrationStatus['state']) => Promise<void>;
   serviceState: () => Promise<ServiceStateStatus>;
   setServiceState: (state: ServiceState) => Promise<void>;
+  models: () => Promise<ModelControls>;
+  setModelFeatures: (state: ModelFeatures) => Promise<void>;
+  setTaskModel: (input: SetTaskModelInput) => Promise<void>;
   platformDays: (days: readonly string[]) => Promise<DayRow[]>;
   reportQueue: () => Promise<AdminReport[]>;
   accountReports: (uid: string) => Promise<AdminReport[]>;

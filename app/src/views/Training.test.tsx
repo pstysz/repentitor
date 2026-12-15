@@ -1,6 +1,7 @@
 import type { EntryState } from '@repentitor/core/srs/state';
 import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
+import type { ModelFeatures } from '@repentitor/core/store/platform-config';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FunctionsError } from 'firebase/functions';
@@ -92,16 +93,16 @@ async function answerShownCard(user: ReturnType<typeof userEvent.setup>): Promis
 
 const model: ModelPort = { callable: vi.fn() };
 
-function serviceOf(initial: ServiceState): { port: ServiceStatePort; emit(state: ServiceState): void } {
-  let listener: ((state: ServiceState) => void) | undefined;
+function serviceOf(initial: ServiceState, features: ModelFeatures = 'on'): { port: ServiceStatePort; emit(state: ServiceState): void } {
+  let listener: ((state: ServiceState, features: ModelFeatures) => void) | undefined;
   const port: ServiceStatePort = {
     watch: (next) => {
       listener = next;
-      next(initial);
+      next(initial, features);
       return () => undefined;
     },
   };
-  return { port, emit: (state) => act(() => listener?.(state)) };
+  return { port, emit: (state) => act(() => listener?.(state, features)) };
 }
 
 function openTraining(learner: LearnerPort, port?: ModelPort, service?: ServiceStatePort): void {
@@ -264,6 +265,15 @@ test('Quick training leaves out translate cards while the device is offline', as
 test.each(['maintenance', 'hardStop'] as const)('Quick training leaves out translate cards in %s', async (state) => {
   const learner = fakeLearner({ status: 'fresh', data: data({ L05: translateOnly }) });
   openTraining(learner, model, serviceOf(state).port);
+  await waitFor(() => expect(learner.write).toHaveBeenCalled());
+  expect(screen.getByRole('radio', { name: '10 min about 0 cards' })).toBeDefined();
+  expect(startButton().disabled).toBe(true);
+  expect(screen.getByText(notice)).toBeDefined();
+});
+
+test('Quick training leaves out translate cards while the model features switch is off', async () => {
+  const learner = fakeLearner({ status: 'fresh', data: data({ L05: translateOnly }) });
+  openTraining(learner, model, serviceOf('normal', 'off').port);
   await waitFor(() => expect(learner.write).toHaveBeenCalled());
   expect(screen.getByRole('radio', { name: '10 min about 0 cards' })).toBeDefined();
   expect(startButton().disabled).toBe(true);

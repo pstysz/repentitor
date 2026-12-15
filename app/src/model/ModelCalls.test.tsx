@@ -1,3 +1,4 @@
+import type { ModelFeatures } from '@repentitor/core/store/platform-config';
 import { act, render } from '@testing-library/react';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -171,8 +172,8 @@ test('an ungated callable follows the offline and online events', () => {
   expect(exporter?.online).toBe(true);
 });
 
-function serviceSetup(request: (data: unknown) => Promise<{ data: unknown }>): { emit(state: ServiceState): void } {
-  let listener: ((state: ServiceState) => void) | undefined;
+function serviceSetup(request: (data: unknown) => Promise<{ data: unknown }>): { emit(state: ServiceState, features?: ModelFeatures): void } {
+  let listener: ((state: ServiceState, features: ModelFeatures) => void) | undefined;
   const service: ServiceStatePort = {
     watch: (next) => {
       listener = next;
@@ -186,7 +187,7 @@ function serviceSetup(request: (data: unknown) => Promise<{ data: unknown }>): {
       </ModelCallsProvider>
     </ServiceStateProvider>,
   );
-  return { emit: (state) => act(() => listener?.(state)) };
+  return { emit: (state, features = 'on') => act(() => listener?.(state, features)) };
 }
 
 test.each(['maintenance', 'hardStop'] as const)('availability is off with the service flag in %s and on again in normal', (state) => {
@@ -196,6 +197,22 @@ test.each(['maintenance', 'hardStop'] as const)('availability is off with the se
   expect(availability(hint)).toEqual({ status: 'off', service: true });
   emit('normal');
   expect(availability(hint)).toEqual({ status: 'on' });
+});
+
+test('availability is off with the service flag while the model features switch is off and on again with it on', () => {
+  const { emit } = serviceSetup(() => Promise.resolve({ data: 1 }));
+  emit('normal', 'off');
+  expect(availability(hint)).toEqual({ status: 'off', service: true });
+  emit('normal', 'on');
+  expect(availability(hint)).toEqual({ status: 'on' });
+});
+
+test('a call is refused as off while the model features switch is off', async () => {
+  const request = vi.fn(() => Promise.resolve({ data: 1 }));
+  const { emit } = serviceSetup(request);
+  emit('normal', 'off');
+  expect(await call(hint)).toEqual({ ok: false, reason: 'off' });
+  expect(request).not.toHaveBeenCalled();
 });
 
 test('a call is refused as off while the service state pauses the model', async () => {
