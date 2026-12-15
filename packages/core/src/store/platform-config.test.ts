@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { CONSENT_KEY } from './ids.ts';
 import {
+  budgetThresholdsOf,
   consentKeyOf,
   INTERACTIVE_TASK_CLASSES,
   inactiveDaysOf,
@@ -94,6 +95,16 @@ describe('modelSettingsOf', () => {
     expect(modelSettingsOf(settings)).toEqual(settings);
   });
 
+  test('accepts limits with the budget thresholds', () => {
+    const settings = { ...fullSettings, limits: { ...fullSettings.limits, budgetMaintenance: 0.8, budgetHardStop: 1 } };
+    expect(modelSettingsOf(settings)).toEqual(settings);
+  });
+
+  test('accepts limits without the budget thresholds', () => {
+    expect(modelSettingsOf(fullSettings).limits).not.toHaveProperty('budgetMaintenance');
+    expect(modelSettingsOf(fullSettings).limits).not.toHaveProperty('budgetHardStop');
+  });
+
   test.each([
     ['missing prices', without('prices')],
     ['missing batchFactor', without('batchFactor')],
@@ -117,6 +128,10 @@ describe('modelSettingsOf', () => {
     ['a fractional account cap', { ...fullSettings, limits: { ...fullSettings.limits, accountCap: 1.5 } }],
     ['a fractional inactive learner pause', { ...fullSettings, limits: { ...fullSettings.limits, inactiveDays: 1.5 } }],
     ['an import pool of 0', { ...fullSettings, limits: { ...fullSettings.limits, importPool: 0 } }],
+    ['a budget maintenance threshold of 0', { ...fullSettings, limits: { ...fullSettings.limits, budgetMaintenance: 0 } }],
+    ['a negative budget maintenance threshold', { ...fullSettings, limits: { ...fullSettings.limits, budgetMaintenance: -0.8 } }],
+    ['a budget hard stop threshold of 0', { ...fullSettings, limits: { ...fullSettings.limits, budgetHardStop: 0 } }],
+    ['a negative budget hard stop threshold', { ...fullSettings, limits: { ...fullSettings.limits, budgetHardStop: -1 } }],
     ['an undefined document', undefined],
   ])('throws on %s', (_name, input) => {
     expect(() => modelSettingsOf(input)).toThrow('platform/config has no model settings');
@@ -136,6 +151,28 @@ describe('inactiveDaysOf', () => {
     ['a zero value', { limits: { inactiveDays: 0 } }],
   ])('returns undefined for %s', (_name, input) => {
     expect(inactiveDaysOf(input)).toBeUndefined();
+  });
+});
+
+describe('budgetThresholdsOf', () => {
+  test('returns both thresholds', () => {
+    expect(budgetThresholdsOf({ limits: { budgetMaintenance: 0.8, budgetHardStop: 1 } })).toEqual({ maintenance: 0.8, hardStop: 1 });
+  });
+
+  test('ignores a broken price', () => {
+    expect(budgetThresholdsOf({ prices: 'x', limits: { budgetMaintenance: 0.8, budgetHardStop: 1 } })).toEqual({ maintenance: 0.8, hardStop: 1 });
+  });
+
+  test.each([
+    ['an undefined document', undefined],
+    ['an empty config', {}],
+    ['empty limits', { limits: {} }],
+    ['a missing hard stop threshold', { limits: { budgetMaintenance: 0.8 } }],
+    ['a missing maintenance threshold', { limits: { budgetHardStop: 1 } }],
+    ['a text value', { limits: { budgetMaintenance: 'x', budgetHardStop: 1 } }],
+    ['a zero value', { limits: { budgetMaintenance: 0.8, budgetHardStop: 0 } }],
+  ])('returns undefined for %s', (_name, input) => {
+    expect(budgetThresholdsOf(input)).toBeUndefined();
   });
 });
 
