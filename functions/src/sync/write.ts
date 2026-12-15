@@ -29,6 +29,7 @@ type Finish = {
   title: string | undefined;
   docIds: readonly string[];
   outcome: Outcome;
+  regenerationDropped?: number;
 };
 export type Store = {
   takeLease: (at: number, timeoutMs: number) => Promise<Lease>;
@@ -63,6 +64,14 @@ export const prepareState = (own: Sections, others: readonly Sections[], docIds:
   }
   return next;
 };
+
+export const keepMarks = (next: Sections, leased: Sections, current: Sections, written: readonly string[]): Sections =>
+  Object.fromEntries(
+    Object.entries(next).map(([id, state]) => {
+      const marked = current[id]?.regenerate === true && leased[id]?.regenerate !== true && !written.includes(id) && holds(state);
+      return [id, marked ? { ...state, regenerate: true as const } : state];
+    }),
+  );
 
 const kept = (stored: Explanations['items'], entries: readonly { id: string }[]): Explanations['items'] => {
   const ids = new Set(entries.map(({ id }) => id));
@@ -178,9 +187,10 @@ const mirrorOnFinish = (tx: Transaction, snapshot: DocumentSnapshot | undefined,
 
 const countFields = (tally: Tally): DocumentData => (tally === 'reset' ? { 'sync.failedRuns': 0, 'sync.paused': FieldValue.delete() } : {});
 
-const finishFields = ({ state, title, docIds }: Finish, sections: Sections, outcome: Outcome): DocumentData => ({
+const finishFields = ({ state, title, docIds, regenerationDropped = 0 }: Finish, sections: Sections, outcome: Outcome): DocumentData => ({
   ...stateFields({ ...state, sections }),
   ...statusOf(title, outcome),
+  ...(regenerationDropped > 0 ? { 'sync.regenerationDropped': regenerationDropped } : {}),
   ...countFields(tallyOf(outcome)),
   'sync.sections': { inDoc: docIds.length, withLesson: withLesson(sections, docIds) },
   lease: FieldValue.delete(),
@@ -195,6 +205,7 @@ export const firestoreStore =
     const addWaiting = (tx: Transaction, waiting: QueueChange['waiting']): void => {
       if (waiting !== 0) tx.update(db.doc(platformUsagePath()), 'current.importPool.waiting', FieldValue.increment(waiting));
     };
+    let leasedSections: Sections = {};
     return {
       takeLease: (at, timeoutMs) =>
         db.runTransaction(async (tx): Promise<Lease> => {
@@ -204,6 +215,7 @@ export const firestoreStore =
           if ((exit === 'paused' || exit === 'deferred') && data.lease !== undefined) tx.update(source, { lease: FieldValue.delete() });
           if (exit !== undefined) return { kind: exit };
           tx.update(source, { lease: { runId, at } });
+          leasedSections = sectionsOf(data);
           return takenOf(data);
         }),
       otherSources: async () => othersOf(await sources.get(), sourceId),
@@ -219,14 +231,22 @@ export const firestoreStore =
       },
       save: (state) =>
         db.runTransaction(async (tx) => {
-          if (!leaseHeld((await tx.get(source)).data(), runId)) throw new Error(`the source "${sourceId}" holds no lease of the run "${runId}"`);
-          tx.update(source, stateFields(state));
+          const data = (await tx.get(source)).data();
+          if (!leaseHeld(data, runId)) throw new Error(`the source "${sourceId}" holds no lease of the run "${runId}"`);
+          tx.update(source, stateFields({ ...state, sections: keepMarks(state.sections, leasedSections, sectionsOf(data), []) }));
         }),
       finish: (input) =>
         db.runTransaction(async (tx) => {
           const data = (await tx.get(source)).data();
           if (!leaseHeld(data, runId)) return false;
-          const { sections, taken } = markTaken(input.state.sections, input.leased, othersOf(await tx.get(sources), sourceId));
+          const marked = markTaken(input.state.sections, input.leased, othersOf(await tx.get(sources), sourceId));
+          const { taken } = marked;
+          const sections = keepMarks(
+            marked.sections,
+            input.leased,
+            sectionsOf(data),
+            input.lessons.map(({ sectionId }) => sectionId),
+          );
           const writes = input.lessons
             .filter(({ sectionId }) => !taken.has(sectionId))
             .map(({ sectionId, stored }) => ({ ref: db.doc(lessonPath(uid, sectionId)), stored }));

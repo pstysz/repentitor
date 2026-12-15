@@ -9,6 +9,7 @@ export const SYNC_EVENTS = {
   run: 'syncRun',
   docFailed: 'syncDocFailed',
   paused: 'syncPaused',
+  regenerationDropped: 'regenerationDropped',
   error: 'syncError',
   modelCall: MODEL_EVENTS.call,
 } as const;
@@ -35,6 +36,7 @@ export type SyncRunLine = SyncIds & {
 };
 export type SyncDocFailedLine = SyncIds & { runId: string; case: SilentDocCase; status?: number };
 export type SyncPausedLine = Pick<SyncTask, 'uid' | 'sourceId'> & { failedRuns: number };
+export type RegenerationDroppedLine = SyncIds & { runId: string; ids: string[]; limit?: string };
 export type SyncErrorLine = Partial<SyncIds> & { runId?: string; error: unknown };
 
 const REPORTED_ERROR = 'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent';
@@ -76,6 +78,13 @@ export const logSyncDocFailed = (line: SyncDocFailedLine, out: LogWrite = write)
 
 export const logSyncPaused = ({ uid, sourceId, failedRuns }: SyncPausedLine, out: LogWrite = write): void =>
   out({ severity: 'WARNING', message: SYNC_EVENTS.paused, uid, sourceId, failedRuns });
+
+export const logRegenerationDropped = (line: RegenerationDroppedLine, out: LogWrite = write): void =>
+  out({
+    severity: 'WARNING',
+    message: SYNC_EVENTS.regenerationDropped,
+    ...defined({ uid: line.uid, sourceId: line.sourceId, runId: line.runId, trigger: line.trigger, ids: line.ids, limit: line.limit }),
+  });
 
 const nameOf = (error: unknown): string => (error instanceof Error && error.name !== '' ? error.name : 'Error');
 
