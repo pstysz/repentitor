@@ -76,6 +76,12 @@ it('blockAccount and unblockAccount call their actions with the uid', async () =
   expect(call).toHaveBeenNthCalledWith(2, 'unblockAccount', { uid: 'u2' });
 });
 
+it('deleteAccount calls the deleteAccount action with the uid', async () => {
+  await port().deleteAccount('u1');
+
+  expect(call).toHaveBeenCalledWith('deleteAccount', { uid: 'u1' });
+});
+
 it('unlinkSource calls the unlinkSource action with the exact input', async () => {
   await port().unlinkSource({ uid: 'u1', sourceId: SOURCE });
 

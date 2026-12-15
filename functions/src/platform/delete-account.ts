@@ -111,7 +111,7 @@ const numberOf = (name: string, pattern: RegExp): number => {
 const RECENT_SIGN_IN_SECONDS = numberOf('Recent sign-in for self-service deletion', /^within the last (\d+) minutes$/) * 60;
 const SECOND_PASS_DELAY_SECONDS = numberOf('Firebase ID token validity', /^up to (\d+) hours?$/) * 3600;
 
-export type DeletionEnqueue = (task: { uid: string }, options: { scheduleDelaySeconds: number }) => Promise<void>;
+type DeletionEnqueue = (task: { uid: string }, options: { scheduleDelaySeconds: number }) => Promise<void>;
 
 type DeleteAccountDeps = {
   db: Firestore;

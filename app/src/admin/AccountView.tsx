@@ -262,6 +262,51 @@ function BlockDialog({
   );
 }
 
+function DeleteDialog({
+  account,
+  open,
+  onClose,
+  onDone,
+}: {
+  account: AccountRow;
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}): JSX.Element {
+  const t = useT();
+  const toast = useToast();
+  const port = useAdminPort();
+  const { busy, failure, dismiss, run } = useRun(onClose);
+  return (
+    <AdminConfirmDialog
+      open={open}
+      title={t('admin.accounts.delete.title')}
+      subjectLabel={t('admin.accounts.subject')}
+      subject={account.email ?? account.uid}
+      effects={t('admin.accounts.delete.effect')}
+      verb={t('admin.accounts.delete')}
+      busyVerb={t('admin.accounts.delete.busy')}
+      keep={t('admin.accounts.delete.keep')}
+      busy={busy}
+      failure={failure}
+      onConfirm={() =>
+        void run(
+          async () => {
+            if (port === undefined) throw new Error('not ready');
+            await port.deleteAccount(account.uid);
+          },
+          () => {
+            toast(t('admin.accounts.delete.done'));
+            dismiss();
+            onDone();
+          },
+        )
+      }
+      onCancel={dismiss}
+    />
+  );
+}
+
 function SourceItem({
   account,
   source,
@@ -399,6 +444,7 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
   const [confirm, setConfirm] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
   const [regenerateOpen, setRegenerateOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [marks, setMarks] = useState(0);
   const usd = useUsd();
   const disabled = !online || port === undefined;
@@ -425,6 +471,9 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
         <button type="button" className={secondary} disabled={disabled} onClick={() => setRegenerateOpen(true)}>
           {t('admin.accounts.regenerate')}
         </button>
+        <button type="button" className={destructive} disabled={disabled} onClick={() => setDeleteOpen(true)}>
+          {t('admin.accounts.delete')}
+        </button>
       </div>
       <Sources account={account} disabled={disabled} refresh={marks} onDone={onChanged} />
       <section className={styles.sourcesSection}>
@@ -433,6 +482,15 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
       </section>
       <BlockDialog account={account} blocking={!account.blocked} open={confirm} onClose={() => setConfirm(false)} onDone={onChanged} />
       <LimitsDialog account={account} open={limitsOpen} onClose={() => setLimitsOpen(false)} onDone={onChanged} />
+      <DeleteDialog
+        account={account}
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onDone={() => {
+          onChanged();
+          onBack();
+        }}
+      />
       <RegenerateDialog
         account={account}
         open={regenerateOpen}

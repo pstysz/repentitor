@@ -108,7 +108,7 @@ function failedSyncsOf(uid: string, data: DocumentData): FailedSync[] {
   }));
 }
 
-type AdminCall = (name: AdminAction | 'listAccounts', data: unknown) => Promise<unknown>;
+type AdminCall = (name: AdminAction | 'listAccounts' | 'deleteAccount', data: unknown) => Promise<unknown>;
 
 const dataOf = (result: unknown): unknown => (typeof result === 'object' && result !== null && 'data' in result ? result.data : undefined);
 
@@ -202,6 +202,9 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     unlinkSource: async (input) => {
       await call('unlinkSource', input);
+    },
+    deleteAccount: async (uid) => {
+      await call('deleteAccount', { uid });
     },
     limits: async () => {
       const parsed = modelSettingsSchema.shape.limits.safeParse((await getDocFromServer(doc(db, platformConfigPath()))).get('limits'));
