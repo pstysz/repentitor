@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'vitest';
-import { platformHealthSchema } from './platform-health.ts';
+import { budgetMessageSchema, platformHealthSchema } from './platform-health.ts';
+
+const budget = { ratio: 0.85, at: 1_767_225_600_000, costIntervalStart: 1_764_576_000_000 };
 
 describe('platformHealthSchema', () => {
   test.each([
     ['a daily sum time', { dailySumAt: 1_767_225_600_000 }],
     ['no field', {}],
-    ['another field', { dailySumAt: 1_767_225_600_000, budget: { spent: 1 } }],
+    ['another field', { dailySumAt: 1_767_225_600_000, hours: {} }],
     ['an oldest deferred time', { imports: { oldestDeferredAt: 1_767_225_600_000 } }],
     ['an empty imports map', { dailySumAt: 1_767_225_600_000, imports: {} }],
+    ['a budget reading', { budget }],
   ])('accepts %s', (_name, input) => {
     expect(platformHealthSchema.parse(input)).toEqual(input);
   });
@@ -17,7 +20,42 @@ describe('platformHealthSchema', () => {
     ['a non-integer time', { dailySumAt: 1.5 }],
     ['a negative oldest deferred time', { imports: { oldestDeferredAt: -1 } }],
     ['a non-integer oldest deferred time', { imports: { oldestDeferredAt: 1.5 } }],
+    ['a negative budget time', { budget: { ...budget, at: -1 } }],
+    ['a fractional budget time', { budget: { ...budget, at: 1.5 } }],
+    ['a fractional budget period start', { budget: { ...budget, costIntervalStart: 1.5 } }],
+    ['a text budget ratio', { budget: { ...budget, ratio: '0.85' } }],
+    ['a budget without a ratio', { budget: { at: budget.at, costIntervalStart: budget.costIntervalStart } }],
+    ['a budget without a time', { budget: { ratio: budget.ratio, costIntervalStart: budget.costIntervalStart } }],
+    ['a budget without a period start', { budget: { ratio: budget.ratio, at: budget.at } }],
   ])('rejects %s', (_name, input) => {
     expect(platformHealthSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+const budgetMessage = { costAmount: 100.01, budgetAmount: 100, costIntervalStart: '2026-12-01T08:00:00Z', currencyCode: 'USD' };
+
+describe('budgetMessageSchema', () => {
+  test('reads the period start as epoch milliseconds and keeps extra fields', () => {
+    expect(budgetMessageSchema.parse({ ...budgetMessage, budgetDisplayName: 'name' })).toEqual({
+      ...budgetMessage,
+      costIntervalStart: Date.UTC(2026, 11, 1, 8),
+      budgetDisplayName: 'name',
+    });
+  });
+
+  test.each([
+    ['a text cost amount', { ...budgetMessage, costAmount: '100.01' }, 'costAmount'],
+    ['an infinite cost amount', { ...budgetMessage, costAmount: Number.POSITIVE_INFINITY }, 'costAmount'],
+    ['a budget amount of 0', { ...budgetMessage, budgetAmount: 0 }, 'budgetAmount'],
+    ['a budget amount that gives an infinite ratio', { ...budgetMessage, budgetAmount: 1e-320 }, 'budgetAmount'],
+    ['a bad period start', { ...budgetMessage, costIntervalStart: 'yesterday' }, 'costIntervalStart'],
+    ['a period start before 1970', { ...budgetMessage, costIntervalStart: '1969-12-01T00:00:00Z' }, 'costIntervalStart'],
+    ['a numeric period start', { ...budgetMessage, costIntervalStart: 1_764_576_000_000 }, 'costIntervalStart'],
+    ['an empty currency code', { ...budgetMessage, currencyCode: '' }, 'currencyCode'],
+    ['an array', [budgetMessage], ''],
+  ])('rejects %s', (_name, input, path) => {
+    const result = budgetMessageSchema.safeParse(input);
+    expect(result.success).toBe(false);
+    expect(new Set(result.error?.issues.map((issue) => issue.path.join('.')))).toEqual(new Set([path]));
   });
 });

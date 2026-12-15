@@ -1,6 +1,6 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cloudScheduler, jobName, SCHEDULED_FUNCTIONS } from './service-state.ts';
+import { cloudScheduler, jobName, SCHEDULED_FUNCTIONS, SchedulerFailure } from './service-state.ts';
 
 const PROJECT = 'demo-project';
 const API = 'https://cloudscheduler.googleapis.com/v1';
@@ -9,7 +9,14 @@ const urlOf = (fn: string): string => `${API}/projects/${PROJECT}/locations/${FU
 
 type Call = { url: string; init: RequestInit };
 
-const stubFetch = (states: Record<string, string>, failing: Record<string, 'http' | 'network'> = {}) => {
+type Failure = 'http' | 'network' | { GET?: number; POST?: number };
+
+const statusOf = (failure: Failure | undefined, method: string | undefined): number | undefined => {
+  if (failure === 'http') return 503;
+  return typeof failure === 'object' ? failure[method === 'POST' ? 'POST' : 'GET'] : undefined;
+};
+
+const stubFetch = (states: Record<string, string>, failing: Record<string, Failure> = {}) => {
   const calls: Call[] = [];
   const fetchStub = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const target = String(url);
@@ -17,7 +24,8 @@ const stubFetch = (states: Record<string, string>, failing: Record<string, 'http
     const fn = SCHEDULED_FUNCTIONS.find((name) => target.includes(`firebase-schedule-${name}-`));
     const failure = fn === undefined ? undefined : failing[fn];
     if (failure === 'network') throw new TypeError('fetch failed');
-    if (failure === 'http') return new Response('{}', { status: 503 });
+    const status = statusOf(failure, init?.method);
+    if (status !== undefined) return new Response('{}', { status });
     if (init?.method === 'POST') return new Response('{}', { status: 200 });
     return new Response(JSON.stringify({ state: fn === undefined ? 'UNKNOWN' : states[fn] }), { status: 200 });
   });
@@ -90,6 +98,20 @@ describe('cloudScheduler', () => {
     const { fetchStub, calls } = stubFetch(allIn('PAUSED'), { dailySum: 'network', reportRetry: 'network' });
     await expect(client(fetchStub).resume()).rejects.toThrow('2 of 4');
     expect(posts(calls)).toHaveLength(2);
+  });
+
+  test('a failure carries the sorted HTTP status of each failed job', async () => {
+    const { fetchStub } = stubFetch(allIn('ENABLED'), { syncSchedule: { GET: 403 }, dailySum: { POST: 401 } });
+    await expect(client(fetchStub).pause()).rejects.toMatchObject({ name: 'SchedulerFailure', failed: 2, statuses: [401, 403] });
+  });
+
+  test('a network error counts as status 0', async () => {
+    const { fetchStub } = stubFetch(allIn('PAUSED'), { reminders: 'network' });
+    await expect(client(fetchStub).resume()).rejects.toMatchObject({ failed: 1, statuses: [0] });
+  });
+
+  test('a failure built without statuses holds none', () => {
+    expect(new SchedulerFailure('pause', 2).statuses).toEqual([]);
   });
 
   test('a job in any other state is left alone', async () => {

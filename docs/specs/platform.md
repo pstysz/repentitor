@@ -141,7 +141,7 @@ The exit check of the budget message and [Spend cap evaluation](#spend-cap-evalu
 
 1. Create the scratch project on Blaze. Its Scheduler jobs count on the billing account, per the Cloud Scheduler row of [Prices](../parameters.md#prices).
 2. Repeat steps 1 to 3 of [Sign-in and registration](app-mvp.md#sign-in-and-registration), steps 1 to 3 of [Admin claim script](app-mvp.md#admin-claim-script), the service accounts and grants of [Sync queue](automation.md#sync-queue) and [Model calls](claude-integration.md#model-calls), and the grants of this stage.
-3. Register one web app. A dummy model key secret lets the deploy pass. No model call runs there.
+3. Register one web app. Dummy values for the model key and `GOOGLE_OAUTH_CLIENT` let the deploy pass. No model call runs there.
 4. Deploy the rules and the functions with `--project` of the scratch project. Run the operator steps above with a 1 USD budget.
 5. Create one Auth account there with the Admin SDK and set its `admin` claim with `tools/set-admin.ts`.
 
@@ -150,7 +150,11 @@ The exit check of the budget message and [Spend cap evaluation](#spend-cap-evalu
 - It mints a custom token for the uid with the Admin SDK and exchanges it for an ID token through the Identity Toolkit REST API.
 - It mints an App Check token with `createToken()` of the Admin SDK App Check client.
 - It sends both to the callable and prints the result. The action writes its audit entry as from the panel.
+- It reads the web API key of `--app` from the Firebase Management API with the same credentials.
+- It prints no token and no key.
 - It runs with the impersonated `admin-tools` credentials of [Admin claim script](app-mvp.md#admin-claim-script).
+
+The scratch project also needs `roles/eventarc.eventReceiver` and `roles/run.invoker` for the function, per [Production deploy](delivery.md#production-deploy).
 
 ## Registration guards
 
@@ -633,9 +637,9 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 | Fact | Check | Fallback |
 |---|---|---|
 | Firebase names the job of a scheduled function `firebase-schedule-{function}-{region}` | The code builds the name `firebase-schedule-{function}-europe-west4`. An owner step confirms it with `gcloud scheduler jobs list` on production | The code lists the jobs and matches the function name |
-| `applicationDefault().getAccessToken()` of `firebase-admin` gives a token that the Cloud Scheduler API accepts | The Budget handler PR, on the scratch project | `google-auth-library` joins [Stack](../architecture.md#stack) |
+| `applicationDefault().getAccessToken()` of `firebase-admin` gives a token that the Cloud Scheduler API accepts | #976, on the scratch project | `google-auth-library` joins [Stack](../architecture.md#stack) |
 | A functions deploy keeps a paused job paused | Step 4 of the scratch steps, with one deploy before it | None needed. Every scheduled function exits in `hardStop` |
-| `createCustomToken()` works with the impersonated `admin-tools` credentials, and an App Check token from `createToken()` passes an enforced callable | The Budget handler PR, on the scratch project | Grant `admin-tools` Service Account Token Creator on itself. Otherwise an owner question |
+| `createCustomToken()` works with the impersonated `admin-tools` credentials, and an App Check token from `createToken()` passes an enforced callable | #976, on the scratch project | Grant `admin-tools` Service Account Token Creator on itself. Otherwise an owner question |
 
 ## Handoffs
 
