@@ -7,6 +7,8 @@ import {
   lessonPath,
   platformConfigPath,
   platformDayPath,
+  platformHealthHoursPath,
+  platformHealthPath,
   platformUsageMonthPath,
   platformUsagePath,
   reportPath,
@@ -14,9 +16,10 @@ import {
 } from '@repentitor/core/store/paths';
 import { modelFeaturesOf, modelSettingsSchema, serviceStateOf } from '@repentitor/core/store/platform-config';
 import { platformDaySchema } from '@repentitor/core/store/platform-day';
+import { healthHourSchema, platformHealthSchema } from '@repentitor/core/store/platform-health';
 import { registrationRefusal } from '@repentitor/core/store/registration';
 import { reportSchema } from '@repentitor/core/store/report';
-import { closedMonthSchema, platformUsageSchema } from '@repentitor/core/store/usage';
+import { closedMonthSchema, platformUsageSchema, utcMonth } from '@repentitor/core/store/usage';
 import {
   collection,
   type DocumentData,
@@ -33,9 +36,11 @@ import {
   Timestamp,
   where,
 } from 'firebase/firestore';
+import { z } from 'zod';
 import { REPORT_LIST_LENGTH } from '../profile/firestore-profile.ts';
 import { sourceOf } from '../sync/source.ts';
-import type { AdminPort, AdminReport, AuditRow, Cursor } from './port.ts';
+import { hourWindow } from './health-figures.ts';
+import type { AdminPort, AdminReport, AuditRow, Cursor, FailedSync } from './port.ts';
 
 export const AUDIT_PAGE_LENGTH = 50;
 
@@ -73,6 +78,33 @@ function reportOf(uid: string, id: string, data: DocumentData): AdminReport | un
           },
         }),
   };
+}
+
+const mirrorSchema = z.object({
+  sources: z.record(
+    z.string(),
+    z.looseObject({
+      cause: z.string().exactOptional(),
+      failedRuns: z.number(),
+      paused: z.boolean(),
+      at: z.instanceof(Timestamp).exactOptional(),
+      held: z.record(z.string(), z.unknown()).exactOptional(),
+    }),
+  ),
+});
+
+function failedSyncsOf(uid: string, data: DocumentData): FailedSync[] {
+  const parsed = mirrorSchema.safeParse(data);
+  if (!parsed.success) return [];
+  return Object.entries(parsed.data.sources).map(([sourceId, entry]) => ({
+    uid,
+    sourceId,
+    cause: entry.cause,
+    failedRuns: entry.failedRuns,
+    paused: entry.paused,
+    at: entry.at?.toMillis(),
+    held: Object.keys(entry.held ?? {}).length,
+  }));
 }
 
 type AdminCall = (name: AdminAction | 'listAccounts', data: unknown) => Promise<unknown>;
@@ -178,6 +210,39 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
       await call('setLimitOverride', input);
     },
     regenerateLessons: async (input) => regenerateLessonsResult.parse(dataOf(await call('regenerateLessons', input))),
+    retrySync: async (input) => {
+      await call('retrySync', input);
+    },
+    health: async (at) => {
+      const [first] = hourWindow(at) as [string];
+      const earlier = first.slice(0, 7);
+      const [config, health, usage, closed, hours, mirror] = await Promise.all([
+        getDocFromServer(doc(db, platformConfigPath())),
+        getDocFromServer(doc(db, platformHealthPath())),
+        getDocFromServer(doc(db, platformUsagePath())),
+        earlier === utcMonth(at) ? undefined : getDocFromServer(doc(db, platformUsageMonthPath(earlier))),
+        getDocsFromServer(query(collection(db, platformHealthHoursPath()), where(documentId(), '>=', first))),
+        getDocsFromServer(collection(db, 'platform/admin/syncFailures')),
+      ]);
+      const counters = health.exists() ? platformHealthSchema.parse(health.data()) : undefined;
+      const current = usage.exists() ? platformUsageSchema.parse(usage.data()).current : undefined;
+      return {
+        project: db.app.options.projectId ?? '',
+        serviceState: serviceStateOf(config.data()),
+        modelFeatures: modelFeaturesOf(config.data()),
+        registration: config.get('switches.registration') === 'open' ? 'open' : 'closed',
+        dailySumAt: counters?.dailySumAt,
+        budget: counters?.budget && { ratio: counters.budget.ratio, at: counters.budget.at },
+        waiting: current?.importPool?.waiting ?? 0,
+        oldestDeferredAt: counters?.imports?.oldestDeferredAt,
+        hours: Object.fromEntries(hours.docs.map((hour) => [hour.id, healthHourSchema.parse(hour.data())])),
+        usageHours: {
+          ...(closed?.exists() ? closedMonthSchema.parse(closed.data()).hours : undefined),
+          ...current?.hours,
+        },
+        failedSyncs: mirror.docs.flatMap((entry) => failedSyncsOf(entry.id, entry.data())),
+      };
+    },
     statistics: async ({ days, previousMonth }) => {
       const [first, last] = [days[0], days.at(-1)] as [string, string];
       const [usage, closed, snapshot] = await Promise.all([

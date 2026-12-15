@@ -90,6 +90,12 @@ it('setLimitOverride calls the setLimitOverride action with the exact input', as
   expect(call).toHaveBeenNthCalledWith(2, 'setLimitOverride', { uid: 'u2', override: null });
 });
 
+it('retrySync calls the retrySync action with the exact input', async () => {
+  await port().retrySync({ uid: 'u1', sourceId: SOURCE });
+
+  expect(call).toHaveBeenCalledWith('retrySync', { uid: 'u1', sourceId: SOURCE });
+});
+
 it('regenerateLessons calls the action with the exact input and returns the parsed result', async () => {
   const result = { below: 12, marked: 10, reservation: 1.76 };
   call.mockResolvedValueOnce({ data: result });

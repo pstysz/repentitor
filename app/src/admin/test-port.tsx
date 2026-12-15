@@ -12,7 +12,7 @@ import { SessionProvider } from '../session.tsx';
 import { admin } from '../test-auth.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 import { AdminDataProvider } from './AdminData.tsx';
-import type { AdminPort, AdminReport, ModelControls } from './port.ts';
+import type { AdminPort, AdminReport, HealthInput, ModelControls } from './port.ts';
 
 const fakeLimits: Limits = {
   dailyRequests: 200,
@@ -30,6 +30,21 @@ export const fakeModelControls = (over: Partial<ModelControls> = {}): ModelContr
   taskClasses: Object.fromEntries(
     TASK_CLASSES.map((name) => [name, { model: 'model-a', effort: name === 'report' ? 'low' : 'medium', maxTokens: 1000 }]),
   ) as ModelControls['taskClasses'],
+  ...over,
+});
+
+export const fakeHealthInput = (over: Partial<HealthInput> = {}): HealthInput => ({
+  project: 'demo-project',
+  serviceState: 'normal',
+  modelFeatures: 'on',
+  registration: 'open',
+  dailySumAt: undefined,
+  budget: undefined,
+  waiting: 0,
+  oldestDeferredAt: undefined,
+  hours: {},
+  usageHours: {},
+  failedSyncs: [],
   ...over,
 });
 
@@ -57,6 +72,8 @@ export const fakeAdminPort = (over: Partial<AdminPort> = {}): AdminPort => ({
   limits: vi.fn(async () => fakeLimits),
   setLimitOverride: vi.fn(async () => undefined),
   regenerateLessons: vi.fn(async () => ({ below: 0, marked: 0, reservation: 0 })),
+  health: vi.fn(async () => fakeHealthInput()),
+  retrySync: vi.fn(async () => undefined),
   ...over,
 });
 

@@ -70,16 +70,14 @@ test('the Accounts tab shows its section and no coming later notice', async () =
   expect(screen.queryByText('Coming later')).toBeNull();
 });
 
-test.each(TABS.slice(1, 5).filter((name) => name !== 'Telemetry' && name !== 'Reports' && name !== 'Accounts'))(
-  'the %s tab shows the coming later notice',
-  async (name) => {
-    await open();
-    await userEvent.click(screen.getByRole('tab', { name }));
-    expect(screen.getByRole('tab', { name }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByText('Coming later')).toBeDefined();
-    expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
-  },
-);
+test('the Health tab shows its section and no coming later notice', async () => {
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Health' }));
+  expect(screen.getByRole('tab', { name: 'Health' }).getAttribute('aria-selected')).toBe('true');
+  expect(await screen.findByRole('heading', { name: 'Failed syncs' })).toBeDefined();
+  expect(screen.queryByText('Coming later')).toBeNull();
+  expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+});
 
 test('the Statistics tab shows its section and no coming later notice', async () => {
   await open();

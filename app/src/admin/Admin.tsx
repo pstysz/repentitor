@@ -4,13 +4,13 @@ import { ViewFrame } from '../frame/ViewFrame.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
-import { Notice } from '../notices/Notice.tsx';
 import * as form from '../views/form.css.ts';
 import * as lesson from '../views/lesson.css.ts';
 import { Accounts } from './Accounts.tsx';
 import { AuditLog } from './AuditLog.tsx';
 import * as styles from './admin.css.ts';
 import { Controls } from './Controls.tsx';
+import { Health } from './Health.tsx';
 import { ReportQueue } from './ReportQueue.tsx';
 import { Statistics } from './Statistics.tsx';
 import { Telemetry } from './Telemetry.tsx';
@@ -20,14 +20,13 @@ const TABS = ['statistics', 'telemetry', 'health', 'reports', 'accounts', 'contr
 type Tab = (typeof TABS)[number];
 
 function TabContent({ tab }: { tab: Tab }): JSX.Element {
-  const t = useT();
   if (tab === 'audit') return <AuditLog />;
   if (tab === 'telemetry') return <Telemetry />;
   if (tab === 'controls') return <Controls />;
   if (tab === 'reports') return <ReportQueue />;
   if (tab === 'statistics') return <Statistics />;
   if (tab === 'accounts') return <Accounts />;
-  return <Notice tone="info" title={t('comingLater.title')} />;
+  return <Health />;
 }
 
 export function Admin(): JSX.Element {
