@@ -66,6 +66,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - `syncSource` runs as `doc-sync` and reads the model key and the OAuth client. It is the only function of this stage that reads the key.
 - The Admin SDK signs a task with the account that enqueues it. So the runtime account invokes `syncSource` as itself and never acts as `doc-sync`.
 - Operator steps: grant the runtime account and `doc-sync` `roles/cloudtasks.enqueuer`, Service Account User on their own account and the invoker role on `syncSource`.
+- Operator step: grant `doc-sync` the role `roles/firebaseauth.viewer`. The run reads the `admin` claim and the cost guard reads the account creation time from Firebase Auth.
 - The limits of the three functions and of the queue are in [Project limits](../parameters.md#project-limits).
 - `syncSchedule` is the sync job of the 4 [scheduled jobs](../parameters.md#project-limits). Stage 9 pauses it in `hardStop` with the other jobs.
 
