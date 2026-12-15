@@ -23,6 +23,7 @@ export { suggestLevel } from './model/suggest-level.ts';
 export { suggestWord } from './model/suggest-word.ts';
 export { budgetHandler } from './platform/budget.ts';
 export { dailySum } from './platform/daily-sum.ts';
+export { deletionPass } from './platform/delete-account.ts';
 export { setServiceState } from './platform/service-state.ts';
 export { reminders } from './reminders.ts';
 export { reportRetry } from './reports/retry.ts';
