@@ -17,6 +17,7 @@ const DOC_ID = 'sync-write-Doc_1';
 const T = Date.parse('2026-12-10T10:00:00+01:00');
 const TIMEOUT_MS = 1_800_000;
 const LIMIT = 3;
+const HOLD_MS = 86_400_000;
 const SAVED = Timestamp.fromMillis(Date.parse('2026-12-01T08:00:00+01:00'));
 const REQUESTED = Timestamp.fromMillis(Date.parse('2026-12-10T09:59:00+01:00'));
 const LESSON = structuredClone(lessonSeed) as Lesson;
@@ -37,7 +38,7 @@ const sourceOf = (id = SOURCE): Promise<Record<string, unknown> | undefined> => 
 const setSource = (data: Record<string, unknown>, id = SOURCE): Promise<unknown> => db.doc(sourcePath(UID, id)).set(data);
 const leased = (runId = RUN): Record<string, unknown> => ({ docId: DOC_ID, sections: {}, lease: { runId, at: T } });
 const storeOf = (sourceId = SOURCE, trigger: 'schedule' | 'link' | 'refresh' | 'deferred' = 'refresh'): Store =>
-  firestoreStore(db, LIMIT)({ uid: UID, sourceId, runId: RUN, trigger });
+  firestoreStore(db, LIMIT, HOLD_MS)({ uid: UID, sourceId, runId: RUN, trigger });
 const setPool = (waiting: number): Promise<unknown> =>
   db.doc(platformUsagePath()).set({ current: { month: '2026-12', cost: 0, reservations: {}, importPool: { day: '2026-12-10', cost: 0, waiting } } });
 const waitingOf = async (): Promise<unknown> => {
@@ -134,6 +135,41 @@ describe('takeLease', () => {
 
   test('a schedule run of a source that is not paused takes the lease', async () => {
     await setSource({ docId: DOC_ID, sections: {}, sync: { failedRuns: 2 } });
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toMatchObject({ kind: 'taken' });
+  });
+});
+
+describe('takeLease of a paused source that holds an id', () => {
+  const held = { docId: DOC_ID, sections: { L01: { hash: 'h1' } } };
+  const pausedAt = (millis: number) => ({ failedRuns: 3, paused: true, pausedAt: Timestamp.fromMillis(millis) });
+
+  test('a schedule run within the hold exits as paused and writes nothing', async () => {
+    const data = { ...held, sync: pausedAt(T - HOLD_MS + 1) };
+    await setSource(data);
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'paused' });
+    expect(await sourceOf()).toStrictEqual(data);
+  });
+
+  test('a schedule run at the hold takes the lease as a probe', async () => {
+    await setSource({ ...held, sync: pausedAt(T - HOLD_MS) });
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toMatchObject({ kind: 'taken' });
+    expect((await sourceOf())?.lease).toStrictEqual({ runId: RUN, at: T });
+  });
+
+  test.each([
+    ['missing', { L01: { hash: 'h1', missing: true } }],
+    ['inOtherSource', { L01: { inOtherSource: true } }],
+    ['no state', {}],
+  ])('a schedule run past the hold exits as paused when the states are %s', async (_name, sections) => {
+    await setSource({ docId: DOC_ID, sections, sync: pausedAt(T - HOLD_MS - 1) });
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'paused' });
+  });
+
+  test.each([
+    ['no pausedAt', { failedRuns: 3, paused: true }],
+    ['a malformed pausedAt', { failedRuns: 3, paused: true, pausedAt: T }],
+  ])('a schedule run with %s takes the lease', async (_name, sync) => {
+    await setSource({ ...held, sync });
     await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toMatchObject({ kind: 'taken' });
   });
 });
@@ -578,5 +614,98 @@ describe('fail', () => {
     await expect(store.fail('error')).resolves.toBe(false);
     expect(await sourceOf()).toStrictEqual(data);
     expect(await mirrorOf()).toBeUndefined();
+  });
+});
+
+describe('fail of a paused source', () => {
+  const sections = {
+    L01: { hash: 'h1', regenerate: true as const },
+    L02: { inOtherSource: true as const },
+    L03: { hash: 'h3', ...HELD },
+    L04: { hash: 'h4', missing: true as const },
+  };
+  const probe = (): Promise<unknown> => setSource({ ...leased(), sections, sync: { failedRuns: LIMIT, paused: true, pausedAt: SAVED } });
+  const pausedAtOf = async (): Promise<unknown> => (((await sourceOf())?.sync ?? {}) as Record<string, unknown>).pausedAt;
+
+  test('the pause sets pausedAt to a server time', async () => {
+    await setSource({ ...leased(), sync: { failedRuns: LIMIT - 1 } });
+    await store.fail('error');
+    const pausedAt = await pausedAtOf();
+    expect(pausedAt).toBeInstanceOf(Timestamp);
+    expect(Math.abs((pausedAt as Timestamp).toMillis() - Date.now())).toBeLessThan(60_000);
+  });
+
+  test('a later failure of a refresh run keeps pausedAt', async () => {
+    await probe();
+    await store.fail('error');
+    expect(await pausedAtOf()).toStrictEqual(SAVED);
+  });
+
+  test.each([
+    ['emptyBody', undefined],
+    ['noSections', undefined],
+    ['readError', 401],
+    ['readError', 403],
+    ['readError', 404],
+  ] as const)('a probe that fails with %s and status %s frees every held id', async (cause, status) => {
+    await probe();
+    await expect(storeOf(SOURCE, 'schedule').fail(cause, status)).resolves.toStrictEqual({ failedRuns: LIMIT + 1, pausedNow: false });
+    const source = await sourceOf();
+    expect(source?.sections).toStrictEqual({
+      L01: { hash: 'h1', missing: true },
+      L02: { inOtherSource: true },
+      L03: { hash: 'h3', ...HELD, missing: true },
+      L04: { hash: 'h4', missing: true },
+    });
+    expect(source?.sync).toMatchObject({ paused: true, pausedAt: SAVED, cause });
+    expect(await mirrorOf()).toMatchObject({ sources: { [SOURCE]: { cause, paused: true, held: {} } } });
+  });
+
+  test('a freeing probe writes no other source', async () => {
+    const other = { docId: 'sync-write-Doc_2', sections: { L01: { inOtherSource: true } } };
+    await probe();
+    await setSource(other, OTHER);
+    await storeOf(SOURCE, 'schedule').fail('readError', 404);
+    expect(await sourceOf(OTHER)).toStrictEqual(other);
+  });
+
+  test.each([
+    ['readError', 503],
+    ['readError', 429],
+    ['readError', undefined],
+    ['error', undefined],
+    ['duplicateHeadings', undefined],
+  ] as const)('a probe that fails with %s and status %s frees nothing and restarts the hold', async (cause, status) => {
+    await probe();
+    await storeOf(SOURCE, 'schedule').fail(cause, status);
+    const source = await sourceOf();
+    expect(source?.sections).toStrictEqual(sections);
+    const pausedAt = ((source?.sync ?? {}) as Record<string, unknown>).pausedAt as Timestamp;
+    expect(pausedAt.toMillis()).toBeGreaterThan(SAVED.toMillis());
+    expect(Math.abs(pausedAt.toMillis() - Date.now())).toBeLessThan(60_000);
+  });
+
+  test('a refresh run frees nothing and keeps pausedAt', async () => {
+    await probe();
+    await store.fail('readError', 404);
+    const source = await sourceOf();
+    expect(source?.sections).toStrictEqual(sections);
+    expect(await pausedAtOf()).toStrictEqual(SAVED);
+  });
+
+  test('a schedule run that pauses the source now frees nothing', async () => {
+    await setSource({ ...leased(), sections, sync: { failedRuns: LIMIT - 1 } });
+    await storeOf(SOURCE, 'schedule').fail('readError', 404);
+    const source = await sourceOf();
+    expect(source?.sections).toStrictEqual(sections);
+    expect(await pausedAtOf()).toBeInstanceOf(Timestamp);
+  });
+
+  test('a reset removes pausedAt', async () => {
+    await probe();
+    await store.finish({ ...finishInput({ sections: {} }), outcome: { result: 'noChanges' } });
+    const sync = (await sourceOf())?.sync as Record<string, unknown>;
+    expect(sync).not.toHaveProperty('paused');
+    expect(sync).not.toHaveProperty('pausedAt');
   });
 });

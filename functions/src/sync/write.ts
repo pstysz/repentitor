@@ -2,7 +2,7 @@ import type { Lesson } from '@repentitor/core/lesson/schema';
 import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { learnerPath, lessonPath, platformUsagePath, sourcePath, syncFailurePath } from '@repentitor/core/store/paths';
-import type { BatchRecord, SectionState, SourceState, StoredLesson } from '@repentitor/pipeline/run';
+import { type BatchRecord, markMissing, type SectionState, type SourceState, type StoredLesson } from '@repentitor/pipeline/run';
 import {
   type DocumentData,
   type DocumentReference,
@@ -10,6 +10,7 @@ import {
   FieldValue,
   type Firestore,
   type QuerySnapshot,
+  Timestamp,
   type Transaction,
 } from 'firebase-admin/firestore';
 import type { DocCase } from './doc-read.ts';
@@ -37,7 +38,7 @@ export type Store = {
   storedLessons: (ids: readonly string[]) => Promise<ReadonlyMap<string, { lesson: Lesson }>>;
   save: (state: SourceState) => Promise<void>;
   finish: (input: Finish) => Promise<false | { result: Outcome['result']; taken: string[] }>;
-  fail: (cause: FailCause) => Promise<false | { failedRuns: number; pausedNow: boolean }>;
+  fail: (cause: FailCause, status?: number) => Promise<false | { failedRuns: number; pausedNow: boolean }>;
 };
 
 export const holds = (state: SectionState | undefined): boolean => state !== undefined && state.missing !== true && state.inOtherSource !== true;
@@ -54,6 +55,15 @@ const stateOf = (id: string, own: SectionState | undefined, inDoc: boolean, othe
   }
   return own?.inOtherSource === true ? undefined : own;
 };
+
+export const freeHeld = (sections: Sections): Sections => {
+  const next = { ...sections };
+  markMissing(next, sections, []);
+  return next;
+};
+
+export const docGone = (cause: FailCause, status: number | undefined): boolean =>
+  cause === 'emptyBody' || cause === 'noSections' || (cause === 'readError' && (status === 401 || status === 403 || status === 404));
 
 export const prepareState = (own: Sections, others: readonly Sections[], docIds: readonly string[]): Sections => {
   const inDoc = new Set(docIds);
@@ -154,12 +164,37 @@ const storedOutcome = (outcome: Outcome, anyTaken: boolean): Outcome => (outcome
 
 const isQueued = (data: DocumentData | undefined): boolean => isRecord(data?.sync) && data.sync.deferredAt !== undefined;
 
-const exitOf = (data: DocumentData, trigger: RunKey['trigger'], at: number, timeoutMs: number): 'leased' | 'paused' | 'deferred' | undefined => {
+const probeDue = (data: DocumentData, at: number, holdMs: number): boolean => {
+  const pausedAt = isRecord(data.sync) ? data.sync.pausedAt : undefined;
+  const pastHold = !(pausedAt instanceof Timestamp) || at - pausedAt.toMillis() >= holdMs;
+  return pastHold && Object.values(sectionsOf(data)).some(holds);
+};
+
+const exitOf = (
+  data: DocumentData,
+  trigger: RunKey['trigger'],
+  at: number,
+  timeoutMs: number,
+  holdMs: number,
+): 'leased' | 'paused' | 'deferred' | undefined => {
   const { lease } = data;
   if (isRecord(lease) && typeof lease.at === 'number' && at - lease.at < timeoutMs) return 'leased';
   if (trigger !== 'schedule') return undefined;
-  if (runCountOf(data).paused) return 'paused';
+  if (runCountOf(data).paused && !probeDue(data, at, holdMs)) return 'paused';
   return isQueued(data) ? 'deferred' : undefined;
+};
+
+const probeFailure = (
+  data: DocumentData,
+  probe: boolean,
+  cause: FailCause,
+  status: number | undefined,
+): { sections: Sections; fields: DocumentData } => {
+  const stored = sectionsOf(data);
+  if (!probe) return { sections: stored, fields: {} };
+  if (!docGone(cause, status)) return { sections: stored, fields: { 'sync.pausedAt': FieldValue.serverTimestamp() } };
+  const sections = freeHeld(stored);
+  return { sections, fields: { sections } };
 };
 
 type QueueChange = { fields: DocumentData; waiting: -1 | 0 | 1 };
@@ -185,7 +220,8 @@ const mirrorOnFinish = (tx: Transaction, snapshot: DocumentSnapshot | undefined,
   setEntry(tx, snapshot, sourceId, entryOf({ failedRuns: 0, paused: false, held: heldOf(sections), at: FieldValue.serverTimestamp() }));
 };
 
-const countFields = (tally: Tally): DocumentData => (tally === 'reset' ? { 'sync.failedRuns': 0, 'sync.paused': FieldValue.delete() } : {});
+const countFields = (tally: Tally): DocumentData =>
+  tally === 'reset' ? { 'sync.failedRuns': 0, 'sync.paused': FieldValue.delete(), 'sync.pausedAt': FieldValue.delete() } : {};
 
 const finishFields = ({ state, title, docIds, regenerationDropped = 0 }: Finish, sections: Sections, outcome: Outcome): DocumentData => ({
   ...stateFields({ ...state, sections }),
@@ -197,7 +233,7 @@ const finishFields = ({ state, title, docIds, regenerationDropped = 0 }: Finish,
 });
 
 export const firestoreStore =
-  (db: Firestore, failureLimit: number) =>
+  (db: Firestore, failureLimit: number, holdMs: number) =>
   ({ uid, sourceId, runId, trigger }: RunKey): Store => {
     const source = db.doc(sourcePath(uid, sourceId));
     const mirror = db.doc(syncFailurePath(uid));
@@ -211,7 +247,7 @@ export const firestoreStore =
         db.runTransaction(async (tx): Promise<Lease> => {
           const data = (await tx.get(source)).data();
           if (data === undefined) return { kind: 'noSource' };
-          const exit = exitOf(data, trigger, at, timeoutMs);
+          const exit = exitOf(data, trigger, at, timeoutMs, holdMs);
           if ((exit === 'paused' || exit === 'deferred') && data.lease !== undefined) tx.update(source, { lease: FieldValue.delete() });
           if (exit !== undefined) return { kind: exit };
           tx.update(source, { lease: { runId, at } });
@@ -260,22 +296,27 @@ export const firestoreStore =
           mirrorOnFinish(tx, snapshot, sourceId, sections);
           return { result: outcome.result, taken: [...taken] };
         }),
-      fail: (cause) =>
+      fail: (cause, status) =>
         db.runTransaction(async (tx) => {
           const data = (await tx.get(source)).data();
           const snapshot = await tx.get(mirror);
           if (!leaseHeld(data, runId)) return false;
-          const next = nextCount(runCountOf(data), 'count', failureLimit);
+          const run = runCountOf(data);
+          const next = nextCount(run, 'count', failureLimit);
           const queue = queueChangeOf(data, trigger, 'failed');
+          const probed = probeFailure(data, trigger === 'schedule' && run.paused, cause, status);
+          const { sections } = probed;
           tx.update(source, {
             ...statusOf(undefined, { result: 'failed', cause }),
             'sync.failedRuns': next.failedRuns,
             ...(next.paused ? { 'sync.paused': true } : {}),
+            ...(next.pausedNow ? { 'sync.pausedAt': FieldValue.serverTimestamp() } : {}),
+            ...probed.fields,
             ...queue.fields,
             lease: FieldValue.delete(),
           });
           addWaiting(tx, queue.waiting);
-          const entry = entryOf({ ...next, cause, held: heldOf(sectionsOf(data)), at: FieldValue.serverTimestamp() });
+          const entry = entryOf({ ...next, cause, held: heldOf(sections), at: FieldValue.serverTimestamp() });
           setEntry(tx, snapshot, sourceId, entry);
           return { failedRuns: next.failedRuns, pausedNow: next.pausedNow };
         }),

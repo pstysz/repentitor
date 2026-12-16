@@ -103,8 +103,12 @@ const countsOf = (report: RunReport, taken: readonly string[]) => ({
   failures: report.failures.length,
 });
 
-const recordFailure = async ({ deps, ids, store }: Pick<Leased, 'deps' | 'ids' | 'store'>, cause: Parameters<Store['fail']>[0]): Promise<boolean> => {
-  const failed = await store.fail(cause);
+const recordFailure = async (
+  { deps, ids, store }: Pick<Leased, 'deps' | 'ids' | 'store'>,
+  cause: Parameters<Store['fail']>[0],
+  status?: number,
+): Promise<boolean> => {
+  const failed = await store.fail(cause, status);
   if (failed === false) return false;
   if (failed.pausedNow) logSyncPaused({ uid: ids.uid, sourceId: ids.sourceId, failedRuns: failed.failedRuns }, deps.write);
   return true;
@@ -119,7 +123,7 @@ const docFailed = async ({ deps, ids, store, lease, start }: Leased, failure: Do
   const { write } = deps;
   if (failure.case !== 'duplicateHeadings')
     logSyncDocFailed({ ...ids, case: failure.case, ...('status' in failure ? { status: failure.status } : {}) }, write);
-  if (!(await recordFailure({ deps, ids, store }, failure.case))) return;
+  if (!(await recordFailure({ deps, ids, store }, failure.case, 'status' in failure ? failure.status : undefined))) return;
   const { state } = lease;
   logSyncRun(
     {

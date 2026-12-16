@@ -1,6 +1,6 @@
 import type { SectionState } from '@repentitor/pipeline/run';
 import { describe, expect, test } from 'vitest';
-import { keepExplanations, keepMarks, prepareState } from './write.ts';
+import { docGone, freeHeld, keepExplanations, keepMarks, prepareState } from './write.ts';
 
 type Sections = Record<string, SectionState>;
 
@@ -79,6 +79,56 @@ describe('prepareState', () => {
       expect(a.L01).toEqual(lesson('a'));
       expect(b.L01).toEqual({ inOtherSource: true });
     }
+  });
+});
+
+describe('freeHeld', () => {
+  test('it marks every held state missing and keeps its hash', () => {
+    const own: Sections = { L01: lesson('a'), L02: { notImported: true }, L03: { hash: 'c', regenerate: true } };
+    expect(freeHeld(own)).toEqual({
+      L01: { hash: 'a', missing: true },
+      L02: { notImported: true, missing: true },
+      L03: { hash: 'c', missing: true },
+    });
+  });
+
+  test('it keeps an inOtherSource state and a missing state', () => {
+    const own: Sections = { L01: { inOtherSource: true }, L02: { hash: 'b', missing: true } };
+    expect(freeHeld(own)).toEqual(own);
+  });
+
+  test('it leaves the input unchanged', () => {
+    const own: Sections = { L01: { hash: 'a', regenerate: true } };
+    freeHeld(own);
+    expect(own).toEqual({ L01: { hash: 'a', regenerate: true } });
+  });
+
+  test('another source that waits on the id copies the freed state with its hash', () => {
+    expect(prepareState({ L02: { inOtherSource: true } }, [freeHeld({ L02: lesson('a') })], ['L02'])).toEqual({ L02: lesson('a') });
+  });
+});
+
+describe('docGone', () => {
+  test.each([
+    ['emptyBody', undefined],
+    ['noSections', undefined],
+    ['readError', 401],
+    ['readError', 403],
+    ['readError', 404],
+  ] as const)('%s with status %s says the Doc is gone', (cause, status) => {
+    expect(docGone(cause, status)).toBe(true);
+  });
+
+  test.each([
+    ['readError', 500],
+    ['readError', 503],
+    ['readError', 429],
+    ['readError', undefined],
+    ['error', undefined],
+    ['error', 404],
+    ['duplicateHeadings', undefined],
+  ] as const)('%s with status %s does not', (cause, status) => {
+    expect(docGone(cause, status)).toBe(false);
   });
 });
 

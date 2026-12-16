@@ -40,9 +40,10 @@ const numberOf = (name: string, pattern: RegExp): number => {
 export const TIMEOUT_SECONDS = numberOf('`syncSource` limits', /^timeout ([\d,]+) s/);
 const MARGIN_SECONDS = numberOf('Sync run deadline', /^(\d+) s before/);
 const FAILURE_LIMIT = numberOf('Sync failure limit', /^(\d+) failed runs in a row/);
+const PAUSED_HOLD_HOURS = numberOf('Paused source hold', /^(\d+) hours/);
 
 export const syncDeps = (db: Firestore, clients: Clients): SyncRunDeps => ({
-  store: firestoreStore(db, FAILURE_LIMIT),
+  store: firestoreStore(db, FAILURE_LIMIT, PAUSED_HOLD_HOURS * 3_600_000),
   learner: async (uid) => (await db.doc(learnerPath(uid)).get()).data(),
   sourceExists: async (uid, sourceId) => (await db.doc(sourcePath(uid, sourceId)).get()).exists,
   config: async () => (await db.doc(platformConfigPath()).get()).data(),

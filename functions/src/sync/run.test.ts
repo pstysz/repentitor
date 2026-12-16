@@ -139,7 +139,7 @@ const harness = async (options: Options = {}) => {
     }),
     save: vi.fn(async (_state: SourceState) => undefined),
     finish: vi.fn(async (input: Parameters<Store['finish']>[0]) => options.finish ?? { result: input.outcome.result, taken: [] }),
-    fail: vi.fn(async (_cause: Parameters<Store['fail']>[0]) => options.failed ?? { failedRuns: 1, pausedNow: false }),
+    fail: vi.fn(async (_cause: Parameters<Store['fail']>[0], _status?: number) => options.failed ?? { failedRuns: 1, pausedNow: false }),
   } satisfies Store;
   const reserves: ReserveCall[] = [];
   const settles: ActualCost[][] = [];
@@ -288,7 +288,7 @@ describe('Doc read', () => {
   ] as const)('%s records failed with its cause and writes one syncDocFailed line', async (cause, read, status) => {
     const h = await harness({ read });
     await h.run(TASK);
-    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith(cause);
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith(cause, status);
     expect(h.lines('syncDocFailed')).toStrictEqual([
       { severity: 'WARNING', message: 'syncDocFailed', ...IDS, case: cause, ...(status === undefined ? {} : { status }) },
     ]);
@@ -299,7 +299,7 @@ describe('Doc read', () => {
   test('duplicateHeadings records failed and writes no syncDocFailed line', async () => {
     const h = await harness({ read: { document: documentOf(['# Lesson 1', 'a', '# Lesson 1', 'b']) } });
     await h.run(TASK);
-    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('duplicateHeadings');
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('duplicateHeadings', undefined);
     expect(h.lines('syncDocFailed')).toStrictEqual([]);
     expect(h.lines('syncRun')).toMatchObject([{ result: 'failed', cause: 'duplicateHeadings' }]);
   });
@@ -308,7 +308,7 @@ describe('Doc read', () => {
     const h = await harness({ lease: { kind: 'taken', docId: undefined, state: await storedState() } });
     await h.run(TASK);
     expect(h.deps.readDoc).not.toHaveBeenCalled();
-    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError');
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError', undefined);
     expect(h.lines('syncDocFailed')).toStrictEqual([{ severity: 'WARNING', message: 'syncDocFailed', ...IDS, case: 'readError' }]);
   });
 
@@ -317,7 +317,7 @@ describe('Doc read', () => {
     const config = { ...CONFIG, taskClasses: { ...CONFIG.taskClasses, lesson } };
     const h = await harness({ config, read: { status: 403 } });
     await h.run(TASK);
-    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError');
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError', 403);
     expect(h.lines('syncDocFailed')).toHaveLength(1);
     expect(h.lines('syncError')).toStrictEqual([]);
   });
@@ -353,7 +353,7 @@ describe('a thrown error', () => {
       },
     });
     await expect(h.run(TASK)).resolves.toBeUndefined();
-    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error');
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error', undefined);
     const errors = h.lines('syncError');
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatchObject({ ...IDS, errorName: 'TypeError' });
@@ -399,7 +399,7 @@ describe('a thrown error', () => {
     const h = await harness({ lease: { kind: 'taken', docId: 'doc-1', state: { ...(await storedState()), batch: stale } } });
     h.store.save.mockRejectedValueOnce(new Error('the source holds no lease'));
     await h.run({ ...TASK, trigger: 'schedule' });
-    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error');
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error', undefined);
     expect(h.store.finish).not.toHaveBeenCalled();
   });
 });
@@ -762,7 +762,7 @@ describe('the request', () => {
     const config = { ...CONFIG, taskClasses: { ...CONFIG.taskClasses, lesson } };
     const h = await harness({ config });
     await h.run(TASK);
-    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error');
+    expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error', undefined);
     expect(h.lines('syncError')).toHaveLength(1);
     expect(h.streams).toStrictEqual([]);
     expect(h.batches.create).not.toHaveBeenCalled();

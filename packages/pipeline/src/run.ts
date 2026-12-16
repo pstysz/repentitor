@@ -77,7 +77,7 @@ export const isFirstImport = (state: SourceState): boolean => {
   return entries.length === 0 || (state.firstImport === true && entries.every(({ hash }) => hash === undefined));
 };
 
-const markMissing = (next: SourceState['sections'], stored: SourceState['sections'], sections: readonly Section[]): void => {
+export const markMissing = (next: SourceState['sections'], stored: SourceState['sections'], sections: readonly Section[]): void => {
   const inDoc = new Set(sections.map(({ id }) => id));
   for (const [id, state] of Object.entries(stored)) {
     if (inDoc.has(id) || state.inOtherSource === true) continue;

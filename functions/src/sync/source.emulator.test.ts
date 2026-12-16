@@ -172,12 +172,13 @@ describe('syncSource', () => {
   });
 
   test('a schedule task of a paused source exits with paused, reads no Doc and writes nothing', async () => {
-    await db.doc(sourcePath(UID, SOURCE)).update({ sync: { failedRuns: 3, paused: true } });
+    const sync = { failedRuns: 3, paused: true, pausedAt: Timestamp.fromMillis(Date.now()) };
+    await db.doc(sourcePath(UID, SOURCE)).update({ sync });
     const h = harness();
     await h.run(SCHEDULED);
     expect(h.writes).toStrictEqual([{ severity: 'INFO', message: 'syncSkipped', ...SCHEDULED, reason: 'paused' }]);
     expect(h.docsGet).not.toHaveBeenCalled();
-    expect(await dataOf(sourcePath(UID, SOURCE))).toStrictEqual({ docId: 'sync-source-Doc_1', sections, sync: { failedRuns: 3, paused: true } });
+    expect(await dataOf(sourcePath(UID, SOURCE))).toStrictEqual({ docId: 'sync-source-Doc_1', sections, sync });
     expect(await dataOf(syncFailurePath(UID))).toBeUndefined();
   });
 
@@ -213,6 +214,79 @@ describe('syncSource', () => {
     expect(h.writes[0]).toMatchObject({ severity: 'ERROR', message: 'syncError' });
     expect(h.docsGet).not.toHaveBeenCalled();
     expect(await dataOf(sourcePath(UID, SOURCE))).toStrictEqual({ docId: 'sync-source-Doc_1', sections });
+  });
+});
+
+describe('a paused source that holds a moved id', () => {
+  const NOW = Date.parse('2026-12-10T12:00:00+01:00');
+  const HOUR_MS = 3_600_000;
+  const HOLDER = 'sync-source-holder';
+  const MOVED = ['# Lesson 2', 'banana'];
+  const pausedFor = (hours: number) => ({ failedRuns: 3, paused: true, pausedAt: Timestamp.fromMillis(NOW - hours * HOUR_MS) });
+  const taskOf = (sourceId: string, trigger: SyncTask['trigger']): SyncTask => ({ uid: UID, sourceId, trigger });
+  const sectionsOf = async (sourceId: string): Promise<unknown> => (await dataOf(sourcePath(UID, sourceId)))?.sections;
+  const syncOf = async (sourceId: string): Promise<Record<string, unknown>> =>
+    (await dataOf(sourcePath(UID, sourceId)))?.sync as Record<string, unknown>;
+  const gone = (status: number) => harness(LINES, { now: () => NOW, readDoc: async () => ({ status }) });
+  const quiet = (lines: string[]) => harness(lines, { now: () => NOW });
+
+  beforeEach(async () => {
+    await db.doc(sourcePath(UID, SOURCE)).set({ docId: 'sync-source-Doc_1', sections: { L02: sections.L02 }, sync: pausedFor(25) });
+    await db.doc(sourcePath(UID, HOLDER)).set({ docId: 'sync-source-Doc_2', sections: { L02: { inOtherSource: true } } });
+  });
+
+  test('a probe that finds the Doc gone frees the id and the other source takes it without a model call', async () => {
+    const lesson = await dataOf(lessonPath(UID, 'L02'));
+    const probe = gone(404);
+    await probe.run(SCHEDULED);
+    expect(probe.lines('syncRun')).toMatchObject([{ result: 'failed', cause: 'readError' }]);
+    expect(await sectionsOf(SOURCE)).toStrictEqual({ L02: { ...sections.L02, missing: true } });
+
+    const other = quiet(MOVED);
+    await other.run(taskOf(HOLDER, 'refresh'));
+    expect(await sectionsOf(HOLDER)).toStrictEqual({ L02: sections.L02 });
+    expect(other.model.stream).not.toHaveBeenCalled();
+    expect(await dataOf(lessonPath(UID, 'L02'))).toStrictEqual(lesson);
+
+    const back = quiet(MOVED);
+    await back.run(taskOf(SOURCE, 'refresh'));
+    expect(await sectionsOf(SOURCE)).toStrictEqual({ L02: { inOtherSource: true } });
+    expect(await sectionsOf(HOLDER)).toStrictEqual({ L02: sections.L02 });
+  });
+
+  test('a probe that meets a 503 frees nothing, restarts the hold and the other source keeps its mark', async () => {
+    const probe = gone(503);
+    await probe.run(SCHEDULED);
+    expect(await sectionsOf(SOURCE)).toStrictEqual({ L02: sections.L02 });
+    const pausedAt = (await syncOf(SOURCE)).pausedAt as Timestamp;
+    expect(pausedAt.toMillis()).toBeGreaterThan(NOW - 25 * HOUR_MS);
+    expect(Math.abs(pausedAt.toMillis() - Date.now())).toBeLessThan(60_000);
+
+    const other = quiet(MOVED);
+    await other.run(taskOf(HOLDER, 'refresh'));
+    expect(await sectionsOf(HOLDER)).toStrictEqual({ L02: { inOtherSource: true } });
+  });
+
+  test('a schedule task within the hold exits with paused and reads no Doc', async () => {
+    const data = { docId: 'sync-source-Doc_1', sections: { L02: sections.L02 }, sync: pausedFor(1) };
+    await db.doc(sourcePath(UID, SOURCE)).set(data);
+    const h = quiet(LINES);
+    await h.run(SCHEDULED);
+    expect(h.lines('syncSkipped')).toMatchObject([{ reason: 'paused' }]);
+    expect(h.docsGet).not.toHaveBeenCalled();
+    expect(await dataOf(sourcePath(UID, SOURCE))).toStrictEqual(data);
+  });
+
+  test('a probe that reads the Doc returns the source to the schedule and marks the moved section missing', async () => {
+    await db.doc(sourcePath(UID, SOURCE)).set({ docId: 'sync-source-Doc_1', sections, sync: pausedFor(25) });
+    const h = quiet(['# Lesson 1', 'apple', '# Lesson 3', 'cherry']);
+    await h.run(SCHEDULED);
+    expect(h.lines('syncRun')).toMatchObject([{ result: 'noChanges' }]);
+    expect(await sectionsOf(SOURCE)).toStrictEqual({ ...sections, L02: { ...sections.L02, missing: true } });
+    const sync = await syncOf(SOURCE);
+    expect(sync.failedRuns).toBe(0);
+    expect(sync).not.toHaveProperty('paused');
+    expect(sync).not.toHaveProperty('pausedAt');
   });
 });
 

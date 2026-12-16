@@ -88,7 +88,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 1. It exits when `learners/{uid}` or the source document is absent, per [Producers and devices](platform.md#producers-and-devices).
 2. It exits when `platform/config.serviceState` is not `normal`. A queued task can outlive a paused job.
 3. A transaction takes the lease `{runId, at}` on the source. A lease younger than the `syncSource` timeout makes the run exit.
-4. A `schedule` run of a paused source releases the lease and exits.
+4. A `schedule` run of a paused source releases the lease and exits, unless the probe of [Lesson write](#lesson-write) is due.
 5. It reads the Doc, per [Doc read](#doc-read).
 6. It calls `runPath` of `packages/pipeline` with the trigger, the stored section states and batch, the learner profile, the date in the account timezone and the Firestore cost guard of the [Claude integration stage spec](claude-integration.md#cost-guard).
 7. One transaction writes the lessons, the section states, the batch record and the sync status, and removes the lease.
@@ -121,7 +121,17 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - A run never writes another source's document. A source removes its own `missing` state of an id in its next run once another source holds that id. So one `missing` state is left to copy at the next move.
 - The final transaction reads the other sources again. A section whose id another source took meanwhile gets `inOtherSource` and no lesson write.
 - The `inOtherSource` mark goes when the id is free.
-- A source keeps its ids while its Doc read fails or it is paused, because only its own run marks a section `missing`. The admin unlink of that source frees them. The waiting sections then have no stored hash, so they are new sections, per [Run steps](lesson-pipeline.md#run-steps).
+- A source frees a lesson id only in its own run, because only its own run marks a section `missing`. A failed Doc read of a source that is not paused frees no id. It counts toward the pause only.
+- A paused source holds `sync.pausedAt`, the server time of its pause or of its last probe that freed nothing. A paused source with no `sync.pausedAt` counts as past the hold.
+- A `schedule` run of a paused source is a probe when the source holds an id and `sync.pausedAt` is at least the [paused source hold](../parameters.md#project-limits) old. The probe is a normal run from step 5 on. Otherwise the run exits at step 4.
+- A probe that does not fail returns the source to the schedule. Sections that moved get `missing` the normal way.
+- A probe frees every id of its source when it fails with a cause that says the Doc is gone: `emptyBody`, `noSections`, or `readError` with HTTP status 401, 403 or 404. The failure transaction marks each held state `missing` and keeps its hash. It keeps `inOtherSource` states and drops `regenerate`. It writes no other source's document.
+- A probe that fails with any other cause frees nothing. Those causes are `readError` with any other status or none, `error` and `duplicateHeadings`. The failure transaction sets `sync.pausedAt` to the server time, so the hold restarts.
+- A probe that ends with a returned error, the cause `pipeline`, leaves `sync.paused` and `sync.pausedAt` as they are.
+- Only a `schedule` run of a source that was already paused frees ids. A `refresh` run, and a run that pauses the source now, free none.
+- After a freeing probe no state of the source holds an id, so later scheduled runs exit as paused again. No extra field marks this.
+- A section that waits in another source copies the `missing` state with its hash, per the copy rule above. A source that comes back takes `inOtherSource` for a taken id and clears `missing` for a free one.
+- The admin unlink of a source frees its ids at once. The waiting sections then have no stored hash, so they are new sections, per [Run steps](lesson-pipeline.md#run-steps).
 
 ### Doc read
 
@@ -170,8 +180,8 @@ A failed run counts toward the [sync failure limit](../parameters.md#project-lim
 - A skipped run of [Sync run](#sync-run) steps 1 to 4 writes no result and counts nothing.
 - Step 7 writes the lessons and the section states of every result the pipeline returns, so the lessons of finished calls stay.
 - A returned error writes one `syncError` line, so the Function errors alert sends an email. It leaves `sync.failedRuns`, `sync.paused` and the mirror as they are. This follows the owner's decision on [#438](https://github.com/pstysz/repentitor/issues/438).
-- A failed run adds 1 to `sync.failedRuns`. At the limit it sets `sync.paused` and writes one `syncPaused` log line.
-- Any other run that does not count sets `sync.failedRuns` to 0 and removes `sync.paused`.
+- A failed run adds 1 to `sync.failedRuns`. At the limit it sets `sync.paused` and `sync.pausedAt` and writes one `syncPaused` log line.
+- Any other run that does not count sets `sync.failedRuns` to 0 and removes `sync.paused` and `sync.pausedAt`.
 - The mirror `platform/admin/syncFailures/{uid}` holds one entry per failing source under `sources.{sourceId}`.
 - Every run that is not skipped sets or removes its own entry in a transaction, except after a returned error. It removes the document when no entry is left.
 - It sets its entry after a failed run or while a section is held, because a held section never gets its lesson. It removes its entry otherwise.
@@ -193,6 +203,7 @@ The source document gains a function-written map `sync`. The [Data stage spec](d
 | `cause` | the failure cause of a `failed` run |
 | `failedRuns` | failed runs in a row |
 | `paused` | `true` when the source left the schedule |
+| `pausedAt` | the time the source left the schedule, or of its last probe that freed nothing |
 | `sections` | the counts of the last run: sections in the Doc and sections with a lesson |
 
 - A section state gains `missing`, `short`, `inOtherSource` and the failure class.
@@ -342,6 +353,7 @@ Unit tests prove the mechanisms of the stage:
 - A section whose id another source has as `missing` copies the state. The same text sends nothing. Changed text sends the stored lesson as the previous JSON.
 - A source removes its own `missing` state once another source holds the id.
 - Two sources with the same heading keep one holder across runs.
+- A failed probe frees ids for `emptyBody`, `noSections` and a `readError` of 401, 403 or 404, and for no other cause. Another source copies a freed state with its hash.
 - A log line holds no field outside its row of [Logs](#logs).
 - Each alert file parses. Each log filter names an event of the code constant. No file holds a channel id.
 - Each rule of [Restore tool](#restore-tool) holds on in-memory copies.
@@ -350,7 +362,9 @@ Emulator tests with a stubbed Docs client and model client prove the functions:
 - `syncSchedule` enqueues one task per `docLinks` entry and none in `maintenance`.
 - A second run exits while the lease is held. A lease older than the timeout is taken.
 - A run that exits on a held lease has read no stored lesson.
-- A run exits without `learners/{uid}`, outside `normal` and for a paused source on the schedule.
+- A run exits without `learners/{uid}`, outside `normal` and for a paused source on the schedule, unless the probe is due.
+- A paused source whose moved section another source then takes.
+- A probe that fails with a 503 frees nothing and restarts the hold.
 - The final transaction writes nothing when the source is gone, or when the lease is absent or holds another `runId`.
 - 3 failed runs write the mirror and pause the source. The next `schedule` task of that source exits at step 4. A `refresh` run that succeeds removes the mirror and the pause.
 - `refreshSync` returns `unavailable`, `failed-precondition` and `already-exists` in their cases, and enqueues otherwise.

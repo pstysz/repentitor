@@ -196,6 +196,7 @@ A second run exits while the lease is held, so two runs never write the same les
 A lease older than the function timeout counts as free, so a crashed run does not block sync.
 A failed run records the error in the source and in the sync failure mirror of the [Data stage spec](specs/data.md#admin-mirrors).
 After 3 failed runs in a row, the source leaves the schedule. [Run failures](specs/automation.md#run-failures) lists what counts as a failed run.
+A source paused for the [paused source hold](parameters.md#project-limits) gets one scheduled run while it holds lesson ids, per [Lesson write](specs/automation.md#lesson-write).
 That mirror is the dead-letter list. The admin panel shows it.
 The learner's "Refresh" or an admin retry returns the source to the schedule.
 
