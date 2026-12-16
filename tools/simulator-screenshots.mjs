@@ -84,16 +84,19 @@ export async function cli(argv, { run, sleep, prompt, log, mkdir }) {
       const udid = existing?.udid ?? simctl(['create', deviceName, model.deviceType]).trim();
       const wasShutdown = existing === undefined || existing.state === 'Shutdown';
       simctl(['bootstatus', udid, '-b']);
-      for (const view of options.views) {
-        if (options.wait) {
-          await prompt(`${model.name}: set up ${view.name}, then press Enter`);
-        } else {
-          simctl(['openurl', udid, `${options.url?.replace(/\/+$/, '')}${view.path}`]);
-          await sleep(SETTLE_MS);
+      try {
+        for (const view of options.views) {
+          if (options.wait) {
+            await prompt(`${model.name}: set up ${view.name}, then press Enter`);
+          } else {
+            simctl(['openurl', udid, `${options.url?.replace(/\/+$/, '')}${view.path}`]);
+            await sleep(SETTLE_MS);
+          }
+          simctl(['io', udid, 'screenshot', join(options.out, `${modelSlug(model.name)}-${view.name}.png`)]);
         }
-        simctl(['io', udid, 'screenshot', join(options.out, `${modelSlug(model.name)}-${view.name}.png`)]);
+      } finally {
+        if (wasShutdown) run(['shutdown', udid]);
       }
-      if (wasShutdown) simctl(['shutdown', udid]);
     }
     return 0;
   } catch (error) {

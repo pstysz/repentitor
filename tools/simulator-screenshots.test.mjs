@@ -198,6 +198,7 @@ describe('cli run', () => {
     expect(await cli(['--url', 'https://site.test'], deps)).toBe(1);
     expect(events.at(-1)).toBe('log failed: xcrun simctl openurl PRO-1 https://site.test/');
     expect(calls.some((call) => call[0] === 'io')).toBe(false);
+    expect(calls).toContainEqual(['shutdown', 'PRO-1']);
   });
 });
 

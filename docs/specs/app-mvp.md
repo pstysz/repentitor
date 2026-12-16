@@ -412,26 +412,35 @@ The models, in the order of `MODELS` in the script:
 - iPhone SE (3rd generation)
 - iPhone 18 Pro Max
 
-Run `npm run screenshots:ios -- --url <base>` with an unsandboxed call, because `simctl` fails inside the Claude Code Bash sandbox.
-`<base>` is the URL of a local build or of the review site. The review site host stays out of git.
-`--view <name>=<path>` adds a view and can repeat. The default view is `start=/`.
-Each model uses its own device, named `<model> screenshots`, created on first use. One device boots at a time.
-The PNG files go to `.superpowers/ios-screens`, which git ignores. `--out <dir>` changes the folder.
-Screenshots of the review site can show production data, so they never go to `docs/screenshots/`.
+### Run
 
-Probe of 2026-12-16 (iOS 27.2 Simulator, device booted headless): `simctl openurl` and `simctl io screenshot` work without Simulator.app, but the first run needs about 15 s before the page renders.
-A hand-written `.webclip` bundle in `Library/WebClips` of a shut-down device does not appear on the Home Screen, is not listed by `simctl listapps` and cannot be started with `simctl launch`.
-simctl has no command that taps, types or shows the keyboard.
-The default run therefore captures Safari pages only.
-It does not meet the Home Screen app and keyboard condition of DESIGN.md alone.
+- Command: `npm run screenshots:ios -- --url <base>`. Run it as an unsandboxed call, because `simctl` fails inside the Claude Code Bash sandbox.
+- `<base>` is the URL of a local build or of the review site. The review site host stays out of git.
+- `--view <name>=<path>` adds a view and can repeat. The default view is `start=/`.
+- Each model uses its own device, named `<model> screenshots`, created on first use. One device boots at a time.
+- The PNG files go to `.superpowers/ios-screens`, which git ignores. `--out <dir>` changes the folder.
+- Screenshots of the review site can show production data, so they never go to `docs/screenshots/`.
 
-That condition needs the manual steps of `--wait` mode. The script prompts before each shot:
+### Probe of 2026-12-16
 
-1. Open the site in Safari on the device.
-2. Choose Share, then Add to Home Screen.
-3. Open the Home Screen app and sign in inside it.
-4. Focus a field and show the software keyboard.
-5. Press Enter in the script.
+The probe ran on the iOS 27.2 Simulator with the device booted headless.
+
+- `simctl openurl` and `simctl io screenshot` work without Simulator.app.
+- The first run needs 30 s before the page renders. The script waits 30 s after each open.
+- A hand-written `.webclip` bundle in `Library/WebClips` of a shut-down device does not appear on the Home Screen. `simctl listapps` does not list it and `simctl launch` cannot start it.
+- simctl has no command that taps, types or shows the keyboard.
+- The default run captures Safari pages only. It does not meet the Home Screen app and keyboard condition of DESIGN.md alone.
+
+### Manual steps
+
+The Home Screen app and keyboard condition needs the manual steps of `--wait` mode. The script prompts before each shot.
+
+1. Open Xcode's Devices app (DeviceHub.app) and select the booted device.
+2. Open the site in Safari on the device.
+3. Choose Share, then Add to Home Screen.
+4. Open the Home Screen app and sign in inside it.
+5. Focus a field and show the software keyboard.
+6. Press Enter in the script.
 
 After a change of the manifest or the status bar style, remove the Home Screen app and install it again.
 
