@@ -1840,6 +1840,17 @@ test('a vocab prompt carries the native language', async () => {
   expect(screen.getByText('wstawać').getAttribute('lang')).toBe('pl');
 });
 
+test('the answer field is English', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  expect(field().getAttribute('lang')).toBe('en');
+});
+
+test('the multiline answer field is English', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, described('x').port);
+  expect(screen.getByRole('textbox', { name: 'Your answer' }).tagName).toBe('TEXTAREA');
+  expect(field().getAttribute('lang')).toBe('en');
+});
+
 test('a translate prompt carries the native language', async () => {
   await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, described('x').port);
   expect(screen.getByText('Say that your office is your home.').getAttribute('lang')).toBe('pl');
