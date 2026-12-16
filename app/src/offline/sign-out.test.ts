@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createStorageConsent, STORAGE_CONSENT_KEY } from '../boot/storage-consent.ts';
+import { INSTALLATIONS_DATABASE, PERF_CONFIG_KEYS } from '../perf/opt-in.ts';
 import { createPush, type MessagingCalls, PUSH_KEY } from '../push/register.ts';
 import { CLOSE_WAIT_MS, leave, removeAppKeys, settlesWithin, signedOutCleanup } from './sign-out.ts';
 
@@ -233,4 +234,107 @@ test('signedOutCleanup unregisters a stored push id', async () => {
   const push = createPush({ storage: localStorage, load: async () => calls, tokens: { add: vi.fn(), remove: vi.fn() } });
   await signedOutCleanup({ ...cleanupDeps(), push })();
   await vi.waitFor(() => expect(unregister).toHaveBeenCalledOnce());
+});
+
+function seedPerfStorage() {
+  for (const key of PERF_CONFIG_KEYS) localStorage.setItem(key, '{}');
+}
+
+function perfKeys(): (string | null)[] {
+  return PERF_CONFIG_KEYS.map((key) => localStorage.getItem(key));
+}
+
+test('leave deletes the Performance Monitoring entries when no push id is stored', async () => {
+  seedPerfStorage();
+  const deleteDatabase = vi.fn();
+  await leave({ close: async () => undefined, signOut: async () => undefined, storage: localStorage, indexedDB: { deleteDatabase } });
+  expect(perfKeys()).toEqual([null, null]);
+  expect(deleteDatabase).toHaveBeenCalledExactlyOnceWith(INSTALLATIONS_DATABASE);
+});
+
+test('leave deletes the installations database only after unregister resolved', async () => {
+  seedPerfStorage();
+  const order: string[] = [];
+  const { push } = storedPush(async () => {
+    order.push('unregister');
+  });
+  const deleteDatabase = vi.fn().mockImplementation(() => order.push('delete'));
+  await leave({
+    close: async () => undefined,
+    release: () => push.release(),
+    signOut: async () => undefined,
+    storage: localStorage,
+    indexedDB: { deleteDatabase },
+  });
+  expect(order).toEqual(['unregister', 'delete']);
+  expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+  expect(perfKeys()).toEqual([null, null]);
+});
+
+test('leave keeps the installations database when unregister fails and still deletes the config keys', async () => {
+  seedPerfStorage();
+  const { push } = storedPush(() => Promise.reject(new Error('offline')));
+  const deleteDatabase = vi.fn();
+  await leave({
+    close: async () => undefined,
+    release: () => push.release(),
+    signOut: async () => undefined,
+    storage: localStorage,
+    indexedDB: { deleteDatabase },
+  });
+  expect(localStorage.getItem(PUSH_KEY)).not.toBeNull();
+  expect(deleteDatabase).not.toHaveBeenCalled();
+  expect(perfKeys()).toEqual([null, null]);
+});
+
+test('leave keeps the installations database when unregister outlasts the wait', async () => {
+  seedPerfStorage();
+  localStorage.setItem(PUSH_KEY, JSON.stringify({ uid: 'learner-1', id: 'id-1' }));
+  const deleteDatabase = vi.fn();
+  const done = leave({
+    close: async () => undefined,
+    release: () => new Promise(() => undefined),
+    signOut: async () => undefined,
+    storage: localStorage,
+    indexedDB: { deleteDatabase },
+  });
+  await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS);
+  await done;
+  expect(deleteDatabase).not.toHaveBeenCalled();
+  expect(perfKeys()).toEqual([null, null]);
+});
+
+test('signedOutCleanup deletes the Performance Monitoring entries when no push id is stored', async () => {
+  seedPerfStorage();
+  const deleteDatabase = vi.fn();
+  await signedOutCleanup({ ...cleanupDeps(), indexedDB: { deleteDatabase } })();
+  await vi.waitFor(() => expect(deleteDatabase).toHaveBeenCalledExactlyOnceWith(INSTALLATIONS_DATABASE));
+  expect(perfKeys()).toEqual([null, null]);
+});
+
+test('signedOutCleanup deletes the installations database after release resolved', async () => {
+  localStorage.setItem(PUSH_KEY, JSON.stringify({ uid: 'learner-1', id: 'id-1' }));
+  seedPerfStorage();
+  const order: string[] = [];
+  const unregister = vi.fn(async () => {
+    order.push('unregister');
+  });
+  const calls: MessagingCalls = { register: vi.fn(), onRegistered: vi.fn(), unregister, deleteInstallations: vi.fn() };
+  const push = createPush({ storage: localStorage, load: async () => calls, tokens: { add: vi.fn(), remove: vi.fn() } });
+  const deleteDatabase = vi.fn().mockImplementation(() => order.push('delete'));
+  await signedOutCleanup({ ...cleanupDeps(), push, indexedDB: { deleteDatabase } })();
+  await vi.waitFor(() => expect(deleteDatabase).toHaveBeenCalledOnce());
+  expect(order).toEqual(['unregister', 'delete']);
+  expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+  expect(perfKeys()).toEqual([null, null]);
+});
+
+test('signedOutCleanup keeps the installations database when release rejects', async () => {
+  localStorage.setItem(PUSH_KEY, JSON.stringify({ uid: 'learner-1', id: 'id-1' }));
+  seedPerfStorage();
+  const deleteDatabase = vi.fn();
+  await signedOutCleanup({ ...cleanupDeps(() => Promise.reject(new Error('offline'))), indexedDB: { deleteDatabase } })();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(deleteDatabase).not.toHaveBeenCalled();
+  expect(perfKeys()).toEqual([null, null]);
 });

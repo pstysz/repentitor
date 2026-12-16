@@ -1,5 +1,5 @@
 import { STORAGE_CONSENT_KEY } from '../boot/storage-consent.ts';
-import type { PerfOptIn } from '../perf/opt-in.ts';
+import { forgetPerfStorage, type PerfOptIn } from '../perf/opt-in.ts';
 import { PUSH_KEY, type Push } from '../push/register.ts';
 
 export const SIGN_OUT_WAIT_MS = 2000;
@@ -36,14 +36,20 @@ export function signedOutCleanup({
   perf,
   push,
   clear,
+  indexedDB = globalThis.indexedDB,
 }: {
   storage: Storage;
   perf: Pick<PerfOptIn, 'set'>;
   push: Pick<Push, 'release'>;
   clear(): Promise<void>;
+  indexedDB?: Pick<IDBFactory, 'deleteDatabase'> | undefined;
 }): () => Promise<void> {
   return async () => {
-    push.release().catch(() => undefined);
+    const forget = (): void => forgetPerfStorage(storage, indexedDB);
+    push
+      .release()
+      .then(forget, forget)
+      .catch(() => undefined);
     try {
       removeAppKeys(storage);
     } catch {}
@@ -59,6 +65,7 @@ export async function leave(deps: {
   release?: (() => Promise<void>) | undefined;
   signOut(): Promise<void>;
   storage: Storage;
+  indexedDB?: Pick<IDBFactory, 'deleteDatabase'> | undefined;
 }): Promise<void> {
   const settled = Promise.allSettled([Promise.resolve().then(() => deps.close()), Promise.resolve().then(() => deps.release?.())]);
   await settlesWithin(
@@ -68,5 +75,6 @@ export async function leave(deps: {
   try {
     removeAppKeys(deps.storage);
   } catch {}
+  forgetPerfStorage(deps.storage, deps.indexedDB ?? globalThis.indexedDB);
   await deps.signOut();
 }
