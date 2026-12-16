@@ -200,6 +200,12 @@ describe('cli run', () => {
     expect(calls.some((call) => call[0] === 'io')).toBe(false);
     expect(calls).toContainEqual(['shutdown', 'PRO-1']);
   });
+
+  it('shuts the device down when the boot fails', async () => {
+    const { deps, calls } = setup(OWN, { failOn: 'bootstatus' });
+    expect(await cli(['--url', 'https://site.test'], deps)).toBe(1);
+    expect(calls).toContainEqual(['shutdown', 'PRO-1']);
+  });
 });
 
 describe('cli --wait', () => {

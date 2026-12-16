@@ -83,8 +83,8 @@ export async function cli(argv, { run, sleep, prompt, log, mkdir }) {
       const existing = devices.find((entry) => entry.name === deviceName && entry.deviceTypeIdentifier === model.deviceType);
       const udid = existing?.udid ?? simctl(['create', deviceName, model.deviceType]).trim();
       const wasShutdown = existing === undefined || existing.state === 'Shutdown';
-      simctl(['bootstatus', udid, '-b']);
       try {
+        simctl(['bootstatus', udid, '-b']);
         for (const view of options.views) {
           if (options.wait) {
             await prompt(`${model.name}: set up ${view.name}, then press Enter`);

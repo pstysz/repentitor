@@ -435,7 +435,7 @@ The probe ran on the iOS 27.2 Simulator with the device booted headless.
 
 The Home Screen app and keyboard condition needs the manual steps of `--wait` mode. The script prompts before each shot.
 
-1. Open Xcode's Devices app (DeviceHub.app) and select the booted device.
+1. Open `DeviceHub.app` from `/Applications/Xcode.app/Contents/Applications`. The next steps need the screen of the device named `<model> screenshots`. The probe did not run this step.
 2. Open the site in Safari on the device.
 3. Choose Share, then Add to Home Screen.
 4. Open the Home Screen app and sign in inside it.
