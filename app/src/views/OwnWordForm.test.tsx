@@ -62,6 +62,12 @@ describe('Own word form: Polish required, English, example, note', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
   });
 
+  test('the native word and the note carry the native language', () => {
+    open('#/library/words/new');
+    expect(native().getAttribute('lang')).toBe('pl');
+    expect(screen.getByRole('textbox', { name: 'Note' }).getAttribute('lang')).toBe('pl');
+  });
+
   test('Save is disabled while the native text is blank', async () => {
     const user = userEvent.setup();
     open('#/library/words/new');

@@ -70,6 +70,7 @@ function TypedField({ fieldRef, multiline, value, outcome, onChange, onEnter }: 
       fieldRef.current = node;
     },
     'aria-label': t('session.answer'),
+    lang: 'en',
     value,
     readOnly: outcome !== undefined,
     autoComplete: 'off',
