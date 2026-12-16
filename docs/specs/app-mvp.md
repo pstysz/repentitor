@@ -353,7 +353,8 @@ Each production flag refuses to run when `FIRESTORE_EMULATOR_HOST` is set, so a 
 
 The inventory was measured on 2026-12-07 on the review site in a fresh Chrome profile over the DevTools protocol. It captured the first load, sign-in, the Performance Monitoring opt-in, one training session and sign-out.
 The Doc link rows were measured on 2026-12-16 with the same method, over Profile open, the code client popup, the Picker and sign-out.
-In that run the Picker frame on `docs.google.com` and the two Google scripts set no storage entry. Nothing else appeared on `<APP_ORIGIN>`.
+In that run the Picker frame on `docs.google.com` and the two Google scripts named in `app/src/profile/picker.ts` set no storage entry.
+From Profile open to sign-out no new entry appeared on `<APP_ORIGIN>` beyond the Firestore keys of the table and the `__sak` probe of Firebase Auth at sign-out.
 Rows marked transient were seen only in the browser's storage write log, not at a capture point.
 In the Firestore key names, `…` stands for `firestore/[DEFAULT]/<PROJECT_ID>/`.
 
@@ -381,7 +382,7 @@ The app now starts Firebase only after the learner accepts the [heartbeat consen
 | Local storage | numeric event keys and `__sak` (transient) | `<PROJECT_ID>.firebaseapp.com` frame | Firebase Auth iframe | sign-in handshake | yes | sign-in | removed |
 | Session storage | `firebase:oauthHelperState`, `firebase:sessionId:<apiKey>:[DEFAULT]`, numeric keys | `<PROJECT_ID>.firebaseapp.com` in the popup | Firebase Auth handler | popup sign-in state | yes | sign-in | gone when the popup closes |
 | Session storage | `sessionPrivateKey`, `accessTest`, `prfOutputChecksum`, `prfOutputHash` | `accounts.google.com` in the popup | Google sign-in page | Google's own | Google's own | sign-in | gone when the popup closes |
-| Session storage | `sessionPrivateKey` | `accounts.google.com` in the code client popup | Google consent page | Google's own | Google's own | Doc link consent | gone when the popup closes |
+| Session storage | `sessionPrivateKey`, `accessTest` (transient) | `accounts.google.com` in the code client popup | Google consent page | Google's own | Google's own | Doc link consent | gone when the popup closes |
 | IndexedDB | `firebaseLocalStorageDb` | `<APP_ORIGIN>` | Firebase Auth | signed-in user and tokens | yes | first load | database stays, user entry removed |
 | IndexedDB | `firestore/[DEFAULT]/<PROJECT_ID>/main` | `<APP_ORIGIN>` | Firestore persistent cache (`app/src/boot/boot.ts`) | offline lessons, progress and the write queue | yes | sign-in | removed |
 | IndexedDB | `firebase-app-check-database` | `<APP_ORIGIN>` | App Check | cached App Check token | yes, per ADR 0010 | first load | stays |
