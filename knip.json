@@ -21,7 +21,8 @@
         "registration.ts",
         "restore-learner/cli.ts",
         "seed-content.ts",
-        "set-admin.ts"
+        "set-admin.ts",
+        "source-seed/cli.ts"
       ]
     }
   }
