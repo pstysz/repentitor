@@ -49,6 +49,10 @@ The holder rule and the state copy live in [Lesson write](../specs/automation.md
 - A section whose id another source holds waits and sends no request.
 - A section moved to another source keeps its lesson and its progress, unless an admin unlinks the old source before the new source holds the id.
 - A run never writes another source's document.
+- A source frees a lesson id only in its own run.
+- A failed Doc read of a source that is not paused frees no id.
+- A scheduled run of a source paused for the [paused source hold](../parameters.md#project-limits) frees every id it holds when the run finds the Doc gone: empty, without sections, or refused with 401, 403 or 404.
+- So a short outage of the Docs API hands no heading to another Doc.
 - Each source is synced, refreshed, counted and paused on its own.
 - Each new source with no copied state is a first import.
 
@@ -61,6 +65,7 @@ As of 2026-12-08:
 - A start reads one more document per extra source.
 - Each extra source adds 8 lease writes a day, per [Budget arithmetic](../specs/data.md#budget-arithmetic). Each run reads every other source of the account twice. At 5 sources that is 40 lease writes and 160 such reads a day per learner.
 - A moved section with unchanged text waits at most two sync checks after the edit, because nothing orders the runs within one check. Changed text goes through a batch, which can land one check later, per [ADR 0015](0015-batch-api-for-unattended-syncs.md#consequences). Both bounds hold only while the old source still reads its Doc.
+- While the old source is paused and its Doc is gone, a moved section with unchanged text waits at most the paused source hold plus two sync checks after the pause, 36 hours as of 2026-12-16.
 - Two sources that send the same new lesson id in overlapping runs or batches both pay for it. One result is kept. The loss is at most the model cost of the sections sent twice.
 
 ## Consequences
@@ -68,7 +73,8 @@ As of 2026-12-08:
 - Positive: no key of the data model changes.
 - Positive: a moved section keeps its lesson and progress.
 - Negative: the same heading number in two Docs gives one lesson, and the second shows "in another Doc".
-- Negative: a moved section stays "in another Doc" while the old source cannot read its Doc or is paused. The admin unlink of the old source frees its ids, and the lessons of the waiting sections are then rebuilt as new.
+- Negative: a moved section stays "in another Doc" while the old source fails its Doc read for any other reason. The admin unlink frees the ids at once.
+- Negative: a Doc that answers 401, 403 or 404 at the probe counts as gone, even when the cause is brief.
 - Negative: more first imports draw on the shared first import pool.
 - Follow-up: #794 and the issues of the [Automation stage](../roadmap.md#stage-8-automation) build it.
 - Follow-up: This record becomes Accepted when the [Automation stage](../roadmap.md#stage-8-automation) meets its exit criteria.
