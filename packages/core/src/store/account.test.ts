@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import { NOW } from '../test-support.ts';
-import { accountSchema } from './account.ts';
+import { accountSchema, PUSH_TOKEN_CAP, PUSH_TOKEN_MAX } from './account.ts';
 
 const onboarded = {
   timezone: 'Europe/Berlin',
   reminders: { on: true, time: '18:30', days: [1, 3, 5] },
   pushTokens: [],
 };
+
+const idsOf = (count: number, length: number) =>
+  Array.from({ length: count }, (_, index) => `${'c'.padEnd(length - 2, 'x')}${String(index).padStart(2, '0')}`);
 
 const full = {
   ...onboarded,
@@ -26,6 +29,8 @@ describe('accountSchema', () => {
     ['an object consent time', { ...onboarded, consents: { v1_v2: { acceptedAt: { seconds: 1, nanoseconds: 0 } } } }],
     ['reminders with a language and a next time', { ...onboarded, reminders: { ...onboarded.reminders, language: 'en', nextAt: NOW } }],
     ['a three-part timezone', { ...onboarded, timezone: 'America/Argentina/Buenos_Aires' }],
+    ['a list at the cap with ids at the length cap', { ...onboarded, pushTokens: idsOf(PUSH_TOKEN_CAP, PUSH_TOKEN_MAX) }],
+    ['an id of 16 emoji, which is 32 UTF-16 units', { ...onboarded, pushTokens: ['😀'.repeat(PUSH_TOKEN_MAX / 2)] }],
   ])('accepts %s', (_name, input) => {
     expect(accountSchema.parse(input)).toEqual(input);
   });
@@ -51,6 +56,9 @@ describe('accountSchema', () => {
     ['a fractional next time', { ...full, reminders: { ...full.reminders, nextAt: 1.5 } }],
     ['a reminder language that is not a code', { ...full, reminders: { ...full.reminders, language: 'english' } }],
     ['a numeric push token', { ...full, pushTokens: [1] }],
+    ['a list one over the cap', { ...onboarded, pushTokens: idsOf(PUSH_TOKEN_CAP + 1, 22) }],
+    ['an id one unit over the length cap', { ...onboarded, pushTokens: [idsOf(1, PUSH_TOKEN_MAX + 1)[0]] }],
+    ['an id of 17 emoji, which is 34 UTF-16 units', { ...onboarded, pushTokens: ['😀'.repeat(PUSH_TOKEN_MAX / 2 + 1)] }],
     ['a consent key without terms version', { ...full, consents: { v1: { acceptedAt: NOW } } }],
     ['a consent without its time', { ...full, consents: { v1_v2: {} } }],
   ])('rejects %s', (_name, input) => {

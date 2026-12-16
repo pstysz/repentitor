@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { CONSENT_KEY, epochMs, LANGUAGE_CODE, serverTime } from './ids.ts';
+import { maxUnits } from './report.ts';
 import { fn, learner } from './writer.ts';
+
+export const PUSH_TOKEN_CAP = 20;
+export const PUSH_TOKEN_MAX = 32;
 
 const isTimeZone = (timeZone: string): boolean => {
   try {
@@ -28,7 +32,7 @@ export const accountSchema = z.strictObject({
       nextAt: epochMs.exactOptional(),
     }),
   ),
-  pushTokens: learner(z.array(z.string())),
+  pushTokens: learner(z.array(z.string().check(maxUnits(PUSH_TOKEN_MAX))).max(PUSH_TOKEN_CAP)),
   consents: fn(z.record(z.string().regex(CONSENT_KEY), z.strictObject({ acceptedAt: serverTime })).exactOptional()),
 });
 
