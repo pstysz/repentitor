@@ -112,3 +112,17 @@ As of 2026-12-09:
 - Picker `setAppId`: https://developers.google.com/workspace/drive/picker/reference/picker.pickerbuilder.setappid
 - Firestore access through IAM: https://firebase.google.com/docs/firestore/security/get-started
 - Secret Manager access control: https://docs.cloud.google.com/secret-manager/docs/access-control
+
+## Amendments
+
+- 2026-12-16: the operator ran the [Doc grant proof](../specs/automation.md#doc-grant-proof) on the review site. All 4 cases passed. The times of the first link and of the later link were not recorded.
+  - A first link stored a grant.
+  - A link more than one hour later passed with a refreshed access token.
+  - A Picker opened with the exchanged token listed and picked the Doc.
+  - A link after the removal of the app's access stored a new grant.
+  - The assumption of [Context](#context) holds for the proof Doc. A grant stored from the code flow read a Doc picked in the Picker.
+- 2026-12-16: the 401 of the scheduled Doc reads of 2026-12-11 at 12:00 UTC. All 3 reads logged `syncDocFailed` with `readError` and status 401.
+  - `readDoc` returns status 401 by itself, with no call to Google, when `grantToken` gives `none` or `refused`. See `functions/src/grant/read-doc.ts` and `functions/src/grant/grant.ts`.
+  - The 401 therefore means that no usable grant existed. This matches [Lost grant](#lost-grant).
+  - Most likely cause, not verified: no grant document existed for the learner. #975 records that no grant existed at the `readError` failures of 2026-12-12 at 00:00 UTC.
+  - Missing evidence: the state of the grant document on 2026-12-11. The log line does not tell `none` from `refused`.
