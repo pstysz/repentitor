@@ -31,6 +31,7 @@ Each section below that has repository files ships in one PR, in this order.
 8. Playwright paths, then README. They have no order against Storage inventory.
 9. Exit checks, after README and Storage inventory.
 
+- iOS Simulator screenshots is a tool section outside this order. It waits for no stage work.
 - A section that grows past one PR splits into issues, each with its own part of the section.
 - Operator steps have no repository files. Each section names its own. Production entry holds only operator steps, so it has no PR.
 
@@ -400,6 +401,39 @@ The Sign-in and registration PR writes that path, because two of the [Open check
 That PR also adds Playwright and the `test:e2e` script, because it writes the first path.
 Playwright paths run on the Auth, Firestore and Functions emulators through `npm run test:e2e`.
 The [Quality gates stage](../roadmap.md#stage-13-quality-gates) makes them a CI gate, per its [stage spec](quality-gates.md#e2e-job).
+
+## iOS Simulator screenshots
+
+[DESIGN.md](../../DESIGN.md#viewport) says when a phone layout change needs iOS Simulator screenshots.
+The script [`tools/simulator-screenshots.mjs`](../../tools/simulator-screenshots.mjs) takes one screenshot per model and view.
+The models, in the order of `MODELS` in the script:
+
+- iPhone 17 Pro
+- iPhone SE (3rd generation)
+- iPhone 18 Pro Max
+
+Run `npm run screenshots:ios -- --url <base>` with an unsandboxed call, because `simctl` fails inside the Claude Code Bash sandbox.
+`<base>` is the URL of a local build or of the review site. The review site host stays out of git.
+`--view <name>=<path>` adds a view and can repeat. The default view is `start=/`.
+Each model uses its own device, named `<model> screenshots`, created on first use. One device boots at a time.
+The PNG files go to `.superpowers/ios-screens`, which git ignores. `--out <dir>` changes the folder.
+Screenshots of the review site can show production data, so they never go to `docs/screenshots/`.
+
+Probe of 2026-12-16 (iOS 27.2 Simulator, device booted headless): `simctl openurl` and `simctl io screenshot` work without Simulator.app, but the first run needs about 15 s before the page renders.
+A hand-written `.webclip` bundle in `Library/WebClips` of a shut-down device does not appear on the Home Screen, is not listed by `simctl listapps` and cannot be started with `simctl launch`.
+simctl has no command that taps, types or shows the keyboard.
+The default run therefore captures Safari pages only.
+It does not meet the Home Screen app and keyboard condition of DESIGN.md alone.
+
+That condition needs the manual steps of `--wait` mode. The script prompts before each shot:
+
+1. Open the site in Safari on the device.
+2. Choose Share, then Add to Home Screen.
+3. Open the Home Screen app and sign in inside it.
+4. Focus a field and show the software keyboard.
+5. Press Enter in the script.
+
+After a change of the manifest or the status bar style, remove the Home Screen app and install it again.
 
 ## README
 
