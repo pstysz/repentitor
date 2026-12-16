@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.12.0](https://github.com/pstysz/repentitor/compare/v0.11.0...v0.12.0) (2026-12-16)
+
+
+### Features
+
+* delete an account with a second pass and a safety net trigger ([#987](https://github.com/pstysz/repentitor/issues/987)) ([e888dd5](https://github.com/pstysz/repentitor/commit/e888dd5ebf790640f38a9cebf2542b580acb39ea)), closes [#868](https://github.com/pstysz/repentitor/issues/868)
+* **tools:** add the link day source seed ([#1000](https://github.com/pstysz/repentitor/issues/1000)) ([4a3d354](https://github.com/pstysz/repentitor/commit/4a3d354109cfe09f610b75186ea3ff5167d8d272)), closes [#993](https://github.com/pstysz/repentitor/issues/993)
+* **tools:** screenshot the app on iPhone models in the iOS Simulator ([#1011](https://github.com/pstysz/repentitor/issues/1011)) ([378a785](https://github.com/pstysz/repentitor/commit/378a78528446c232548f4add235925d3ac03f75c)), closes [#799](https://github.com/pstysz/repentitor/issues/799)
+
+
+### Bug Fixes
+
+* **app:** delete the perf monitoring storage on opt-out and sign-out ([#998](https://github.com/pstysz/repentitor/issues/998)) ([608399f](https://github.com/pstysz/repentitor/commit/608399f85c2a8d77ff30d12111ee35e2011d41ff)), closes [#684](https://github.com/pstysz/repentitor/issues/684)
+* **app:** keep pages and dialogs inside the iPhone safe area ([#1009](https://github.com/pstysz/repentitor/issues/1009)) ([298660e](https://github.com/pstysz/repentitor/commit/298660e67c882af7b4b34cf8630eb0ac8094c67b)), closes [#787](https://github.com/pstysz/repentitor/issues/787)
+* **app:** mark the language of form fields that hold card text ([#1003](https://github.com/pstysz/repentitor/issues/1003)) ([bc12f55](https://github.com/pstysz/repentitor/commit/bc12f55e5b91d89290662d4c6505db72f01b4a1f)), closes [#782](https://github.com/pstysz/repentitor/issues/782)
+* close the open Dependabot alerts ([#746](https://github.com/pstysz/repentitor/issues/746)) ([#1005](https://github.com/pstysz/repentitor/issues/1005)) ([c596d22](https://github.com/pstysz/repentitor/commit/c596d22847e640bd2e9da27cbd1b557ecf405a5b))
+* count every section an issue names in the stage planning order ([#999](https://github.com/pstysz/repentitor/issues/999)) ([4c98fa8](https://github.com/pstysz/repentitor/commit/4c98fa8044aa3b22789f8a5b4dfcfe3fffd694f4)), closes [#996](https://github.com/pstysz/repentitor/issues/996)
+* **functions:** free the lesson ids of a paused source after a probe ([#1010](https://github.com/pstysz/repentitor/issues/1010)) ([65d7e8a](https://github.com/pstysz/repentitor/commit/65d7e8a7a6d3094e6aef36725175e39c03ea4263)), closes [#806](https://github.com/pstysz/repentitor/issues/806)
+* **pipeline:** make each sentences gap admit one target meaning ([#991](https://github.com/pstysz/repentitor/issues/991)) ([3974b9c](https://github.com/pstysz/repentitor/commit/3974b9cc278c51b5902f3c03bfe667932e4af929)), closes [#678](https://github.com/pstysz/repentitor/issues/678)
+* **rules:** check the type and size of push ids in the account rules ([#1002](https://github.com/pstysz/repentitor/issues/1002)) ([578ecb5](https://github.com/pstysz/repentitor/commit/578ecb5da4ae2ee96b05b296802328ef152e37ef)), closes [#737](https://github.com/pstysz/repentitor/issues/737)
+
 ## [0.11.0](https://github.com/pstysz/repentitor/compare/v0.10.3...v0.11.0) (2026-12-15)
 
 
