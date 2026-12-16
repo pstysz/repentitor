@@ -79,6 +79,24 @@ describe('render', () => {
     expect(() => render('{{a:learner}} {{versions}}', withCap)).toThrow('unused constant cap');
   });
 
+  it('repeats its text once per index below a scalar', () => {
+    const output = render('{{a:learner}} {{versions}} x{{cap*: [#]}}', withCap);
+    expect(output).toBe(`${HEADER}\n['items', 'schemaVersion'] [1, 2] x [0] [1] [2] [3] [4]`);
+  });
+
+  it('counts a repeat as a use of its scalar', () => {
+    expect(() => render('{{a:learner}} {{versions}} {{cap*:#}}', withCap)).not.toThrow();
+  });
+
+  it('renders the empty string for a scalar of 0', () => {
+    const output = render('{{a:learner}} {{versions}} x{{cap*: [#]}}', { ...constants, scalars: { cap: 0 } });
+    expect(output).toBe(`${HEADER}\n['items', 'schemaVersion'] [1, 2] x`);
+  });
+
+  it('throws on a repeat of an unknown scalar with its name', () => {
+    expect(() => render('{{a:learner}} {{versions}} {{nope*: #}}', constants)).toThrow('unknown placeholder nope*: #');
+  });
+
   it('renders the required list of a document and the report cap from core', () => {
     const template = constantNames(ruleConstants())
       .map((name) => `${name} {{${name}}}\n`)
