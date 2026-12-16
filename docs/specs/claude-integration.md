@@ -212,7 +212,7 @@ The client sends the code to the callable `storeGrant`, per [Doc grant](#doc-gra
 3. It applies the permission rules of the link invariants to the result.
 4. The transaction of the link invariants writes the entry at `docLinks/{sha256(docId)}`.
 
-- The same transaction creates the source at `sources/{sha256(docId)}`, per [Paths](data.md#paths), or adds the link to an existing one there. An existing source keeps its `sections`, as the legacy import of the [Cutover stage spec](cutover.md#source-seed) needs.
+- The same transaction creates the source at `sources/{sha256(docId)}`, per [Paths](data.md#paths), or adds the link to an existing one there. An existing source keeps its `sections`, as the link day seed of the [Cutover stage spec](cutover.md#source-seed) needs.
 - The same transaction writes `sync.title` from `name`, per [Sync status](automation.md#sync-status).
 - An existing `docLinks` entry for another account rejects the link.
 - The link adds a source and keeps the other sources of the account, per [ADR 0023](../adr/0023-several-sources-per-account.md).
@@ -222,7 +222,7 @@ The client sends the code to the callable `storeGrant`, per [Doc grant](#doc-gra
 - An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port). It removes the source's entry from the mirror of [Run failures](automation.md#run-failures), and the document when no entry is left. It deletes `grants/{uid}` only when the account has no other linked source.
 - In `maintenance` the link is written and no sync starts. The first sync check after the state returns to `normal` imports the source.
 - The Data section of Profile lists each linked Doc by its title. Stage 8 adds the sync status there, per [Sync view](automation.md#sync-view).
-- The link button reads "Link Doc" without a linked Doc and "Link another Doc" once a linked Doc exists. A source that the legacy import seeded has no Doc link and does not count.
+- The link button reads "Link Doc" without a linked Doc and "Link another Doc" once a linked Doc exists. A source that the link day seed wrote has no Doc link and does not count.
 - Operator steps: enable the Google Picker API, create the OAuth client and the Picker API key, and restrict the key to `<APP_DOMAIN>` and the review site.
   Then set the variables `PICKER_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_PROJECT_NUMBER` of [Workload Identity Federation](delivery.md#workload-identity-federation).
 - Operator steps for the grant: enable the Cloud KMS API and create the key ring `doc-grants` in `europe-west4`. Create the key `refresh-token` in it, with software protection and no automatic rotation.

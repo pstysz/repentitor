@@ -61,7 +61,7 @@ One run handles one source of one learner.
 9. A section that fails in 3 runs in a row is held. An API failure other than a timed-out single call does not count toward the 3 runs. A held section is sent again only when its text changes. The run report lists held sections.
 
 - A section edited while its batch runs gets a lesson for the old text. The next run sees the new hash as a change.
-- The legacy import stores a state for every section, with or without a hash, and no first import mark. So its source is never a first import. A section without a stored hash is new, per [Before cutover](../migration.md#before-cutover).
+- The link day seed stores a placeholder hash for each imported lesson, and no first import mark. So its source is never a first import. Each such section is changed, per [Source seed](cutover.md#source-seed).
 - Loading not imported sections on demand is outside this stage.
 
 ## Requests
@@ -81,7 +81,7 @@ One run handles one source of one learner.
 |---|---|
 | a first import, whatever its trigger | Batch |
 | the sync check schedule | Batch |
-| a Doc link to a source that the legacy import wrote | Batch |
+| a Doc link to a source that the link day seed wrote | Batch |
 | "Refresh" | single calls |
 
 - The CLI takes the trigger, `schedule` or `refresh`, as a flag. A first import is detected from the stored source state, never set by a CLI flag.
@@ -224,7 +224,7 @@ Unit tests prove the mechanisms of the stage:
 - The submitting run collects a batch that ends before the [run deadline](automation.md#sync-run).
 - Deleting a source releases the reservation of its batch and records no cost.
 - A batch older than the result retention is dropped with its reservation.
-- A legacy source with section states and no hashes is not a first import. All its sections are new.
+- A source with placeholder hashes is not a first import. Its sections with an imported lesson are changed.
 - A pending batch older than the lifetime is dropped with its reservation.
 - A later run skips a not imported section.
 - A section that fails in 3 runs in a row is held until its text changes.

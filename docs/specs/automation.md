@@ -59,7 +59,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 | "Refresh" | `refreshSync`, callable | runtime | enqueues one `refresh` task, per [Refresh](#refresh) |
 | Doc link | the Doc link callable of the [Claude integration stage spec](claude-integration.md#doc-link) | `doc-sync` | enqueues one `link` task after its transaction. In `maintenance` it enqueues nothing, as that spec sets out. |
 
-- `docLinks` is a top-level collection, so the schedule needs no collection-group index. A source without a Doc link, such as one the legacy import seeded, gets no task.
+- `docLinks` is a top-level collection, so the schedule needs no collection-group index. A source without a Doc link, such as one the link day seed wrote, gets no task.
 - A task holds `uid`, `sourceId` and `trigger`. `syncSource` parses it with a zod schema. An invalid payload writes one `syncError` line and ends the task.
 - The queue makes 1 attempt per task. So one trigger is one run, and a queue retry never adds a failed run.
 - The enqueue sets the dispatch deadline to the `syncSource` timeout.
@@ -105,7 +105,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - A lesson document gets the lesson, `promptVersion` and the server `updatedAt`, so [Delta loading](data.md#delta-loading) sees it.
 - The transaction reads each lesson it writes. It keeps the `explanations` entries whose entry id is still in the new lesson and drops the rest. `keepEntryIds` keeps the ids of unchanged entries, per [Response check](lesson-pipeline.md#response-check).
 - The run reads the stored lessons for the previous JSON only after it takes the lease.
-- A changed section that the legacy import seeded sends its imported lesson as the previous JSON. An imported lesson carries no `promptVersion`.
+- A changed section with an imported lesson sends that lesson as the previous JSON. An imported lesson carries no `promptVersion`.
 - The final transaction does not compare the new lesson with the stored content. A report patch commits no lesson while any source of the account holds a lease or a batch record of any source holds its section, per [Patch and sync](error-reports.md#patch-and-sync).
 - The final transaction writes nothing when the source is gone or the lease does not hold its `runId`. A run that outlived its lease leaves the newer run's writes alone.
 - The pipeline's `save` port stores the section states and the batch record mid-run. It is a transaction with the check of the final transaction. On a failed check it writes nothing and throws.
@@ -127,8 +127,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 - The run calls `documents.get` through `@googleapis/docs` with an access token from the learner's grant of [Sync access](../adr/0024-learner-grant-for-doc-reads.md#sync-access). It runs as `doc-sync`.
 - `readDoc` of `functions/src/grant/read-doc.ts` makes the call with the grant of [Doc grant](claude-integration.md#doc-grant). It returns the document or the HTTP status, and never throws for a missing or refused grant.
-- The call sets `suggestionsViewMode` to `PREVIEW_WITHOUT_SUGGESTIONS`. The cutover seed reads the Doc the same way, per step 1 of [Cutover day](cutover.md#cutover-day). So the sync hashes the text the seed hashed.
-- It refreshes the Doc title in `sync.title` for the sync view. The Doc link first writes it, per [Doc link](claude-integration.md#doc-link). The title never reaches a log line or the mirror.
+- The call sets `suggestionsViewMode` to `PREVIEW_WITHOUT_SUGGESTIONS`.- It refreshes the Doc title in `sync.title` for the sync view. The Doc link first writes it, per [Doc link](claude-integration.md#doc-link). The title never reaches a log line or the mirror.
 - `flattenDoc` and `splitSections` of `packages/core` give the sections.
 
 | Case | Run failure cause | Silent failure alert |
@@ -206,7 +205,7 @@ The source document gains a function-written map `sync`. The [Data stage spec](d
 - It reserves through the guard with the `interactive` budget and the `level` task class, as the button does.
 - A refused reservation skips it. The guard writes its `modelCallRejected` line.
 - It writes `levelSuggestion` and never `level`.
-- A source that the legacy import seeded is never a first import, per [Run steps](lesson-pipeline.md#run-steps). So the cutover runs no suggestion.
+- A source that the link day seed wrote is never a first import, per [Run steps](lesson-pipeline.md#run-steps). So the cutover runs no suggestion.
 
 ## Sync view
 

@@ -24,7 +24,7 @@ Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 ## Doc flatten
 
 Sync reads the Doc through the Docs API, per [Sync access](../adr/0024-learner-grant-for-doc-reads.md#sync-access) of ADR 0024.
-The flatten defines its own text. The import seeds hashes from it, per step 8 of [Before cutover](../migration.md#before-cutover).
+The flatten defines its own text. The sync hashes it, and no legacy hash is compared, per step 8 of [Before cutover](../migration.md#before-cutover).
 
 - `flattenDoc(doc)` takes the JSON body of `documents.get` and returns the text that `splitSections` reads.
 - Core defines the structural input type it reads. It adds no dependency.
@@ -326,7 +326,7 @@ Ids lost:
 Comparison and decision:
 - The Previous run of prompt version 1 on unchanged text kept 73 of 73 item ids and 51 of 51 exercise ids. That stays the upper bound.
 - Decision of the owner, 2026-11-24, #265: the prompt and the rule stay.
-- The legacy previous JSON occurs only at the first sync of the sections changed after the export, per step 6 of [Cutover](../migration.md#cutover).
+- The legacy previous JSON occurs at the first sync of each section with an imported lesson, per step 6 of [Cutover](../migration.md#cutover).
 
 ## Tests
 
