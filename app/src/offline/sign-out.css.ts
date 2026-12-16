@@ -50,7 +50,10 @@ export const viewport = style({
   inset: 0,
   display: 'grid',
   placeItems: 'center',
-  padding: vars.space['space-4'],
+  paddingTop: `max(${vars.space['space-4']}, env(safe-area-inset-top, 0px))`,
+  paddingRight: `max(${vars.space['space-4']}, env(safe-area-inset-right, 0px))`,
+  paddingBottom: `max(${vars.space['space-4']}, env(safe-area-inset-bottom, 0px))`,
+  paddingLeft: `max(${vars.space['space-4']}, env(safe-area-inset-left, 0px))`,
 });
 
 export const dialog = style({

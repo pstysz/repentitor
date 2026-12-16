@@ -625,7 +625,7 @@ The toast is a notice with an info icon and one message, set as the notice title
 
 ### Dialogs and popover
 
-A dialog is only for a choice that needs protected focus. It is centred, at most 440 px wide, on `raised` with 8 px corners, the floating shadow and a scrim. Actions stack. The sign-out warning offers Stay as primary and Sign out anyway as destructive.
+A dialog is only for a choice that needs protected focus. It is centred, at most 440 px wide, on `raised` with 8 px corners, the floating shadow and a scrim. Actions stack. Each edge of the dialog viewport pads by 16 px or the safe-area inset of that edge, whichever is larger. The sign-out warning offers Stay as primary and Sign out anyway as destructive.
 
 The popover opens upward from its row. It is at least 232 px wide, on `raised` with a 1 px rule and the floating shadow. Items are 44 px with a leading icon.
 
@@ -852,7 +852,7 @@ A link to the privacy policy or the terms opens the page in a new tab.
 
 ### Sign-in view
 
-One centred column of at most 480 px, with no band and no navigation. The column stacks, in this order:
+One centred column of at most 480 px, with no band and no navigation. The side margins grow by the side safe-area insets and the bottom margin is at least the bottom inset. Onboarding shares this page. The column stacks, in this order:
 
 - **Mark and title**: the short line mark in the items line colour, then "RepENtitor" at 2.125rem in Prompt type.
 - **Lead**: "Practice built from your own English lessons." at 1.125rem in `ink-2`.
@@ -888,7 +888,7 @@ A dialog titled "Terms and privacy", at most 440 px wide. It covers Training, an
 
 The first screen of a launch with no stored accept. It shows before any Firebase call, and no view is behind it. So it is a gate, not a dialog. It has no scrim, no close control and no Escape handling.
 
-One centred column of at most 480 px with 16 px side margins and 48 px above and below, on `bg`. The column holds one card on `surface` with a 1 px `rule`, 8 px corners and 24 px padding.
+One centred column of at most 480 px with 16 px side margins and 48 px above and below, on `bg`. The side margins grow by the side safe-area insets and the bottom margin is at least the bottom inset. The column holds one card on `surface` with a 1 px `rule`, 8 px corners and 24 px padding.
 
 - **Mark**: the short line mark of the sign-in view, in the items line colour.
 - **Title**: "Allow the heartbeat database" in Heading type, 24 px under the mark.

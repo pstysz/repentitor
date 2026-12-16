@@ -126,6 +126,14 @@ export const column = style({
   paddingBlock: vars.space['space-6'],
 });
 
+export const insetColumn = style([
+  column,
+  {
+    paddingLeft: `max(${vars.space['space-4']}, env(safe-area-inset-left, 0px))`,
+    paddingRight: `max(${vars.space['space-4']}, env(safe-area-inset-right, 0px))`,
+  },
+]);
+
 export const columnWide = style({
   '@media': {
     [wide]: { maxWidth: vars.layout['admin-max'] },

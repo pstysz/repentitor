@@ -50,15 +50,23 @@ export const acceptOnboardingBoxes = async (page: Page): Promise<void> => {
   await page.getByRole('checkbox', { name: en['consent.terms'] }).check();
 };
 
-export const newLearner = async (page: Page, admin: App, email: string): Promise<string> => {
+export const openRegistration = (): void => {
   execFileSync(process.execPath, ['tools/registration.ts', 'open', '--project', projectId]);
   execFileSync(process.execPath, ['tools/platform-config.ts', '--project', projectId]);
-  await page.goto('/');
+};
+
+export const signUp = async (page: Page, email: string): Promise<void> => {
   const popup = await openGooglePopup(page);
   await popup.locator('#add-account-button').click();
   await popup.locator('#email-input').fill(email);
   await popup.locator('#sign-in').click();
   await expect(page.getByRole('heading', { name: en['onboarding.title'] })).toBeVisible();
+};
+
+export const newLearner = async (page: Page, admin: App, email: string): Promise<string> => {
+  openRegistration();
+  await page.goto('/');
+  await signUp(page, email);
   await page.getByLabel(en['profile.displayName']).fill('New Learner');
   await acceptOnboardingBoxes(page);
   await page.getByLabel(en['profile.nativeLanguage']).selectOption('pl');

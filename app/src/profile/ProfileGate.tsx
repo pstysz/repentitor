@@ -1,6 +1,6 @@
 import { createContext, type JSX, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { Loading, useAuthUser } from '../auth/auth.tsx';
-import { column } from '../frame/frame.css.ts';
+import { insetColumn } from '../frame/frame.css.ts';
 import { useSetAccountLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { secondary } from '../theme/button.css.ts';
@@ -43,7 +43,7 @@ export function ProfileGate({ profile, children }: { profile: ProfilePort; child
   if (state.status === 'absent') return <Onboarding uid={uid} name={name} port={profile} />;
   if (state.status === 'error') {
     return (
-      <div className={column} role="alert">
+      <div className={insetColumn} role="alert">
         <Notice
           tone="bad"
           title={t('profile.error.load')}

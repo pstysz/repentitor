@@ -3,6 +3,7 @@ import type { JSX } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { AuthGate } from '../auth/auth.tsx';
+import { insetColumn } from '../frame/frame.css.ts';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
@@ -54,6 +55,7 @@ test('a present profile shows the navigation', () => {
 test('an error shows the load error with a reload', () => {
   render(<App learner={fakeLearner({ status: 'loading' })} auth={signedIn} profile={fakeProfile({ status: 'error' })} />);
   expect(screen.getByRole('alert').textContent).toContain('Your profile could not be loaded.');
+  expect(screen.getByRole('alert').className).toBe(insetColumn);
   expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined();
   expect(screen.queryByRole('navigation')).toBeNull();
 });
