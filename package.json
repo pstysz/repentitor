@@ -21,6 +21,7 @@
     "test:emulator": "node tools/worktree-ports.mjs exec emulators:exec --only auth,firestore --project demo-repentitor \"vitest run --project emulator\"",
     "test:e2e": "npm run functions:build && VITE_EMULATORS=1 npm run build -w app && node tools/worktree-ports.mjs exec-default-ports emulators:exec --only auth,firestore,functions,hosting --project demo-repentitor \"playwright test\"",
     "screenshots": "README_SCREENSHOTS=1 npm run test:e2e",
+    "screenshots:ios": "node tools/simulator-screenshots.mjs",
     "knip": "knip",
     "flow": "node tools/flow/flow.mjs",
     "orchestrate": "node tools/flow/flow.mjs orchestrate",
