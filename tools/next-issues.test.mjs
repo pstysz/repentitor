@@ -439,6 +439,41 @@ describe('stageSteps', () => {
     ]);
   });
 
+  it('covers a heading that contains the word sections', () => {
+    const text = specText(7, '1. Short sections.\n2. Run failures.', ['## Short sections', '## Run failures']);
+    const issues = [
+      task(
+        767,
+        'The legacy rule of Lesson split waits for a changed section to grow before it is sent. The Short sections section of `docs/specs/automation.md` holds the rule. Its Order of work says it waits for neither Design nor Sync run.',
+        { state: 'CLOSED' },
+      ),
+      task(768, 'The Run failures section of `docs/specs/automation.md` holds the rule.', { state: 'CLOSED' }),
+    ];
+    expect(stageSteps({ roadmap, specs: [{ file: 'docs/specs/automation.md', text }], milestones: [stage7], issues })).toEqual([
+      { milestone: stage7.title, step: 'close' },
+    ]);
+  });
+
+  it('covers a section by a subsection the issue names with no section word', () => {
+    const text = specText(7, '1. Cost monitoring, after #288.', ['## Cost monitoring', '### Day comparison', '### Monthly check']);
+    const context = [
+      'The app computes the cost of each call from token usage and prices, and the operator must see that it matches the console. The Day comparison of `docs/specs/public-launch.md` holds the steps.',
+      'The Statistics tab it reads shipped in #963. It sums the cost of a UTC day, because the console Cost page counts UTC days, and it shows 4 decimals.',
+    ].join('\n');
+    const issues = [task(663, context, { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs: [{ file: 'docs/specs/public-launch.md', text }], milestones: [stage7], issues })).toEqual([
+      { milestone: stage7.title, step: 'close' },
+    ]);
+  });
+
+  it('does not cover a subsection by the section that holds it', () => {
+    const text = specText(7, '1. Day comparison.', ['## Cost monitoring', '### Day comparison']);
+    const issues = [task(300, 'The Cost monitoring section of `docs/specs/x.md` holds the steps.', { state: 'CLOSED' })];
+    expect(stageSteps({ roadmap, specs: [{ file: 'docs/specs/x.md', text }], milestones: [stage7], issues })).toEqual([
+      { milestone: stage7.title, step: 'issues' },
+    ]);
+  });
+
   it('does not cover a section by a phrase of another spec', () => {
     const specs = [{ file: 'docs/specs/x.md', text: specText(7, '1. Golden tests.', ['## Golden tests']) }];
     const context = 'It extends `docs/specs/x.md`. It reuses the Golden tests section of `docs/specs/other.md`.';

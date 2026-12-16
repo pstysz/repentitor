@@ -231,12 +231,31 @@ function coveredSections(issue, spec) {
   const context = section(issue.body, '## Context') ?? '';
   if (!context.includes(`\`${spec.file}\``)) return [];
   const headings = specHeadings(spec.text);
-  return [...context.matchAll(/([^.\n]*?) (sections?)\b(?: of `(docs\/specs\/[^`]+)`)?/g)].flatMap(([, text = '', word, other]) => {
-    if (other !== undefined && other !== spec.file) return [];
+  let from = 0;
+  return [...context.matchAll(/ (sections?)\b(?: of `(docs\/specs\/[^`]+)`)?| of `(docs\/specs\/[^`]+)`/g)].flatMap((match) => {
+    const [phrase, word, sectionFile, bareFile] = match;
+    const start = Math.max(from, context.lastIndexOf('.', match.index) + 1, context.lastIndexOf('\n', match.index) + 1);
+    const text = context.slice(start, match.index);
     const last = headings.filter((heading) => text === heading || text.endsWith(` ${heading}`)).toSorted((a, b) => b.length - a.length)[0];
     if (last === undefined) return [];
+    from = match.index + phrase.length;
+    const other = sectionFile ?? bareFile;
+    if (other !== undefined && other !== spec.file) return [];
+    if (word === undefined) return [last, ...parentSections(spec.text, last)];
     return word === 'sections' ? namedHeadings(text, headings) : [last];
   });
+}
+
+/**
+ * @param {string} text
+ * @param {string} heading
+ * @returns {string[]}
+ */
+function parentSections(text, heading) {
+  const index = text.match(new RegExp(`^### ${escapePattern(heading)}$`, 'm'))?.index;
+  if (index === undefined) return [];
+  const parent = [...text.slice(0, index).matchAll(/^## (.+)$/gm)].at(-1)?.[1];
+  return parent === undefined ? [] : [parent.trim()];
 }
 
 /**
