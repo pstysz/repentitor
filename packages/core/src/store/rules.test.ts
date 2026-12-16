@@ -55,8 +55,10 @@ describe('ruleConstants', () => {
     });
   });
 
-  test('holds the open report cap and the report text caps as scalars', () => {
+  test('holds the open report cap, the report text caps and the push id caps as scalars', () => {
     expect(ruleConstants().scalars).toEqual({
+      pushTokenCap: 20,
+      pushTokenMax: 32,
       openReportCap: 5,
       'reportMax.key': 64,
       'reportMax.lessonId': 16,

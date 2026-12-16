@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { accountSchema } from './account.ts';
+import { accountSchema, PUSH_TOKEN_CAP, PUSH_TOKEN_MAX } from './account.ts';
 import { learnerSchema } from './learner.ts';
 import { progressSchema } from './progress.ts';
 import { removedSchema } from './removed.ts';
@@ -45,6 +45,8 @@ export const ruleConstants = (): RuleConstants => ({
     schemaVersions: ACCEPTED_SCHEMA_VERSIONS,
   },
   scalars: {
+    pushTokenCap: PUSH_TOKEN_CAP,
+    pushTokenMax: PUSH_TOKEN_MAX,
     openReportCap: OPEN_REPORT_CAP,
     ...Object.fromEntries(Object.entries(REPORT_TEXT_MAX).map(([field, max]) => [`reportMax.${field}`, max])),
   },

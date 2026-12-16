@@ -23,7 +23,7 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 
 export const FINAL_REPORT_STATUSES = ['fixed', 'rejected', 'issued'] as const;
 
-const maxUnits = (max: number) => (ctx: z.core.ParsePayload<string>) => {
+export const maxUnits = (max: number) => (ctx: z.core.ParsePayload<string>) => {
   if (ctx.value.length > max) {
     ctx.issues.push({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, input: ctx.value });
   }

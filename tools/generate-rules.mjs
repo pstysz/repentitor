@@ -31,6 +31,21 @@ function renderField(name, fields) {
 }
 
 /**
+ * @param {string} name
+ * @param {RuleConstants['scalars']} scalars
+ * @param {Set<string>} used
+ * @returns {string | undefined} undefined when the name is no repeat
+ */
+function renderRepeat(name, scalars, used) {
+  const [, repeated, text] = /^(\w+)\*:(.*)$/s.exec(name) ?? [];
+  if (repeated === undefined || text === undefined) return undefined;
+  const count = Object.hasOwn(scalars, repeated) ? scalars[repeated] : undefined;
+  if (count === undefined) throw new Error(`unknown placeholder ${name}`);
+  used.add(repeated);
+  return Array.from({ length: count }, (_value, index) => text.replaceAll('#', String(index))).join('');
+}
+
+/**
  * @param {string} template
  * @param {RuleConstants} constants
  * @returns {string}
@@ -39,6 +54,8 @@ export function render(template, { fields, lists, scalars }) {
   /** @type {Set<string>} */
   const used = new Set();
   const body = template.replace(/\{\{([^}]+)\}\}/g, (_match, /** @type {string} */ name) => {
+    const repeat = renderRepeat(name, scalars, used);
+    if (repeat !== undefined) return repeat;
     const list = Object.hasOwn(lists, name) ? lists[name] : undefined;
     const scalar = Object.hasOwn(scalars, name) ? scalars[name] : undefined;
     if (list === undefined && scalar === undefined) return renderField(name, fields);
