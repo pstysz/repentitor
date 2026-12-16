@@ -122,7 +122,8 @@ As of 2026-12-09:
   - A link after the removal of the app's access stored a new grant.
   - The assumption of [Context](#context) holds for the proof Doc. A grant stored from the code flow read a Doc picked in the Picker.
 - 2026-12-16: the 401 of the scheduled Doc reads of 2026-12-11 at 12:00 UTC. All 3 reads logged `syncDocFailed` with `readError` and status 401.
-  - `readDoc` returns status 401 by itself, with no call to Google, when `grantToken` gives `none` or `refused`. See `functions/src/grant/read-doc.ts` and `functions/src/grant/grant.ts`.
-  - The 401 therefore means that no usable grant existed. This matches [Lost grant](#lost-grant).
-  - Most likely cause, not verified: no grant document existed for the learner. #975 records that no grant existed at the `readError` failures of 2026-12-12 at 00:00 UTC.
-  - Missing evidence: the state of the grant document on 2026-12-11. The log line does not tell `none` from `refused`.
+  - `readDoc` returns status 401 by itself, with no Docs API call, when `grantToken` gives `none` or `refused`. See `functions/src/grant/read-doc.ts` and `functions/src/grant/grant.ts`.
+  - A 401 can also come from the Docs API, because `readDoc` passes on any status of that call.
+  - Most likely cause, not verified: no grant document existed for the learner. This matches [Lost grant](#lost-grant).
+  - #975 records that no grant existed at the `readError` failures of 2026-12-12 at 00:00 UTC. That fits a grant that never existed. It also fits a grant that Google refused on 2026-12-11 and `grantToken` then deleted.
+  - Missing evidence: the state of the grant document on 2026-12-11. The log line does not tell `none`, `refused` and a Docs API 401 apart.
