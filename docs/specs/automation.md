@@ -127,7 +127,8 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 - The run calls `documents.get` through `@googleapis/docs` with an access token from the learner's grant of [Sync access](../adr/0024-learner-grant-for-doc-reads.md#sync-access). It runs as `doc-sync`.
 - `readDoc` of `functions/src/grant/read-doc.ts` makes the call with the grant of [Doc grant](claude-integration.md#doc-grant). It returns the document or the HTTP status, and never throws for a missing or refused grant.
-- The call sets `suggestionsViewMode` to `PREVIEW_WITHOUT_SUGGESTIONS`.- It refreshes the Doc title in `sync.title` for the sync view. The Doc link first writes it, per [Doc link](claude-integration.md#doc-link). The title never reaches a log line or the mirror.
+- The call sets `suggestionsViewMode` to `PREVIEW_WITHOUT_SUGGESTIONS`.
+- It refreshes the Doc title in `sync.title` for the sync view. The Doc link first writes it, per [Doc link](claude-integration.md#doc-link). The title never reaches a log line or the mirror.
 - `flattenDoc` and `splitSections` of `packages/core` give the sections.
 
 | Case | Run failure cause | Silent failure alert |

@@ -40,7 +40,7 @@ State:
 - A changed section needs a stored lesson, so the seed writes a state only for a lesson id it read.
 
 Refusal and rerun:
-- The import stops when that source has a Doc link, when `docLinks/{sha256(docId)}` exists or when the account holds another source.
+- The seed stops when that source has a Doc link, when `docLinks/{sha256(docId)}` exists or when the account holds another source.
 - An unlinked source at that id is the seed's own earlier write. A rerun keeps its stored section states and adds the missing ones.
 - A dry run prints the planned states, the lesson ids, the `docLinks` key and any refusal.
 
@@ -177,7 +177,8 @@ The window of [Rollback](../migration.md#rollback) ends one day after the import
 - The one-time tools: `tools/cutover/`.
 
 - The mapping, the import and the verify mode stay for the [Forward fix](../migration.md#forward-fix).
-- The same PR first adds the pipeline test of [Tests](#tests) to `packages/pipeline/src/run.test.ts`. Then it removes the one-time tool of [Source seed](#source-seed) and its tests. That cleanup issue is in this milestone and waits for the Link day issue to close.
+- The same PR first adds the pipeline test of [Tests](#tests) to `packages/pipeline/src/run.test.ts`.
+- #994 removes the one-time tool of [Source seed](#source-seed) and its tests. It is in this milestone and waits for the Link day issue to close.
 
 ## Handoffs
 
@@ -207,7 +208,7 @@ Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stag
 |---|---|
 | Every step of Cutover is done | The Import day issue records the output of steps 0 to 4. The Link day issue records steps 5 and 6. Legacy retirement records the paused triggers. |
 | Each day closed on its condition of step 7 | The Import day issue records zero differences in step 3 and matching counts in step 4. The Link day issue records the sent list of step 6. |
-| The cleanup issues are closed | #6 and #7 are closed. |
+| The cleanup issues are closed | #6, #7 and #994 are closed. |
 
 ## Open checks
 
@@ -219,9 +220,6 @@ Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stag
 
 ## Sources
 
-- https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (`documents.get`, APIs Explorer)
-- https://developers.google.com/workspace/docs/api/reference/rest/v1/documents (`SuggestionsViewMode`)
-- https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get (`files.get`, `fields`, `modifiedTime`)
 - https://cloud.google.com/sdk/gcloud/reference/firestore/backups/list (`gcloud firestore backups list`)
 - https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases (`pointInTimeRecoveryEnablement`)
 - https://firebase.google.com/docs/cli (`firebase firestore:delete`)

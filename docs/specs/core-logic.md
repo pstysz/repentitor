@@ -127,7 +127,7 @@ The heading strategy of [Lesson sources](../architecture.md#lesson-sources) port
 - It uses the algorithm of the legacy `sync.sections` hash.
 - It uses Web Crypto `crypto.subtle.digest`, which browsers and Node 24 provide. So it is async and adds no dependency.
 - The tests compare it with hashes that Python `hashlib` computes on the synthetic source fixture.
-- A section with an imported lesson gets a placeholder hash on the link day. So the first sync regenerates it with the imported lesson as the previous JSON, per [Cutover](../migration.md#cutover).
+- A section with an imported lesson gets a placeholder hash on the link day. So the first sync sees it as changed. It sends the section with the imported lesson as the previous JSON, unless the section is short, per [Cutover](../migration.md#cutover).
 
 ## Lesson schema
 

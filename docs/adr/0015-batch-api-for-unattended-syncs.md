@@ -93,4 +93,4 @@ Reservation A keeps every bound of ADR 0008.
 ## Amendments
 
 - 2026-12-07: Interactive calls of task classes `explain` and `level` run on Claude Sonnet 5.5, per the [ADR 0008 amendment of 2026-12-07](0008-claude-api-cost-guards.md#amendments). The 0.12 USD of interactive calls in [Context](#context) was the Haiku estimate. A typical learner now pays about 0.10 USD a month of interactive calls. Explanations and level suggestions are rare and stay outside it. Current values are in [Measured sizes](../parameters.md#measured-sizes).
-- 2026-12-16: the import of 2026-12-10 wrote no source. A one-time link day seed writes it, per the [Cutover stage spec](../specs/cutover.md#source-seed). The first sync of that source takes the Batch path and sends each section with an imported lesson as changed.
+- 2026-12-16: the import of 2026-12-10 wrote no source. A one-time link day seed writes it, per the [Cutover stage spec](../specs/cutover.md#source-seed). The first sync of that source takes the Batch path and sends each section with an imported lesson as changed, except short sections.
