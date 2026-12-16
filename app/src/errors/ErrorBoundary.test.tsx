@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import type { JSX } from 'react';
 import { afterEach, beforeEach, expect, type MockInstance, test, vi } from 'vitest';
 import { AuthGate } from '../auth/auth.tsx';
+import { insetColumn } from '../frame/frame.css.ts';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { LearnerDataProvider } from '../learner/LearnerData.tsx';
 import { ProfileGate } from '../profile/ProfileGate.tsx';
@@ -118,5 +119,6 @@ test('an error outside the views shows the app notice', () => {
     </LanguageProvider>,
   );
   expect(screen.getByText('Something went wrong.')).toBeDefined();
+  expect(screen.getByRole('alert').className).toBe(insetColumn);
   expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined();
 });

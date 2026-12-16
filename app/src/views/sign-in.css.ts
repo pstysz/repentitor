@@ -21,7 +21,10 @@ export const page = style({
   justifyItems: 'center',
   minHeight: '100%',
   boxSizing: 'border-box',
-  paddingBlock: vars.space['space-9'],
+  paddingTop: vars.space['space-9'],
+  paddingBottom: `max(${vars.space['space-9']}, env(safe-area-inset-bottom, 0px))`,
+  paddingLeft: 'env(safe-area-inset-left, 0px)',
+  paddingRight: 'env(safe-area-inset-right, 0px)',
 });
 
 export const column = style({

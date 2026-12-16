@@ -1,5 +1,5 @@
 import { Component, type JSX, type ReactNode } from 'react';
-import { column } from '../frame/frame.css.ts';
+import { insetColumn } from '../frame/frame.css.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { secondary } from '../theme/button.css.ts';
@@ -31,7 +31,7 @@ export class ErrorBoundary extends Component<Props, State> {
 export function ErrorNotice({ kind, bare = false }: { kind: 'view' | 'app'; bare?: boolean }): JSX.Element {
   const t = useT();
   return (
-    <div className={bare ? undefined : column} role="alert">
+    <div className={bare ? undefined : insetColumn} role="alert">
       <Notice
         tone="bad"
         title={t(`error.${kind}.title`)}

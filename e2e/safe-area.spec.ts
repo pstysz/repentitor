@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
-import { answerTyped, mainNav, newLearner, practiseExercises, projectId, wipeEmulators } from './support.ts';
+import { answerTyped, mainNav, newLearner, openRegistration, practiseExercises, projectId, signUp, wipeEmulators } from './support.ts';
 
 type Box = { x: number; y: number; width: number; height: number };
 type Insets = { top: number; bottom: number; left: number; right: number };
@@ -127,4 +127,97 @@ test('the bars keep their content inside the safe area', async ({ page }) => {
   const sides = { left: 20, top: 62, right: width - 20, bottom: height - 34 };
   await expectNavInside(page, sides);
   expectInside(await boxOf(heading(page)), sides, 'training heading');
+});
+
+const iphone: Insets = { top: 62, bottom: 34, left: 20, right: 20 };
+const noInsets: Insets = { top: 0, bottom: 0, left: 0, right: 0 };
+const phone: Area = { left: 20, top: 62, right: width - 20, bottom: height - 34 };
+
+type Column = { x: number; width: number };
+
+const expectColumn = (box: Box, expected: Column, name: string): void => {
+  expect({ x: box.x, width: box.width }, name).toEqual(expected);
+};
+
+const expectCentred = (box: Box, name: string): void => {
+  expect(box.y, `${name} centred`).toBeCloseTo((height - box.height) / 2, 1);
+};
+
+const scrollToEnd = (page: Page): Promise<void> => page.locator('#root').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+
+test('sign-in and onboarding stay inside the safe area', async ({ page }) => {
+  openRegistration();
+  await page.goto('/');
+  const signIn = page.getByRole('button', { name: en['signIn.google'] });
+  await expect(signIn).toBeVisible();
+  expectColumn(await boxOf(signIn), { x: 16, width: 370 }, 'sign-in button');
+  expectColumn(await boxOf(page.getByRole('main')), { x: 0, width: 402 }, 'sign-in page');
+
+  await setInsets(page, iphone);
+  await page.reload();
+  await expect(signIn).toBeVisible();
+  expectInside(await boxOf(signIn), phone, 'sign-in button');
+
+  await signUp(page, 'safe.area.pages@example.com');
+  expectInside(await boxOf(page.getByRole('heading', { name: en['onboarding.title'] })), phone, 'onboarding heading');
+  await scrollToEnd(page);
+  const submit = page.getByRole('button', { name: en['onboarding.submit'] });
+  expectInside(await boxOf(submit), phone, 'onboarding submit');
+
+  await setInsets(page, noInsets);
+  await page.reload();
+  await expect(submit).toBeVisible();
+  await page.locator('#root').evaluate((el) => el.scrollTo(0, 0));
+  expectColumn(await boxOf(page.getByRole('heading', { name: en['onboarding.title'] })), { x: 16, width: 370 }, 'onboarding heading');
+  await scrollToEnd(page);
+  expectColumn(await boxOf(submit), { x: 16, width: 370 }, 'onboarding submit');
+});
+
+test.describe('storage consent', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('the storage consent card stays inside the safe area', async ({ page }) => {
+    await page.goto('/');
+    const card = page.getByRole('region', { name: en['storageConsent.title'] });
+    await expect(card).toBeVisible();
+    expectColumn(await boxOf(page.getByRole('heading', { name: en['storageConsent.title'] })), { x: 41, width: 320 }, 'consent heading');
+    expectColumn(await boxOf(card), { x: 16, width: 370 }, 'consent card');
+
+    await setInsets(page, iphone);
+    await page.reload();
+    await expect(card).toBeVisible();
+    expectInside(await boxOf(card), phone, 'consent card');
+    expectInside(await boxOf(page.getByRole('button', { name: en['storageConsent.accept'] })), phone, 'consent accept');
+  });
+});
+
+test('dialogs stay inside the safe area', async ({ page }) => {
+  await newLearner(page, admin, 'safe.area.dialogs@example.com');
+
+  const deletion = async (): Promise<Box> => {
+    await page.goto('/#/profile');
+    await page.getByRole('button', { name: en['profile.data.deleteAccount'] }).click();
+    const box = await boxOf(page.getByRole('alertdialog', { name: en['accountDeletion.title'] }));
+    await page.getByRole('button', { name: en['accountDeletion.keep'] }).click();
+    return box;
+  };
+  const skip = async (): Promise<Box> => {
+    await practiseExercises(page, 'H01');
+    await page.getByRole('button', { name: en['session.skip'] }).click();
+    const box = await boxOf(page.getByRole('dialog', { name: en['session.skipDialog.title'] }));
+    await page.getByRole('button', { name: en['session.skipDialog.cancel'] }).click();
+    return box;
+  };
+
+  const deletionBox = await deletion();
+  expectColumn(deletionBox, { x: 16, width: 370 }, 'account deletion dialog');
+  expectCentred(deletionBox, 'account deletion dialog');
+  const skipBox = await skip();
+  expectColumn(skipBox, { x: 16, width: 370 }, 'skip dialog');
+  expectCentred(skipBox, 'skip dialog');
+
+  await setInsets(page, iphone);
+  await page.reload();
+  expectInside(await deletion(), phone, 'account deletion dialog');
+  expectInside(await skip(), phone, 'skip dialog');
 });
