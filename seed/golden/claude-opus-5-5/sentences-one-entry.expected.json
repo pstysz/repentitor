@@ -4,11 +4,11 @@
     "items": [
       {
         "key": "L01:L01-v01",
-        "sentence": "On weekdays I usually ___ at six o'clock, but on Sundays I sleep longer.",
+        "sentence": "My alarm clock is broken, so tomorrow I will ask my mum to help me ___ at six o'clock.",
         "answer": "wake up",
         "accept": [],
-        "native": "W dni powszednie zwykle budzę się o szóstej, ale w niedziele śpię dłużej.",
-        "explain": "„Wake up” to czasownik frazowy oznaczający „obudzić się”, a po „I usually” używamy jego podstawowej formy."
+        "native": "Mój budzik jest zepsuty, więc jutro poproszę mamę, żeby pomogła mi obudzić się o szóstej.",
+        "explain": "„Wake up” to czasownik frazowy oznaczający „obudzić się”, czyli przestać spać."
       }
     ]
   }

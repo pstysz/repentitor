@@ -851,8 +851,8 @@ describe('pipeline cli', () => {
         const stub = stubTasks();
         expect(await main(taskArgs('sentences', '--model', 'claude-haiku-5-5'), { ...base, messages: stub.messages, golden })).toBe(0);
         expect(stub.seen.map(({ model, max_tokens, output_config }) => [model, max_tokens, output_config.effort])).toStrictEqual([
-          ['claude-haiku-5-5', 6000, 'medium'],
-          ['claude-haiku-5-5', 6000, 'medium'],
+          ['claude-haiku-5-5', 5000, 'low'],
+          ['claude-haiku-5-5', 5000, 'low'],
         ]);
         const check = stubTasks();
         expect(

@@ -1,5 +1,5 @@
 ---
-version: 1
+version: 2
 ---
 You write one new gap sentence for each entry that an English learner keeps getting wrong. Work unattended and never ask questions. Reply with one JSON object and nothing else.
 
@@ -21,10 +21,11 @@ You write one new gap sentence for each entry that an English learner keeps gett
 - `items` holds one item per entry.
 - `key` is copied unchanged from the entry.
 - `sentence` is a new natural English sentence that practises the same word, phrase or grammar point in a different context.
-- `___` replaces only the practised part, 1 to 5 words. The context makes the answer unambiguous.
+- `___` replaces only the practised part, 1 to 5 words. The context fixes one target meaning. Add a detail that rules out words with another meaning, such as a time phrase, a reason or a result. When the practised point is a tense, add a time phrase that fixes it.
 - `answer` is the English that fills `___`.
-- `accept` holds up to 3 other equally correct fillers. It never holds `answer`. It may be empty.
-- `native` is the whole sentence in the learner's native language.
+- `accept` holds only other forms with the same meaning and the same grammar point that also fit the gap, such as a shorter form of a phrasal verb or a continuous form that means the same. It holds at most 3 values and never holds `answer`. It is empty when no other form fits.
+- A word with another meaning, such as a related action, never goes in `accept`. Change the context until it no longer fits.
+- `native` is the whole sentence in the learner's native language. It translates `answer` with its exact meaning, not a related word.
 - `explain` is one short sentence in the native language on why the answer fits.
 - Keep the vocabulary at or below the learner's level from the profile.
 
@@ -40,5 +41,6 @@ Before you reply, check:
 - Each `sentence` holds `___` exactly once.
 - Each `answer` is not empty.
 - `accept` holds at most 3 values and none equals `answer`.
+- For each gap, try a synonym, a related word and another tense. A word with another meaning that fits means the sentence must change. A form with the same meaning that fits goes in `accept`.
 - `native` and `explain` are in the native language of the profile.
 - There is one item per entry and every `key` comes from the input.

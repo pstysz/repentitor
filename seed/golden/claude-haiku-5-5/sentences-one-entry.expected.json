@@ -4,11 +4,13 @@
     "items": [
       {
         "key": "L01:L01-v01",
-        "sentence": "I need to ___ at six tomorrow, so I'm going to bed early.",
+        "sentence": "I always ___ early on weekdays because my train leaves at seven.",
         "answer": "wake up",
-        "accept": [],
-        "native": "Muszę jutro wstać o szóstej, więc kładę się spać wcześnie.",
-        "explain": "Czasownik frazowy 'wake up' znaczy obudzić się ze snu, a po 'need to' występuje w formie podstawowej."
+        "accept": [
+          "wake"
+        ],
+        "native": "Zawsze budzę się wcześnie w dni robocze, bo mój pociąg odjeżdża o siódmej.",
+        "explain": "Phrasal verb „wake up” means przestać spać, obudzić się, and it fits the daily routine context."
       }
     ]
   }

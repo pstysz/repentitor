@@ -94,8 +94,18 @@ describe('sentencesRequest', () => {
 describe('sentences prompt', () => {
   const prompt = loadPrompt(readFileSync(new URL('../../prompts/sentences.md', import.meta.url), 'utf8'));
 
-  test('it is version 1', () => {
-    expect(prompt.version).toBe(1);
+  test('it is version 2', () => {
+    expect(prompt.version).toBe(2);
+  });
+
+  test.each([
+    'The context fixes one target meaning. Add a detail that rules out words with another meaning, such as a time phrase, a reason or a result. When the practised point is a tense, add a time phrase that fixes it.',
+    '`accept` holds only other forms with the same meaning and the same grammar point that also fit the gap, such as a shorter form of a phrasal verb or a continuous form that means the same. It holds at most 3 values and never holds `answer`. It is empty when no other form fits.',
+    'A word with another meaning, such as a related action, never goes in `accept`. Change the context until it no longer fits.',
+    "`native` is the whole sentence in the learner's native language. It translates `answer` with its exact meaning, not a related word.",
+    'For each gap, try a synonym, a related word and another tense. A word with another meaning that fits means the sentence must change. A form with the same meaning that fits goes in `accept`.',
+  ])('it pins the rule %s', (rule) => {
+    expect(prompt.body).toContain(rule);
   });
 
   test('it keeps the rule of generated names of ADR 0011', () => {

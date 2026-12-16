@@ -33,7 +33,7 @@ describe('configValues', () => {
       check: { model: 'claude-haiku-5-5', effort: 'low', maxTokens: 1000 },
       explain: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
       word: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 1000 },
-      sentences: { model: 'claude-haiku-5-5', effort: 'medium', maxTokens: 6000 },
+      sentences: { model: 'claude-haiku-5-5', effort: 'low', maxTokens: 5000 },
       level: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
       report: { model: 'claude-sonnet-5-5', effort: 'low', maxTokens: 1000 },
       lesson: { model: 'claude-sonnet-5-5', effort: 'high', maxTokens: 32000 },
