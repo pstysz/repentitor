@@ -13,7 +13,7 @@ export const MODELS = [
 
 export const DEFAULT_OUT = '.superpowers/ios-screens';
 export const USAGE = 'usage: screenshots:ios --url <base> [--view <name>[=</path>]]... [--out <dir>] [--wait]';
-const SETTLE_MS = 5000;
+const SETTLE_MS = 30000;
 
 /** @param {string} name */
 export function modelSlug(name) {
