@@ -345,6 +345,17 @@ describe('finish', () => {
     expect(await dataOf(lessonPath(UID, 'L01'))).toBeUndefined();
   });
 
+  test('writes nothing when the source is deleted after the lease was taken', async () => {
+    await setSource({ docId: DOC_ID, sections: {} });
+    await store.takeLease(T, TIMEOUT_MS);
+    await db.doc(sourcePath(UID, SOURCE)).delete();
+    const input = finishInput({ sections: { L01: { hash: 'h-new', ...HELD } } }, [LESSON]);
+    await expect(store.finish(input)).resolves.toBe(false);
+    expect(await sourceOf()).toBeUndefined();
+    expect(await dataOf(lessonPath(UID, 'L01'))).toBeUndefined();
+    expect(await mirrorOf()).toBeUndefined();
+  });
+
   test('writes the lessons, the section states, the batch record and the sync status and removes the lease', async () => {
     const leasedSections = { L01: { hash: 'h0' }, L02: { hash: 'h2' }, L03: {} };
     await setSource({

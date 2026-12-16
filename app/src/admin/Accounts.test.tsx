@@ -264,6 +264,53 @@ test('a failed unlink shows the code and keeps the dialog open', async () => {
   expect(await within(dialog()).findByText('The change failed: aborted. Nothing changed.')).toBeDefined();
 });
 
+test('Delete account opens the dialog with Keep account as the Primary and deletes the account', async () => {
+  const listAccounts = vi.fn().mockResolvedValueOnce([ann, bob]).mockResolvedValue([bob]);
+  const port = mount({ listAccounts });
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+  expect(within(dialog()).getByRole('heading', { name: 'Delete this account?' })).toBeDefined();
+  expect(within(dialog()).getByText('ann@example.com')).toBeDefined();
+  await vi.waitFor(() => expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Keep account' })));
+  expect(port.deleteAccount).not.toHaveBeenCalled();
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Delete account' }));
+  expect(port.deleteAccount).toHaveBeenCalledWith('learner-1');
+  expect(await screen.findByText('Account deleted.')).toBeDefined();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(await screen.findByRole('list')).toBeDefined();
+  expect(screen.queryByText('ann@example.com')).toBeNull();
+  expect(screen.getByText('bob@example.com')).toBeDefined();
+  expect(listAccounts).toHaveBeenCalledTimes(2);
+});
+
+test('Keep account closes the delete dialog and calls nothing', async () => {
+  const port = mount();
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Keep account' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(port.deleteAccount).not.toHaveBeenCalled();
+});
+
+test('a failed delete shows the code and keeps the dialog open', async () => {
+  mount({ deleteAccount: vi.fn().mockRejectedValue(denied) });
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Delete account' }));
+  expect(await within(dialog()).findByText('The change failed: permission-denied. Nothing changed.')).toBeDefined();
+});
+
+test('the signed-in operator own account has no Delete while another account keeps it', async () => {
+  const own = accountRow({ uid: 'operator-1', email: 'grace@example.com' });
+  mount({ listAccounts: vi.fn(async () => [own, ann]) });
+  await open(/grace@example.com/);
+  await screen.findByRole('button', { name: 'Block account' });
+  expect(screen.queryByRole('button', { name: 'Delete account' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /Back/ }));
+  await open(/ann@example.com/);
+  expect(await screen.findByRole('button', { name: 'Delete account' })).toBeDefined();
+});
+
 test('offline disables every action', async () => {
   mount();
   await open(/ann@example.com/);
@@ -271,6 +318,7 @@ test('offline disables every action', async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   await act(async () => window.dispatchEvent(new Event('offline')));
   expect((screen.getByRole('button', { name: 'Block account' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Delete account' }) as HTMLButtonElement).disabled).toBe(true);
   for (const button of screen.getAllByRole('button', { name: 'Unlink source' })) expect((button as HTMLButtonElement).disabled).toBe(true);
 });
 

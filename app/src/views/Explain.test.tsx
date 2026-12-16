@@ -467,6 +467,7 @@ describe('Explain differently on a marked row', () => {
         return () => undefined;
       },
       signIn: async () => undefined,
+      reauthenticate: vi.fn(async () => undefined),
       signOut: async () => undefined,
       isAdmin: async () => false,
     };
@@ -571,6 +572,7 @@ describe('Explain differently on a marked row', () => {
         return () => undefined;
       },
       signIn: async () => undefined,
+      reauthenticate: vi.fn(async () => undefined),
       signOut: async () => undefined,
       isAdmin: async () => false,
     };

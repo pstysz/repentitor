@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { ACCOUNT_LOCATIONS, type AccountLocation } from './account-locations.ts';
+import { auditDetailsSchema } from './audit-log.ts';
 import * as paths from './paths.ts';
 
 const UID = 'u1';
@@ -94,6 +95,35 @@ describe('ACCOUNT_LOCATIONS', () => {
       'learners/u1/reports',
       'usage/u1/months',
     ]);
+  });
+
+  test('names each location with a unique key', () => {
+    const keys = ACCOUNT_LOCATIONS.map((location) => location.key);
+    expect(keys).toEqual([
+      'accounts',
+      'learners',
+      'usage',
+      'syncFailures',
+      'grants',
+      'sources',
+      'lessons',
+      'progress',
+      'removed',
+      'words',
+      'stats',
+      'reviewLog',
+      'reports',
+      'usageMonths',
+      'docLinks',
+      'adminReports',
+      'auditLog',
+    ]);
+    expect(new Set(keys).size).toBe(17);
+  });
+
+  test('the keys pass as audit details keys', () => {
+    const counts = Object.fromEntries(ACCOUNT_LOCATIONS.map((location) => [location.key, 0]));
+    expect(auditDetailsSchema.parse(counts)).toEqual(counts);
   });
 
   test('names the queries', () => {

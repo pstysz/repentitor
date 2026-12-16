@@ -1,5 +1,5 @@
 import type { FirebaseApp } from 'firebase/app';
-import { GoogleAuthProvider, type IdTokenResult, signInWithPopup, type User } from 'firebase/auth';
+import { GoogleAuthProvider, getAuth, type IdTokenResult, reauthenticateWithPopup, signInWithPopup, type User } from 'firebase/auth';
 import { afterEach, expect, test, vi } from 'vitest';
 import { appCheckWarm } from '../boot/app-check.ts';
 import { APP_CHECK_WARM_UP_CAP_MS, firebaseAuthPort, hasAdminClaim, toAuthUser } from './firebase-auth.ts';
@@ -11,6 +11,7 @@ vi.mock('firebase/auth', async (importOriginal) => {
     ...original,
     getAuth: vi.fn(() => ({ currentUser: null })),
     signInWithPopup: vi.fn(async () => ({})),
+    reauthenticateWithPopup: vi.fn(async () => ({})),
   };
 });
 
@@ -74,6 +75,32 @@ test('sign-in asks Google for the account chooser', async () => {
   const provider = vi.mocked(signInWithPopup).mock.calls[0]?.[1];
   expect(provider).toBeInstanceOf(GoogleAuthProvider);
   expect((provider as GoogleAuthProvider).getCustomParameters()).toEqual({ prompt: 'select_account' });
+});
+
+test('reauthenticate asks the current user for the account chooser', async () => {
+  const user = { uid: 'u1' } as User;
+  vi.mocked(getAuth).mockReturnValueOnce({ currentUser: user } as unknown as ReturnType<typeof getAuth>);
+  await firebaseAuthPort({} as FirebaseApp).reauthenticate();
+  expect(reauthenticateWithPopup).toHaveBeenCalledOnce();
+  const [calledUser, provider] = vi.mocked(reauthenticateWithPopup).mock.calls[0] ?? [];
+  expect(calledUser).toBe(user);
+  expect(provider).toBeInstanceOf(GoogleAuthProvider);
+  expect((provider as GoogleAuthProvider).getCustomParameters()).toEqual({ prompt: 'select_account' });
+});
+
+test('reauthenticate in a standalone app whose sheet never opens rejects after the start limit', async () => {
+  vi.useFakeTimers();
+  vi.mocked(getAuth).mockReturnValueOnce({ currentUser: { uid: 'u1' } } as unknown as ReturnType<typeof getAuth>);
+  vi.mocked(reauthenticateWithPopup).mockImplementationOnce(() => new Promise(() => undefined));
+  const result = firebaseAuthPort({} as FirebaseApp, guardEnv(true)).reauthenticate();
+  const outcome = expect(result).rejects.toMatchObject({ code: 'auth/popup-not-opened' });
+  await vi.advanceTimersByTimeAsync(SIGN_IN_START_LIMIT_MS);
+  await outcome;
+});
+
+test('reauthenticate rejects with no current user', async () => {
+  await expect(firebaseAuthPort({} as FirebaseApp).reauthenticate()).rejects.toThrow('No signed-in user');
+  expect(reauthenticateWithPopup).not.toHaveBeenCalled();
 });
 
 function guardEnv(standalone: boolean): NonNullable<Parameters<typeof firebaseAuthPort>[1]> {

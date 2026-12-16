@@ -12,6 +12,7 @@ function fakeAuth(
       return () => undefined;
     },
     signIn,
+    reauthenticate: vi.fn(async () => undefined),
     signOut: vi.fn(async () => undefined),
     isAdmin,
   };

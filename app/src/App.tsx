@@ -11,6 +11,7 @@ import { FlashProvider } from './notices/flash.tsx';
 import { ToastProvider } from './notices/toast.tsx';
 import type { PerfOptIn } from './perf/opt-in.ts';
 import { PerfProvider } from './perf/PerfContext.tsx';
+import { AccountDeletionProvider } from './profile/AccountDeletion.tsx';
 import { ProfileGate } from './profile/ProfileGate.tsx';
 import type { ProfilePort } from './profile/port.ts';
 import { PushProvider, PushStart } from './push/PushContext.tsx';
@@ -54,17 +55,19 @@ export function App({
               <AuthGate auth={auth} cleanup={cleanup}>
                 <ServiceStateProvider port={service}>
                   <ModelCallsProvider port={model}>
-                    <ProfileGate profile={profile}>
-                      <PushStart />
-                      <LearnerDataProvider port={learner}>
-                        <SourcesProvider>
-                          <AdminDataProvider port={admin}>
-                            <AppRoutes />
-                            <ConsentDialog />
-                          </AdminDataProvider>
-                        </SourcesProvider>
-                      </LearnerDataProvider>
-                    </ProfileGate>
+                    <AccountDeletionProvider learner={learner}>
+                      <ProfileGate profile={profile}>
+                        <PushStart />
+                        <LearnerDataProvider port={learner}>
+                          <SourcesProvider>
+                            <AdminDataProvider port={admin}>
+                              <AppRoutes />
+                              <ConsentDialog />
+                            </AdminDataProvider>
+                          </SourcesProvider>
+                        </LearnerDataProvider>
+                      </ProfileGate>
+                    </AccountDeletionProvider>
                   </ModelCallsProvider>
                 </ServiceStateProvider>
               </AuthGate>

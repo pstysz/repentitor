@@ -9,6 +9,7 @@ export type AuthUser = { uid: string; name: string | null };
 export type AuthPort = {
   onChange(listener: (user: AuthUser | null) => void): () => void;
   signIn(): Promise<void>;
+  reauthenticate(): Promise<void>;
   ready?(): Promise<void>;
   signOut(): Promise<void>;
   isAdmin(): Promise<boolean>;

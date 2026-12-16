@@ -13,6 +13,8 @@ import { type ModelAvailability, useCallable, useModel } from '../model/ModelCal
 import { ChevronIcon, NewTabIcon, OfflineIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
+import { useAccountDeletion } from '../profile/AccountDeletion.tsx';
+import * as deletion from '../profile/account-deletion.css.ts';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
@@ -278,6 +280,7 @@ export function Profile(): JSX.Element {
   const [docLinkConfig] = useState(() => pickerConfig(import.meta.env));
   const linkDoc = useCallable('linkDoc', LINK_DOC_TIMEOUT_MS);
   const storeGrant = useCallable('storeGrant', LINK_DOC_TIMEOUT_MS);
+  const accountDeletion = useAccountDeletion();
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
   const [edits, setEdits] = useState<Partial<ProfileValues>>({});
@@ -425,6 +428,14 @@ export function Profile(): JSX.Element {
           {docLinkConfig !== null && linkDoc.call !== null && storeGrant.call !== null && (
             <DocLinkRow config={docLinkConfig} call={linkDoc.call} storeGrant={storeGrant.call} online={linkDoc.online} />
           )}
+          <li>
+            <button type="button" className={deletion.row} onClick={accountDeletion.open}>
+              <span>
+                <span className={library.title}>{t('profile.data.deleteAccount')}</span>
+                <span className={library.sub}>{t('profile.data.deleteAccountSub')}</span>
+              </span>
+            </button>
+          </li>
         </ul>
         <div className={styles.legal}>
           <LegalLinks />

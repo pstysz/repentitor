@@ -95,6 +95,7 @@ export type AdminPort = {
   blockAccount: (uid: string) => Promise<void>;
   unblockAccount: (uid: string) => Promise<void>;
   unlinkSource: (input: UnlinkSourceInput) => Promise<void>;
+  deleteAccount: (uid: string) => Promise<void>;
   limits: () => Promise<Limits | undefined>;
   setLimitOverride: (input: SetLimitOverrideInput) => Promise<void>;
   regenerateLessons: (input: RegenerateLessonsInput) => Promise<RegenerateLessonsResult>;
