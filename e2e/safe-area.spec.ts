@@ -139,8 +139,8 @@ const expectColumn = (box: Box, expected: Column, name: string): void => {
   expect({ x: box.x, width: box.width }, name).toEqual(expected);
 };
 
-const expectCentred = (box: Box, name: string): void => {
-  expect(box.y, `${name} centred`).toBeCloseTo((height - box.height) / 2, 1);
+const expectCentred = (box: Box, name: string, area: Pick<Area, 'top' | 'bottom'> = { top: 0, bottom: height }): void => {
+  expect(box.y, `${name} centred`).toBeCloseTo(area.top + (area.bottom - area.top - box.height) / 2, 1);
 };
 
 const scrollToEnd = (page: Page): Promise<void> => page.locator('#root').evaluate((el) => el.scrollTo(0, el.scrollHeight));
@@ -218,6 +218,10 @@ test('dialogs stay inside the safe area', async ({ page }) => {
 
   await setInsets(page, iphone);
   await page.reload();
-  expectInside(await deletion(), phone, 'account deletion dialog');
-  expectInside(await skip(), phone, 'skip dialog');
+  const deletionWithInsets = await deletion();
+  expectInside(deletionWithInsets, phone, 'account deletion dialog');
+  expectCentred(deletionWithInsets, 'account deletion dialog with insets', phone);
+  const skipWithInsets = await skip();
+  expectInside(skipWithInsets, phone, 'skip dialog');
+  expectCentred(skipWithInsets, 'skip dialog with insets', phone);
 });
