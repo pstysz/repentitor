@@ -131,3 +131,4 @@ The [Claude integration stage spec](../specs/claude-integration.md#doc-link-fall
   - Case 4, the operator's own notes Doc: the link passed.
   - Follow-up item 1 holds. A `drive.file` token reads the permissions and tells a named editor from link access.
   - Follow-up item 2 holds. The Google account email matches the email the tutor added.
+- 2026-12-16: the import of 2026-12-10 wrote no source. A one-time link day seed writes the unlinked source, per the [Cutover stage spec](../specs/cutover.md#source-seed). The link invariant that keeps section hashes stays, and the cutover still relies on it.

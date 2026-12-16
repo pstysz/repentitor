@@ -20,21 +20,17 @@ The legacy app runs on its own database. Its data becomes the operator's account
    The import rebuilds the days before 2026-11-02 once from the per-entry answers and stores them with `approx`.
    It copies the stored legacy days from 2026-11-02 on into the stats months.
 7. The import keeps the legacy lesson and item ids, so imported progress stays attached to its items.
-8. The import reads the operator's Doc from a saved `documents.get` response, flattens it with `flattenDoc` and splits it with the core splitter.
-   It reads the Doc's Drive `modifiedTime` from a saved `files.get` response. The operator saves both on the import day, per the [Cutover stage spec](specs/cutover.md#source-seed).
+8. The import writes no source. The Doc's sections get their source state on the link day, per [Source seed](specs/cutover.md#source-seed).
    Each section maps to its imported lesson by its heading text, not by its number.
    `# Lesson N` and `# HOMEWORK N` share numbers, so a number alone is ambiguous.
-   The import seeds hashes only when the Doc's Drive `modifiedTime` lies at least 1 hour before `sync.lastSyncAt` of the legacy export and `sync.lastResult` is `ok` or `no-changes`.
-   The legacy job reads the Doc minutes before it writes `sync.lastSyncAt`, so the margin covers an edit during that run.
-   Then each mapped section gets the hash of its flattened text.
    The legacy hashes are not compared, because `documents.get` cannot rebuild their text.
    The legacy job hashed Markdown from the Drive connector of the legacy app. It escapes Markdown characters and numbers some lists.
    On 2026-11-19 a real `documents.get` export gave 68 lists an unspecified glyph type and start number 1, with no field that sets their kind.
    The connector showed 28 of them numbered and 40 as bullets, so at most 12 of 25 legacy hashes could match.
-   Without seeded hashes, every section would be new to the first sync and lose its imported progress.
-   So when the condition above fails, the import stops and writes nothing.
-   The import writes a source document with a state for every section and no Doc link.
-   A state holds the seeded hash. A section with no imported lesson gets a state with no hash.
+   Without a state, a section is new to the first sync. It gets no previous JSON and new entry ids, so its imported progress would detach.
+   The import day of 2026-12-10 could not prove that the last legacy sync read the last Doc edit. So no hash of the Doc can count as current.
+   The seed gives each imported lesson a state with a placeholder hash. The first sync sees the section as changed and sends the imported lesson as the previous JSON. Unchanged entries keep their ids, so their progress stays.
+   A section without an imported lesson gets no state. The first sync sends it as new.
 9. At the start of each stage of [Release A](roadmap.md#releases), the main session maps the real legacy export per step 5, then runs it through `lessonSchema` and `importLegacyEntry`.
    The legacy data grows until cutover, so a new failure can appear in any stage.
    The run records only the counts and kinds of failures.
@@ -61,10 +57,7 @@ Until the link day, new tutor lessons do not reach the new app. Doc edits made m
    Check that the operator's account holds no lesson, progress, stats, review log or source and that the Doc is not linked.
    A test link from an earlier stage can leave such data. Step 0 always deletes it, and an import dry run then confirms the empty account.
 1. Take a final export of the legacy data. From then on the operator does not answer in the legacy app.
-   The last legacy sync before the export starts at least 1 hour after the last Doc edit and ends `ok` or `no-changes`, so the import seeds hashes per step 8 of [Before cutover](#before-cutover).
-   A section without a seeded hash is new to the first sync. It gets no previous JSON and new entry ids, so its imported progress detaches.
-   When that sync timing fails, the import stops, per step 8 of [Before cutover](#before-cutover). The operator waits for the next legacy sync and takes a new export.
-2. Import that export into production. The import also writes the seeded source document.
+2. Import that export into production. The import writes no source.
 3. Right after the import, run the verify mode of the import on that same export.
    It compares every entry of the export with what the import stored, not with a second run of the mapping.
    It compares the due date, the hard flag, the day totals from 2026-11-02 on and the counts per collection.
@@ -77,15 +70,13 @@ Until the link day, new tutor lessons do not reach the new app. Doc edits made m
    Subtract the due own words.
    Compare the rest with due plus new of the new app.
    Take from the new count the imported new entries whose due date is still ahead.
-5. Link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md).
-   The link fills the seeded source document, which keeps its hashes per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
-   So the first sync skips every seeded section.
-6. Run the first sync. Check that it sends only the sections without a seeded hash and the sections the tutor changed after the export.
+5. Seed the source, per step 8 of [Before cutover](#before-cutover). Then link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md). The link keeps the seeded states, per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
+6. Run the first sync. Check that it sends every Doc section except empty sections and short sections with an imported lesson.
    The list of sent sections is fixed before the first model call. So the check does not wait for the batch to end.
 7. Close each day.
    The import day closes when step 3 reports zero differences and the due counts of step 4 match.
    Then disable the legacy scheduled jobs and retire the legacy app, as [Legacy app retirement](#legacy-app-retirement) describes.
-   The link day closes when the sync of step 6 sent only the sections named there.
+   The link day closes when the sync of step 6 sent the sections named there.
 
 Steps 3 and 4 compare one snapshot. This one comparison replaces a dual run.
 Both apps read the same data, so a mismatch points at the import or the port, not at later answers.

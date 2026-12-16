@@ -1,6 +1,6 @@
 # Stage spec: Cutover
 
-Status: Approved by the owner on 2026-12-15. It holds the mechanisms of stage "Cutover" in [roadmap.md](../roadmap.md#stage-10-cutover).
+Status: Approved by the owner on 2026-12-15. It holds the mechanisms of stage "Cutover" in [roadmap.md](../roadmap.md#stage-10-cutover). The link day seed change was approved by the owner on 2026-12-16.
 
 [migration.md](../migration.md) holds the steps of [Cutover](../migration.md#cutover) and [Rollback](../migration.md#rollback) and their reasons.
 This file holds the code, the operator commands and the tests behind those steps. It links each step by its number.
@@ -8,16 +8,16 @@ This file holds the code, the operator commands and the tests behind those steps
 The import of the [Data stage spec](data.md#legacy-import) is the base of this stage.
 
 Placeholders: `<project>` is the Google Cloud project id, `<uid>` the operator's uid, `<export.json>` the final legacy export.
-`<doc.json>` and `<doc-meta.json>` are the files of step 1. No real value enters git.
+`<docId>` is the Doc id. No real value enters git.
 
 ## Order of work
 
 Each section below that has repository files ships in one PR.
 
 1. At the stage start, the main session runs step 9 of [Before cutover](../migration.md#before-cutover) on the real legacy export. No issue.
-2. Source seed and Due count. These two have no order between them.
-3. Import day, after both. It waits for no stage.
-4. Link day, after Import day and after the milestone of the "Automation" stage closes.
+2. Due count.
+3. Import day, after Due count. It waits for no stage.
+4. Source seed, then Link day, after Import day and after the milestone of the "Automation" stage closes.
 5. Legacy retirement and Reference removal, after Import day. These two have no order between them.
 
 - The Order of work names no issue of another milestone.
@@ -28,36 +28,21 @@ Each section below that has repository files ships in one PR.
 
 ## Source seed
 
-Step 8 of [Before cutover](../migration.md#before-cutover) and step 2 of [Cutover](../migration.md#cutover) hold the rules. The seed is part of `tools/import-legacy/`.
+Step 8 of [Before cutover](../migration.md#before-cutover) and step 5 of [Cutover](../migration.md#cutover) hold the rules. The seed is a one-time tool. It runs on the link day, before step 5.
 
 Input:
-- `--doc <doc.json>` takes the `documents.get` response of the operator's Doc. `--doc-meta <doc-meta.json>` takes the Drive `files.get` response with `id` and `modifiedTime`.
-- Both flags go together. Without them the import writes no source, as in a trial run or the [Forward fix](../migration.md#forward-fix).
-- The Doc id is `documentId` of `<doc.json>`. A `files.get` `id` that differs stops the import.
-- The condition reads `student.sync.lastSyncAt` and `student.sync.lastResult` of the export.
-
-Condition:
-- It holds when `modifiedTime` lies at least 1 hour before `lastSyncAt` and `lastResult` is `ok` or `no-changes`.
-- When it fails, the import writes nothing and exits non-zero with the times and the result.
-- A dry run reports the result of the condition and goes on.
+- `--project <project> --uid <uid> --doc-id <docId>`. The seed reads the lesson ids of `learners/{uid}/lessons`. It reads no Doc and no export.
 
 State:
-- The seed uses the path of the sync: `flattenDoc`, `splitSections` and `hashSection`.
-- It writes the `SourceState` shape of `packages/pipeline/src/run.ts` to `learners/{uid}/sources/{sha256(docId)}`.
-- The source id follows [Paths](data.md#paths).
-- A section whose id names a lesson of the export gets `{hash}` of its flattened text.
-- Every other section gets `{}`. The first sync sees it as new.
+- It writes the `SourceState` shape of `packages/pipeline/src/run.ts` to `learners/{uid}/sources/{sha256(docId)}`, per [Paths](data.md#paths).
+- Each stored lesson id gets `{hash: "legacy"}`. A hash of `hashSection` is hex, so it never matches.
 - The source has no `firstImport` mark and no Doc link.
+- A changed section needs a stored lesson, so the seed writes a state only for a lesson id it read.
 
 Refusal and rerun:
-- The import stops when that source has a Doc link, when `docLinks/{sha256(docId)}` exists or when the account holds another source.
+- The seed stops when that source has a Doc link, when `docLinks/{sha256(docId)}` exists or when the account holds another source.
 - An unlinked source at that id is the seed's own earlier write. A rerun keeps its stored section states and adds the missing ones.
-- A dry run prints the planned states, the sections without a hash, the `docLinks` key and any refusal.
-
-Verify mode:
-- With `--doc` and `--doc-meta`, the verify mode also reads the stored source.
-- Each Doc section has a state. Each section with a lesson in the export has the computed hash.
-- A difference prints the section id and both hashes.
+- A dry run prints the planned states, the lesson ids, the `docLinks` key and any refusal.
 
 ## Due count
 
@@ -96,21 +81,15 @@ Step 0:
 2. `gcloud firestore backups list --project <project> --format='table(name,database,state,snapshotTime)'` lists at least one backup in state `READY`.
 3. The operator runs [Clear the account](#clear-the-account). On an empty account it deletes nothing.
    The dry run alone cannot prove an empty account, because it reads only the documents the export maps to.
-4. The operator fetches `<doc.json>` and `<doc-meta.json>` as in step 1 below.
-5. `node tools/import-legacy/cli.ts --project <project> --uid <uid> --file <latest export> --doc <doc.json> --doc-meta <doc-meta.json> --dry-run` confirms the empty account.
+4. `node tools/import-legacy/cli.ts --project <project> --uid <uid> --file <latest export> --dry-run` confirms the empty account.
    It passes when every balance is `added` and no refusal is printed.
 
 Step 1:
-1. The legacy sync view shows a last sync that ended `ok` or with no changes. The Doc's last edit lies at least 1 hour before it.
-2. The operator saves the JSON backup from the legacy Export view as `<export.json>`. One copy goes to the local private folder, one to the operator's cloud drive, per [Final export](../migration.md#final-export).
-3. In [`documents.get`](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get) "Try this method", with `documentId` set to the Doc id and `suggestionsViewMode` set to `PREVIEW_WITHOUT_SUGGESTIONS`, the operator saves the response as `<doc.json>`.
-   The operator is an editor of the Doc, so the default mode would show pending suggestions inline. Sync reads with the same mode, per [Doc read](automation.md#doc-read).
-4. Then in [`files.get`](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get) "Try this method", with `fileId` set to the Doc id and `fields` set to `id,modifiedTime`, the operator saves the response as `<doc-meta.json>`.
-   This order matters. A tutor edit between the two reads then fails the condition instead of seeding a stale hash.
+1. The operator saves the JSON backup from the legacy Export view as `<export.json>`. One copy goes to the local private folder, one to the operator's cloud drive, per [Final export](../migration.md#final-export).
 
 Step 2:
-1. The dry run of step 0 runs again with `<export.json>`. It passes as in step 0, and the condition holds.
-2. The same command without `--dry-run` imports the export and writes the seeded source.
+1. The dry run of step 0 runs again with `<export.json>`. It passes as in step 0.
+2. The same command without `--dry-run` imports the export.
 3. The operator signs out of the new app once on each device, per [Legacy import](data.md#legacy-import).
 
 Step 3: the same command with `--verify` instead of `--dry-run` prints `differences: 0`.
@@ -127,14 +106,15 @@ Step 7:
 Before the day:
 - The "Automation" stage is deployed.
 - The [Open checks](#open-checks) of the link day are done.
+- The seed of [Source seed](#source-seed) is merged. The Link day issue gets a native "blocked by" link to its issue.
 - The Link day issue gets native "blocked by" links to the Import day issue and #777.
 
-Step 5: the operator links the Doc with "Link Doc" in the Data section of Profile. The link fills the seeded source, per [Doc link](claude-integration.md#doc-link).
+Step 5: the operator runs the seed of [Source seed](#source-seed) with `--dry-run`, then without it. Then the operator links the Doc with "Link Doc" in the Data section of Profile. The link keeps the seeded states, per [Doc link](claude-integration.md#doc-link).
 
 Step 6:
 - The first sync starts after the link. It sends on the Batch path, per [Request paths](lesson-pipeline.md#request-paths).
 - The step closes on the list of sent sections in the sync report, not on the collected lessons.
-- Each sent section is a section without a hash in the step 2 dry run, or the Doc's `modifiedTime` now lies after the step 1 read.
+- The sent sections are every Doc section except empty sections and short sections with an imported lesson, per [Short sections](automation.md#short-sections).
 
 Step 7:
 - When step 6 holds, the cutover stands. The Link day issue records the output of steps 5 and 6 and closes.
@@ -194,30 +174,30 @@ Step 7 of [Cutover](../migration.md#cutover) and [Legacy app retirement](../migr
 The window of [Rollback](../migration.md#rollback) ends one day after the import day closes. Then the issue removes:
 - `legacy/index.html` and `sync/*.md`, and the text of `docs/legacy-app.md` that points at them.
 - The `test/legacy/` handling that the comments of #6 describe.
-- The one-time tools: the `--doc` and `--doc-meta` flags of the import with their code, and `tools/cutover/`.
+- The one-time tools: `tools/cutover/`.
 
 - The mapping, the import and the verify mode stay for the [Forward fix](../migration.md#forward-fix).
-- The same PR first adds the pipeline test of [Tests](#tests) to `packages/pipeline/src/run.test.ts`. Then it removes the seed code and its tests. The link day can fall weeks later.
+- The same PR first adds the pipeline test of [Tests](#tests) to `packages/pipeline/src/run.test.ts`.
+- #994 removes the one-time tool of [Source seed](#source-seed) and its tests. It is in this milestone and waits for the Link day issue to close.
 
 ## Handoffs
 
 - #412 and the approval of #414 create the source at `sources/{sha256(docId)}` or reuse it.
   An existing source without a Doc link keeps its `sections`, per the [link invariants](../adr/0009-google-doc-access.md#link-invariants).
-  An emulator test links a Doc to a seeded source and finds its hashes unchanged.
+  An emulator test links a Doc to an unlinked source with section states and finds them unchanged.
 - #413 case 4 can leave a link to the real notes Doc in the operator's account. The empty account gate of step 0 clears it.
 - Stage 8 shows the operator the sent section ids of each sync run in its sync report.
 - Stage 8 shows the operator when a sync run ended and whether the source holds a batch. Rollback step 4 reads both.
-- Stage 8 sends an imported lesson as the previous JSON of a changed seeded section. An imported lesson carries no `promptVersion`.
-- Stage 8 reads the Doc with `suggestionsViewMode` set to `PREVIEW_WITHOUT_SUGGESTIONS`, so the sync hashes the text the seed hashed.
+- Stage 8 sends an imported lesson as the previous JSON of a changed section. An imported lesson carries no `promptVersion`.
 - The main session posts the #412, #413 and Stage 8 items as comments on their issues after this spec is approved.
 
 ## Tests
 
-- A unit test seeds a state from the synthetic `documents.get` fixture in `seed/`. `planRun` on the same fixture and that state sends no section.
-- A unit test in `packages/pipeline/src/run.test.ts` builds a state of `{hash}` per section of the same fixture with `flattenDoc`, `splitSections` and `hashSection`, and no seed code. `planRun` on the fixture and that state sends no section. It outlives [Reference removal](#reference-removal) and guards step 6.
-- A unit test fails the condition for a `modifiedTime` less than 1 hour before `lastSyncAt`, and for `lastResult` `error`.
-- An emulator test refuses a source with a Doc link and an existing `docLinks` entry. A second run on an unlinked source keeps its states.
-- An emulator test of the verify mode reports a changed section hash.
+- A unit test plans a state of `{hash: "legacy"}` per stored lesson id. `planRun` on the synthetic fixture sends each such section as changed, with its stored lesson as the previous JSON.
+- A unit test writes no state for a lesson id without a stored lesson, so `requestOf` never throws for it.
+- A unit test in `packages/pipeline/src/run.test.ts` builds a state of `{hash}` per section of the same fixture with `flattenDoc`, `splitSections` and `hashSection`, and no seed code. `planRun` on the fixture and that state sends no section. It outlives [Reference removal](#reference-removal).
+- An emulator test refuses a source with a Doc link, an existing `docLinks` entry or another source. A second run keeps the stored states.
+- An emulator test links the Doc to the source the seed wrote, and a sync run reads `"legacy"` as a stored hash.
 - A unit test of Due count covers a due item, a new item ahead, an item with no record and a due own word.
 
 ## Exit checks
@@ -228,7 +208,7 @@ Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stag
 |---|---|
 | Every step of Cutover is done | The Import day issue records the output of steps 0 to 4. The Link day issue records steps 5 and 6. Legacy retirement records the paused triggers. |
 | Each day closed on its condition of step 7 | The Import day issue records zero differences in step 3 and matching counts in step 4. The Link day issue records the sent list of step 6. |
-| The cleanup issues are closed | #6 and #7 are closed. |
+| The cleanup issues are closed | #6, #7 and #994 are closed. |
 
 ## Open checks
 
@@ -240,9 +220,6 @@ Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stag
 
 ## Sources
 
-- https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get (`documents.get`, APIs Explorer)
-- https://developers.google.com/workspace/docs/api/reference/rest/v1/documents (`SuggestionsViewMode`)
-- https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get (`files.get`, `fields`, `modifiedTime`)
 - https://cloud.google.com/sdk/gcloud/reference/firestore/backups/list (`gcloud firestore backups list`)
 - https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases (`pointInTimeRecoveryEnablement`)
 - https://firebase.google.com/docs/cli (`firebase firestore:delete`)
