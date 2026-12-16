@@ -1,17 +1,17 @@
 {
   "model": "claude-sonnet-5-5",
-  "promptVersion": 1,
+  "promptVersion": 2,
   "taskClass": "sentences",
   "caseId": "one-entry",
   "message": {
     "model": "claude-sonnet-5-5",
-    "id": "msg_011Chn5563At9SMddmRtTGJ5",
+    "id": "msg_011Ci57Hj4Gp5y3BgSwqyS2Q",
     "type": "message",
     "role": "assistant",
     "content": [
       {
         "type": "text",
-        "text": "{\"items\":[{\"key\":\"L01:L01-v01\",\"sentence\":\"I usually ___ at seven o'clock on weekdays.\",\"answer\":\"wake up\",\"accept\":[\"get up\"],\"native\":\"Zwykle budzę się o siódmej w dni powszednie.\",\"explain\":\"Czasownik frazowy „wake up” oznacza przestać spać, czyli obudzić się.\"}]}"
+        "text": "{\"items\":[{\"key\":\"L01:L01-v01\",\"sentence\":\"I have an early flight tomorrow, so I have to ___ at five o'clock in the morning.\",\"answer\":\"wake up\",\"accept\":[\"get up\"],\"native\":\"Jutro mam wczesny lot, więc muszę obudzić się o piątej rano.\",\"explain\":\"„Wake up” oznacza przestać spać, czyli obudzić się, co pasuje do kontekstu wczesnego lotu.\"}]}"
       }
     ],
     "container": null,
@@ -19,14 +19,14 @@
     "stop_sequence": null,
     "stop_details": null,
     "usage": {
-      "input_tokens": 1201,
+      "input_tokens": 1418,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 0,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 0,
         "ephemeral_1h_input_tokens": 0
       },
-      "output_tokens": 129,
+      "output_tokens": 160,
       "service_tier": "standard",
       "inference_geo": "global",
       "speed": "standard",

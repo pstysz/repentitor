@@ -4,13 +4,13 @@
     "items": [
       {
         "key": "L01:L01-v01",
-        "sentence": "I usually ___ at seven o'clock on weekdays.",
+        "sentence": "I have an early flight tomorrow, so I have to ___ at five o'clock in the morning.",
         "answer": "wake up",
         "accept": [
           "get up"
         ],
-        "native": "Zwykle budzę się o siódmej w dni powszednie.",
-        "explain": "Czasownik frazowy „wake up” oznacza przestać spać, czyli obudzić się."
+        "native": "Jutro mam wczesny lot, więc muszę obudzić się o piątej rano.",
+        "explain": "„Wake up” oznacza przestać spać, czyli obudzić się, co pasuje do kontekstu wczesnego lotu."
       }
     ]
   }

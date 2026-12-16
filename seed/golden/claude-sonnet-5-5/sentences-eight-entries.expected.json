@@ -4,75 +4,75 @@
     "items": [
       {
         "key": "L01:L01-v01",
-        "sentence": "I usually ___ at six o'clock on weekdays.",
+        "sentence": "I have an early train, so I must ___ at six o'clock tomorrow morning.",
         "answer": "wake up",
         "accept": [
           "get up"
         ],
-        "native": "Zwykle budzę się o szóstej w dni robocze.",
-        "explain": "Czasownik frazowy „wake up” oznacza przestać spać."
+        "native": "Mam wczesny pociąg, więc jutro rano muszę obudzić się o szóstej.",
+        "explain": "Wake up to phrasal verb oznaczający przestać spać; pasuje do kontekstu budzenia się rano."
       },
       {
         "key": "L01:L01-c01",
-        "sentence": "My brother ___ in a bank in the city centre.",
+        "sentence": "My brother ___ in a bank every day from Monday to Friday.",
         "answer": "works",
         "accept": [],
-        "native": "Mój brat pracuje w banku w centrum miasta.",
-        "explain": "W 3. osobie liczby pojedynczej w czasie Present Simple dodajemy -s."
+        "native": "Mój brat pracuje w banku codziennie od poniedziałku do piątku.",
+        "explain": "W trzeciej osobie liczby pojedynczej w Present Simple dodajemy -s do czasownika."
       },
       {
         "key": "L02:L02-v01",
-        "sentence": "Can I ___ your pen for a minute? I will give it back.",
+        "sentence": "Can I ___ your pen for a minute? I will give it back after the lesson.",
         "answer": "borrow",
         "accept": [],
-        "native": "Czy mogę pożyczyć od ciebie długopis na chwilę? Oddam go.",
-        "explain": "„Borrow” znaczy wziąć coś od kogoś na pewien czas i oddać."
+        "native": "Czy mogę pożyczyć od ciebie długopis na chwilę? Oddam go po lekcji.",
+        "explain": "Borrow znaczy wziąć coś od kogoś na chwilę i oddać, co potwierdza zdanie o oddaniu."
       },
       {
         "key": "L02:L02-c01",
-        "sentence": "They ___ their grandparents last weekend.",
+        "sentence": "They ___ the museum last Saturday and stayed there for two hours.",
         "answer": "visited",
         "accept": [],
-        "native": "W zeszły weekend odwiedzili swoich dziadków.",
-        "explain": "Czasownik regularny w czasie przeszłym ma końcówkę -ed."
+        "native": "Odwiedzili muzeum w zeszłą sobotę i zostali tam przez dwie godziny.",
+        "explain": "Last Saturday wskazuje czas przeszły, a regularny czasownik przyjmuje końcówkę -ed."
       },
       {
         "key": "L03:L03-v01",
-        "sentence": "She has a lot of work ___ in teaching.",
+        "sentence": "She has a lot of work ___ in teaching, so the school offered her the job.",
         "answer": "experience",
         "accept": [],
-        "native": "Ona ma duże doświadczenie zawodowe w nauczaniu.",
-        "explain": "W znaczeniu wiedzy z pracy „experience” jest niepoliczalne, więc nie ma „a” ani liczby mnogiej."
+        "native": "Ma dużo doświadczenia zawodowego w nauczaniu, więc szkoła zaoferowała jej tę pracę.",
+        "explain": "Experience jest tu niepoliczalne i oznacza wiedzę zdobytą w pracy."
       },
       {
         "key": "L03:L03-c01",
-        "sentence": "We ___ this car for five years.",
-        "answer": "have had",
+        "sentence": "My sister ___ in Gdańsk since 2018.",
+        "answer": "has lived",
         "accept": [
-          "have owned"
+          "has been living"
         ],
-        "native": "Mamy ten samochód od pięciu lat.",
-        "explain": "Present Perfect z „for” opisuje stan trwający do teraz."
+        "native": "Moja siostra mieszka w Gdańsku od 2018 roku.",
+        "explain": "Since z punktem w czasie wymaga Present Perfect, bo sytuacja trwa do teraz."
       },
       {
         "key": "own:o1",
-        "sentence": "We had to ___ the meeting because the manager was ill.",
+        "sentence": "The weather is terrible, so we have to ___ the picnic until next weekend.",
         "answer": "postpone",
         "accept": [
           "put off"
         ],
-        "native": "Musieliśmy przełożyć spotkanie, bo kierownik był chory.",
-        "explain": "„Postpone” znaczy przełożyć coś na późniejszy termin."
+        "native": "Pogoda jest okropna, więc musimy przełożyć piknik na przyszły weekend.",
+        "explain": "Postpone znaczy przełożyć wydarzenie na późniejszy termin, o czym mówi until next weekend."
       },
       {
         "key": "own:o2",
-        "sentence": "My old car is very ___, and it never breaks down.",
+        "sentence": "I always take this car on long trips because it is very ___ and never breaks down.",
         "answer": "reliable",
         "accept": [
           "dependable"
         ],
-        "native": "Mój stary samochód jest bardzo niezawodny i nigdy się nie psuje.",
-        "explain": "„Reliable” opisuje osoby lub maszyny, na których można polegać."
+        "native": "Zawsze jeżdżę tym samochodem w długie podróże, bo jest bardzo niezawodny i nigdy się nie psuje.",
+        "explain": "Reliable opisuje coś, na czym można polegać, co potwierdza część o braku awarii."
       }
     ]
   }
