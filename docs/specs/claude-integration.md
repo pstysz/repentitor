@@ -123,7 +123,7 @@ Each model call writes one structured log line, per [Observability](../architect
 - Explanations, notes and reasons are in the learner's native language.
 - Each task class has one zod schema and its JSON schema conversion, as in [Output schemas](lesson-pipeline.md#output-schemas).
 - The schema parse checks the counts that structured outputs cannot, such as 3 examples and up to 3 accepted variants.
-- The legacy prompts in `legacy/index.html` are a reference for each prompt. They are not copied.
+- The prompts of the legacy app are a reference for each prompt. They are not copied.
 
 ### Hint
 

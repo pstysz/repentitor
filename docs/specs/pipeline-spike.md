@@ -54,7 +54,7 @@ The flatten defines its own text. The import seeds hashes from it, per step 8 of
 
 ## Lesson prompt
 
-- One versioned prompt file in `tools/spike/`. It ports step 4 of `sync/PROMPT.md` and the [Prompt rules](../adr/0005-lesson-pipeline-code-and-claude-api.md#prompt-rules) of ADR 0005.
+- One versioned prompt file in `tools/spike/`. It ports step 4 of the legacy sync prompt and the [Prompt rules](../adr/0005-lesson-pipeline-code-and-claude-api.md#prompt-rules) of ADR 0005.
 - The prompt names no person. The profile sends only the fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model): first name, native language, CEFR level and interests.
 - The output uses the field names of the [lesson schema](core-logic.md#lesson-schema), such as `native`.
 - The request order is the prompt, then the profile, then the section text and the previous JSON. The stable part comes first, so it can be cached.
