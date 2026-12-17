@@ -11,6 +11,8 @@ export type AuthPort = {
   signIn(): Promise<void>;
   reauthenticate(): Promise<void>;
   ready?(): Promise<void>;
+  blocked?(): boolean;
+  checkSignOut?(): Promise<void>;
   signOut(): Promise<void>;
   isAdmin(): Promise<boolean>;
 };
@@ -59,6 +61,11 @@ export function Loading({ fullScreen = false }: { fullScreen?: boolean }): JSX.E
   );
 }
 
+function reloadAfterCheck(auth: AuthPort, reload: () => void): void {
+  if (auth.checkSignOut) auth.checkSignOut().then(reload, reload);
+  else reload();
+}
+
 export function AuthGate({
   auth,
   onSignedOut = reloadTab,
@@ -85,13 +92,14 @@ export function AuthGate({
         } catch {}
       }
       known.current = true;
-      if (previous && next === null) signedOut.current();
+      const forced = previous && next === null;
       previous = next;
       setUser(next);
+      if (forced) reloadAfterCheck(auth, () => signedOut.current());
     });
   }, [auth]);
   if (user === undefined) return <Loading fullScreen />;
-  if (user === null) return <SignIn signIn={() => auth.signIn()} ready={auth.ready?.bind(auth)} />;
+  if (user === null) return <SignIn signIn={() => auth.signIn()} ready={auth.ready?.bind(auth)} blocked={auth.blocked?.() ?? false} />;
   return (
     <AuthPortContext value={auth}>
       <AuthUserContext value={user}>{children}</AuthUserContext>

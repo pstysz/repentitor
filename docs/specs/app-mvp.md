@@ -238,6 +238,7 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - Every change from a signed-in learner to no signed-in learner reloads the browser tab. The reloaded tab starts signed out and runs the cleanup.
 - The cleanup covers a sign-out the app did not start, such as a failed token refresh. This includes one found at a cold start.
   It also covers a failed or slow clear in sign-out.
+- A sign-out the app did not start first asks for a new token of the last learner, for at most 2 s, then reloads. An `auth/user-disabled` answer sets the session storage key `repentitor.blocked`. The key outlives the reload and not the browser tab. The reloaded sign-in view removes it and shows the blocked message. A block found at a cold start shows no message.
 - The cleanup never runs while a learner is signed in.
 - The app reads the Performance Monitoring opt-in before the first auth state, so an old opt-in can load the SDK.
   The cleanup then turns Performance Monitoring off again.
@@ -384,6 +385,7 @@ The app now starts Firebase only after the learner accepts the [heartbeat consen
 | Session storage | `firebase:oauthHelperState`, `firebase:sessionId:<apiKey>:[DEFAULT]`, numeric keys | `<PROJECT_ID>.firebaseapp.com` in the popup | Firebase Auth handler | popup sign-in state | yes | sign-in | gone when the popup closes |
 | Session storage | `sessionPrivateKey`, `accessTest`, `prfOutputChecksum`, `prfOutputHash` | `accounts.google.com` in the popup | Google sign-in page | Google's own | Google's own | sign-in | gone when the popup closes |
 | Session storage | `sessionPrivateKey`, `accessTest` (transient) | `accounts.google.com` in the code client popup | Google consent page | Google's own | Google's own | Doc link consent | gone when the popup closes |
+| Session storage | `repentitor.blocked` | `<APP_ORIGIN>` | `app/src/auth/firebase-auth.ts` | carries the blocked account message across the reload of a forced sign-out | yes, it carries the sign-in refusal | forced sign-out of a blocked account, from code. Not measured | set at the forced sign-out. The next start of the tab removes it. |
 | IndexedDB | `firebaseLocalStorageDb` | `<APP_ORIGIN>` | Firebase Auth | signed-in user and tokens | yes | first load | database stays, user entry removed |
 | IndexedDB | `firestore/[DEFAULT]/<PROJECT_ID>/main` | `<APP_ORIGIN>` | Firestore persistent cache (`app/src/boot/boot.ts`) | offline lessons, progress and the write queue | yes | sign-in | removed |
 | IndexedDB | `firebase-app-check-database` | `<APP_ORIGIN>` | App Check | cached App Check token | yes, per ADR 0010 | first load | stays |

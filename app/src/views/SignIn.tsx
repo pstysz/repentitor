@@ -29,7 +29,15 @@ function GoogleMark(): JSX.Element {
   );
 }
 
-export function SignIn({ signIn, ready }: { signIn: () => Promise<void>; ready?: (() => Promise<void>) | undefined }): JSX.Element {
+export function SignIn({
+  signIn,
+  ready,
+  blocked,
+}: {
+  signIn: () => Promise<void>;
+  ready?: (() => Promise<void>) | undefined;
+  blocked?: boolean | undefined;
+}): JSX.Element {
   const t = useT();
   const [running, setRunning] = useState(false);
   const [waiting, setWaiting] = useState(ready !== undefined);
@@ -47,7 +55,7 @@ export function SignIn({ signIn, ready }: { signIn: () => Promise<void>; ready?:
     };
   }, []);
   const busy = running || waiting;
-  const [error, setError] = useState<ReturnType<typeof signInErrorKey>>(null);
+  const [error, setError] = useState<ReturnType<typeof signInErrorKey>>(blocked ? 'signIn.blocked' : null);
 
   async function start(): Promise<void> {
     setRunning(true);
