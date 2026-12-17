@@ -275,6 +275,16 @@ describe('pickGroups', () => {
     expect(out.waiting).toEqual(['c']);
   });
 
+  it('keeps the turn of a skipped-only kept group while a waiting group has an unskipped issue', () => {
+    const groups = { a: { turnAt: earlier, waitAt: earlier } };
+    const out = pickGroups(
+      { slots: [], groups, ready: [ready(1, 'a'), ready(2, 'c')], kept: [], keep: ['a'], skipped: [1], time },
+      { activeGroups: 1 },
+    );
+    expect(out.groups).toEqual(groups);
+    expect(out.turns).toEqual([]);
+  });
+
   it('takes the next issue of a group as its home when the first is kept', () => {
     const out = pickGroups(
       {

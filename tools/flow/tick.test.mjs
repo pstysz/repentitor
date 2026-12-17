@@ -2492,6 +2492,16 @@ describe('planTick', () => {
         expect(second.groups?.['parent:60']?.turnAt).toBeDefined();
       });
 
+      it.each([
+        ['STOP', { stop: { at: ago(5) } }],
+        ['a pause', { pause: { at: ago(5), reason: 'main red' } }],
+      ])('hands no turn over under %s', (_name, held) => {
+        const second = twice(held);
+        expect(turns(second)).toEqual([]);
+        expect(second.groups?.['parent:80']?.turnAt).toBeDefined();
+        expect(second.groups?.['parent:90']?.turnAt).toBeUndefined();
+      });
+
       it('ends one turn per waiting group with an unskipped issue, the latest skipped-only group first', () => {
         const second = twice({ queue: [...queue, issue(11)], scopes: { ...scopes, ...grouped({ 11: 'parent:95' }) } });
         expect(turns(second).map((entry) => [entry.issue, entry.reason])).toEqual([
