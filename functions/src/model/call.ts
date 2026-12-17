@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
-import { platformConfigPath } from '@repentitor/core/store/paths';
 import { modelFeaturesOf, modelSettingsOf, serviceStateOf, type TaskClass } from '@repentitor/core/store/platform-config';
 import type { FailureClass } from '@repentitor/core/store/usage';
 import {
@@ -22,6 +21,7 @@ import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import parameters from '../../../docs/parameters.md?raw';
+import { readConfig } from '../platform/config.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 import { firestoreGuard } from './guard.ts';
 import { type LogWrite, logModelCall, logModelCallRejected, type RejectReason } from './log.ts';
@@ -50,17 +50,6 @@ export type ModelCallDeps = {
 type Outcome<O> = { result: 'ok'; answer: O } | { result: FailureClass };
 
 const NO_USAGE: TokenUsage = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, thinking: null };
-
-const readConfig = (db: Firestore): Promise<unknown> =>
-  db
-    .doc(platformConfigPath())
-    .get()
-    .then(
-      (snapshot) => snapshot.data(),
-      () => {
-        throw new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
-      },
-    );
 
 export const settingsFor = (config: unknown, taskClass: TaskClass, allowlist: readonly string[]) => {
   const { prices, batchFactor, limits, taskClasses } = modelSettingsOf(config);
