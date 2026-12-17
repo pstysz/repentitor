@@ -100,7 +100,7 @@ afterAll(async () => {
 describe('the linkDoc callable on the emulator', () => {
   test('links a Doc of a named editor', async () => {
     const before = Date.now();
-    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: false });
     const { uid, sourceId, createdAt, ...rest } = (await dataOf(docLinkPath(key))) ?? {};
     expect(rest).toStrictEqual({});
     expect(uid).toBe(A);
@@ -191,7 +191,7 @@ describe('the linkDoc callable on the emulator', () => {
     const enqueue: Enqueue = async () => {
       throw new Error('queue down');
     };
-    await expect(linkDocWith({}, enqueue)(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    await expect(linkDocWith({}, enqueue)(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: false });
     expect((await dataOf(docLinkPath(key)))?.uid).toBe(A);
     expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {}, sync: { title: TITLE } });
   });
@@ -211,7 +211,7 @@ describe('the linkDoc callable on the emulator', () => {
     await linkDocWith()(CALLER, INPUT);
     const viaCallable = { link: await dataOf(docLinkPath(key)), source: await dataOf(sourcePath(A, key)) };
     await reset();
-    await expect(writeDocLink(db, A, DOC_ID, TITLE)).resolves.toBe(key);
+    await expect(writeDocLink(db, A, DOC_ID, TITLE)).resolves.toStrictEqual({ sourceId: key, relinked: false });
     const direct = { link: await dataOf(docLinkPath(key)), source: await dataOf(sourcePath(A, key)) };
     expect(direct.source).toStrictEqual(viaCallable.source);
     expect({ ...direct.link, createdAt: undefined }).toStrictEqual({ ...viaCallable.link, createdAt: undefined });
@@ -238,7 +238,7 @@ describe('the linkDoc callable on the emulator', () => {
 
   test('does not count seeded sources without a docId', async () => {
     await seedSources(SOURCES_PER_ACCOUNT, false);
-    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: false });
     expect((await dataOf(docLinkPath(key)))?.uid).toBe(A);
   });
 
@@ -246,7 +246,7 @@ describe('the linkDoc callable on the emulator', () => {
     await seedSources(SOURCES_PER_ACCOUNT - 1, true);
     const sections = { L01: { hash: 'a'.repeat(64) } };
     await db.doc(sourcePath(A, key)).set({ sections });
-    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: false });
     expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections, sync: { title: TITLE } });
   });
 
@@ -254,7 +254,7 @@ describe('the linkDoc callable on the emulator', () => {
     await seedSources(SOURCES_PER_ACCOUNT - 1, true);
     await linkDocWith()(CALLER, INPUT);
     const first = await dataOf(docLinkPath(key));
-    await expect(linkDocWith({ title: OTHER_TITLE })(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    await expect(linkDocWith({ title: OTHER_TITLE })(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: true });
     expect(await dataOf(docLinkPath(key))).toStrictEqual(first);
     expect((await dataOf(sourcePath(A, key)))?.sync).toStrictEqual({ title: OTHER_TITLE });
   });
@@ -267,8 +267,18 @@ describe('the linkDoc callable on the emulator', () => {
   test('a re-link by the same account succeeds and keeps createdAt', async () => {
     await linkDocWith()(CALLER, INPUT);
     const first = await dataOf(docLinkPath(key));
-    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key });
+    await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: true });
     expect(await dataOf(docLinkPath(key))).toStrictEqual(first);
+    expect(await sourceIdsOf(A)).toStrictEqual([key]);
+  });
+
+  test('a re-link of a paused readError source succeeds, keeps one source and enqueues one link task', async () => {
+    await linkDocWith()(CALLER, INPUT);
+    await db.doc(sourcePath(A, key)).update({ sync: { title: TITLE, result: 'failed', cause: 'readError', failedRuns: 3, paused: true } });
+    const { enqueue, seen } = recorder();
+    await expect(linkDocWith({}, enqueue)(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: true });
+    expect(await sourceIdsOf(A)).toStrictEqual([key]);
+    expect(seen).toStrictEqual([{ task: { uid: A, sourceId: key, trigger: 'link' }, linked: true }]);
   });
 
   test('stores no document with the token', async () => {
