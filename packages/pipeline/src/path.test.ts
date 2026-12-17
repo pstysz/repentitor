@@ -214,6 +214,14 @@ describe('runPath', () => {
     expect(refresh.create).not.toHaveBeenCalled();
   });
 
+  test('a Doc link to a source that copied a section state takes the Batch path on the sync budget', async () => {
+    const h = harness();
+    await runPath(inputOf(h, { trigger: 'link', state: await storedState() }));
+    expect(h.create).toHaveBeenCalledTimes(1);
+    expect(h.stream).not.toHaveBeenCalled();
+    expect(h.reserves.map(({ budget, trigger }) => ({ budget, trigger }))).toStrictEqual([{ budget: 'sync', trigger: 'link' }]);
+  });
+
   test('a Refresh run takes single calls', async () => {
     const h = harness();
     await runPath(inputOf(h, { trigger: 'refresh', state: await storedState() }));
