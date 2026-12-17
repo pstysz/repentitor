@@ -4,11 +4,12 @@ import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { getFirestore } from 'firebase-admin/firestore';
 import { write } from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import parameters from '../../docs/parameters.md?raw';
 import { type HealthCount, healthCount, logError } from './platform/log-error.ts';
+import { createLimiter, rateLimitOf } from './platform/rate-limit.ts';
 import { RUNTIME_ACCOUNT } from './service-accounts.ts';
 
-const RATE_LIMIT = 20;
-const RATE_WINDOW_MS = 3_600_000;
+export const CLIENT_ERROR_RATE_LIMIT = rateLimitOf(parameters, 'Client error rate limit');
 const CONFIG_TTL_MS = 60_000;
 
 type ServiceState = ReturnType<typeof serviceStateOf>;
@@ -22,7 +23,7 @@ export const createClientErrorSink = ({
   now: () => number;
   count: HealthCount;
 }): ((uid: string | undefined, data: unknown) => Promise<void>) => {
-  const windows = new Map<string, { start: number; count: number }>();
+  const admits = createLimiter(CLIENT_ERROR_RATE_LIMIT, now);
   let cached: { state: ServiceState; at: number } | undefined;
 
   const serviceState = async (): Promise<ServiceState> => {
@@ -33,17 +34,6 @@ export const createClientErrorSink = ({
     });
     cached = { state, at };
     return state;
-  };
-
-  const admits = (uid: string): boolean => {
-    const at = now();
-    const current = windows.get(uid);
-    if (!current || at - current.start >= RATE_WINDOW_MS) {
-      windows.set(uid, { start: at, count: 1 });
-      return true;
-    }
-    current.count += 1;
-    return current.count <= RATE_LIMIT;
   };
 
   return async (uid, data) => {
