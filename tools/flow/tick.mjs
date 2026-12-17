@@ -178,6 +178,14 @@ function lastActivity(slot) {
 
 /**
  * @param {Slot} slot
+ * @returns {number}
+ */
+function lastBeat(slot) {
+  return Math.max(...[slot.heartbeat, slot.phaseAt].flatMap((iso) => (iso === undefined ? [] : [Date.parse(iso)])));
+}
+
+/**
+ * @param {Slot} slot
  * @param {string} status
  * @param {number} stallMs
  * @param {number} now
@@ -192,7 +200,7 @@ export function stalledSince(slot, status, stallMs, now) {
     return new Date(Number.isFinite(activity) ? activity + stallMs : now).toISOString();
   }
   if (!(status === 'busy' || status === 'waiting') || slot.heartbeat === undefined) return undefined;
-  const beat = Date.parse(slot.heartbeat);
+  const beat = lastBeat(slot);
   const limit = status === 'busy' && slot.phase === 'pr-open' ? CI_WAIT_STALLS * stallMs : stallMs;
   return now - beat > limit ? new Date(beat + limit).toISOString() : undefined;
 }
@@ -237,7 +245,7 @@ function stallRule(slot, asked, out) {
  */
 function heartbeatRule(slot, status, asked, out) {
   if (asked || slot.heartbeat === undefined || stalledSince(slot, status, out.stallMs, out.now) === undefined) return;
-  const quiet = out.now - Date.parse(slot.heartbeat);
+  const quiet = out.now - lastBeat(slot);
   ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
 }
 

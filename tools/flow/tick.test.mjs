@@ -197,6 +197,13 @@ describe('stalledSince', () => {
     expect(since({ heartbeat: ago(50), phaseAt: ago(29) }, 'idle')).toBeUndefined();
   });
 
+  it('counts a busy or waiting slot from its latest phase time when the heartbeat is older', () => {
+    for (const status of ['busy', waiting]) {
+      expect(since({ heartbeat: ago(90), phaseAt: ago(10) }, status)).toBeUndefined();
+      expect(since({ heartbeat: ago(90), phaseAt: ago(32) }, status)).toBe(ago(2));
+    }
+  });
+
   it('waits 2 stallMinutes for a busy pr-open slot', () => {
     expect(since({ phase: 'pr-open', heartbeat: ago(45) }, 'busy')).toBeUndefined();
     expect(since({ phase: 'pr-open', heartbeat: ago(61) }, 'busy')).toBe(ago(1));
@@ -424,6 +431,11 @@ describe('planTick', () => {
       });
       expect(starting(second.lines, 'ask')).toEqual([]);
       expect(second.marks).toEqual([]);
+    });
+
+    it('asks nothing for a busy worker with an old heartbeat and a recent phase change', () => {
+      const { lines } = tick({ slots: [slot(3, { heartbeat: ago(90), phaseAt: ago(10) })], sessions: [own, session(3, 'busy')] });
+      expect(starting(lines, 'ask')).toEqual([]);
     });
 
     it('asks nothing while the heartbeat is fresh', () => {
