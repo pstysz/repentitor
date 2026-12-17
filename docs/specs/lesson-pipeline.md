@@ -82,8 +82,10 @@ One run handles one source of one learner.
 | a first import, whatever its trigger | Batch |
 | the sync check schedule | Batch |
 | a Doc link to a source that the link day seed wrote | Batch |
+| a Doc link to any other source that is not a first import | Batch |
 | "Refresh" | single calls |
 
+- A Doc link run that is not a first import draws on the learner's sync budget, as a schedule run does. A re-link and a new Doc that holds a moved section reach it, per [ADR 0023](../adr/0023-several-sources-per-account.md).
 - The CLI takes the trigger, `schedule` or `refresh`, as a flag. A first import is detected from the stored source state, never set by a CLI flag.
 - "Refresh" on a source with an open batch collects the batch if it has ended. It sends single calls only for changed sections outside the batch. Sections in the batch wait for it. It checks the batch once, and `--wait` has no effect there.
 
