@@ -237,7 +237,7 @@ describe('the reports view', () => {
     open(fixtures());
     expect(screen.getByText('New report answers')).toBeDefined();
     await screen.findByText('wake up');
-    expect(readSeen(localStorage, 'learner-1')).toEqual({ count: 3, at: now });
+    await waitFor(() => expect(readSeen(localStorage, 'learner-1')).toEqual({ count: 3, at: now }));
     expect(screen.queryByText('New report answers')).toBeNull();
     expect(screen.getAllByText('New')).toHaveLength(1);
   });
@@ -245,7 +245,7 @@ describe('the reports view', () => {
   test('an empty list shows one line and still sets the seen state', async () => {
     open([]);
     expect(await screen.findByText('No reports yet.')).toBeDefined();
-    expect(readSeen(localStorage, 'learner-1')).toEqual({ count: 3, at: now });
+    await waitFor(() => expect(readSeen(localStorage, 'learner-1')).toEqual({ count: 3, at: now }));
   });
 
   test('a failed read shows one line, keeps the seen state and keeps the dot', async () => {
@@ -274,6 +274,6 @@ describe('the reports view', () => {
     expect(readSeen(localStorage, 'learner-1')).toEqual({ count: 1, at: seenAt });
     act(() => learner.emit({ status: 'fresh', data: data() }));
     await screen.findByText('wake up');
-    expect(readSeen(localStorage, 'learner-1')).toEqual({ count: 3, at: now });
+    await waitFor(() => expect(readSeen(localStorage, 'learner-1')).toEqual({ count: 3, at: now }));
   });
 });
