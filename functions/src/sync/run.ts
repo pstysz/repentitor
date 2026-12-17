@@ -25,7 +25,7 @@ import type { HealthCount } from '../platform/log-error.ts';
 import { type DocRead, docRead } from './doc-read.ts';
 import type { LevelRun } from './level.ts';
 import { logRegenerationDropped, logSyncDocFailed, logSyncError, logSyncPaused, logSyncRun, logSyncSkipped, type SyncRunLine } from './log.ts';
-import { type Lease, type Outcome, prepareState, type RunKey, type Store } from './write.ts';
+import { freeIds, type Lease, type Outcome, prepareState, type RunKey, type Store } from './write.ts';
 
 export type SyncRunDeps = {
   store: (key: RunKey) => Store;
@@ -180,8 +180,10 @@ const sync = async (leased: Leased): Promise<void> => {
   const read = docRead(await deps.readDoc(uid, lease.docId));
   if (!read.ok) return docFailed(leased, read.failure);
   const settings = { ...deps.settings, model: settingsFor(leased.config, 'lesson', deps.settings.allowlist).model };
-  const state: SourceState = { ...lease.state, sections: prepareState(lease.state.sections, others, read.ids) };
-  const stored = await store.storedLessons(await changedIds(read.doc, state, settings, ids.trigger));
+  const free = await store.storedLessons(freeIds(lease.state.sections, others, read.ids));
+  const state: SourceState = { ...lease.state, sections: prepareState(lease.state.sections, others, read.ids, (id) => free.get(id)?.hash) };
+  const changed = (await changedIds(read.doc, state, settings, ids.trigger)).filter((id) => !free.has(id));
+  const stored = new Map([...free, ...(await store.storedLessons(changed))]);
   const profile = toProfile(learnerSchema.parse(leased.learner));
   const timeZone = await deps.timezone(uid);
   if (timeZone === undefined) throw new Error('the account has no timezone');

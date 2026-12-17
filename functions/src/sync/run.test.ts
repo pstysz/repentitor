@@ -117,6 +117,7 @@ type Options = {
   admin?: boolean;
   others?: SourceState['sections'][];
   stored?: Record<string, Lesson>;
+  storedHashes?: Record<string, string>;
   statuses?: ('in_progress' | 'ended')[];
   refuse?: boolean;
   limit?: string;
@@ -135,7 +136,12 @@ const harness = async (options: Options = {}) => {
     otherSources: vi.fn(async () => options.others ?? []),
     storedLessons: vi.fn(async (ids: readonly string[]) => {
       const stored = options.stored ?? { L02: LESSON, L03: LESSON };
-      return new Map(ids.flatMap((id) => (stored[id] === undefined ? [] : [[id, { lesson: stored[id] }] as const])));
+      return new Map(
+        ids.flatMap((id) => {
+          const hash = options.storedHashes?.[id];
+          return stored[id] === undefined ? [] : [[id, { lesson: stored[id], ...(hash === undefined ? {} : { hash }) }] as const];
+        }),
+      );
     }),
     save: vi.fn(async (_state: SourceState) => undefined),
     finish: vi.fn(async (input: Parameters<Store['finish']>[0]) => options.finish ?? { result: input.outcome.result, taken: [] }),
@@ -793,6 +799,42 @@ describe('the request', () => {
     const finished = h.store.finish.mock.calls[0]?.[0];
     expect(finished?.state.sections.L02).toStrictEqual({ hash: await hashSection('# Lesson 2\nblueberry') });
     expect(finished?.leased).toStrictEqual(sections);
+  });
+
+  describe('a section copied from a missing state of another source', () => {
+    const copiedHarness = async (storedHash: string, stored: Record<string, Lesson>, read = LINES) => {
+      const { L02: _moved, ...sections } = (await storedState()).sections;
+      return harness({
+        lease: { kind: 'taken', docId: 'doc-1', state: { sections } },
+        others: [{ L02: { hash: await hashSection('# Lesson 2\nbanana'), missing: true } }],
+        stored,
+        storedHashes: { L02: storedHash },
+        read: { document: documentOf(read) },
+      });
+    };
+
+    test('is sent with its stored lesson when the lesson hash belongs to other text', async () => {
+      const imported = { ...LESSON, title: 'Imported' };
+      const h = await copiedHarness(await hashSection('# Lesson 2\nblueberry'), { L02: imported, L03: LESSON });
+      await h.run(TASK);
+      expect(h.streams).toHaveLength(1);
+      expect(JSON.stringify(h.streams[0]?.messages)).toContain(JSON.stringify(`Previous JSON:\n${JSON.stringify(imported)}`).slice(1, -1));
+    });
+
+    test('sends nothing when the lesson hash matches the Doc text', async () => {
+      const h = await copiedHarness(await hashSection('# Lesson 2\nbanana'), { L02: LESSON, L03: LESSON });
+      await h.run(TASK);
+      expect(h.streams).toStrictEqual([]);
+      expect(h.store.finish.mock.calls[0]?.[0].outcome).toStrictEqual({ result: 'noChanges' });
+    });
+
+    test('reads a lesson that is both free and changed once', async () => {
+      const h = await copiedHarness(await hashSection('# Lesson 2\nbanana'), { L02: LESSON, L03: LESSON }, CHANGED);
+      await h.run(TASK);
+      const read = h.store.storedLessons.mock.calls.flatMap(([ids]) => ids);
+      expect(read.filter((id) => id === 'L02')).toHaveLength(1);
+      expect(h.streams).toHaveLength(2);
+    });
   });
 
   test('the run reads the other sources and marks a section held elsewhere before it plans', async () => {

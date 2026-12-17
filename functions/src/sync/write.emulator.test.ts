@@ -286,11 +286,13 @@ describe('otherSources and storedLessons', () => {
 
   test('storedLessons gives the content of each stored lesson, a tombstone included', async () => {
     const homework = { ...LESSON, id: 'H02', kind: 'homework', number: 2 };
-    await db.doc(lessonPath(UID, 'L01')).set({ ...LESSON, promptVersion: 4, updatedAt: SAVED, explanations: { items: { 'L01-v01': {} } } });
+    await db
+      .doc(lessonPath(UID, 'L01'))
+      .set({ ...LESSON, promptVersion: 4, hash: 'h-stored', updatedAt: SAVED, explanations: { items: { 'L01-v01': {} } } });
     await db.doc(lessonPath(UID, 'H02')).set({ ...homework, updatedAt: SAVED, deletedAt: SAVED });
     const stored = await store.storedLessons(['L01', 'H02', 'L09']);
     expect([...stored.keys()].toSorted()).toStrictEqual(['H02', 'L01']);
-    expect(stored.get('L01')).toStrictEqual({ lesson: LESSON });
+    expect(stored.get('L01')).toStrictEqual({ lesson: LESSON, hash: 'h-stored' });
     expect(stored.get('H02')).toStrictEqual({ lesson: homework });
   });
 
@@ -433,7 +435,13 @@ describe('finish', () => {
     const stored = (await dataOf(lessonPath(UID, 'L01'))) ?? {};
     expect(lessonDocSchema.safeParse(stored).success).toBe(true);
     const { updatedAt, ...rest } = stored;
-    expect(rest).toStrictEqual({ ...LESSON, promptVersion: 5, deletedAt: SAVED, explanations: { items: { 'L01-v01': { memo: 'kept' } } } });
+    expect(rest).toStrictEqual({
+      ...LESSON,
+      promptVersion: 5,
+      hash: 'h-new',
+      deletedAt: SAVED,
+      explanations: { items: { 'L01-v01': { memo: 'kept' } } },
+    });
     expect(updatedAt).toBeInstanceOf(Timestamp);
     expect((updatedAt as Timestamp).toMillis()).toBeGreaterThan(SAVED.toMillis());
   });
@@ -442,7 +450,7 @@ describe('finish', () => {
     await setSource(leased());
     await store.finish(finishInput({ sections: { L01: { hash: 'h-new' } } }, [LESSON]));
     const { updatedAt, ...rest } = (await dataOf(lessonPath(UID, 'L01'))) ?? {};
-    expect(rest).toStrictEqual({ ...LESSON, promptVersion: 5 });
+    expect(rest).toStrictEqual({ ...LESSON, promptVersion: 5, hash: 'h-new' });
     expect(updatedAt).toBeInstanceOf(Timestamp);
   });
 

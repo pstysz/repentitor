@@ -35,7 +35,7 @@ type Finish = {
 export type Store = {
   takeLease: (at: number, timeoutMs: number) => Promise<Lease>;
   otherSources: () => Promise<Sections[]>;
-  storedLessons: (ids: readonly string[]) => Promise<ReadonlyMap<string, { lesson: Lesson }>>;
+  storedLessons: (ids: readonly string[]) => Promise<ReadonlyMap<string, { lesson: Lesson; hash?: string }>>;
   save: (state: SourceState) => Promise<void>;
   finish: (input: Finish) => Promise<false | { result: Outcome['result']; taken: string[] }>;
   fail: (cause: FailCause, status?: number) => Promise<false | { failedRuns: number; pausedNow: boolean }>;
@@ -43,18 +43,41 @@ export type Store = {
 
 export const holds = (state: SectionState | undefined): boolean => state !== undefined && state.missing !== true && state.inOtherSource !== true;
 
-const stateOf = (id: string, own: SectionState | undefined, inDoc: boolean, others: readonly Sections[]): SectionState | undefined => {
-  const heldElsewhere = others.some((sections) => holds(sections[id]));
-  if (!inDoc) return own?.inOtherSource === true || (own?.missing === true && heldElsewhere) ? undefined : own;
-  if (holds(own)) return own;
-  if (heldElsewhere) return { inOtherSource: true };
+type HashOf = (id: string) => string | undefined;
+
+const freeOf = (id: string, own: SectionState | undefined, others: readonly Sections[]): SectionState | undefined => {
+  if (holds(own) || others.some((sections) => holds(sections[id]))) return undefined;
   const copied = others.map((sections) => sections[id]).find((state) => state?.missing === true);
   if (copied !== undefined) {
     const { missing: _returned, ...state } = copied;
     return state;
   }
+  return own?.missing === true ? own : undefined;
+};
+
+const withLessonHash = (state: SectionState, hash: string | undefined): SectionState => {
+  const next = state.notImported === true ? undefined : (hash ?? state.hash);
+  return next === undefined ? state : { ...state, hash: next };
+};
+
+const stateOf = (
+  id: string,
+  own: SectionState | undefined,
+  inDoc: boolean,
+  others: readonly Sections[],
+  hashOf: HashOf,
+): SectionState | undefined => {
+  const heldElsewhere = others.some((sections) => holds(sections[id]));
+  if (!inDoc) return own?.inOtherSource === true || (own?.missing === true && heldElsewhere) ? undefined : own;
+  if (holds(own)) return own;
+  if (heldElsewhere) return { inOtherSource: true };
+  const free = freeOf(id, own, others);
+  if (free !== undefined) return withLessonHash(free, hashOf(id));
   return own?.inOtherSource === true ? undefined : own;
 };
+
+export const freeIds = (own: Sections, others: readonly Sections[], docIds: readonly string[]): string[] =>
+  docIds.filter((id) => freeOf(id, own[id], others) !== undefined);
 
 export const freeHeld = (sections: Sections): Sections => {
   const next = { ...sections };
@@ -65,11 +88,11 @@ export const freeHeld = (sections: Sections): Sections => {
 export const docGone = (cause: FailCause, status: number | undefined): boolean =>
   cause === 'emptyBody' || cause === 'noSections' || (cause === 'readError' && (status === 401 || status === 403 || status === 404));
 
-export const prepareState = (own: Sections, others: readonly Sections[], docIds: readonly string[]): Sections => {
+export const prepareState = (own: Sections, others: readonly Sections[], docIds: readonly string[], hashOf: HashOf): Sections => {
   const inDoc = new Set(docIds);
   const next: Sections = {};
   for (const id of new Set([...Object.keys(own), ...docIds])) {
-    const state = stateOf(id, own[id], inDoc.has(id), others);
+    const state = stateOf(id, own[id], inDoc.has(id), others, hashOf);
     if (state !== undefined) next[id] = state;
   }
   return next;
@@ -121,7 +144,7 @@ const othersOf = (snapshot: QuerySnapshot, sourceId: string): Sections[] =>
   snapshot.docs.filter(({ id }) => id !== sourceId).map((other) => sectionsOf(other.data()));
 
 const contentOf = (data: DocumentData): Lesson => {
-  const { promptVersion: _version, explanations: _explanations, updatedAt: _updated, deletedAt: _deleted, ...lesson } = data;
+  const { promptVersion: _version, hash: _hash, explanations: _explanations, updatedAt: _updated, deletedAt: _deleted, ...lesson } = data;
   return lesson as Lesson;
 };
 
@@ -137,11 +160,12 @@ const withLesson = (sections: Sections, docIds: readonly string[]): number =>
     return state?.hash !== undefined && state.missing !== true && state.inOtherSource !== true;
   }).length;
 
-const lessonDocOf = ({ lesson, promptVersion }: StoredLesson, stored: DocumentData | undefined): DocumentData => {
+const lessonDocOf = ({ lesson, promptVersion, hash }: StoredLesson, stored: DocumentData | undefined): DocumentData => {
   const explanations = keepExplanations(isRecord(stored?.explanations) ? (stored.explanations as Explanations) : undefined, lesson);
   return {
     ...lesson,
     promptVersion,
+    hash,
     updatedAt: FieldValue.serverTimestamp(),
     ...(explanations === undefined ? {} : { explanations }),
     ...(stored?.deletedAt === undefined ? {} : { deletedAt: stored.deletedAt }),
@@ -261,7 +285,8 @@ export const firestoreStore =
         return new Map(
           snapshots.flatMap((snapshot) => {
             const data = snapshot.data();
-            return data === undefined ? [] : [[snapshot.id, { lesson: contentOf(data) }] as const];
+            if (data === undefined) return [];
+            return [[snapshot.id, { lesson: contentOf(data), ...(typeof data.hash === 'string' ? { hash: data.hash } : {}) }] as const];
           }),
         );
       },
