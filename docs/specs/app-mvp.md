@@ -238,7 +238,7 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - Every change from a signed-in learner to no signed-in learner reloads the browser tab. The reloaded tab starts signed out and runs the cleanup.
 - The cleanup covers a sign-out the app did not start, such as a failed token refresh. This includes one found at a cold start.
   It also covers a failed or slow clear in sign-out.
-- A sign-out the app did not start first asks for a new token of the last learner, for at most 2 s, then reloads. An `auth/user-disabled` answer sets the session storage key `repentitor.blocked`. The key outlives the reload and not the browser tab. The reloaded sign-in view removes it and shows the blocked message. A block found at a cold start shows no message.
+- A sign-out the app did not start first asks for a new token of the last learner, for at most 2 s, then reloads. An `auth/user-disabled` answer sets the session storage key `repentitor.blocked`. The key outlives the reload and not the browser tab. The reloaded tab reads and removes it at start. Its sign-in view shows the blocked message. A block found at a cold start shows no message.
 - The cleanup never runs while a learner is signed in.
 - The app reads the Performance Monitoring opt-in before the first auth state, so an old opt-in can load the SDK.
   The cleanup then turns Performance Monitoring off again.
