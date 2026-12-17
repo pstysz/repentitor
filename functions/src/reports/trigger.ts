@@ -71,7 +71,13 @@ export const createReportTrigger = ({
     try {
       await patch(uid, reportId);
     } catch (error) {
-      write({ severity: 'ERROR', message: 'reportPatchFailed', uid, reportId, error: error instanceof Error ? error.message : String(error) });
+      write({
+        severity: 'ERROR',
+        message: 'reportPatchFailed',
+        uid,
+        reportId,
+        errorName: error instanceof Error && error.name !== '' ? error.name : 'Error',
+      });
     }
   };
 };
