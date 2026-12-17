@@ -591,6 +591,8 @@
   "profile.data.deleteAccountSub": "Usuń konto i wszystkie jego dane.",
   "profile.docLink.untitled": "Połączony dokument",
   "profile.docLink.linked": "Połączono dokument Google.",
+  "profile.docLink.alreadyLinked": "Ten dokument jest już połączony. Nie dodano go ponownie.",
+  "profile.docLink.accessRestored": "Ten dokument jest już połączony. Nie dodano go ponownie. RepENtitor znów ma dostęp do Twoich połączonych dokumentów.",
   "profile.docLink.notEditor": "Tylko edytor może połączyć ten dokument. Poproś lektora, aby dodał Cię jako edytora.",
   "profile.docLink.linkedElsewhere": "Ten dokument jest połączony z innym kontem.",
   "profile.docLink.sourceLimit": "Twoje konto osiągnęło limit połączonych dokumentów.",
