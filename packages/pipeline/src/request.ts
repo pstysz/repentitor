@@ -11,14 +11,14 @@ export type CodeFields = { id: string; kind: 'lesson' | 'homework'; number: numb
 
 export const CODE_KEYS = ['id', 'kind', 'number', 'title', 'order'] as const satisfies readonly (keyof CodeFields)[];
 
-const homeworkOrder = (sections: readonly Section[], index: number): number => {
+const homeworkOrder = (sections: readonly Section[], index: number, number: number): number => {
   let earlier = 0;
   for (let i = index - 1; i >= 0; i -= 1) {
     const section = sections[i];
     if (section?.kind === 'lesson') return (section.number * 10 + 5 + earlier) / 10;
     earlier += 1;
   }
-  return (5 + earlier) / 10;
+  return (number * 10 + 5) / 10;
 };
 
 export const codeFields = (sections: readonly Section[], index: number): CodeFields => {
@@ -30,7 +30,7 @@ export const codeFields = (sections: readonly Section[], index: number): CodeFie
     kind,
     number,
     title: `${kind === 'lesson' ? 'Lesson' : 'Homework'} ${number}`,
-    order: kind === 'lesson' ? number : homeworkOrder(sections, index),
+    order: kind === 'lesson' ? number : homeworkOrder(sections, index, number),
   };
 };
 

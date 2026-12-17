@@ -85,6 +85,12 @@ describe('planRun', () => {
     expect(plan.state).toEqual({ firstImport: true, sections: { L02: { notImported: true }, L01: { notImported: true } } });
   });
 
+  test('a first import orders a homework at the top of a Doc by its number', async () => {
+    const plan = await planRun(docOf(['# HOMEWORK 8', 'fig', '# Lesson 2', 'grape']), { sections: {} }, limitsOf(1));
+    expect(plan.send.map(({ fields }) => [fields.id, fields.order])).toEqual([['H08', 8.5]]);
+    expect(plan.notImported).toEqual(['L02']);
+  });
+
   test('a first import whose sends all failed is still a first import', async () => {
     const state: SourceState = {
       firstImport: true,

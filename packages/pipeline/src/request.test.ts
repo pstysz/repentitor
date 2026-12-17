@@ -48,14 +48,23 @@ describe('codeFields', () => {
     expect([1, 2, 3].map((index) => codeFields(sections, index).order)).toStrictEqual([4.5, 4.6, 4.7]);
   });
 
-  test('codeFields orders a homework before any lesson at 0.5', () => {
-    expect(codeFields(sectionsOf('# HOMEWORK 1\na\n# Lesson 1\nb'), 0)).toStrictEqual({
-      id: 'H01',
+  test('codeFields orders a homework before any lesson by its number', () => {
+    expect(codeFields(sectionsOf('# HOMEWORK 8\na\n# Lesson 9\nb'), 0)).toStrictEqual({
+      id: 'H08',
       kind: 'homework',
-      number: 1,
-      title: 'Homework 1',
-      order: 0.5,
+      number: 8,
+      title: 'Homework 8',
+      order: 8.5,
     });
+  });
+
+  test('codeFields orders each homework before any lesson by its own number', () => {
+    const sections = sectionsOf('# HOMEWORK 7\na\n# HOMEWORK 8\nb\n# Lesson 9\nc');
+    expect([0, 1].map((index) => codeFields(sections, index).order)).toStrictEqual([7.5, 8.5]);
+  });
+
+  test('codeFields keeps a homework 0 before any lesson above 0', () => {
+    expect(codeFields(sectionsOf('# HOMEWORK 0\na'), 0).order).toBe(0.5);
   });
 });
 

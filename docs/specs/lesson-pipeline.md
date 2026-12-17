@@ -70,6 +70,7 @@ One run handles one source of one learner.
 - The profile holds only the fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model).
 - A changed section sends its stored lesson as the previous JSON. A new section sends none.
 - Code sets `id`, `kind`, `number`, `title` and `order` from the split, as the spike did.
+- A lesson's `order` is its number. A homework's `order` is the number of the nearest lesson heading above it plus 0.5, plus 0.1 for each section between them. A homework with no lesson heading above it in its Doc takes its own number plus 0.5.
 - Every request uses adaptive thinking, an explicit `effort`, `output_config.format` with the lesson JSON schema and the [lesson pipeline `max_tokens`](../parameters.md#project-limits).
 - The model is the pipeline model of [Models](../adr/0008-claude-api-cost-guards.md#models). A model outside the allowlist is rejected before any request.
 - The effort is the [lesson pipeline effort](../parameters.md#project-limits).
@@ -216,6 +217,7 @@ Results of 2026-11-30. The Batch runs used the Doc export of 2026-11-24 with 29 
 Unit tests prove the mechanisms of the stage:
 - Only new or changed sections reach a request. An unchanged source sends nothing.
 - A first import takes the sections with the highest `order`, up to the first import size.
+- A homework with no lesson heading above it takes its own number plus 0.5.
 - Each run takes its path from the [Request paths](#request-paths) table. A first import takes the Batch path on either trigger.
 - A batch reserves all its entries in one reserve call, at the Batch prices. A refused reservation creates no batch.
 - A run with an open batch submits nothing and collects it.
