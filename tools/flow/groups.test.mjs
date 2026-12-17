@@ -239,6 +239,52 @@ describe('pickGroups', () => {
     expect(issues(kept.order)).toEqual([2, 3]);
   });
 
+  it('hands the turn of a skipped-only group without a slot record to a waiting group with an unskipped issue', () => {
+    const input = {
+      slots: [{ issue: 10, group: 'b' }],
+      groups: { a: { turnAt: earlier, waitAt: earlier }, b: { turnAt: earlier } },
+      ready: [ready(1, 'a'), ready(2, 'c')],
+      kept: [],
+      time,
+    };
+    const out = pickGroups({ ...input, skipped: [1] }, { activeGroups: 2 });
+    expect(out.groups.a).toEqual({});
+    expect(out.groups.c).toEqual({ name: 'Group c', turnAt: time, waitAt: time });
+    expect(out.turns).toEqual([
+      { group: 'a', reason: 'end' },
+      { group: 'c', reason: 'start' },
+    ]);
+    expect(out.waiting).toEqual(['a']);
+    expect(issues(out.order)).toEqual([2]);
+  });
+
+  it('keeps the turn of a skipped-only group while no waiting group has an unskipped issue', () => {
+    const groups = { a: { turnAt: earlier, waitAt: earlier } };
+    const out = pickGroups({ slots: [], groups, ready: [ready(1, 'a'), ready(2, 'c')], kept: [], skipped: [1, 2], time }, { activeGroups: 1 });
+    expect(out.groups).toEqual(groups);
+    expect(out.turns).toEqual([]);
+  });
+
+  it('keeps the turn of a skipped-only group that holds a slot record', () => {
+    const groups = { a: { turnAt: earlier } };
+    const out = pickGroups(
+      { slots: [{ issue: 9, group: 'a' }], groups, ready: [ready(1, 'a'), ready(2, 'c')], kept: [], skipped: [1], time },
+      { activeGroups: 1 },
+    );
+    expect(out.groups).toEqual(groups);
+    expect(out.waiting).toEqual(['c']);
+  });
+
+  it('keeps the turn of a skipped-only kept group while a waiting group has an unskipped issue', () => {
+    const groups = { a: { turnAt: earlier, waitAt: earlier } };
+    const out = pickGroups(
+      { slots: [], groups, ready: [ready(1, 'a'), ready(2, 'c')], kept: [], keep: ['a'], skipped: [1], time },
+      { activeGroups: 1 },
+    );
+    expect(out.groups).toEqual(groups);
+    expect(out.turns).toEqual([]);
+  });
+
   it('takes the next issue of a group as its home when the first is kept', () => {
     const out = pickGroups(
       {

@@ -101,7 +101,7 @@ The [Task flow spec](../specs/task-flow.md#evidence) lists the measured facts wi
 #### Option P3: Groups with turns, a home slot each and borrowed slots
 - Cost: a parent read per issue, group and turn state in the tick, and the `activeGroups` setting.
 - Gain: up to `activeGroups` parents progress at once. No slot stays free while a turn group may take it. A turn group gets a slot within a bounded count of releases.
-- Loss: a turn has no length cap, so a waiting group waits for whole groups to end. Groups with an earlier first ready issue move ahead of it, so its wait has no fixed limit while such groups keep arriving. The order command no longer decides every start.
+- Loss: a turn has no length cap, so a waiting group waits for whole groups to end. One exception exists: a turn group with no slot record whose ready issues are all skipped hands its turn to a waiting group with an unskipped issue. Without it, on 2026-12-14 one skipped turn group held a free slot empty for about 25 minutes while 33 groups printed `wait group` (#954). The cost is that the skipped group waits for a free turn again, in the order of the order command. Groups with an earlier first ready issue move ahead of it, so its wait has no fixed limit while such groups keep arriving. The order command no longer decides every start.
 
 ## Decision
 Use R1, S1, Q3, L1 and P3.
@@ -145,3 +145,4 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 
 - 2026-12-03: The owner decided on 2026-12-02 and 2026-12-03 that the flow merges without the owner. Agent-side checks enforce the merge condition, per [Merge gate](../specs/task-flow.md#merge-gate). This settles both Bounds that wait for #380.
 - 2026-12-03: The owner decided on groups on 2026-12-03, per #545. The ADR is still Proposed, so the Pick order options, P3, its invariants and its two bounds were added in place. The rules are in [Groups](../specs/task-flow.md#groups).
+- 2026-12-17: #954 adds the handover of a skipped-only turn group to a waiting group. The ADR is still Proposed, so the Loss of P3 was revised in place.
