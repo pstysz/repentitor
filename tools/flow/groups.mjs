@@ -4,7 +4,7 @@
 /** @typedef {{ issue: number, group: string, tag: 'home' | 'borrow' }} OrderEntry */
 /** @typedef {{ issue: number, group: string }} NextEntry */
 /** @typedef {{ group: string, reason: 'start' | 'end' }} TurnChange */
-/** @typedef {{ state: Record<string, GroupEntry>, slotCount: Map<string, number>, question: Set<string>, first: Map<string, number>, names: Map<string, string>, turns: TurnChange[], time: string }} Pick */
+/** @typedef {{ state: Record<string, GroupEntry>, slotCount: Map<string, number>, question: Set<string>, first: Map<string, number>, open: Set<string>, names: Map<string, string>, turns: TurnChange[], time: string }} Pick */
 
 /**
  * @param {GroupSlot[]} slots
@@ -56,15 +56,39 @@ function byFirst(pick, a, b) {
 
 /**
  * @param {Pick} pick
+ * @param {string} key
+ */
+function endTurn(pick, key) {
+  const entry = pick.state[key];
+  if (entry === undefined) return;
+  delete entry.turnAt;
+  delete entry.waitAt;
+  pick.turns.push({ group: key, reason: 'end' });
+}
+
+/**
+ * @param {Pick} pick
  * @param {string[]} keep
  */
 function endTurns(pick, keep) {
   for (const [key, entry] of Object.entries(pick.state)) {
     if (entry.turnAt === undefined || pick.first.has(key) || pick.slotCount.has(key) || keep.includes(key)) continue;
-    delete entry.turnAt;
-    delete entry.waitAt;
-    pick.turns.push({ group: key, reason: 'end' });
+    endTurn(pick, key);
   }
+}
+
+/**
+ * @param {Pick} pick
+ * @param {number} activeGroups
+ * @param {string[]} keep
+ */
+function yieldTurns(pick, activeGroups, keep) {
+  const holders = Object.keys(pick.state).filter((key) => hasTurn(pick, key));
+  const heirs = [...pick.first.keys()].filter((key) => !hasTurn(pick, key) && pick.open.has(key)).length;
+  const stuck = holders
+    .filter((key) => pick.first.has(key) && !pick.open.has(key) && !pick.slotCount.has(key) && !keep.includes(key))
+    .sort((a, b) => byFirst(pick, b, a));
+  for (const key of stuck.slice(0, Math.max(0, heirs - (activeGroups - holders.length)))) endTurn(pick, key);
 }
 
 /**
@@ -74,7 +98,8 @@ function endTurns(pick, keep) {
 function startTurns(pick, activeGroups) {
   let free = activeGroups - Object.keys(pick.state).filter((key) => hasTurn(pick, key)).length;
   const slotted = [...pick.slotCount.keys()].filter((key) => !hasTurn(pick, key)).sort((a, b) => byFirst(pick, a, b));
-  for (const key of [...slotted, ...pick.first.keys()]) {
+  const waiting = [...pick.first.keys()];
+  for (const key of [...slotted, ...waiting.filter((group) => pick.open.has(group)), ...waiting.filter((group) => !pick.open.has(group))]) {
     if (free <= 0) return;
     if (hasTurn(pick, key)) continue;
     const name = pick.names.get(key);
@@ -143,14 +168,16 @@ function nextIssues(order, rest) {
 }
 
 /**
- * @param {{ slots: GroupSlot[], groups: Record<string, GroupEntry>, ready: ReadyIssue[], kept: number[], keep?: string[], time: string, limit?: number }} input
+ * @param {{ slots: GroupSlot[], groups: Record<string, GroupEntry>, ready: ReadyIssue[], kept: number[], skipped?: number[], keep?: string[], time: string, limit?: number }} input
  * @param {{ activeGroups: number }} config
  * @returns {{ groups: Record<string, GroupEntry>, order: OrderEntry[], next: NextEntry[], waiting: string[], turns: TurnChange[] }}
  */
-export function pickGroups({ slots, groups, ready, kept, keep = [], time, limit = Number.POSITIVE_INFINITY }, { activeGroups }) {
+export function pickGroups({ slots, groups, ready, kept, skipped = [], keep = [], time, limit = Number.POSITIVE_INFINITY }, { activeGroups }) {
+  const open = new Set(ready.filter(({ issue }) => !skipped.includes(issue)).map(({ group }) => group.key));
   /** @type {Pick} */
-  const pick = { state: structuredClone(groups), ...countSlots(slots), ...firstReady(ready), turns: [], time };
+  const pick = { state: structuredClone(groups), ...countSlots(slots), ...firstReady(ready), open, turns: [], time };
   endTurns(pick, keep);
+  yieldTurns(pick, activeGroups, keep);
   startTurns(pick, activeGroups);
   setWaitStarts(pick);
   const all = allocate(pick, ready, new Set([...kept, ...slots.map((slot) => slot.issue)]));

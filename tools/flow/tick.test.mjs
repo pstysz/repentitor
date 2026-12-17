@@ -2438,33 +2438,126 @@ describe('planTick', () => {
       /**
        * @param {Partial<TickState>} fields
        */
-      function twice(fields) {
+      function twice(fields, more = /** @type {TickState['log']} */ ([])) {
         const base = { queue, scopes, ...fields };
         const first = planTick(state(base), wide, now);
-        return planTick(state({ ...base, groups: first.groups ?? {}, pick: first.pick, notices: first.notices, log: skips }), wide, now + 2 * minute);
+        return planTick(
+          state({ ...base, groups: first.groups ?? {}, pick: first.pick, notices: first.notices, log: [...skips, ...more] }),
+          wide,
+          now + 2 * minute,
+        );
       }
 
-      it('prints the proposal line when every turn group has only skipped issues and a waiting group has an unskipped one', () => {
+      it('hands the turn of a skipped-only group to a waiting group with an unskipped issue', () => {
         const second = twice({});
-        expect(starting(second.lines, 'kept')).toEqual([`kept 7 ${reason(7)}`, `kept 8 ${reason(8)}`, `kept 9 ${reason(9)}`]);
-        expect(starting(second.lines, 'candidate')).toEqual([]);
-        expect(starting(second.lines, 'wait')).toEqual(['wait group #90 Group parent:90']);
-        expect(starting(second.lines, 'propose')).toEqual([
-          `propose 3 free slots | skipped #7 ${reason(7)} | skipped #8 ${reason(8)} | skipped #9 ${reason(9)}`,
+        expect(turns(second).map((entry) => [entry.issue, entry.reason])).toEqual([
+          [80, 'end'],
+          [90, 'start'],
         ]);
-        expect(second.notices).toEqual({ proposal: new Date(now + 2 * minute).toISOString(), ownerQueue: {} });
+        expect(starting(second.lines, 'candidate')).toContain('candidate 10 home #90 [] Issue 10');
+        expect(starting(second.lines, 'wait')).toEqual(['wait group #80 Group parent:80']);
+        expect(starting(second.lines, 'propose')).toEqual([]);
+        expect(second.notices).toEqual({ ownerQueue: {} });
       });
 
-      it('prints the proposal line when a turn group with a slot record has only skipped issues', () => {
+      it('prints the proposal line when every issue of the turn groups and the waiting group is skipped', () => {
+        const second = twice({}, [
+          { time: new Date(now + minute).toISOString(), action: 'skip', issue: 10, reason: reason(10), evidence: 'chore/3-x' },
+        ]);
+        expect(turns(second)).toEqual([]);
+        expect(starting(second.lines, 'candidate')).toEqual([]);
+        expect(starting(second.lines, 'propose')).toEqual([
+          `propose 3 free slots | skipped #7 ${reason(7)} | skipped #8 ${reason(8)} | skipped #9 ${reason(9)} | skipped #10 ${reason(10)}`,
+        ]);
+      });
+
+      it('keeps the turn of a skipped-only group with a slot record and ends one without', () => {
         const second = twice({
           slots: [slot(3, { group: 'parent:60' })],
           sessions: [own, session(3, 'busy')],
           scopes: { ...scopes, ...grouped({ 3: 'parent:60' }) },
         });
-        expect(starting(second.lines, 'candidate')).toEqual([]);
-        expect(starting(second.lines, 'propose')).toEqual([
-          `propose 2 free slots | skipped #7 ${reason(7)} | skipped #8 ${reason(8)} | skipped #9 ${reason(9)}`,
+        expect(turns(second).map((entry) => [entry.issue, entry.reason])).toEqual([
+          [80, 'end'],
+          [90, 'start'],
         ]);
+        expect(second.groups?.['parent:60']?.turnAt).toBeDefined();
+        expect(starting(second.lines, 'candidate')).toContain('candidate 10 home #90 [] Issue 10');
+        expect(starting(second.lines, 'propose')).toEqual([]);
+      });
+
+      it('keeps the turn of a skipped-only group while no waiting group has an unskipped issue', () => {
+        const second = twice({ queue: [issue(7)], scopes: grouped({ 7: 'parent:60' }) });
+        expect(turns(second)).toEqual([]);
+        expect(second.groups?.['parent:60']?.turnAt).toBeDefined();
+      });
+
+      it('ends one turn per waiting group with an unskipped issue, the latest skipped-only group first', () => {
+        const second = twice({ queue: [...queue, issue(11)], scopes: { ...scopes, ...grouped({ 11: 'parent:95' }) } });
+        expect(turns(second).map((entry) => [entry.issue, entry.reason])).toEqual([
+          [80, 'end'],
+          [70, 'end'],
+          [90, 'start'],
+          [95, 'start'],
+        ]);
+        expect(starting(second.lines, 'wait')).toEqual(['wait group #70 Group parent:70', 'wait group #80 Group parent:80']);
+      });
+
+      it('prints the candidate of a waiting group when a turn group has only skipped issues and a free slot remains', () => {
+        const keys = { 3: 'parent:60', 4: 'parent:61', 8: 'parent:70', 10: 'parent:90' };
+        const base = {
+          slots: [slot(3, { group: 'parent:60' }), slot(4, { group: 'parent:61' })],
+          sessions: [own, session(3, 'busy'), session(4, 'busy')],
+          queue: [issue(8), issue(10)],
+          scopes: grouped(keys),
+        };
+        const first = planTick(state(base), wide, now);
+        const skip = { time: new Date(now + minute).toISOString(), action: 'skip', issue: 8, reason: reason(8), evidence: 'chore/3-x' };
+        const second = planTick(state({ ...base, groups: first.groups ?? {}, pick: first.pick, log: [skip] }), wide, now + 2 * minute);
+        expect(turns(second).map((entry) => [entry.issue, entry.reason])).toEqual([
+          [70, 'end'],
+          [90, 'start'],
+        ]);
+        expect(starting(second.lines, 'candidate')).toEqual(['candidate 10 home #90 [] Issue 10']);
+      });
+
+      it('prints the proposal line when every turn group with a slot record has only skipped issues', () => {
+        const narrow = { ...config, slotCap: 4, activeGroups: 2 };
+        const base = {
+          slots: [slot(3, { group: 'parent:60' }), slot(4, { group: 'parent:61' })],
+          sessions: [own, session(3, 'busy'), session(4, 'busy')],
+          queue: [issue(7), issue(8), issue(10)],
+          scopes: grouped({ 3: 'parent:60', 4: 'parent:61', 7: 'parent:60', 8: 'parent:61', 10: 'parent:90' }),
+        };
+        const first = planTick(state(base), narrow, now);
+        const log = [7, 8].map((number) => ({
+          time: new Date(now + minute).toISOString(),
+          action: 'skip',
+          issue: number,
+          reason: reason(number),
+          evidence: 'x',
+        }));
+        const second = planTick(
+          state({ ...base, groups: first.groups ?? {}, pick: first.pick, notices: first.notices, log }),
+          narrow,
+          now + 2 * minute,
+        );
+        expect(turns(second)).toEqual([]);
+        expect(starting(second.lines, 'candidate')).toEqual([]);
+        expect(starting(second.lines, 'wait')).toEqual(['wait group #90 Group parent:90']);
+        expect(starting(second.lines, 'propose')).toEqual([`propose 2 free slots | skipped #7 ${reason(7)} | skipped #8 ${reason(8)}`]);
+      });
+
+      it('hands the turn over after a worker edit resets the pick key', () => {
+        const base = { slots: [slot(3, { group: 'parent:60' })], sessions: [own, session(3, 'busy')], queue, scopes };
+        const first = planTick(state(base), wide, now);
+        const second = planTick(
+          state({ ...base, groups: first.groups ?? {}, pick: first.pick, log: skips, trees: { 'chore/3-x': 'edited' } }),
+          wide,
+          now + 2 * minute,
+        );
+        expect(second.pick?.key).not.toBe(first.pick?.key);
+        expect(starting(second.lines, 'candidate')).toContain('candidate 10 home #90 [] Issue 10');
       });
 
       it("counts a waiting group's issue as ready while a turn group has no ready issue", () => {

@@ -543,6 +543,15 @@ function lastSkip(log, number, since) {
 
 /**
  * @param {TickState} state
+ * @param {Out} out
+ * @returns {number}
+ */
+function skipSince(state, out) {
+  return Date.parse(state.notices.proposal ?? out.time) - out.stallMs;
+}
+
+/**
+ * @param {TickState} state
  * @param {Candidate[]} candidates
  * @param {number[]} remaining
  * @param {string} priority
@@ -759,11 +768,13 @@ function turnWalk(state, config, { queue, hold, free, room, resumes }, out) {
   const { pause, scopes } = state;
   const groupOf = (/** @type {QueueIssue} */ issue) => scopes[issue.number]?.group ?? { key: `issue:${issue.number}`, name: issue.title };
   const slots = groupSlots(state, config, out);
+  const since = skipSince(state, out);
   const pick = (/** @type {ReturnType<typeof cappedWalk>} */ walk, /** @type {Record<string, import('./groups.mjs').GroupEntry>} */ groups) => {
     const ready = walk.readyIssues.filter((issue) => issue.number !== pause?.allow).map((issue) => ({ issue: issue.number, group: groupOf(issue) }));
     const limit = Math.max(0, free + 2 - walk.front.length);
     const keep = allowedGroup(state, config, walk.readyIssues);
-    return { ready, turns: pickGroups({ slots, groups, ready, kept: [], keep, time: out.time, limit }, config) };
+    const skipped = pause || out.stop ? [] : ready.map(({ issue }) => issue).filter((issue) => lastSkip(state.log, issue, since));
+    return { ready, turns: pickGroups({ slots, groups, ready, kept: [], skipped, keep, time: out.time, limit }, config) };
   };
   const first = cappedWalk(queue, state, config.labels.priority, hold, { room, resumes });
   const firstTurns = pick(first, state.groups).turns;
@@ -800,7 +811,7 @@ function groupRules(state, config, { queue, walk, free }, out) {
     out.log.push({ time: out.time, action: 'turn', issue: groupNumber(change.group), reason: change.reason, evidence: change.group });
   const groups = turns.groups;
   const waiting = turns.waiting.map((key) => `wait group #${groupNumber(key)} ${ready.find((entry) => entry.group.key === key)?.group.name}`);
-  const since = Date.parse(state.notices.proposal ?? out.time) - out.stallMs;
+  const since = skipSince(state, out);
   const unheld = [...front, ...readyIssues].filter((issue) => !held(out, issue.number));
   const skips = unheld.flatMap((issue) => {
     const skip = lastSkip(state.log, issue.number, since);
