@@ -141,6 +141,8 @@ export const cardReason = style(bodyText);
 
 export const cardMeta = style({ ...bodyText, color: vars.color['ink-3'] });
 
+export const version = style({ ...bodyText, color: vars.color['ink-3'], marginTop: vars.space['space-5'] });
+
 export const useLevel = style({ marginTop: vars.space['space-3'] });
 
 export const suggest = style({

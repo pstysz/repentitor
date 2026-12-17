@@ -83,6 +83,11 @@ test('the form shows the stored profile', () => {
   expect(screen.queryByRole('checkbox')).toBeNull();
 });
 
+test('Profile shows the app version', () => {
+  open();
+  expect(screen.getByText(`Version ${__APP_VERSION__}`)).toBeDefined();
+});
+
 test('save sends only the changed fields', async () => {
   open();
   choose('CEFR level', 'B2');

@@ -537,6 +537,7 @@
   "profile.reload": "Odśwież",
   "profile.save": "Zapisz zmiany",
   "profile.saved": "Zapisano zmiany.",
+  "profile.version": "Wersja {version}",
   "profile.error.save": "Nie zapisano zmian. Spróbuj ponownie.",
   "profile.suggestion.title": "Sugestia poziomu",
   "profile.suggestion.lead": "Claude ocenia Twój poziom na podstawie {count, plural, one {ostatniej lekcji i zadania domowego do niej} few {ostatnich # lekcji i zadań domowych do nich} many {ostatnich # lekcji i zadań domowych do nich} other {ostatnich # lekcji i zadań domowych do nich}}.",

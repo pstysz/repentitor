@@ -652,7 +652,7 @@ An expanded task row ends with its actions, in this order:
 
 ### Profile Data section
 
-A section headed "Data" follows the Level suggestion section. The rows before Link Doc are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out stays last. The rows come in this order:
+A section headed "Data" follows the Level suggestion section. The rows before Link Doc are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out follows them. The app version comes last, as one Body line in `ink-3` 20 px under Sign out, such as "Version 0.6.0". The rows come in this order:
 
 - **Sync**: the first row, shown only when a source exists. The sub line reads "Last sync Dec 9, 18:30" for the latest run of any source. When a source failed or is paused, a mark follows the time: a 16 px alert icon and "Needs attention" in bold `bad`. The mark wraps to its own line on a phone. While a first import waits in the queue, a second line reads "Queued. Lessons arrive within days." with "Queued." in bold. The row opens the [Sync view](#sync-view). The title of each source with a linked Doc follows the row as a link that opens the Doc in a new tab. The title links are siblings of the row link, because a link cannot hold a link.
 - **Removed tasks**: the count, such as "3 tasks".
