@@ -12,6 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { describe, it } from 'vitest';
+import { INTEREST_CAP, INTEREST_MAX, NATIVE_LANGUAGE_MAX } from '../../packages/core/src/store/learner.ts';
 import { learnerPath, reportPath } from '../../packages/core/src/store/paths.ts';
 import { REPORT_TEXT_MAX } from '../../packages/core/src/store/report.ts';
 import { NOW } from '../../packages/core/src/test-support.ts';
@@ -55,6 +56,12 @@ const file = (
 describe('report rules', () => {
   it('lets the owner raise both counters and create the report in one batch', async () => {
     await seeded();
+    await assertSucceeds(file(owner()));
+  });
+
+  it('lets the owner file a report for a profile at the caps', async () => {
+    const interests = Array.from({ length: INTEREST_CAP }, (_, index) => String(index).padEnd(INTEREST_MAX, 'x'));
+    await seed(learner, { ...profile, nativeLanguage: 'a'.repeat(NATIVE_LANGUAGE_MAX), interests, openReports: 0, reportSeq: 0 });
     await assertSucceeds(file(owner()));
   });
 

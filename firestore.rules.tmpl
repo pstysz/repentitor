@@ -64,11 +64,29 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/learners/$(uid)/reports/$('r' + string(seq)));
       }
 
+      function interestOk(value) {
+        return value is string && value.size() <= {{interestMax}};
+      }
+
+      function interestsOk(values) {
+        return values is list && values.size() <= {{interestCap}}{{interestCap*:
+          && (values.size() <= # || interestOk(values[#]))}};
+      }
+
+      function profileOk() {
+        return request.resource.data.{{learner.nativeLanguage}} is string
+          && request.resource.data.{{learner.nativeLanguage}}.size() <= {{nativeLanguageMax}}
+          && request.resource.data.{{learner.level}} in {{cefrLevels}}
+          && interestsOk(request.resource.data.{{learner.interests}});
+      }
+
       allow read: if signedInAs(uid);
       allow create: if signedInAs(uid) && createsOnly({{learner:learner}}, {{learner:required}})
         && request.resource.data.{{learner.openReports}} == 0
-        && request.resource.data.{{learner.reportSeq}} == 0;
-      allow update: if signedInAs(uid) && updatesOnly({{learner:learner}}) && (countersKept() || reportFiled());
+        && request.resource.data.{{learner.reportSeq}} == 0
+        && profileOk();
+      allow update: if signedInAs(uid) && updatesOnly({{learner:learner}}) && (countersKept() || reportFiled())
+        && profileOk();
 
       match /{path=**} {
         allow get: if isAdmin();
