@@ -199,6 +199,15 @@ describe('Report lifecycle step 5: the patch run', () => {
     expect(await deliver(before, after)).not.toHaveBeenCalled();
   });
 
+  test('a rejected patch run does not fail the trigger run', async () => {
+    await seed();
+    const patch = vi.fn(async () => {
+      throw new Error('patch failed');
+    });
+    await expect(createReportTrigger({ db, now: () => NOW, patch })(UID, REPORT_ID, undefined, reportOf() as Report)).resolves.toBeUndefined();
+    expect(patch).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
+  });
+
   test('with learners/{uid} absent, a new open report does not run the patch', async () => {
     await seed({ learner: null });
     expect(await deliver(undefined, reportOf())).not.toHaveBeenCalled();
