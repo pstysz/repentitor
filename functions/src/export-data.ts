@@ -3,10 +3,11 @@ import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/
 import { type Auth, getAuth } from 'firebase-admin/auth';
 import { type DocumentData, type DocumentSnapshot, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import parameters from '../../docs/parameters.md?raw';
+import { createLimiter, rateLimitOf } from './platform/rate-limit.ts';
 import { RUNTIME_ACCOUNT } from './service-accounts.ts';
 
-const RATE_LIMIT = 5;
-const RATE_WINDOW_MS = 3_600_000;
+export const EXPORT_RATE_LIMIT = rateLimitOf(parameters, 'Export rate limit');
 
 type Export = {
   format: 'repentitor-export';
@@ -60,18 +61,7 @@ export const createExportData = ({
   auth: Auth;
   now: () => number;
 }): ((uid: string | undefined, data: unknown) => Promise<Export>) => {
-  const windows = new Map<string, { start: number; count: number }>();
-
-  const admits = (uid: string): boolean => {
-    const at = now();
-    const current = windows.get(uid);
-    if (!current || at - current.start >= RATE_WINDOW_MS) {
-      windows.set(uid, { start: at, count: 1 });
-      return true;
-    }
-    current.count += 1;
-    return current.count <= RATE_LIMIT;
-  };
+  const admits = createLimiter(EXPORT_RATE_LIMIT, now);
 
   return async (uid) => {
     if (uid === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
