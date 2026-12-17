@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -34,6 +34,11 @@ function readSlot(root) {
 }
 
 /** @param {string} root */
+function readSkip(root) {
+  return JSON.parse(readFileSync(join(root, 'heartbeat-skips', 's1.json'), 'utf8'));
+}
+
+/** @param {string} root */
 function readLog(root) {
   return readFileSync(join(root, 'log.jsonl'), 'utf8')
     .trim()
@@ -48,12 +53,36 @@ describe('runHeartbeat', () => {
     expect(readSlot(root)).toMatchObject({ heartbeat: '2026-12-01T10:00:00.000Z', turns: 1 });
   });
 
-  it('skips while the lock is held', () => {
+  it('skips while the lock is held and leaves a trace', () => {
     const { repo, root } = freshRepo();
     writeFileSync(join(root, 'slots', '.lock'), JSON.stringify({ pid: 1, at: '2026-12-01T09:00:00.000Z' }));
     expect(runHeartbeat(input(repo), { CLAUDE_PROJECT_DIR: repo }, { now })).toBe('');
     expect(readSlot(root)).toEqual({ issue: 7, branch: 'feat/7-pick', sessionId: 's1', phase: 'planned' });
     expect(existsSync(join(root, 'log.jsonl'))).toBe(false);
+    expect(readSkip(root)).toEqual({ time: '2026-12-01T10:00:00.000Z', reason: 'slot 7 not written, lock timeout or slot missing' });
+  });
+
+  it('leaves no trace after a write', () => {
+    const { repo, root } = freshRepo();
+    runHeartbeat(input(repo), { CLAUDE_PROJECT_DIR: repo }, { now });
+    expect(existsSync(join(root, 'heartbeat-skips'))).toBe(false);
+  });
+
+  it('leaves a trace when no flow config exists', () => {
+    const { repo } = freshRepo();
+    rmSync(join(repo, 'flow.config.json'));
+    expect(runHeartbeat(input(repo), { CLAUDE_PROJECT_DIR: repo }, { now })).toBe('');
+    expect(JSON.parse(readFileSync(join(repo, '.git', 'flow', 'heartbeat-skips', 's1.json'), 'utf8'))).toEqual({
+      time: '2026-12-01T10:00:00.000Z',
+      reason: 'no flow config',
+    });
+  });
+
+  it('leaves a trace on an unreadable slot file', () => {
+    const { repo, root } = freshRepo();
+    writeFileSync(join(root, 'slots', '7.json'), '{');
+    expect(runHeartbeat(input(repo), { CLAUDE_PROJECT_DIR: repo }, { now })).toBe('');
+    expect(readSkip(root)).toEqual({ time: '2026-12-01T10:00:00.000Z', reason: expect.stringMatching(/^error /) });
   });
 
   it('writes the heartbeat for a subagent call', () => {
@@ -94,10 +123,14 @@ describe('runHeartbeat', () => {
     expect(readLog(root)).toHaveLength(1);
   });
 
-  it('does nothing without a matching slot', () => {
+  it('writes nothing to a slot without a match and leaves a trace', () => {
     const { repo, root } = freshRepo();
     execFileSync('git', ['checkout', '-q', '-b', 'feat/8-other'], { cwd: repo });
     expect(runHeartbeat(input(repo, { session_id: 's2' }), { CLAUDE_PROJECT_DIR: repo }, { now })).toBe('');
     expect(readSlot(root).heartbeat).toBeUndefined();
+    expect(JSON.parse(readFileSync(join(root, 'heartbeat-skips', 's2.json'), 'utf8'))).toEqual({
+      time: '2026-12-01T10:00:00.000Z',
+      reason: 'no slot for branch feat/8-other',
+    });
   });
 });
