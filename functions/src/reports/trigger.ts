@@ -4,6 +4,7 @@ import { adminReportPath, learnerPath } from '@repentitor/core/store/paths';
 import { FINAL_REPORT_STATUSES, type Report } from '@repentitor/core/store/report';
 import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, type Transaction } from 'firebase-admin/firestore';
+import { write } from 'firebase-functions/logger';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { ALLOWLIST, CALL_TIMEOUT_MS, MODEL_KEY, messages } from '../model/call.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
@@ -66,7 +67,12 @@ export const createReportTrigger = ({
       tx.update(current.learner.ref, learnerChanges);
     });
 
-    if (runsPatch(before, after)) await patch(uid, reportId);
+    if (!runsPatch(before, after)) return;
+    try {
+      await patch(uid, reportId);
+    } catch (error) {
+      write({ severity: 'ERROR', message: 'reportPatchFailed', uid, reportId, error: error instanceof Error ? error.message : String(error) });
+    }
   };
 };
 
