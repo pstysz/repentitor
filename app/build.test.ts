@@ -111,6 +111,14 @@ test('the bottom tab bar paints above the scrolled content', () => {
   for (const bar of bars) expect(bar).toMatch(/z-index:\s*[1-9]/);
 });
 
+test('the selected segment takes the on-current focus ring in all three controls', () => {
+  const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
+  const selectors = /:has\(:checked:focus-visible\)|\[aria-current=["']?page["']?\]:focus-visible/g;
+  const rules = [...css.matchAll(selectors)].map((match) => /^[^{]*\{([^}]*)\}/.exec(css.slice(match.index))?.[1] ?? '');
+  expect(rules).toHaveLength(3);
+  for (const rule of rules) expect(rule).toMatch(/outline-color:\s*var\(--color-on-current\)/);
+});
+
 test('the build writes the root package version into the app-version meta', () => {
   const html = assetSource(output, 'index.html');
   expect(html).toContain(`<meta name="app-version" content="${version}">`);
