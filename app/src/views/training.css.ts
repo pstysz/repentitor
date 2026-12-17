@@ -107,6 +107,7 @@ export const length = style({
     '&:hover:not(:has(:checked))': { background: vars.color['surface-2'] },
     '&:has(:checked)': { background: vars.color.current, color: vars.color['on-current'] },
     '&:has(:focus-visible)': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `-${focusRing}` },
+    '&:has(:checked:focus-visible)': { outlineColor: vars.color['on-current'] },
   },
 });
 
@@ -119,6 +120,9 @@ export const lengthInput = style({
 });
 
 export const minutes = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: vars.space['space-1'],
   fontFamily: vars.type.button.fontFamily,
   fontSize: vars.type.button.fontSize,
   fontWeight: vars.type.button.fontWeight,

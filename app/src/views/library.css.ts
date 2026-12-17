@@ -43,6 +43,7 @@ export const viewSwitchOption = style({
     '&:hover': { background: vars.color['surface-2'] },
     '&[aria-current="page"]': { background: vars.color.current, color: vars.color['on-current'], fontWeight: switchSelectedWeight },
     '&:focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: switchFocusOffset },
+    '&[aria-current="page"]:focus-visible': { outlineColor: vars.color['on-current'] },
   },
 });
 

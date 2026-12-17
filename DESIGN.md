@@ -104,8 +104,8 @@ colors:
   line-translations-primary-dark: "#7d5c0f"
   line-translations-primary-hover-dark: "#684c0b"
   on-primary-dark: "#eef2f8"
-  current-dark: "#34445f"
-  on-current-dark: "#eef2f8"
+  current-dark: "#eef2f8"
+  on-current-dark: "#0d1420"
   chart-1-dark: "#183053"
   chart-2-dark: "#234a7d"
   chart-3-dark: "#3c649b"
@@ -410,8 +410,8 @@ The primary button is ink in light for every line. In dark it takes the plate of
 | `line-translations-primary` | #0b1626 | #7d5c0f | Primary button on translations screens. |
 | `line-translations-primary-hover` | #3a4658 | #684c0b | Primary button hover on translations screens. |
 | `on-primary` | #ffffff | #eef2f8 | Text on a primary button. |
-| `current` | #0b1626 | #34445f | Selected segment of the view switch and the session length choice. |
-| `on-current` | #ffffff | #eef2f8 | Text on the selected segment. |
+| `current` | #0b1626 | #eef2f8 | Selected segment of the view switch, the session length choice and the service state switch. |
+| `on-current` | #ffffff | #0d1420 | Text and focus ring on the selected segment. |
 
 ### Charts
 
@@ -631,7 +631,7 @@ The popover opens upward from its row. It is at least 232 px wide, on `raised` w
 
 ### View switch and segmented choice
 
-The view switch links sibling views in one 2 px `ink` frame with 48 px segments. The selected segment fills with `current`. Library uses it for Lessons, My words and Tricky. The session length choice on Training uses the same frame with 48 px segments for 5, 10 and 15 minutes. Each segment holds the minutes in Button type and the card count at 0.8125rem.
+The view switch links sibling views in one 2 px `ink` frame with 48 px segments. The selected segment fills with `current` and takes `on-current` text. Library uses it for Lessons, My words and Tricky. The session length choice on Training uses the same frame with 48 px segments for 5, 10 and 15 minutes. Each segment holds the minutes in Button type and the card count at 0.8125rem. A 16 px check mark sits before the minutes of the selected length. Focus is a 3 px ring inside the segment, in `focus` on an unselected segment and in `on-current` on the selected one.
 
 ### Tabs and navigation
 
