@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { parseKey } from '@repentitor/core/entry/key';
-import type { Learner } from '@repentitor/core/store/learner';
+import { profileOf } from '@repentitor/core/store/learner';
 import { learnerPath, lessonPath, platformConfigPath, wordPagePath } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import type { Report } from '@repentitor/core/store/report';
@@ -42,7 +42,7 @@ type Target = { kind: 'lesson'; path: string; lessonId: string; list: List; id: 
 
 type Copy = { kind: 'lesson'; path: string; lessonId: string; lesson: DocumentData } | { kind: 'own'; path: string; id: string; word: Word };
 
-type Read = { kind: 'ready'; profile: Learner; copy: Copy } | { kind: 'missing' | 'stop' };
+type Read = { kind: 'ready'; profile: NonNullable<ReturnType<typeof profileOf>>; copy: Copy } | { kind: 'missing' | 'stop' };
 
 export type ReportPatchDeps = ModelCallDeps & { isAdmin: (uid: string) => Promise<boolean> };
 
@@ -179,7 +179,7 @@ export const createReportPatch = (deps: ReportPatchDeps) => {
       db.doc(target.path).get(),
       target.kind === 'lesson' ? sources(uid).get() : undefined,
     ]);
-    const profile = learner.data() as Learner | undefined;
+    const profile = profileOf(learner.data());
     if (profile === undefined) return { kind: 'stop' };
     const copy = copyOf(target, stored.data());
     if (copy === undefined) return { kind: 'missing' };
@@ -228,7 +228,7 @@ export const createReportPatch = (deps: ReportPatchDeps) => {
         request: reportRequest(
           body,
           {
-            profile: { nativeLanguage: profile.nativeLanguage, level: profile.level },
+            profile,
             report,
             content: copy.kind === 'lesson' ? { lesson: copy.lesson } : { word: copy.word },
           },

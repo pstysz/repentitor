@@ -84,11 +84,48 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/learners/$(uid)/reports/$('r' + string(seq)));
       }
 
+      function interestOk(value) {
+        return value is string && value.size() <= 50;
+      }
+
+      function interestsOk(values) {
+        return values is list && values.size() <= 20
+          && (values.size() <= 0 || interestOk(values[0]))
+          && (values.size() <= 1 || interestOk(values[1]))
+          && (values.size() <= 2 || interestOk(values[2]))
+          && (values.size() <= 3 || interestOk(values[3]))
+          && (values.size() <= 4 || interestOk(values[4]))
+          && (values.size() <= 5 || interestOk(values[5]))
+          && (values.size() <= 6 || interestOk(values[6]))
+          && (values.size() <= 7 || interestOk(values[7]))
+          && (values.size() <= 8 || interestOk(values[8]))
+          && (values.size() <= 9 || interestOk(values[9]))
+          && (values.size() <= 10 || interestOk(values[10]))
+          && (values.size() <= 11 || interestOk(values[11]))
+          && (values.size() <= 12 || interestOk(values[12]))
+          && (values.size() <= 13 || interestOk(values[13]))
+          && (values.size() <= 14 || interestOk(values[14]))
+          && (values.size() <= 15 || interestOk(values[15]))
+          && (values.size() <= 16 || interestOk(values[16]))
+          && (values.size() <= 17 || interestOk(values[17]))
+          && (values.size() <= 18 || interestOk(values[18]))
+          && (values.size() <= 19 || interestOk(values[19]));
+      }
+
+      function profileOk() {
+        return request.resource.data.nativeLanguage is string
+          && request.resource.data.nativeLanguage.size() <= 35
+          && request.resource.data.level in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+          && interestsOk(request.resource.data.interests);
+      }
+
       allow read: if signedInAs(uid);
       allow create: if signedInAs(uid) && createsOnly(['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq'], ['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq'])
         && request.resource.data.openReports == 0
-        && request.resource.data.reportSeq == 0;
-      allow update: if signedInAs(uid) && updatesOnly(['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq']) && (countersKept() || reportFiled());
+        && request.resource.data.reportSeq == 0
+        && profileOk();
+      allow update: if signedInAs(uid) && updatesOnly(['displayName', 'nativeLanguage', 'level', 'interests', 'openReports', 'reportSeq']) && (countersKept() || reportFiled())
+        && profileOk();
 
       match /{path=**} {
         allow get: if isAdmin();

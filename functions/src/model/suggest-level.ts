@@ -1,4 +1,4 @@
-import { learnerSchema } from '@repentitor/core/store/learner';
+import { profileOf } from '@repentitor/core/store/learner';
 import { learnerPath } from '@repentitor/core/store/paths';
 import { loadPrompt } from '@repentitor/pipeline/request';
 import {
@@ -22,12 +22,6 @@ const { version, body } = loadPrompt(prompt);
 
 const COUNT = levelInputLessons(parameters);
 const PAGE = 10;
-
-const profileOf = (data: Record<string, unknown> | undefined) => {
-  const native = learnerSchema.shape.nativeLanguage.safeParse(data?.nativeLanguage);
-  const level = learnerSchema.shape.level.safeParse(data?.level);
-  return native.success && level.success ? { nativeLanguage: native.data, level: level.data } : undefined;
-};
 
 const pickFrom = async (db: Firestore, uid: string) => {
   const query = db

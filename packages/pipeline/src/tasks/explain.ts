@@ -41,7 +41,7 @@ const target = z
     message: 'must be set for an own word and null for a lesson entry',
   });
 
-export const profileSchema = z.strictObject({ nativeLanguage: learnerSchema.shape.nativeLanguage.max(35), level: learnerSchema.shape.level });
+export const profileSchema = z.strictObject({ nativeLanguage: learnerSchema.shape.nativeLanguage, level: learnerSchema.shape.level });
 
 export const explainInputSchema = z.strictObject({
   target,

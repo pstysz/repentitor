@@ -77,6 +77,7 @@ The CEFR level is one of `A1`, `A2`, `B1`, `B2`, `C1` and `C2`.
 `reminders.language` is the UI language of the push texts. `reminders.nextAt` is the next reminder time, per [ADR 0019](../adr/0019-reminder-schedule.md#invariants).
 `pushTokens` holds the FCM installation ids of the account's devices, one per device.
 `accountSchema` and the rules check that `pushTokens` is a list of strings within the [Push id caps](../parameters.md#project-limits). Both count UTF-16 units.
+`learnerSchema` and the rules check the type and size of the profile fields. `nativeLanguage` is a string within the [native language tag length](../parameters.md#project-limits). `level` is one of the CEFR levels. `interests` is a list of strings within the [interest caps](../parameters.md#project-limits). Both count UTF-16 units.
 An own word `words.{id}` holds `native`, `en`, `example`, `note`, up to 3 `accept` variants and the creation time `at`.
 A lesson tombstone keeps its content and adds `deletedAt`.
 
@@ -90,6 +91,7 @@ Each field of a schema that feeds the rules has a writer tag: `learner` or `func
 A list such as `{{progress:learner}}` holds the learner fields of a document. `{{progress:required}}` holds its fields that are not optional.
 `{{schemaVersions}}` holds `ACCEPTED_SCHEMA_VERSIONS` from core.
 The scalar `{{openReportCap}}` holds `OPEN_REPORT_CAP` from core.
+`{{cefrLevels}}` holds the CEFR levels of `cefrLevel`. The scalars `{{nativeLanguageMax}}`, `{{interestCap}}` and `{{interestMax}}` hold the learner profile caps from core.
 `tools/generate-rules.mjs` fills the placeholders. `npm run rules:generate` writes `firestore.rules`.
 A field without a writer tag, a missing field, an unknown placeholder, an unused list or scalar stops the generation.
 `npm run rules:check` writes nothing. It fails when the committed `firestore.rules` differs from a fresh generation.
@@ -98,7 +100,7 @@ A field without a writer tag, a missing field, an unknown placeholder, an unused
 ### Repeats
 
 Rules have no loop. `{{cap*:text}}` writes `text` once per index below the scalar `cap`, with `#` replaced by the index.
-The push id check of [Fields per document](#fields-per-document) uses it.
+The push id check and the interests check of [Fields per document](#fields-per-document) use it.
 
 ## Read rules
 

@@ -43,6 +43,7 @@ const NOVEMBER = '2026-11-20T12:00:00+01:00';
 const OLD = new Timestamp(1_790_000_000, 123456789);
 const LATER = new Timestamp(1_790_000_100, 0);
 const LATEST = new Timestamp(1_790_000_200, 0);
+const profile = { displayName: 'Ada', nativeLanguage: 'pl', level: 'B1', interests: [] };
 
 let env: RulesTestEnvironment;
 
@@ -858,7 +859,7 @@ describe('write', () => {
   });
 
   it('a report batch raises both counters and creates the report under the rules', async () => {
-    await seed(learnerPath(UID), { openReports: 0, reportSeq: 0 });
+    await seed(learnerPath(UID), { ...profile, openReports: 0, reportSeq: 0 });
     const db = client();
     const report: ReportFields = {
       key: 'L01:L01-v1',
@@ -879,7 +880,6 @@ describe('write', () => {
   });
 
   it('a report batch at the cap of open reports fails under the rules', async () => {
-    await seed(learnerPath(UID), { openReports: 5, reportSeq: 5 });
     const report: ReportFields = {
       key: 'own:w1',
       pageId: '2026-11-2',
@@ -891,6 +891,9 @@ describe('write', () => {
       verdict: null,
       snapshot: null,
     };
+    await seed(learnerPath(UID), { ...profile, openReports: 4, reportSeq: 4 });
+    await port(client()).write(reportOps(UID, report, { openReports: 4, reportSeq: 4 }));
+    await seed(learnerPath(UID), { ...profile, openReports: 5, reportSeq: 5 });
 
     await assertFails(port(client()).write(reportOps(UID, report, { openReports: 5, reportSeq: 5 })));
   });
