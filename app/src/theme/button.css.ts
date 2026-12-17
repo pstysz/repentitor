@@ -113,6 +113,6 @@ const line = {
   },
 } satisfies ComplexStyleRule;
 
-export const spinner = style({ ...line, width: `calc(${spinnerSize} * 2)` });
+export const spinner = style({ ...line, width: spinnerSize });
 
 export const loadingLine = style({ ...line, display: 'block', width: `calc(${spinnerSize} * 6)`, margin: 0 });

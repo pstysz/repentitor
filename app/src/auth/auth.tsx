@@ -1,8 +1,9 @@
-import { type CSSProperties, createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { reloadTab } from '../offline/sign-out.ts';
 import { loadingLine } from '../theme/button.css.ts';
 import { vars } from '../theme/theme.css.ts';
+import { hidden } from '../training/session.css.ts';
 import { SignIn } from '../views/SignIn.tsx';
 
 export type AuthUser = { uid: string; name: string | null };
@@ -51,22 +52,12 @@ export function useAdmin(): boolean | undefined {
 const space = vars.space['space-4'];
 const fullScreenPadding = `${space} max(${space}, env(safe-area-inset-right, 0px)) ${space} max(${space}, env(safe-area-inset-left, 0px))`;
 
-const visuallyHidden: CSSProperties = {
-  position: 'absolute',
-  width: '1px',
-  height: '1px',
-  margin: '-1px',
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  whiteSpace: 'nowrap',
-};
-
 export function Loading({ fullScreen = false }: { fullScreen?: boolean }): JSX.Element {
   const t = useT();
   return (
     <p role="status" style={{ margin: 0, padding: fullScreen ? fullScreenPadding : space }}>
       <span className={loadingLine} aria-hidden="true" />
-      <span style={visuallyHidden}>{t('loading.text')}</span>
+      <span className={hidden}>{t('loading.text')}</span>
     </p>
   );
 }
