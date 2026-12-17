@@ -1,11 +1,12 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { docLinkKey } from '@repentitor/core/store/ids';
-import { docLinkPath, learnerPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
+import { docLinkPath, learnerPath, sourcePath } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { parameterCell } from '@repentitor/pipeline/models';
 import { FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import parameters from '../../docs/parameters.md?raw';
+import { readConfig } from './platform/config.ts';
 import { DOC_SYNC_ACCOUNT } from './service-accounts.ts';
 import { type Enqueue, syncQueue } from './sync/enqueue.ts';
 
@@ -103,17 +104,6 @@ const inputOf = (data: unknown): { docId: string; token: string } | undefined =>
   if (typeof token !== 'string' || token.length === 0 || token.length > TOKEN_MAX) return undefined;
   return { docId, token };
 };
-
-const readConfig = (db: Firestore): Promise<unknown> =>
-  db
-    .doc(platformConfigPath())
-    .get()
-    .then(
-      (snapshot) => snapshot.data(),
-      () => {
-        throw new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
-      },
-    );
 
 const emailOf = ({ token: { email, email_verified } }: Caller): string => {
   if (typeof email !== 'string' || email === '' || email_verified !== true) throw new HttpsError('failed-precondition', 'NO_EMAIL');

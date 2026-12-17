@@ -1,9 +1,10 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { DOC_LINK_KEY } from '@repentitor/core/store/ids';
-import { platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
+import { sourcePath } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { readConfig } from '../platform/config.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 import { type Enqueue, syncQueue } from './enqueue.ts';
 import { TIMEOUT_SECONDS } from './source.ts';
@@ -18,17 +19,6 @@ const sourceIdOf = (data: unknown): string | undefined => {
 };
 
 const unavailable = (): HttpsError => new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
-
-const readConfig = (db: Firestore): Promise<unknown> =>
-  db
-    .doc(platformConfigPath())
-    .get()
-    .then(
-      (snapshot) => snapshot.data(),
-      () => {
-        throw unavailable();
-      },
-    );
 
 export const createRefreshSync =
   ({
