@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { accountSchema, PUSH_TOKEN_CAP, PUSH_TOKEN_MAX } from './account.ts';
-import { learnerSchema } from './learner.ts';
+import { cefrLevel, INTEREST_CAP, INTEREST_MAX, learnerSchema, NATIVE_LANGUAGE_MAX } from './learner.ts';
 import { progressSchema } from './progress.ts';
 import { removedSchema } from './removed.ts';
 import { OPEN_REPORT_CAP, REPORT_TEXT_MAX, reportSchema } from './report.ts';
@@ -43,11 +43,15 @@ export const ruleConstants = (): RuleConstants => ({
       ]),
     ),
     schemaVersions: ACCEPTED_SCHEMA_VERSIONS,
+    cefrLevels: cefrLevel.options,
   },
   scalars: {
     pushTokenCap: PUSH_TOKEN_CAP,
     pushTokenMax: PUSH_TOKEN_MAX,
     openReportCap: OPEN_REPORT_CAP,
+    nativeLanguageMax: NATIVE_LANGUAGE_MAX,
+    interestCap: INTEREST_CAP,
+    interestMax: INTEREST_MAX,
     ...Object.fromEntries(Object.entries(REPORT_TEXT_MAX).map(([field, max]) => [`reportMax.${field}`, max])),
   },
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { cefrLevel, learnerSchema, levelSuggestionDocSchema } from './learner.ts';
+import { cefrLevel, INTEREST_CAP, INTEREST_MAX, learnerSchema, levelSuggestionDocSchema, profileOf } from './learner.ts';
 
 const onboarded = {
   displayName: 'Ada',
@@ -9,6 +9,8 @@ const onboarded = {
   openReports: 0,
   reportSeq: 0,
 };
+
+const tagBase = `pl${'-abcdefgh'.repeat(3)}`;
 
 const full = { ...onboarded, openReports: 2, reportSeq: 5, levelSuggestion: { level: 'B2', reason: 'r', at: 1 } };
 
@@ -40,6 +42,23 @@ describe('learnerSchema', () => {
     expect(learnerSchema.safeParse({ ...onboarded, nativeLanguage: 'pt-BR' }).success).toBe(true);
   });
 
+  test.each([
+    ['a native language at the cap', { ...onboarded, nativeLanguage: `${tagBase}-abcde` }],
+    ['interests at the count cap', { ...onboarded, interests: Array.from({ length: INTEREST_CAP }, () => 'x'.repeat(INTEREST_MAX)) }],
+    ['an interest of emoji at the cap', { ...onboarded, interests: ['😀'.repeat(INTEREST_MAX / 2)] }],
+  ])('accepts %s', (_name, input) => {
+    expect(learnerSchema.safeParse(input).success).toBe(true);
+  });
+
+  test.each([
+    ['a native language over the cap', { ...onboarded, nativeLanguage: `${tagBase}-abcdef` }],
+    ['interests over the count cap', { ...onboarded, interests: Array.from({ length: INTEREST_CAP + 1 }, () => 'x') }],
+    ['an interest over the cap', { ...onboarded, interests: ['x'.repeat(INTEREST_MAX + 1)] }],
+    ['an interest of emoji over the cap', { ...onboarded, interests: ['😀'.repeat(INTEREST_MAX / 2 + 1)] }],
+  ])('rejects %s', (_name, input) => {
+    expect(learnerSchema.safeParse(input).success).toBe(false);
+  });
+
   test.each(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'])('accepts level %s', (level) => {
     expect(learnerSchema.safeParse({ ...onboarded, level }).success).toBe(true);
   });
@@ -61,5 +80,21 @@ describe('learnerSchema', () => {
     ['a level suggestion with an extra key', { ...onboarded, levelSuggestion: { level: 'B2', reason: 'r', at: 1, extra: 1 } }],
   ])('rejects %s', (_name, input) => {
     expect(learnerSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('profileOf', () => {
+  test('returns the native language and the level of a valid document', () => {
+    expect(profileOf(full)).toEqual({ nativeLanguage: 'pl', level: 'B1' });
+  });
+
+  test.each([
+    ['no document', undefined],
+    ['level C3', { ...onboarded, level: 'C3' }],
+    ['a long text level', { ...onboarded, level: 'x'.repeat(5000) }],
+    ['a non-string native language', { ...onboarded, nativeLanguage: 1 }],
+    ['a native language over the cap', { ...onboarded, nativeLanguage: `${tagBase}-abcdef` }],
+  ])('returns undefined for %s', (_name, input) => {
+    expect(profileOf(input)).toBeUndefined();
   });
 });

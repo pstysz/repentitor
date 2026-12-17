@@ -31,7 +31,7 @@ describe('ruleConstants', () => {
     });
   });
 
-  test('lists the learner fields, the required fields and the accepted schema versions', () => {
+  test('lists the learner fields, the required fields, the accepted schema versions and the CEFR levels', () => {
     expect(ruleConstants().lists).toEqual({
       'progress:learner': ['schemaVersion', 'updatedAt', 'items', 'exercises'],
       'progress:required': ['schemaVersion', 'updatedAt'],
@@ -52,14 +52,18 @@ describe('ruleConstants', () => {
       'report:learner': reportFields,
       'report:required': ['key', 'kind', 'targetId', 'reason', 'comment', 'userAnswer', 'verdict', 'snapshot', 'createdAt', 'status'],
       schemaVersions: [1],
+      cefrLevels: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'],
     });
   });
 
-  test('holds the open report cap, the report text caps and the push id caps as scalars', () => {
+  test('holds the open report cap, the report text caps, the push id caps and the learner profile caps as scalars', () => {
     expect(ruleConstants().scalars).toEqual({
       pushTokenCap: 20,
       pushTokenMax: 32,
       openReportCap: 5,
+      nativeLanguageMax: 35,
+      interestCap: 20,
+      interestMax: 50,
       'reportMax.key': 64,
       'reportMax.lessonId': 16,
       'reportMax.pageId': 16,
