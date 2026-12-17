@@ -227,6 +227,16 @@ test('Quick training offers 5, 10 and 15 minutes with card counts and 10 selecte
   expect(screen.getByRole('radio', { name: '10 min about 30 cards' })).toBe(lengths[1]);
 });
 
+test('only the selected session length shows the check mark', async () => {
+  const user = userEvent.setup();
+  openTraining(fakeLearner({ status: 'fresh', data: data({ L04: vocabOnly }) }));
+  const marks = (): boolean[] => screen.getAllByRole<HTMLInputElement>('radio').map((length) => length.labels?.[0]?.querySelector('svg') !== null);
+  expect(marks()).toEqual([false, true, false]);
+  await user.click(screen.getByRole('radio', { name: '5 min about 15 cards' }));
+  expect(marks()).toEqual([true, false, false]);
+  expect(screen.getByRole('radio', { name: '10 min about 30 cards' })).toBeDefined();
+});
+
 test('Start opens the session and hides navigation', async () => {
   const user = userEvent.setup();
   const learner = fakeLearner({ status: 'fresh', data: data({ L04: vocabOnly }) });

@@ -17,7 +17,7 @@ import { chip } from '../lessons/chip.css.ts';
 import { formatLessonDate, sortedLessons } from '../lessons/lessons.ts';
 import { Roundel } from '../lessons/Roundel.tsx';
 import { useModel } from '../model/ModelCalls.tsx';
-import { ChevronIcon } from '../nav/icons.tsx';
+import { CheckIcon, ChevronIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { HomeScreenCard } from '../offline/HomeScreenCard.tsx';
 import { SyncNote } from '../offline/SyncNote.tsx';
@@ -79,7 +79,10 @@ function QuickTraining({ data, available, onStart }: { data: LearnerData; availa
         {lengths.map(({ length, count }) => (
           <label key={length} className={styles.length}>
             <input type="radio" name={id} className={styles.lengthInput} checked={minutes === length} onChange={() => setMinutes(length)} />
-            <span className={styles.minutes}>{t('training.quick.minutes', { minutes: length })}</span>{' '}
+            <span className={styles.minutes}>
+              {minutes === length && <CheckIcon />}
+              {t('training.quick.minutes', { minutes: length })}
+            </span>{' '}
             <span className={styles.cards}>{t('training.quick.cards', { count })}</span>
           </label>
         ))}

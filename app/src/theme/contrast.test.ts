@@ -17,8 +17,13 @@ test('the contrast helper matches the WCAG extremes', () => {
   expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
 });
 
-test('the dark current fill is too faint against the page', () => {
-  expect(contrast(tokens.colors.dark.current, tokens.colors.dark.bg)).toBeLessThan(3);
+test.each(['light', 'dark'] as const)('the selected segment fill and its focus ring are distinct in the %s theme', (theme) => {
+  const colors = tokens.colors[theme];
+  expect(contrast(colors.current, colors.bg)).toBeGreaterThanOrEqual(3);
+  expect(contrast(colors.current, colors['surface-2'])).toBeGreaterThanOrEqual(3);
+  expect(contrast(colors['on-current'], colors.current)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(colors.focus, colors.bg)).toBeGreaterThanOrEqual(3);
+  expect(contrast(colors.focus, colors['surface-2'])).toBeGreaterThanOrEqual(3);
 });
 
 test.each(['light', 'dark'] as const)('the selected day fill is distinct in the %s theme', (theme) => {

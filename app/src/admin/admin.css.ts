@@ -215,6 +215,7 @@ export const segment = style({
     '&:has(:checked)': { background: vars.color.current, color: vars.color['on-current'], fontWeight: 800 },
     '&:has(:disabled)': { cursor: 'default', opacity: disabledOpacity },
     '&:has(:focus-visible)': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `-${focusRing}` },
+    '&:has(:checked:focus-visible)': { outlineColor: vars.color['on-current'] },
   },
 });
 
