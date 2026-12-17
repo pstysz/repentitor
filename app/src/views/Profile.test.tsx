@@ -838,9 +838,15 @@ test.each([
   ['a new link', { sourceId: 'key-1', relinked: false }, [linkedDoc('a')], 'Doc linked.'],
   ['a re-link with healthy sources', { sourceId: 'key-1', relinked: true }, [linkedDoc('a')], 'This Doc is already linked. It was not added again.'],
   [
-    'a re-link while a source has a read error',
+    'a re-link while another source has a read error',
     { sourceId: 'key-1', relinked: true },
     [linkedDoc('a'), sourceOf('b', { docId: 'doc-b', sync: failedRead })],
+    'This Doc is already linked. It was not added again.',
+  ],
+  [
+    'a re-link of a source with a read error',
+    { sourceId: 'key-1', relinked: true },
+    [linkedDoc('a'), sourceOf('key-1', { docId: 'doc-1', sync: failedRead })],
     'This Doc is already linked. It was not added again. RepENtitor has access to your linked Docs again.',
   ],
   [
