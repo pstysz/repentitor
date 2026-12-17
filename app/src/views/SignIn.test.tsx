@@ -40,6 +40,17 @@ test('a blocked account shows the blocked message', async () => {
   expect(screen.getByRole('status').textContent).toBe('This account is blocked. You cannot sign in with it.');
 });
 
+test('a blocked sign-out shows the blocked message before any attempt', () => {
+  render(<SignIn signIn={async () => undefined} blocked />);
+  expect(screen.getByRole('status').textContent).toBe('This account is blocked. You cannot sign in with it.');
+});
+
+test('a new attempt after a blocked sign-out clears the blocked message', async () => {
+  render(<SignIn signIn={async () => undefined} blocked />);
+  await act(async () => fireEvent.click(button()));
+  expect(screen.getByRole('status').textContent).toBe('');
+});
+
 test('a closed popup shows no message', async () => {
   render(<SignIn signIn={() => Promise.reject({ code: 'auth/popup-closed-by-user', message: 'closed' })} />);
   await act(async () => fireEvent.click(button()));

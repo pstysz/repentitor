@@ -125,6 +125,35 @@ test('a change from signed in to null calls onSignedOut once', () => {
   expect(onSignedOut).toHaveBeenCalledOnce();
 });
 
+test('a port with a blocked sign-out shows the blocked message on the sign-in view', () => {
+  const { auth, emit } = controlled();
+  mount({ ...auth, blocked: () => true }, vi.fn());
+  act(() => emit(null));
+  expect(screen.getByRole('status').textContent).toBe('This account is blocked. You cannot sign in with it.');
+});
+
+test('a forced sign-out shows the sign-in view at once and reloads after the check settles', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const { auth, emit } = controlled();
+  const onSignedOut = vi.fn();
+  mount({ ...auth, checkSignOut: () => promise }, onSignedOut);
+  act(() => emit({ uid: 'u1', name: null }));
+  act(() => emit(null));
+  expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeDefined();
+  expect(onSignedOut).not.toHaveBeenCalled();
+  await act(async () => resolve());
+  expect(onSignedOut).toHaveBeenCalledOnce();
+});
+
+test('a port without a check reloads at once', () => {
+  const { auth, emit } = controlled();
+  const onSignedOut = vi.fn();
+  mount(auth, onSignedOut);
+  act(() => emit({ uid: 'u1', name: null }));
+  act(() => emit(null));
+  expect(onSignedOut).toHaveBeenCalledOnce();
+});
+
 test('a first null does not call onSignedOut', () => {
   const { auth, emit } = controlled();
   const onSignedOut = vi.fn();
