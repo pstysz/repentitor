@@ -3,6 +3,7 @@ import { type JSX, StrictMode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { admin, signedIn, signedOut } from '../test-auth.ts';
+import { loadingLine } from '../theme/button.css.ts';
 import { AuthGate, type AuthPort, type AuthUser, Loading, useAdmin } from './auth.tsx';
 
 afterEach(cleanup);
@@ -199,6 +200,24 @@ test('a loading status inside a view pads by space only', () => {
     </LanguageProvider>,
   );
   expect(screen.getByRole('status').style.padding).not.toContain('safe-area');
+});
+
+test('the loading status shows a decorative line and keeps its text for assistive technology', () => {
+  render(
+    <LanguageProvider>
+      <Loading />
+    </LanguageProvider>,
+  );
+  const status = screen.getByRole('status');
+  const line = status.querySelector(`.${loadingLine}`);
+  expect(line?.getAttribute('aria-hidden')).toBe('true');
+  expect(status.textContent).toBe('Loading…');
+});
+
+test('the full-screen loading status shows the same line', () => {
+  const { auth } = controlled();
+  mount(auth, vi.fn());
+  expect(screen.getByRole('status').querySelector(`.${loadingLine}`)).not.toBeNull();
 });
 
 test('a cleanup that rejects still shows the sign-in view', async () => {

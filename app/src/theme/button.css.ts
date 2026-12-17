@@ -1,4 +1,4 @@
-import { keyframes, style } from '@vanilla-extract/css';
+import { type ComplexStyleRule, keyframes, style } from '@vanilla-extract/css';
 import {
   controlBorder,
   disabledOpacity,
@@ -89,16 +89,30 @@ export const textButton = style({
 
 export const destructive = style([secondary, { minHeight: vars.layout['control-h'] }]);
 
-const turn = keyframes({ to: { transform: 'rotate(360deg)' } });
+const slide = keyframes({
+  from: { transform: 'translateX(-100%)' },
+  to: { transform: 'translateX(250%)' },
+});
 
-export const spinner = style({
+const line = {
+  position: 'relative',
   boxSizing: 'border-box',
   flexShrink: 0,
-  width: spinnerSize,
-  height: spinnerSize,
-  border: `${spinnerStroke} solid currentColor`,
-  borderRightColor: 'transparent',
+  overflow: 'hidden',
+  height: spinnerStroke,
+  background: 'color-mix(in srgb, currentColor 25%, transparent)',
   borderRadius: vars.radius.pill,
-  animation: `${turn} ${spinnerPeriod} linear infinite`,
-  '@media': { '(prefers-reduced-motion: reduce)': { animation: 'none' } },
-});
+  '::after': {
+    content: '""',
+    position: 'absolute',
+    inset: 0,
+    width: '40%',
+    background: 'currentColor',
+    borderRadius: vars.radius.pill,
+    animation: `${slide} ${spinnerPeriod} ease-in-out infinite`,
+  },
+} satisfies ComplexStyleRule;
+
+export const spinner = style({ ...line, width: `calc(${spinnerSize} * 2)` });
+
+export const loadingLine = style({ ...line, display: 'block', width: `calc(${spinnerSize} * 6)`, margin: 0 });
