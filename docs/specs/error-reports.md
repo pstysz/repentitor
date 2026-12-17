@@ -79,6 +79,8 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 - The run clears the claim when it ends without a final status.
 - So a report takes at most one paid failed run, and the queue bound of [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap) holds.
+- The trigger sets `retry: true`. A run that fails runs again for the same event. The report has no mirror for the [Daily retry](#daily-retry) until the first run writes it.
+- A repeated event is safe, per the emulator test of the same event delivered twice.
 - The PR splits the call path of #415, so the trigger runs its steps 4 to 9 without the callable steps.
 - The PR sets the timeout and `maxInstances` of the trigger and adds them to [parameters.md](../parameters.md). The timeout exceeds the model call timeout.
 - The PR adds task class `report` to the `platform/config` schema of core. Operator step: before the merge, run the `tools/` script of [Cost guard](claude-integration.md#cost-guard) from the PR branch in production. The schema requires every task class, so a deploy without `report` in `platform/config` fails every model call.

@@ -81,6 +81,7 @@ export const reportTrigger = onDocumentWritten(
     serviceAccount: RUNTIME_ACCOUNT,
     timeoutSeconds: 360,
     maxInstances: 2,
+    retry: true,
     secrets: [MODEL_KEY],
   },
   async (event) => {
