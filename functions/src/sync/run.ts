@@ -141,15 +141,15 @@ const docFailed = async ({ deps, ids, store, lease, start }: Leased, failure: Do
   await deps.count({ ...docsOf(failure), sync: { failed: 1 } });
 };
 
-const changedIds = async (
+const sentIds = async (
   doc: Extract<DocRead, { ok: true }>['doc'],
   state: SourceState,
   settings: PipelineSettings,
   trigger: Ids['trigger'],
 ): Promise<string[]> => {
   const plan = await planRun(doc, state, { ...settings, regenerate: trigger !== 'refresh' });
-  const planned = plan.send.filter(({ change }) => change === 'changed').map(({ section }) => section.id);
-  const batched = Object.entries(state.batch?.sections ?? {}).flatMap(([id, { change }]) => (change === 'changed' ? [id] : []));
+  const planned = plan.send.map(({ section }) => section.id);
+  const batched = Object.keys(state.batch?.sections ?? {});
   return [...new Set([...planned, ...batched])];
 };
 
@@ -182,8 +182,8 @@ const sync = async (leased: Leased): Promise<void> => {
   const settings = { ...deps.settings, model: settingsFor(leased.config, 'lesson', deps.settings.allowlist).model };
   const free = await store.storedLessons(freeIds(lease.state.sections, others, read.ids));
   const state: SourceState = { ...lease.state, sections: prepareState(lease.state.sections, others, read.ids, (id) => free.get(id)?.hash) };
-  const changed = (await changedIds(read.doc, state, settings, ids.trigger)).filter((id) => !free.has(id));
-  const stored = new Map([...free, ...(await store.storedLessons(changed))]);
+  const sent = (await sentIds(read.doc, state, settings, ids.trigger)).filter((id) => !free.has(id));
+  const stored = new Map([...free, ...(await store.storedLessons(sent))]);
   const profile = toProfile(learnerSchema.parse(leased.learner));
   const timeZone = await deps.timezone(uid);
   if (timeZone === undefined) throw new Error('the account has no timezone');

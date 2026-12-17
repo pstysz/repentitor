@@ -347,8 +347,7 @@ const readAll = (
 };
 
 const contextOf = (input: BatchRunInput, sectionId: string, { fields, change }: BatchSection): ResponseContext => {
-  if (change === 'new') return { fields, previous: null };
   const stored = input.previous(sectionId);
-  if (stored === undefined) throw new Error(`no stored lesson for the changed section "${sectionId}"`);
-  return { fields, previous: stored.lesson };
+  if (stored === undefined && change === 'changed') throw new Error(`no stored lesson for the changed section "${sectionId}"`);
+  return { fields, previous: stored?.lesson ?? null };
 };

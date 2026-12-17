@@ -27,7 +27,7 @@ The legacy app runs on its own database. Its data becomes the operator's account
    The legacy job hashed Markdown from the Drive connector of the legacy app. It escapes Markdown characters and numbers some lists.
    On 2026-11-19 a real `documents.get` export gave 68 lists an unspecified glyph type and start number 1, with no field that sets their kind.
    The connector showed 28 of them numbered and 40 as bullets, so at most 12 of 25 legacy hashes could match.
-   Without a state, a section is new to the first sync. It gets no previous JSON and new entry ids, so its imported progress would detach.
+   Without a state, a section is new to the first sync. It sends its stored lesson as the previous JSON when one exists, so the entry ids and the imported progress stay.
    The import day of 2026-12-10 could not prove that the last legacy sync read the last Doc edit. So no hash of the Doc can count as current.
    The seed gives each imported lesson a state with a placeholder hash. The first sync sees the section as changed and sends the imported lesson as the previous JSON. Unchanged entries keep their ids, so their progress stays.
    A section without an imported lesson gets no state. The first sync sends it as new.

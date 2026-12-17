@@ -772,9 +772,18 @@ describe('runBatch', () => {
     expect(h.reserves[0]).not.toHaveProperty('trigger');
   });
 
-  test('a new section with a stored lesson is checked without a previous lesson', async () => {
+  test('a new section with a stored lesson keeps the entry ids of that lesson', async () => {
     const h = harness();
     const result = okOf(await runBatch(inputOf(h.deps, { doc: docOf(WITH_L04), state: await storedState(), previous: () => storedLesson(renamed) })));
+    const firstItem = (id: string) => result.lessons.find(({ sectionId }) => sectionId === id)?.stored.lesson.items[0]?.id;
+    expect(firstItem('L04')).toBe('L01-v09');
+    expect(firstItem('L02')).toBe('L01-v09');
+  });
+
+  test('a new section with no stored lesson is checked without a previous lesson', async () => {
+    const h = harness();
+    const previous = (id: string) => (id === 'L02' ? storedLesson(renamed) : undefined);
+    const result = okOf(await runBatch(inputOf(h.deps, { doc: docOf(WITH_L04), state: await storedState(), previous })));
     const firstItem = (id: string) => result.lessons.find(({ sectionId }) => sectionId === id)?.stored.lesson.items[0]?.id;
     expect(firstItem('L04')).toBe('L01-v01');
     expect(firstItem('L02')).toBe('L01-v09');
