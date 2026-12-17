@@ -10,6 +10,7 @@ export const lessonDocSchema = z
   .strictObject({
     ...lessonShape.shape,
     promptVersion: z.unknown().exactOptional(),
+    hash: z.string().exactOptional(),
     explanations: z.strictObject({ items: explanations.exactOptional(), exercises: explanations.exactOptional() }).exactOptional(),
     updatedAt: serverTime,
     deletedAt: serverTime.exactOptional(),

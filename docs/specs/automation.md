@@ -102,9 +102,9 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 ### Lesson write
 
-- A lesson document gets the lesson, `promptVersion` and the server `updatedAt`, so [Delta loading](data.md#delta-loading) sees it.
+- A lesson document gets the lesson, `promptVersion`, [`hash`](data.md#fields-per-document) and the server `updatedAt`, so [Delta loading](data.md#delta-loading) sees it.
 - The transaction reads each lesson it writes. It keeps the `explanations` entries whose entry id is still in the new lesson and drops the rest. `keepEntryIds` keeps the ids of unchanged entries, per [Response check](lesson-pipeline.md#response-check).
-- The run reads the stored lessons for the previous JSON only after it takes the lease.
+- The run reads the stored lessons for the previous JSON only after it takes the lease. It reads the stored lesson of each free id before it compares hashes.
 - A changed section with an imported lesson sends that lesson as the previous JSON. An imported lesson carries no `promptVersion`.
 - The final transaction does not compare the new lesson with the stored content. A report patch commits no lesson while any source of the account holds a lease or a batch record of any source holds its section, per [Patch and sync](error-reports.md#patch-and-sync).
 - The final transaction writes nothing when the source is gone or the lease does not hold its `runId`. A run that outlived its lease leaves the newer run's writes alone.
@@ -114,9 +114,10 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - The run reads the other sources of the account after it takes the lease. Lesson ids stay per account, per [ADR 0023](../adr/0023-several-sources-per-account.md).
 - A source holds a lesson id while its section state for that id exists without `missing` and without `inOtherSource`. A not imported state holds its id.
 - A section whose id another source holds gets `inOtherSource: true` and no request. It is outside the first import and never stored as not imported.
-- A section whose id another source has only as `missing` copies that section state, hash included, before the run compares hashes. The copy replaces the section's own old state of that id.
+- A section whose id another source has only as `missing` copies that section state before the run compares hashes. The copy replaces the section's own old state of that id.
   - Same text: the section is unchanged. It sends nothing, and its lesson and progress stay.
   - Changed text: it is a changed section. It sends the stored lesson as the previous JSON, per [Requests](lesson-pipeline.md#requests). So `keepEntryIds` keeps the ids of unchanged entries.
+- A section that takes a free id takes the `hash` of the stored lesson. This covers a copied `missing` state and the return of its own `missing` state. Two sources can hold `missing` states of one id with different hashes. A lesson without `hash` and a not imported state keep the hash of the state.
 - A source that copies at least one state has stored sections, so it is no first import, per [Run steps](lesson-pipeline.md#run-steps). Its new sections are all sent on the `sync` budget, within the per-learner limits and outside the first import size and the first import pool.
 - A run never writes another source's document. A source removes its own `missing` state of an id in its next run once another source holds that id. So one `missing` state is left to copy at the next move.
 - The final transaction reads the other sources again. A section whose id another source took meanwhile gets `inOtherSource` and no lesson write.
@@ -130,7 +131,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - A probe that ends with a returned error, the cause `pipeline`, leaves `sync.paused` and `sync.pausedAt` as they are.
 - Only a `schedule` run of a source that was already paused frees ids. A `refresh` run, and a run that pauses the source now, free none.
 - After a freeing probe no state of the source holds an id, so later scheduled runs exit as paused again. No extra field marks this.
-- A section that waits in another source copies the `missing` state with its hash, per the copy rule above. A source that comes back takes `inOtherSource` for a taken id and clears `missing` for a free one.
+- A section that waits in another source copies the `missing` state, per the copy rule above. A source that comes back takes `inOtherSource` for a taken id and clears `missing` for a free one.
 - The admin unlink of a source frees its ids at once. The waiting sections then have no stored hash, so they are new sections, per [Run steps](lesson-pipeline.md#run-steps).
 
 ### Doc read
@@ -350,10 +351,10 @@ Unit tests prove the mechanisms of the stage:
 - A thrown error records `failed` with the cause `error`, removes the lease and writes one `syncError` line without the error message.
 - A lesson write keeps the explanations of kept entry ids and drops the others.
 - A section whose id another source holds gets `inOtherSource` and no request.
-- A section whose id another source has as `missing` copies the state. The same text sends nothing. Changed text sends the stored lesson as the previous JSON.
+- A section whose id another source has as `missing` copies the state. The same text sends nothing. Changed text sends the stored lesson as the previous JSON. It takes the hash of the stored lesson.
 - A source removes its own `missing` state once another source holds the id.
 - Two sources with the same heading keep one holder across runs.
-- A failed probe frees ids for `emptyBody`, `noSections` and a `readError` of 401, 403 or 404, and for no other cause. Another source copies a freed state with its hash.
+- A failed probe frees ids for `emptyBody`, `noSections` and a `readError` of 401, 403 or 404, and for no other cause. Another source copies a freed state, per the copy rule.
 - A log line holds no field outside its row of [Logs](#logs).
 - Each alert file parses. Each log filter names an event of the code constant. No file holds a channel id.
 - Each rule of [Restore tool](#restore-tool) holds on in-memory copies.
@@ -373,6 +374,7 @@ Emulator tests with a stubbed Docs client and model client prove the functions:
 - Two failing sources share one mirror document. The last removal deletes it.
 - A first import writes the lessons and `levelSuggestion`, and leaves `level` unchanged. A refused reservation skips the suggestion.
 - A section absent from the Doc keeps its lesson and gets `missing`.
+- A section moved twice with edits gets a lesson for the text of the last Doc.
 - The restore tool merges a second emulator database into `(default)` and refuses an absent `learners/{uid}`.
 
 Component tests prove the views:

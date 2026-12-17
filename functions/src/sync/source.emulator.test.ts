@@ -290,6 +290,88 @@ describe('a paused source that holds a moved id', () => {
   });
 });
 
+describe('a section moved twice with edits', () => {
+  const NOW = Date.parse('2026-12-10T12:00:00Z');
+  const [A, B, C] = ['sync-source-a', 'sync-source-b', 'sync-source-c'];
+  const BANANA = 'banana '.repeat(60).trim();
+  const BLUEBERRY = 'blueberry '.repeat(60).trim();
+  const USAGE = {
+    cache_creation: null,
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: 0,
+    inference_geo: null,
+    input_tokens: 1000,
+    output_tokens: 200,
+    output_tokens_details: { thinking_tokens: 50 },
+    server_tool_use: null,
+    service_tier: 'standard',
+    speed: null,
+  };
+
+  const movedHarness = () => {
+    let calls = 0;
+    const model = {
+      countTokens: vi.fn(async (_params: unknown) => ({ input_tokens: 1234 })),
+      stream: vi.fn((_params: unknown) => {
+        calls += 1;
+        const text = JSON.stringify({ ...lessonSeed, topic: `topic ${calls}` });
+        const message = {
+          id: 'msg_1',
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'text', text }],
+          stop_reason: 'end_turn',
+          stop_details: null,
+          usage: USAGE,
+        };
+        return { finalMessage: async () => message, on: () => undefined, currentMessage: undefined };
+      }),
+    };
+    return { model, calls: () => calls };
+  };
+
+  const runOf = (model: ReturnType<typeof movedHarness>['model'], lines: string[]) =>
+    harness(lines, {
+      messages: () => model as unknown as MessagesApi,
+      guard: ({ limits, admin }) => firestoreGuard({ db, limits, admin, now: () => NOW, creationTime: async () => NOW - 86_400_000 }),
+    });
+
+  const docOf = (body: string): string[] => ['# Lesson 1', 'apple', '# Lesson 2', body];
+  const stateOf = async (sourceId: string): Promise<unknown> => (await dataOf(sourcePath(UID, sourceId)))?.sections;
+  const taskOf = (sourceId: string): SyncTask => ({ uid: UID, sourceId, trigger: 'refresh' });
+
+  beforeEach(async () => {
+    await db.doc(sourcePath(UID, SOURCE)).delete();
+    await db.doc(sourcePath(UID, A)).set({
+      docId: 'sync-source-Doc_a',
+      sections: { L01: sections.L01, L02: { hash: await hashSection(`# Lesson 2\n${BANANA}`), missing: true } },
+    });
+    await db.doc(sourcePath(UID, B)).set({ docId: 'sync-source-Doc_b', sections: {} });
+    await db.doc(sourcePath(UID, C)).set({ docId: 'sync-source-Doc_c', sections: {} });
+  });
+
+  test('the lesson matches the text of the last Doc and the last source sends it with the previous lesson', async () => {
+    const first = movedHarness();
+    await runOf(first.model, docOf(BLUEBERRY)).run(taskOf(B));
+    expect(first.calls()).toBe(1);
+    const blueberry = await hashSection(`# Lesson 2\n${BLUEBERRY}`);
+    expect(await stateOf(B)).toStrictEqual({ L01: { inOtherSource: true }, L02: { hash: blueberry } });
+
+    const away = movedHarness();
+    await runOf(away.model, ['# Lesson 1', 'apple']).run(taskOf(B));
+    expect(away.calls()).toBe(0);
+    expect(await stateOf(B)).toStrictEqual({ L01: { inOtherSource: true }, L02: { hash: blueberry, missing: true } });
+
+    const last = movedHarness();
+    await runOf(last.model, docOf(BANANA)).run(taskOf(C));
+    const banana = await hashSection(`# Lesson 2\n${BANANA}`);
+    expect(last.calls()).toBe(1);
+    expect(JSON.stringify(last.model.stream.mock.calls[0])).toContain('topic 1');
+    expect((await dataOf(lessonPath(UID, 'L02')))?.hash).toBe(banana);
+    expect(await stateOf(C)).toStrictEqual({ L01: { inOtherSource: true }, L02: { hash: banana } });
+  });
+});
+
 describe('the first import pool', () => {
   const NOW = Date.parse('2026-12-10T12:00:00Z');
   const SECOND = 'sync-source-second';

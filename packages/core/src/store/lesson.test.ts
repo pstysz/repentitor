@@ -8,6 +8,7 @@ const synced = { ...structuredClone(lessonSeed), updatedAt: NOW };
 const full = {
   ...synced,
   promptVersion: 'lesson-v3',
+  hash: 'h1',
   explanations: { items: { 'L01-c01': { text: 'why' } }, exercises: { 'L01-e01': { text: 'why' } } },
   deletedAt: NOW,
 };
@@ -37,6 +38,7 @@ describe('lessonDocSchema', () => {
     ['an extra field in an item', { ...full, items: [{ ...lessonSeed.items[0], extra: 1 }, ...lessonSeed.items.slice(1)] }, 'items.0'],
     ['a missing updatedAt', { ...lessonSeed }, 'updatedAt'],
     ['an undefined deletedAt', { ...full, deletedAt: undefined }, 'deletedAt'],
+    ['a non-string hash', { ...full, hash: 1 }, 'hash'],
     ['a bad explanation id', { ...full, explanations: { items: { 'a:b': 1 }, exercises: {} } }, 'explanations.items.a:b'],
     ['a bad exercise explanation id', { ...full, explanations: { items: {}, exercises: { 'e e': 1 } } }, 'explanations.exercises.e e'],
     ['an empty title', { ...full, title: '' }, 'title'],
