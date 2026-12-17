@@ -554,6 +554,27 @@ describe('runSource', () => {
     expect(result.report.sent).toEqual(['L02', 'L04']);
   });
 
+  test('a new section with a stored lesson sends that lesson as the previous JSON', async () => {
+    const stub = stubSend();
+    const state = await storedState();
+    const previous = (sectionId: string) => (sectionId === 'L04' ? storedLesson('stored') : undefined);
+    const doc = docOf([...LINES, '# Lesson 4', 'elderberry']);
+    okResult(await runSource(inputOf({ doc, state, send: stub.send, previous })));
+    const requests = stub.calls[0]?.requests ?? [];
+    expect(requests.map(({ sectionId }) => sectionId)).toEqual(['L04']);
+    expect(requests[0]?.context.previous).toEqual(lesson);
+    expect(JSON.stringify(requests[0]?.call.messages)).toContain('Previous JSON');
+  });
+
+  test('a new section with no stored lesson sends no previous JSON', async () => {
+    const stub = stubSend();
+    const doc = docOf([...LINES, '# Lesson 4', 'elderberry']);
+    okResult(await runSource(inputOf({ doc, state: await storedState(), send: stub.send, previous: () => undefined })));
+    const requests = stub.calls[0]?.requests ?? [];
+    expect(requests[0]?.context.previous).toBeNull();
+    expect(JSON.stringify(requests[0]?.call.messages)).not.toContain('Previous JSON');
+  });
+
   test('a first import reserves on the first import budget', async () => {
     const stub = stubSend();
     const result = okResult(await runSource(inputOf({ doc: docOf(LINES), state: { sections: {} }, send: stub.send })));

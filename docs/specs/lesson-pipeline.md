@@ -54,7 +54,7 @@ One run handles one source of one learner.
    It takes the sections with the highest `order`, up to the [first import size](../parameters.md#project-limits).
    The other sections are stored as not imported, by id. A later run skips a not imported section, even when its text changes.
    A first import sets the mark. A run that is not a first import drops it. A first import whose sends all failed stays a first import, so its retry uses the first import pool.
-5. Build one request per section, as in [Requests](#requests).
+5. Build one request per section, as in [Requests](#requests). A new section with a stored lesson sends that lesson as the previous JSON.
 6. Send the requests on the path of the trigger, as in [Request paths](#request-paths).
 7. Check each response, as in [Response check](#response-check).
 8. A lesson that passes is written with the hash of the text it was built from. A failure is recorded with its class and the stored hash stays, so the next run tries the section again.
@@ -68,7 +68,7 @@ One run handles one source of one learner.
 
 - The request order is the prompt, then the profile, then the date, the section text and the previous JSON. A cache breakpoint sits after the profile.
 - The profile holds only the fields of [Text sent to the model](../adr/0011-privacy-and-data-rights.md#text-sent-to-the-model).
-- A changed section sends its stored lesson as the previous JSON. A new section sends none.
+- A section with a stored lesson sends it as the previous JSON, whether it is changed or new. A section with no stored lesson sends none. A changed section always has a stored lesson.
 - Code sets `id`, `kind`, `number`, `title` and `order` from the split, as the spike did.
 - A lesson's `order` is its number. A homework's `order` is the number of the nearest lesson heading above it plus 0.5, plus 0.1 for each section between them. A homework with no lesson heading above it in its Doc takes its own number plus 0.5.
 - Every request uses adaptive thinking, an explicit `effort`, `output_config.format` with the lesson JSON schema and the [lesson pipeline `max_tokens`](../parameters.md#project-limits).
@@ -144,7 +144,7 @@ The pipeline reads `stop_reason` before it parses any content, with the failure 
 1. The code fields replace the model's values. The report counts the differences.
 2. `lessonSchema` parses the result.
 3. A failure is cleaned and parsed again, as in [JSON schema](pipeline-spike.md#json-schema). The run report counts cleaned responses apart.
-4. On a changed section, `keepEntryIds` gives each unchanged entry its previous id, per [Stable entry ids](core-logic.md#stable-entry-ids).
+4. On a section with a previous JSON, `keepEntryIds` gives each unchanged entry its previous id, per [Stable entry ids](core-logic.md#stable-entry-ids).
 
 ## Prompts
 

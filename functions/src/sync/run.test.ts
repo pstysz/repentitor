@@ -783,6 +783,18 @@ describe('the request', () => {
     expect(JSON.stringify(h.streams[0]?.messages)).toContain(JSON.stringify(`Previous JSON:\n${JSON.stringify(imported)}`).slice(1, -1));
   });
 
+  test('a new section with a stored lesson sends that lesson as the previous JSON', async () => {
+    const imported = { ...LESSON, title: 'Imported' };
+    const h = await harness({
+      read: { document: documentOf([...CHANGED, '# Lesson 4', 'date']) },
+      stored: { L02: LESSON, L03: LESSON, L04: imported },
+    });
+    await h.run(TASK);
+    expect(h.store.storedLessons).toHaveBeenCalledWith(['L02', 'L03', 'L04']);
+    const request = h.streams.find((params) => JSON.stringify(params.messages).includes('# Lesson 4'));
+    expect(JSON.stringify(request?.messages)).toContain(JSON.stringify(`Previous JSON:\n${JSON.stringify(imported)}`).slice(1, -1));
+  });
+
   test('a section copied from a missing state of another source sends its stored lesson as the previous JSON', async () => {
     const { L02: _moved, ...sections } = (await storedState()).sections;
     const imported = { ...LESSON, title: 'Imported' };

@@ -190,7 +190,7 @@ export type RunResult =
   | { ok: false; error: unknown; state: SourceState; lessons: { sectionId: string; stored: StoredLesson }[]; report: RunReport };
 
 export const requestOf = (input: Omit<RunInput, 'send'>, { section, fields, hash, change }: PlannedSection): RunRequest => {
-  const stored = change === 'changed' ? input.previous(section.id) : undefined;
+  const stored = input.previous(section.id);
   if (change === 'changed' && stored === undefined) throw new Error(`no stored lesson for the changed section "${section.id}"`);
   const previous = stored?.lesson;
   const call = lessonCall(input.settings, {

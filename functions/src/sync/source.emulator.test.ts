@@ -18,8 +18,10 @@ import type { MessagesApi } from '@repentitor/pipeline/client';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import type { LogEntry } from 'firebase-functions/logger';
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
+import { type AdminRequest, createAdminHandler } from '../admin/action.ts';
+import { unlinkSourceDefinition } from '../admin/unlink-source.ts';
 import { firestoreGuard } from '../model/guard.ts';
 import { createSyncRun, type SyncRunDeps } from './run.ts';
 import { createSyncSchedule } from './schedule.ts';
@@ -369,6 +371,49 @@ describe('a section moved twice with edits', () => {
     expect(JSON.stringify(last.model.stream.mock.calls[0])).toContain('topic 1');
     expect((await dataOf(lessonPath(UID, 'L02')))?.hash).toBe(banana);
     expect(await stateOf(C)).toStrictEqual({ L01: { inOtherSource: true }, L02: { hash: banana } });
+  });
+
+  describe('after the admin unlink of the source that holds the id', () => {
+    const KEPT = 'L01-v09';
+    const HOLDER = 'c'.repeat(64);
+    const renamed = {
+      ...lessonSeed,
+      id: 'L02',
+      number: 2,
+      items: lessonSeed.items.map((item, index) => (index === 0 ? { ...item, id: KEPT } : item)),
+      exercises: lessonSeed.exercises.map((exercise) =>
+        'itemId' in exercise && exercise.itemId === 'L01-v01' ? { ...exercise, itemId: KEPT } : exercise,
+      ),
+    };
+
+    beforeEach(async () => {
+      await db.doc(sourcePath(UID, A)).delete();
+      await db.doc(sourcePath(UID, HOLDER)).set({ docId: 'sync-source-Doc_a', sections: { L01: sections.L01, L02: sections.L02 } });
+      await db.doc(sourcePath(UID, B)).set({ docId: 'sync-source-Doc_b', sections: { L01: sections.L01, L02: { inOtherSource: true } } });
+      await db.doc(`docLinks/${HOLDER}`).set({ uid: UID, sourceId: HOLDER });
+      await db.doc(lessonPath(UID, 'L02')).set(renamed);
+    });
+
+    afterEach(async () => {
+      await db.recursiveDelete(db.collection('docLinks'));
+      await db.recursiveDelete(db.collection('auditLog'));
+    });
+
+    test('the waiting section is sent with the stored lesson and keeps its entry ids', async () => {
+      const admin = { auth: { uid: 'sync-source-admin', token: { admin: true } }, data: { uid: UID, sourceId: HOLDER } } as AdminRequest;
+      await createAdminHandler(unlinkSourceDefinition, { db })(admin);
+      expect((await dataOf(sourcePath(UID, B)))?.sections).toStrictEqual({ L01: sections.L01, L02: { inOtherSource: true } });
+
+      const waiting = movedHarness();
+      await runOf(waiting.model, docOf(BLUEBERRY)).run(taskOf(B));
+      expect(waiting.calls()).toBe(1);
+      expect(JSON.stringify(waiting.model.stream.mock.calls[0])).toContain(KEPT);
+      const written = await dataOf(lessonPath(UID, 'L02'));
+      const items = (written?.items ?? []) as { id: string }[];
+      expect(items[0]?.id).toBe(KEPT);
+      expect(written?.topic).toBe('topic 1');
+      expect(await stateOf(B)).toStrictEqual({ L01: sections.L01, L02: { hash: await hashSection(`# Lesson 2\n${BLUEBERRY}`) } });
+    });
   });
 });
 

@@ -104,8 +104,8 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 - A lesson document gets the lesson, `promptVersion`, [`hash`](data.md#fields-per-document) and the server `updatedAt`, so [Delta loading](data.md#delta-loading) sees it.
 - The transaction reads each lesson it writes. It keeps the `explanations` entries whose entry id is still in the new lesson and drops the rest. `keepEntryIds` keeps the ids of unchanged entries, per [Response check](lesson-pipeline.md#response-check).
-- The run reads the stored lessons for the previous JSON only after it takes the lease. It reads the stored lesson of each free id before it compares hashes.
-- A changed section with an imported lesson sends that lesson as the previous JSON. An imported lesson carries no `promptVersion`.
+- The run reads the stored lessons for the previous JSON only after it takes the lease. It reads the stored lesson of each free id before it compares hashes. It then reads the stored lesson of each section it sends, new or changed.
+- A section with a stored lesson sends that lesson as the previous JSON, so `keepEntryIds` keeps its entry ids. This covers a section with no stored hash. An imported lesson carries no `promptVersion`.
 - The final transaction does not compare the new lesson with the stored content. A report patch commits no lesson while any source of the account holds a lease or a batch record of any source holds its section, per [Patch and sync](error-reports.md#patch-and-sync).
 - The final transaction writes nothing when the source is gone or the lease does not hold its `runId`. A run that outlived its lease leaves the newer run's writes alone.
 - The pipeline's `save` port stores the section states and the batch record mid-run. It is a transaction with the check of the final transaction. On a failed check it writes nothing and throws.
@@ -132,7 +132,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 - Only a `schedule` run of a source that was already paused frees ids. A `refresh` run, and a run that pauses the source now, free none.
 - After a freeing probe no state of the source holds an id, so later scheduled runs exit as paused again. No extra field marks this.
 - A section that waits in another source copies the `missing` state, per the copy rule above. A source that comes back takes `inOtherSource` for a taken id and clears `missing` for a free one.
-- The admin unlink of a source frees its ids at once. The waiting sections then have no stored hash, so they are new sections, per [Run steps](lesson-pipeline.md#run-steps).
+- The admin unlink of a source frees its ids at once. The waiting sections then have no stored hash, so they are new sections, per [Run steps](lesson-pipeline.md#run-steps). They still send the stored lesson as the previous JSON, so the entry ids and the progress stay.
 
 ### Doc read
 
@@ -352,6 +352,7 @@ Unit tests prove the mechanisms of the stage:
 - A lesson write keeps the explanations of kept entry ids and drops the others.
 - A section whose id another source holds gets `inOtherSource` and no request.
 - A section whose id another source has as `missing` copies the state. The same text sends nothing. Changed text sends the stored lesson as the previous JSON. It takes the hash of the stored lesson.
+- A new section with a stored lesson sends that lesson as the previous JSON. After the admin unlink of the source that holds an id, the waiting section keeps the entry ids of the stored lesson.
 - A source removes its own `missing` state once another source holds the id.
 - Two sources with the same heading keep one holder across runs.
 - A failed probe frees ids for `emptyBody`, `noSections` and a `readError` of 401, 403 or 404, and for no other cause. Another source copies a freed state, per the copy rule.
