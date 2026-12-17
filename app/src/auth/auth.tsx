@@ -1,7 +1,9 @@
 import { createContext, type JSX, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { reloadTab } from '../offline/sign-out.ts';
+import { loadingLine } from '../theme/button.css.ts';
 import { vars } from '../theme/theme.css.ts';
+import { hidden } from '../training/session.css.ts';
 import { SignIn } from '../views/SignIn.tsx';
 
 export type AuthUser = { uid: string; name: string | null };
@@ -56,7 +58,8 @@ export function Loading({ fullScreen = false }: { fullScreen?: boolean }): JSX.E
   const t = useT();
   return (
     <p role="status" style={{ margin: 0, padding: fullScreen ? fullScreenPadding : space }}>
-      {t('loading.text')}
+      <span className={loadingLine} aria-hidden="true" />
+      <span className={hidden}>{t('loading.text')}</span>
     </p>
   );
 }
