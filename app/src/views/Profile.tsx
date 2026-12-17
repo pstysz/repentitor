@@ -442,6 +442,7 @@ export function Profile(): JSX.Element {
         </div>
       </section>
       <SignOut />
+      <p className={styles.version}>{t('profile.version', { version: __APP_VERSION__ })}</p>
     </ViewFrame>
   );
 }
