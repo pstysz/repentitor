@@ -438,6 +438,20 @@ describe('planTick', () => {
       expect(starting(lines, 'ask')).toEqual([]);
     });
 
+    it('names the phase time in the evidence when a busy worker is stale on both signals', () => {
+      const { lines, log } = tick({ slots: [slot(3, { heartbeat: ago(90), phaseAt: ago(32) })], sessions: [own, session(3, 'busy')] });
+      expect(starting(lines, 'ask')).toEqual(['ask 3 busy, heartbeat 1h old']);
+      expect(log.filter((entry) => entry.action === 'ask')).toEqual([
+        {
+          time: new Date(now).toISOString(),
+          action: 'ask',
+          issue: 3,
+          reason: 'busy, heartbeat 1h old',
+          evidence: `heartbeat ${ago(90)}, phaseAt ${ago(32)}`,
+        },
+      ]);
+    });
+
     it('asks nothing while the heartbeat is fresh', () => {
       const { lines } = tick({ slots: [slot(3, { heartbeat: ago(20) })], sessions: [own, waiting] });
       expect(starting(lines, 'ask')).toEqual([]);

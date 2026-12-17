@@ -245,8 +245,9 @@ function stallRule(slot, asked, out) {
  */
 function heartbeatRule(slot, status, asked, out) {
   if (asked || slot.heartbeat === undefined || stalledSince(slot, status, out.stallMs, out.now) === undefined) return;
-  const quiet = out.now - lastBeat(slot);
-  ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}`);
+  const quiet = out.now - Date.parse(slot.heartbeat);
+  const phase = slot.phaseAt === undefined ? '' : `, phaseAt ${slot.phaseAt}`;
+  ask(out, slot.issue, status, `${status}, heartbeat ${age(quiet)} old`, `heartbeat ${slot.heartbeat}${phase}`);
 }
 
 /**
