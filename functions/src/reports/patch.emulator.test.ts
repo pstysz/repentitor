@@ -151,21 +151,31 @@ const learnerUsage = (current: Partial<LearnerUsage['current']> = {}): LearnerUs
   },
 });
 
+const learnerOf = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  displayName: 'Ann',
+  nativeLanguage: 'pl',
+  level: 'B1',
+  interests: [],
+  openReports: 1,
+  reportSeq: 1,
+  ...overrides,
+});
+
 const seed = async ({
   learner = true,
+  learnerData = learnerOf(),
   report = reportOf(),
   lesson = storedLesson(),
   page,
 }: {
   learner?: boolean;
+  learnerData?: Record<string, unknown>;
   report?: Record<string, unknown>;
   lesson?: Record<string, unknown> | null;
   page?: Record<string, unknown>;
 } = {}): Promise<void> => {
   const batch = db.batch();
-  if (learner) {
-    batch.set(learnerRef(), { displayName: 'Ann', nativeLanguage: 'pl', level: 'B1', interests: [], openReports: 1, reportSeq: 1 });
-  }
+  if (learner) batch.set(learnerRef(), learnerData);
   batch.set(reportRef(), Object.fromEntries(Object.entries(report).filter(([, value]) => value !== undefined)));
   if (lesson !== null) batch.set(lessonRef(), lesson);
   if (page !== undefined) batch.set(pageRef(), { schemaVersion: SCHEMA_VERSION, updatedAt: SEEDED, words: page });
@@ -450,6 +460,14 @@ describe('Report patch with a stubbed model client', () => {
     expect(h.stream).toHaveBeenCalledTimes(1);
     await expectOpenWithoutClaim();
     expect((await report()).handling?.failures).toBeUndefined();
+  });
+
+  test('a learner profile with an invalid level makes no model call and leaves the report open with no claim', async () => {
+    await seed({ learnerData: learnerOf({ level: 'x'.repeat(5000) }) });
+    const h = harness();
+    await create(h);
+    expect(h.stream).not.toHaveBeenCalled();
+    await expectOpenWithoutClaim();
   });
 
   test('a schema-invalid response is a paid failure that gives needs-code with failed', async () => {
