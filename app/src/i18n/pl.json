@@ -532,6 +532,8 @@
   "profile.level.help": "A1 to poziom początkujący. C2 jest bliski ojczystemu.",
   "profile.interests": "Zainteresowania",
   "profile.interests.help": "Oddziel je przecinkami.",
+  "profile.interests.tooMany": "{cap, plural, one {Wpisz najwyżej # zainteresowanie.} few {Wpisz najwyżej # zainteresowania.} many {Wpisz najwyżej # zainteresowań.} other {Wpisz najwyżej # zainteresowania.}}",
+  "profile.interests.tooLong": "Każde zainteresowanie może mieć najwyżej {max} znaków.",
   "profile.uiLanguage": "Język interfejsu",
   "profile.error.load": "Nie udało się wczytać profilu.",
   "profile.reload": "Odśwież",

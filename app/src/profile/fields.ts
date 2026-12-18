@@ -1,5 +1,5 @@
 import type { Account } from '@repentitor/core/store/account';
-import type { Learner } from '@repentitor/core/store/learner';
+import { INTEREST_CAP, INTEREST_MAX, type Learner } from '@repentitor/core/store/learner';
 import type { Level, ProfileFields, Reminders } from './port.ts';
 
 export const MIN_AGE = 16;
@@ -18,6 +18,11 @@ export function parseInterests(text: string): string[] {
     .map((item) => item.trim())
     .filter((item) => item !== '');
   return [...new Set(items)];
+}
+
+export function interestsProblem(interests: readonly string[]): 'count' | 'length' | null {
+  if (interests.length > INTEREST_CAP) return 'count';
+  return interests.some((item) => item.length > INTEREST_MAX) ? 'length' : null;
 }
 
 export function cleanName(text: string): string | null {

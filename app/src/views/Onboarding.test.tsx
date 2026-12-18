@@ -114,6 +114,23 @@ test('submit sends the onboarding batch', async () => {
   expect(learner).toEqual({ displayName: 'Ada', nativeLanguage: 'en', level: 'B1', interests: ['travel', 'music'], openReports: 0, reportSeq: 0 });
 });
 
+test('more interests than the cap show the field error and disable Start', async () => {
+  fillForm();
+  fireEvent.change(screen.getByLabelText('Interests'), { target: { value: Array.from({ length: 21 }, (_, index) => `item ${index}`).join(', ') } });
+  expect(screen.getByText('Enter at most 20 interests.')).toBeDefined();
+  expect(screen.getByLabelText('Interests').getAttribute('aria-invalid')).toBe('true');
+  expect(start().disabled).toBe(true);
+  await act(async () => fireEvent.submit(start().closest('form') as HTMLFormElement));
+  expect(port.onboard).not.toHaveBeenCalled();
+});
+
+test('an interest over the length cap shows the field error and disables Start', () => {
+  fillForm();
+  fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'x'.repeat(51) } });
+  expect(screen.getByText('Each interest can have at most 50 characters.')).toBeDefined();
+  expect(start().disabled).toBe(true);
+});
+
 test('a UI language other than the browser one is stored', async () => {
   fillForm();
   choose('UI language', 'pl');
