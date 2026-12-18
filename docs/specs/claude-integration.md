@@ -217,7 +217,7 @@ The client sends the code to the callable `storeGrant`, per [Doc grant](#doc-gra
 - An existing `docLinks` entry for another account rejects the link.
 - The link adds a source and keeps the other sources of the account, per [ADR 0023](../adr/0023-several-sources-per-account.md).
 - A link past the [sources per account](../parameters.md#project-limits) limit is refused with `SOURCE_LIMIT`. The transaction of step 4 makes the check, so an approval of [Doc link fallback](#doc-link-fallback) makes it too.
-- A re-link of the same Doc by the same account succeeds and keeps `createdAt`.
+- The same transaction writes `linkedAt` on the source with the time of a new `docLinks` entry. A re-link of the same Doc by the same account succeeds and keeps `createdAt` and `linkedAt`.
 - A refused `permissions.list` refuses the link with `NOT_EDITOR`.
 - An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port). It removes the source's entry from the mirror of [Run failures](automation.md#run-failures), and the document when no entry is left. It deletes `grants/{uid}` only when the account has no other linked source.
 - In `maintenance` the link is written and no sync starts. The first sync check after the state returns to `normal` imports the source.
