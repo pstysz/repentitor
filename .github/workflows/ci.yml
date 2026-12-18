@@ -38,6 +38,9 @@ jobs:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
       - run: npm run check
+      - name: Check the functions lock
+        if: ${{ !cancelled() }}
+        run: npm run functions:lock:check
       - run: npm run test:emulator
         if: ${{ !cancelled() }}
       - name: Scan the full history
