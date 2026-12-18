@@ -53,7 +53,7 @@ The Firebase terms can be accepted only in the console.
 - The deploy creates the Cloud Scheduler job of `reminders` with `roles/cloudscheduler.admin`, per [Reminder function](app-complete.md#reminder-function).
 - `firebaseDeployExtras` holds `run.services.getIamPolicy`, `run.services.setIamPolicy`, `firebaseauth.configs.get`, `firebaseauth.configs.update`, `cloudtasks.queues.get`, `cloudtasks.queues.create`, `cloudtasks.queues.update`, `cloudtasks.queues.purge` and `pubsub.topics.create`.
   The deploy needs them to set the invoker policy of the callables, to register the blocking trigger and to manage the Cloud Tasks queue of a task queue function.
-  firebase-tools sends a create request for the topic of each Pub/Sub triggered function and ignores only the answer "already exists". Without `pubsub.topics.create` that request fails even when the topic exists.
+  firebase-tools sends the create request for the topic when it creates a Pub/Sub triggered function. It does so in `createV2Function` of `fabricator.js` only. An update never sends it. firebase-tools ignores only the answer "already exists". Without `pubsub.topics.create` that request fails even when the topic exists.
   Google checks the permission on the project, so a binding on the topic does not satisfy it. The grant lets `ci-deploy` create topics. It gives no right to read or publish.
   The owner chose this custom role over Cloud Run Admin and Firebase Authentication Admin on 2026-12-08.
 - firebase-tools reads the model key secret and the `GOOGLE_OAUTH_CLIENT` secret before a functions deploy. `roles/secretmanager.viewer` allows that read, per [Model calls](claude-integration.md#model-calls) and [Doc grant](claude-integration.md#doc-grant).
