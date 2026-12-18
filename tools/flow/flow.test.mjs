@@ -1982,11 +1982,12 @@ describe('cli', () => {
           expect(flow(['owner'])).toBe('owner queue empty');
         });
 
-        it('lists owner --watch in the usage and refuses --watch with another command', () => {
+        it('lists owner without a flag and refuses --watch with every command', () => {
           const { flow } = statusRepo();
-          expect(usageText()).toContain('| owner [--watch] |');
-          expect(() => flow(['tick', '--watch'])).toThrow(usageText());
-          expect(() => flow(['status', '--watch'])).toThrow(usageText());
+          expect(usageText()).toContain('| owner |');
+          expect(() => flow(['owner', '--watch'])).toThrow(usageText('owner'));
+          expect(() => flow(['tick', '--watch'])).toThrow(usageText('tick'));
+          expect(() => flow(['status', '--watch'])).toThrow(usageText('status'));
         });
       });
 
@@ -2466,7 +2467,7 @@ describe('cli', () => {
       ];
 
       it('lists the link and apply forms of upkeep in the usage', () => {
-        expect(usageText()).toContain('| upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] |');
+        expect(usageText()).toContain('| upkeep | upkeep link <issue> <blocker> <reason> [--dry-run] | upkeep apply <file> [--dry-run] |');
       });
 
       it('flow upkeep link writes the link, then the comment, then one log entry and prints the link', () => {
@@ -2534,7 +2535,7 @@ describe('cli', () => {
         [['upkeep', 'bogus']],
       ])('flow %j throws the usage', (args) => {
         const { writes, flow } = upkeepRepo(pair);
-        expect(() => flow(args)).toThrow(usageText());
+        expect(() => flow(args)).toThrow(usageText('upkeep'));
         expect(writes).toEqual([]);
       });
 
@@ -3091,7 +3092,7 @@ describe('cli', () => {
       it('lists watch moved in the usage and throws the usage for another watch argument', () => {
         const { flow } = statusRepo();
         expect(usageText()).toContain('| watch | watch moved |');
-        expect(() => flow(['watch', 'bogus'])).toThrow(usageText());
+        expect(() => flow(['watch', 'bogus'])).toThrow(usageText('watch'));
       });
     });
 
@@ -4391,7 +4392,33 @@ describe('cli', () => {
     it('lists fresh in the usage and refuses an issue that is not a number', () => {
       const { flow } = statusRepo();
       expect(usageText()).toContain('| next <issue> | fresh <issue> |');
-      expect(() => flow(['fresh', 'x'])).toThrow(usageText());
+      expect(() => flow(['fresh', 'x'])).toThrow(usageText('fresh'));
+    });
+
+    describe('flags a form does not read', () => {
+      it('refuses a flag of another form and writes nothing', () => {
+        const { commonDir, flow } = statusRepo();
+        expect(() => flow(['pause', 'x', '--dry-run'])).toThrow(usageText('pause'));
+        expect(existsSync(pausePath(commonDir, stateDir))).toBe(false);
+        expect(() => flow(['tick', '--json'])).toThrow(usageText('tick'));
+        expect(() => flow(['hold', 'add', '5', '--first'])).toThrow(usageText('hold'));
+        expect(() => flow(['upkeep', '--dry-run'])).toThrow(usageText('upkeep'));
+      });
+
+      it('prints the usage of the command for a flag the parser does not know', () => {
+        const { flow } = statusRepo();
+        expect(() => flow(['stop', '--wait', '--timeout', '5'])).toThrow(usageText('stop'));
+        expect(() => flow(['status', '--bogus'])).toThrow(usageText('status'));
+        expect(() => flow(['--bogus'])).toThrow(usageText());
+      });
+
+      it('accepts the flags of the form and the global flags', () => {
+        const { flow } = statusRepo();
+        expect(JSON.parse(flow(['status', '--json']))).toHaveProperty('slots');
+        expect(() => flow(['paused', '-'])).not.toThrow(usageText('paused'));
+        expect(() => flow(['upkeep', 'link', '1', '2', 'r', '--dry-run'])).not.toThrow(usageText('upkeep'));
+        expect(() => flow(['config', 'show', '--json'])).not.toThrow(usageText('config'));
+      });
     });
 
     describe('inbox', () => {
@@ -4845,7 +4872,7 @@ describe('init command', () => {
   it('lists init in the usage', () => {
     const configPath = join(mkdtempSync(join(tmpdir(), 'flow-init-cli-')), 'flow.config.json');
     writeFileSync(configPath, JSON.stringify(fixture));
-    expect(() => cli(['nope', '--config', configPath], {}, () => '/x/.git')).toThrow('init [--dry-run] [<key>=<value>...]');
+    expect(() => cli(['nope', '--config', configPath], {}, () => '/x/.git')).toThrow('init [<key>=<value>...] [--dry-run]');
   });
 
   it('prints the file and the missing lines in a repository without a config', () => {

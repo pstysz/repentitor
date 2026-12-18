@@ -805,7 +805,7 @@ describe('cliOptions', () => {
       user: false,
       local: false,
       project: false,
-      watch: false,
+      given: [],
       positionals: ['status'],
     });
   });
@@ -822,7 +822,7 @@ describe('cliOptions', () => {
       user: false,
       local: false,
       project: false,
-      watch: false,
+      given: ['root', 'config'],
       positionals: ['status'],
     });
   });
@@ -839,13 +839,14 @@ describe('cliOptions', () => {
     expect(cliOptions(['paused', '-', '--wait'])).toMatchObject({ wait: true, positionals: ['paused', '-'] });
   });
 
-  it('cliOptions accepts --watch', () => {
-    expect(cliOptions(['owner', '--watch'])).toMatchObject({ watch: true, positionals: ['owner'] });
+  it('lists the flags that argv holds, once per use', () => {
+    expect(cliOptions(['stop', '--wait', '--root=/r', '--ledger', 'a', '--ledger', 'b']).given).toEqual(['wait', 'root', 'ledger', 'ledger']);
+    expect(cliOptions(['cost', '--', '--json']).given).toEqual([]);
   });
 
-  it('cliOptions accepts --timeout', () => {
-    expect(cliOptions(['stop', '--wait', '--timeout', '5'])).toMatchObject({ wait: true, timeout: '5', positionals: ['stop'] });
-    expect(cliOptions(['stop']).timeout).toBeUndefined();
+  it('refuses --watch and --timeout', () => {
+    expect(() => cliOptions(['owner', '--watch'])).toThrow();
+    expect(() => cliOptions(['stop', '--wait', '--timeout', '5'])).toThrow();
   });
 
   it('collects every ledger option', () => {

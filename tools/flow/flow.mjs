@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
+import { formsOf, GLOBAL_FLAGS, helpText, usageText } from './commands.mjs';
 import { cliOptions, inspectConfig, layerPaths, loadLayers, readLayers, workerArgs } from './config.mjs';
 import { configCommand } from './config-command.mjs';
 import { doctor } from './doctor.mjs';
@@ -19,6 +20,9 @@ import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 export const flowPath = fileURLToPath(import.meta.url);
+export { usageText };
+
+const STOP_WAIT_MINUTES = 60;
 
 export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open', 'merged'];
 
@@ -1079,7 +1083,6 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   ledgers: string[],
  *   pollMs: number,
  *   timeout: number,
- *   watch: boolean,
  * }} Context
  */
 
@@ -2772,8 +2775,7 @@ function watchCommand(command, context, args, usage) {
 function issueless(command, context) {
   if (command === 'tick') return tick(context);
   if (command === 'status') return status(context);
-  if (command === 'owner')
-    return context.watch ? ownerWatchCommand(context, { print: console.log, warn: console.error, sleep }) : ownerCommand(context);
+  if (command === 'owner') return ownerCommand(context);
   if (command === 'inbox') return inbox(context);
   if (command === 'resume') return resumeFlow(context);
   if (command === 'unlock') {
@@ -2962,40 +2964,72 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
 }
 
 /**
+ * @param {string | undefined} command
  * @returns {string}
  */
-export function usageText() {
-  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | unclaim <issue> | phase <issue> [phase] | next <issue> | fresh <issue> | question <issue> | status | owner [--watch] | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | resume-claim <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+function usageFor(command) {
+  return `${usageText(command)}\n${helpText(flowPath, command)}`;
 }
 
 /**
  * @param {string[]} argv
- * @param {string} usage
+ * @returns {string | undefined}
+ */
+function commandOf(argv) {
+  for (let index = 0; index < argv.length; index += 1) {
+    const word = /** @type {string} */ (argv[index]);
+    if (word === '--root' || word === '--config') index += 1;
+    else if (!word.startsWith('--')) return word;
+  }
+  return undefined;
+}
+
+/**
+ * @param {string[]} argv
  * @returns {ReturnType<typeof cliOptions>}
  */
-function readOptions(argv, usage) {
+function readOptions(argv) {
   try {
-    const options = cliOptions(argv);
-    if (options.watch && options.positionals[0] !== 'owner') throw new Error(usage);
-    return options;
+    return cliOptions(argv);
   } catch (error) {
-    if (hasCode(error, 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE')) throw new Error(usage);
+    if (hasCode(error, 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') || hasCode(error, 'ERR_PARSE_ARGS_UNKNOWN_OPTION'))
+      throw new Error(usageFor(commandOf(argv)));
     throw error;
   }
 }
 
 /**
  * @param {string | undefined} command
- * @param {boolean} wait
- * @param {string | undefined} timeout
- * @param {string} usage
- * @returns {number}
+ * @param {string | undefined} second
+ * @returns {import('./commands.mjs').Form[]}
  */
-function timeoutMinutes(command, wait, timeout, usage) {
-  if (timeout === undefined) return 60;
-  const minutes = Number(timeout);
-  if (!(command === 'stop' && wait) || timeout.trim() === '' || !Number.isFinite(minutes) || minutes < 0) throw new Error(usage);
-  return minutes;
+function selectedForms(command, second) {
+  const forms = formsOf(command);
+  const named = forms.filter((form) => form.sub !== undefined && form.sub === second);
+  if (named.length > 0) return named;
+  const plain = forms.filter((form) => form.sub === undefined);
+  return plain.length > 0 ? plain : forms;
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {string | undefined} text
+ * @param {number} estimate
+ * @param {string} usage
+ */
+function refuseBadEstimate(command, text, estimate, usage) {
+  if (command === 'cost' && (text?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
+}
+
+/**
+ * @param {string[]} words
+ * @param {string[]} given
+ * @param {string} usage
+ */
+function refuseGivenFlags([command, second], given, usage) {
+  if (formsOf(command).length === 0) return;
+  const allowed = new Set([...GLOBAL_FLAGS, ...selectedForms(command, second).flatMap((form) => form.flags)]);
+  if (!given.every((name) => allowed.has(name))) throw new Error(usage);
 }
 
 /**
@@ -3019,27 +3053,13 @@ function cliExec(reader, root, injected, write) {
  * @returns {string}
  */
 export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined) {
-  const usage = usageText();
-  const {
-    root,
-    configPath,
-    dryRun,
-    wait,
-    first,
-    json,
-    ledgers,
-    user,
-    local,
-    project,
-    fix,
-    timeout,
-    watch: watching,
-    positionals,
-  } = readOptions(argv, usage);
+  const { root, configPath, dryRun, wait, first, json, ledgers, user, local, project, fix, given, positionals } = readOptions(argv);
   const [command, issueArg, arg] = positionals;
+  if (command === undefined) return helpText(flowPath);
+  const usage = usageFor(command);
+  refuseGivenFlags(positionals, given, usage);
   const estimate = Number(issueArg);
-  if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
-  const minutes = timeoutMinutes(command, wait, timeout, usage);
+  refuseBadEstimate(command, issueArg, estimate, usage);
   const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
   const writer = cliExec(reader, root, read !== undefined, write);
   const commonDir = gitCommonDir(reader);
@@ -3069,8 +3089,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined) 
     estimate,
     ledgers,
     pollMs,
-    timeout: minutes,
-    watch: watching,
+    timeout: STOP_WAIT_MINUTES,
   };
   const output =
     watchCommand(command, context, positionals.slice(1), usage) ??
