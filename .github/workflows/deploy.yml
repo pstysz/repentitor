@@ -5,10 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      tag:
-        description: Release tag to deploy, such as v0.13.0
-        required: true
-        type: string
+      force:
+        description: Pass --force to firebase deploy
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.release-please.outputs.tag_name }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -101,14 +101,14 @@ jobs:
       - name: Deploy
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-        run: npx --no-install firebase deploy --only firestore,functions,hosting:app --non-interactive --force --project "$GCP_PROJECT_ID"
+          FORCE_FLAG: ${{ inputs.force && '--force' || '' }}
+        run: npx --no-install firebase deploy --only firestore,functions,hosting:app --non-interactive ${FORCE_FLAG:+"$FORCE_FLAG"} --project "$GCP_PROJECT_ID"
       - name: Check the live version
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           VERSION: ${{ needs.release-please.outputs.version }}
-          TAG: ${{ inputs.tag }}
         run: |
-          VERSION=${VERSION:-${TAG#v}}
+          VERSION=${VERSION:-$(jq -r .version package.json)}
           for attempt in {1..10}; do
             live=$(curl --fail --silent --show-error "https://$GCP_PROJECT_ID.web.app/version.json" | jq -r .version) || live=""
             if [ "$live" = "$VERSION" ]; then
