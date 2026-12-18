@@ -42,7 +42,7 @@ Each section below that has repository files ships in one PR, in this order.
 
 The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups, as in the [App MVP Design](app-mvp.md#design).
 
-- Mockups cover the Sync row in the Data section of Profile and the sync view at `/sync`.
+- Mockups cover the Linked Docs row in the Data section of Profile and the sync view at `/sync`.
 - The sync view mockups show each state of [Sync view](#sync-view): a run in progress, a finished run, each failure cause, a paused source and the section chips. They also show several sources.
 - Each mockup shows 375 px and desktop width, in the light and the dark theme.
 - The owner approves them before any view code of the stage.

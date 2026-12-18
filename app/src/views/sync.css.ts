@@ -4,6 +4,9 @@ import { focusOffset, focusRing, googleGap, hairline, ruleMeasure } from '../the
 import { vars } from '../theme/theme.css.ts';
 import { status } from './form.css.ts';
 
+const iconSize = '20px';
+const notRunStroke = 2.2;
+
 export const lead = style({
   margin: 0,
   marginTop: vars.space['space-7'],
@@ -72,15 +75,15 @@ export const title = style({
 export const titleLink = style({
   display: 'inline-flex',
   alignItems: 'center',
-  minHeight: '28px',
+  minHeight: vars.layout.tap,
   color: 'inherit',
   textDecoration: 'underline',
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
 });
 
-export const titleIcon = style({ display: 'inline-flex', verticalAlign: 'middle', marginInlineStart: '6px' });
+export const titleIcon = style({ display: 'inline-flex', verticalAlign: 'middle', marginInlineStart: vars.space['space-1'] });
 
-globalStyle(`${titleIcon} svg`, { width: '20px', height: '20px' });
+globalStyle(`${titleIcon} svg`, { width: iconSize, height: iconSize });
 
 const labelType = {
   margin: 0,
@@ -101,12 +104,11 @@ const resultIconBase = style({
   height: `calc(${vars.type.label.fontSize} * ${vars.type.label.lineHeight})`,
 });
 
-globalStyle(`${resultIconBase} svg`, { width: '20px', height: '20px' });
-globalStyle(`${resultIconBase} > span`, { width: '16px', height: '16px' });
+globalStyle(`${resultIconBase} svg`, { width: iconSize, height: iconSize });
 
 const notRunIcon = style({});
 
-globalStyle(`${notRunIcon} svg`, { strokeWidth: 2.2 });
+globalStyle(`${notRunIcon} svg`, { strokeWidth: notRunStroke });
 
 export const resultIcon = styleVariants({
   ok: [resultIconBase, { color: vars.color.ok }],
@@ -116,9 +118,16 @@ export const resultIcon = styleVariants({
   bad: [resultIconBase, { color: vars.color.bad }],
 });
 
-export const meta = style({ ...labelType, display: 'flex', flexWrap: 'wrap', columnGap: vars.space['space-3'], color: vars.color['ink-3'] });
+export const meta = style({
+  ...labelType,
+  fontWeight: vars.type.body.fontWeight,
+  display: 'flex',
+  flexWrap: 'wrap',
+  columnGap: vars.space['space-3'],
+  color: vars.color['ink-3'],
+});
 
-export const counts = style({ ...labelType, color: vars.color['ink-3'] });
+export const counts = style({ ...labelType, fontWeight: vars.type.body.fontWeight, color: vars.color['ink-3'] });
 
 const afterGap = (space: keyof typeof vars.space): string => `calc(${vars.space[space]} - ${vars.space['space-1']})`;
 
