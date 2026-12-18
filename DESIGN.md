@@ -652,16 +652,15 @@ An expanded task row ends with its actions, in this order:
 
 ### Profile Data section
 
-A section headed "Data" follows the Level suggestion section. The rows before Link Doc are whole-row links with a title, a sub line in `ink-2` and a chevron. The standalone legal links follow the rows. Sign out follows them. The app version comes last, as one Body line in `ink-3` 20 px under Sign out, such as "Version 0.6.0". The rows come in this order:
+A section headed "Data" follows the Level suggestion section. The rows are whole-row links with a title, a sub line in `ink-2` and a chevron. Delete account is the exception. The standalone legal links follow the rows. Sign out follows them. The app version comes last, as one Body line in `ink-3` 20 px under Sign out, such as "Version 0.6.0". The rows come in this order:
 
-- **Sync**: the first row, shown only when a source exists. The sub line reads "Last sync Dec 9, 18:30" for the latest run of any source. When a source failed or is paused, a mark follows the time: a 16 px alert icon and "Needs attention" in bold `bad`. The mark wraps to its own line on a phone. While a first import waits in the queue, a second line reads "Queued. Lessons arrive within days." with "Queued." in bold. The row opens the [Sync view](#sync-view). The title of each source with a linked Doc follows the row as a link that opens the Doc in a new tab. The title links are siblings of the row link, because a link cannot hold a link.
+- **Linked Docs**: the first row, shown when a source exists or the Picker config exists. The sub line holds the Doc count, such as "2 Docs", or "No Doc linked yet" without a Doc. "Last sync Dec 9, 18:30" for the latest run of any source follows after a middle dot. When a source failed or is paused, a mark follows: a 16 px alert icon and "Needs attention" in bold `bad`. The mark wraps to its own line on a phone. While a first import waits in the queue, a second line reads "Queued. Lessons arrive within days." with "Queued." in bold. The row opens the [Sync view](#sync-view). It lists no Doc title.
 - **Removed tasks**: the count, such as "3 tasks".
 - **Reports**: the open count and the new answer count, such as "2 open · 1 new answer".
 - **Settings**: the reminder days and time, such as "Reminders Mon, Wed, Fri at 18:30".
 - **Export**: "All data or Anki file".
 - **Diagnostics**: shown only to the admin, with the sub line "Safe area and screen sizes".
 - **Admin**: shown only to the admin, with the sub line "Statistics, controls and accounts". It opens the [Admin panel](#admin-panel).
-- **Link Doc**: the row before Delete account, shown only with the Picker config. It lists the title of each linked Doc above the button. It holds a Secondary "Link Doc" at content width. The button reads "Link another Doc" once a linked Doc exists. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
 - **Delete account**: the last row. The title is "Delete account" and the sub line reads "Remove your account and all its data." It has no chevron, because it opens the [Account deletion dialog](#account-deletion-dialog) and not a view.
 
 The Performance Monitoring switch is in the Settings view, not in Profile.
@@ -792,19 +791,21 @@ A subview. The band holds Back to Profile and the title "Export". Two sections f
 
 ### Sync view
 
-A subview at `/sync`. The band holds Back to Profile and the title "Sync". The view has no Primary. A lead in `ink-2` sits under the band: "RepENtitor reads your linked Docs and writes a lesson for each new or changed section." The list of sources follows under a 1 px `rule`.
+A subview at `/sync`. The band holds Back to Profile and the title "Linked Docs". The view has no Primary. A lead in `ink-2` sits under the band: "RepENtitor reads your linked Docs and writes a lesson for each new or changed section." The list of sources follows under a 1 px `rule`. The link button ends the view.
 
 - **Offline**: a line in Label type `ink-2` with a struck-out cloud icon, "Refresh needs a connection.", above the list. Every Refresh is disabled.
 - **Maintenance and hard stop**: the [Service banner](#service-banner) shows under the band. A line in Label type `ink-2` with a pause icon, "Refresh is off while sync is off.", sits above the list. Every Refresh is disabled.
 - **Source**: one block per source, 24 px above and below, divided by 1 px `rule` lines. A block is a list entry, not a card.
+- **No Doc**: with no linked Doc the line "No Doc linked yet." in Label type `ink-2` sits 24 px under the lead.
+- **Link button**: a Secondary at content width, 24 px under the last block and 16 px under the empty line. It reads "Link Google Doc" without a linked Doc and "Link another Google Doc" once one exists. A source that the link day seed wrote has no Doc and does not count. The button shows only with the Picker config. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
 
 ### Source block
 
 A block stacks its parts 4 px apart, in this order.
 
-- **Title**: the Doc title in Title type. It wraps anywhere. A source with a Doc shows the title as an underlined link with a new-tab icon that opens the Doc in a new tab. A source without a Doc shows the title as text.
-- **Result line**: an icon and a text in Label type. The check is `ok`. A clock is `ink-2` for "Waiting for Claude to finish a batch", "Limit reached. Sections wait for the next check." and "Queued for import". A spinner is `ink-2` for "Sync in progress". An alert is `bad` for "Last run failed". A pause is `warn` for "Paused. Not on the schedule." "Lessons updated" and "Up to date" take the check.
-- **Meta lines**: "Last run Dec 9, 18:30", then "failed 2 times in a row" after a failed run. A second line reads "18 of 19 sections have a lesson", with bold figures, in `ink-3`.
+- **Title**: the Doc title in Title type. It wraps anywhere. A source with a Doc shows the title as an underlined link with a 20 px new-tab icon that opens the Doc in a new tab. A source without a Doc shows the title as text.
+- **Result line**: a 20 px icon and a text in Label type. The check is `ok`. A clock is `ink-2` for "Waiting for Claude to finish a batch", "Limit reached. Sections wait for the next check." and "Queued for import". A spinner is `ink-2` for "Sync in progress". An alert is `bad` for "Last run failed". A pause is `warn` for "Paused. Not on the schedule." "Lessons updated" and "Up to date" take the check. A clock `ink-2` also marks "Not run yet", for a Doc with no run.
+- **Meta lines**: Label size at 500 in `ink-3`, with times and figures in bold. "Linked Dec 2, 10:05" first, only when the source has `linkedAt`. Then "Last run Dec 9, 18:30", with "failed 2 times in a row" after a failed run, or "Queued Dec 9, 18:30" for a queued first import. A last line reads "18 of 19 sections have a lesson".
 - **Notice**: a failure or a pause adds a Notice 12 px under the meta lines. Its tone and text follow the table below. A paused source shows the paused notice only, not the notice of its last cause.
 - **Refresh**: an outlined Secondary at content width with a refresh icon, 12 px under the notice or the meta lines. It is disabled while the source runs, offline, in maintenance, in hard stop and for a queued first import. It stays enabled for a paused source. The state is named in the result line or the view line.
 - **Sections**: the label "Sections" in Label type `ink-2`, 20 px above the chips.
@@ -820,7 +821,7 @@ A block stacks its parts 4 px apart, in this order.
 | `pipeline` | `warn` | Claude did not finish the last run |
 | paused | `warn` | Paused after repeated failures |
 
-The text under the title names the recovery. The paused text reads "Last cause: <cause>. Refresh runs it now. A run that works returns it to the schedule." `readError` adds the Text button "Link the Doc again" with a link icon. A pause adds it only when the last cause is `readError`.
+The text under the title names the recovery. The paused text reads "Last cause: <cause>. Refresh runs it now. A run that works returns it to the schedule." `readError` adds the Text button "Link the Doc again" with a link icon. A pause adds it only when the last cause is `readError`. The text button scrolls the link button of the view to the centre and moves focus to it. It shows only where the link button shows.
 
 ### Section chips
 

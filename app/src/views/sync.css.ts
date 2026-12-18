@@ -1,7 +1,11 @@
-import { style, styleVariants } from '@vanilla-extract/css';
+import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 import { chip } from '../lessons/chip.css.ts';
-import { focusOffset, focusRing, hairline, ruleMeasure } from '../theme/constants.ts';
+import { focusOffset, focusRing, googleGap, hairline, ruleMeasure } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
+import { status } from './form.css.ts';
+
+const iconSize = '20px';
+const notRunStroke = 2.2;
 
 export const lead = style({
   margin: 0,
@@ -15,6 +19,30 @@ export const lead = style({
 });
 
 export const lines = style({ selectors: { '&:not(:empty)': { marginTop: vars.space['space-4'] } } });
+
+export const empty = style({
+  margin: 0,
+  marginTop: vars.space['space-6'],
+  color: vars.color['ink-2'],
+  fontFamily: vars.type.label.fontFamily,
+  fontSize: vars.type.label.fontSize,
+  fontWeight: vars.type.label.fontWeight,
+  lineHeight: vars.type.label.lineHeight,
+});
+
+const linkBase = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' });
+
+export const link = styleVariants({
+  docs: [linkBase, { paddingTop: vars.space['space-6'] }],
+  empty: [linkBase, { paddingTop: vars.space['space-4'] }],
+});
+
+export const linkButton = style({
+  columnGap: googleGap,
+  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
+});
+
+export const linkMessage = style([status, { maxWidth: ruleMeasure, overflowWrap: 'anywhere' }]);
 
 export const list = style({
   margin: 0,
@@ -55,6 +83,8 @@ export const titleLink = style({
 
 export const titleIcon = style({ display: 'inline-flex', verticalAlign: 'middle', marginInlineStart: vars.space['space-1'] });
 
+globalStyle(`${titleIcon} svg`, { width: iconSize, height: iconSize });
+
 const labelType = {
   margin: 0,
   fontFamily: vars.type.label.fontFamily,
@@ -74,16 +104,30 @@ const resultIconBase = style({
   height: `calc(${vars.type.label.fontSize} * ${vars.type.label.lineHeight})`,
 });
 
+globalStyle(`${resultIconBase} svg`, { width: iconSize, height: iconSize });
+
+const notRunIcon = style({});
+
+globalStyle(`${notRunIcon} svg`, { strokeWidth: notRunStroke });
+
 export const resultIcon = styleVariants({
   ok: [resultIconBase, { color: vars.color.ok }],
   quiet: [resultIconBase, { color: vars.color['ink-2'] }],
+  idle: [resultIconBase, notRunIcon, { color: vars.color['ink-2'] }],
   warn: [resultIconBase, { color: vars.color.warn }],
   bad: [resultIconBase, { color: vars.color.bad }],
 });
 
-export const meta = style({ ...labelType, display: 'flex', flexWrap: 'wrap', columnGap: vars.space['space-3'], color: vars.color['ink-2'] });
+export const meta = style({
+  ...labelType,
+  fontWeight: vars.type.body.fontWeight,
+  display: 'flex',
+  flexWrap: 'wrap',
+  columnGap: vars.space['space-3'],
+  color: vars.color['ink-3'],
+});
 
-export const counts = style({ ...labelType, color: vars.color['ink-3'] });
+export const counts = style({ ...labelType, fontWeight: vars.type.body.fontWeight, color: vars.color['ink-3'] });
 
 const afterGap = (space: keyof typeof vars.space): string => `calc(${vars.space[space]} - ${vars.space['space-1']})`;
 

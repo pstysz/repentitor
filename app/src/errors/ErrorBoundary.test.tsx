@@ -106,7 +106,7 @@ test('a route change clears the view notice', async () => {
   act(() => {
     location.hash = '#/sync';
   });
-  expect(await screen.findByRole('heading', { level: 1, name: 'Sync' })).toBeDefined();
+  expect(await screen.findByRole('heading', { level: 1, name: 'Linked Docs' })).toBeDefined();
   expect(screen.queryByText('This view could not be shown.')).toBeNull();
 });
 

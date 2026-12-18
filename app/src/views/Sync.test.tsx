@@ -1,14 +1,23 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Timestamp } from 'firebase/firestore';
+import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import type { ModelPort } from '../model/ModelCalls.tsx';
+import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import type { ProfilePort } from '../profile/port.ts';
 import { type Source, SYNC_TIMEOUT_MS, sourceOf } from '../sync/source.ts';
 import { signedIn } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+
+vi.mock('../profile/picker.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../profile/picker.ts')>()),
+  pickerConfig: vi.fn(),
+  pickDoc: vi.fn(),
+  preloadPicker: vi.fn(),
+}));
 
 const NOW = Date.parse('2026-12-09T20:00:00Z');
 const at = (hour: number, minute: number): Timestamp => Timestamp.fromMillis(Date.UTC(2026, 11, 9, hour, minute));
@@ -38,6 +47,23 @@ function open(sources: Source[], model: ModelPort | null = idleModel().port): vo
   mount(fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en' } }, sources), model ?? undefined);
 }
 
+const linkConfig: PickerConfig = { apiKey: 'key', clientId: 'client', appId: '123' };
+
+function openLink(sources: Source[] = [], model: ModelPort = idleModel().port, config: PickerConfig | null = linkConfig): void {
+  vi.mocked(pickerConfig).mockReturnValue(config);
+  open(sources, model);
+}
+
+const linkButton = (name = 'Link Google Doc'): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name });
+
+const linkStatus = (): HTMLElement => within(linkButton().parentElement as HTMLElement).getByRole('status');
+
+const deferred = <T,>(): { promise: Promise<T>; resolve: (value: T) => void } => {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+};
+
 const NEW_TAB = '(opens in a new tab)';
 
 const block = (title: string): HTMLElement =>
@@ -47,9 +73,18 @@ const countsLine = (item: HTMLElement): string | undefined =>
   within(item).getAllByText((_text, element) => element?.tagName === 'P' && / sections? (has|have) a lesson$/.test(element.textContent ?? ''))[0]
     ?.textContent;
 
+const textLine = (item: HTMLElement, text: string): HTMLElement =>
+  within(item).getByText(
+    (_content, element) =>
+      element !== null && element.textContent === text && !Array.from(element.children).some((child) => child.textContent === text),
+  );
+
 const refreshButton = (title: string): HTMLButtonElement => within(block(title)).getByRole<HTMLButtonElement>('button', { name: 'Refresh' });
 
 beforeEach(() => {
+  vi.mocked(pickerConfig).mockReset().mockReturnValue(null);
+  vi.mocked(pickDoc).mockReset().mockResolvedValue(null);
+  vi.mocked(preloadPicker).mockReset().mockResolvedValue();
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
@@ -57,6 +92,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -64,7 +100,7 @@ afterEach(() => {
 describe('the view', () => {
   test('the band holds Back to Profile and the title, the lead follows', () => {
     open([source('a', finished())]);
-    expect(screen.getByRole('heading', { level: 1, name: 'Sync' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Linked Docs' })).toBeDefined();
     expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('#/profile');
     expect(screen.getByText('RepENtitor reads your linked Docs and writes a lesson for each new or changed section.')).toBeDefined();
   });
@@ -82,7 +118,7 @@ describe('the view', () => {
     vi.mocked(profile.watchSources).mockImplementation(() => () => undefined);
     mount(profile, idleModel().port);
     expect(screen.getByText('Loading…')).toBeDefined();
-    expect(screen.getByRole('heading', { level: 1, name: 'Sync' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Linked Docs' })).toBeDefined();
   });
 });
 
@@ -110,9 +146,40 @@ describe('the title', () => {
   });
 });
 
+describe('the link date', () => {
+  test('a source with linkedAt shows Linked with the time in bold in the test zone', () => {
+    open([sourceOf('a', { docId: 'doc-a', linkedAt: at(17, 30), sync: { title: 'Unit a' } })]);
+    const line = textLine(block('Unit a'), 'Linked Dec 9, 18:30');
+    expect(within(line).getByText('Dec 9, 18:30').tagName).toBe('STRONG');
+  });
+
+  test('the block lists the title, the result, the link date, the last run and the sections in order', () => {
+    open([
+      sourceOf('a', { docId: 'doc-a', linkedAt: at(17, 30), sync: { title: 'Unit a', ...finished({ sections: { inDoc: 19, withLesson: 18 } }) } }),
+    ]);
+    const item = block('Unit a');
+    const lines = [
+      within(item).getByRole('link', { name: `Unit a ${NEW_TAB}` }),
+      within(item).getByText('Lessons updated'),
+      textLine(item, 'Linked Dec 9, 18:30'),
+      textLine(item, 'Last run Dec 9, 18:30'),
+      textLine(item, '18 of 19 sections have a lesson'),
+      refreshButton('Unit a'),
+    ];
+    for (const [earlier, later] of lines.slice(0, -1).map((line, index) => [line, lines[index + 1]] as const)) {
+      expect(earlier.compareDocumentPosition(later as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  test('a source without linkedAt shows no Linked line', () => {
+    open([source('a', finished())]);
+    expect(within(block('Unit a')).queryByText(/^Linked /)).toBeNull();
+  });
+});
+
 describe('the result and the meta lines', () => {
   test('the result line sits in a status region that is mounted before any result', () => {
-    open([source('a'), source('b', finished())]);
+    open([source('a', { lastRunAt: at(17, 30) }), source('b', finished())]);
     expect(block('Unit a').querySelector('[role="status"]')?.textContent).toBe('');
     expect(within(block('Unit b')).getByText('Lessons updated').closest('[role="status"]')).not.toBeNull();
   });
@@ -131,7 +198,7 @@ describe('the result and the meta lines', () => {
   test('a finished run shows the last run time and the sections with a lesson', () => {
     open([source('a', finished({ sections: { inDoc: 19, withLesson: 18 } }))]);
     const item = block('Unit a');
-    expect(within(item).getByText('Last run Dec 9, 18:30')).toBeDefined();
+    expect(within(textLine(item, 'Last run Dec 9, 18:30')).getByText('Dec 9, 18:30').tagName).toBe('STRONG');
     expect(countsLine(item)).toBe('18 of 19 sections have a lesson');
     expect(within(item).getByText('18').tagName).toBe('STRONG');
     expect(within(item).getByText('19').tagName).toBe('STRONG');
@@ -145,19 +212,27 @@ describe('the result and the meta lines', () => {
 
   test('a failed run shows the number of failed runs in a row', () => {
     open([source('a', finished({ result: 'failed', cause: 'error', failedRuns: 2 }))]);
-    expect(within(block('Unit a')).getByText('failed 2 times in a row')).toBeDefined();
+    const line = textLine(block('Unit a'), 'failed 2 times in a row');
+    expect(within(line).getByText('2').tagName).toBe('STRONG');
   });
 
   test('one failed run reads in the singular', () => {
     open([source('a', finished({ result: 'failed', cause: 'error', failedRuns: 1 }))]);
-    expect(within(block('Unit a')).getByText('failed 1 time in a row')).toBeDefined();
+    expect(textLine(block('Unit a'), 'failed 1 time in a row')).toBeDefined();
   });
 
-  test('a source that never ran shows no result, no last run and no sections line, and Refresh is enabled', () => {
+  test('a source that never ran shows Not run yet, no last run and no sections line, and Refresh is enabled', () => {
     open([source('a')]);
     const item = block('Unit a');
-    expect(item.textContent).toBe(`Unit a ${NEW_TAB}Refresh`);
+    expect(item.textContent).toBe(`Unit a ${NEW_TAB}Not run yetRefresh`);
+    expect(within(item).getByText('Not run yet').closest('[role="status"]')).not.toBeNull();
+    expect(item.querySelector('[role="status"] svg')).not.toBeNull();
     expect(refreshButton('Unit a').disabled).toBe(false);
+  });
+
+  test('a source with a young request that never ran shows Sync in progress, not Not run yet', () => {
+    open([source('a', { requestedAt: Timestamp.fromMillis(Date.now() - 1_000) })]);
+    expect(within(block('Unit a')).queryByText('Not run yet')).toBeNull();
   });
 });
 
@@ -169,7 +244,7 @@ describe('the queued state', () => {
     open([queued()]);
     const item = block('Unit a');
     expect(within(item).getByText('Queued for import')).toBeDefined();
-    expect(within(item).getByText('Queued Dec 9, 19:30')).toBeDefined();
+    expect(within(textLine(item, 'Queued Dec 9, 19:30')).getByText('Dec 9, 19:30').tagName).toBe('STRONG');
     expect(within(item).getByText('Your first import is queued')).toBeDefined();
     expect(
       within(item).getByText(
@@ -217,30 +292,59 @@ describe('the notices', () => {
     expect(within(block('Unit a')).getByText(title)).toBeDefined();
   });
 
-  test('readError asks to link the Doc again with a link to Profile', () => {
-    open([source('a', finished({ result: 'failed', cause: 'readError', failedRuns: 1 }))]);
-    expect(within(block('Unit a')).getByRole('link', { name: 'Link the Doc again' }).getAttribute('href')).toBe('#/profile');
-  });
-
-  test('another cause shows no link to link the Doc again', () => {
-    open([source('a', finished({ result: 'failed', cause: 'emptyBody', failedRuns: 1 }))]);
+  test('readError asks to link the Doc again with a button and no link to Profile', () => {
+    openLink([source('a', finished({ result: 'failed', cause: 'readError', failedRuns: 1 }))]);
+    expect(within(block('Unit a')).getByRole('button', { name: 'Link the Doc again' })).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Link the Doc again' })).toBeNull();
   });
 
+  test('Link the Doc again focuses the link button and scrolls it into view', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    openLink([source('a', finished({ result: 'failed', cause: 'readError', failedRuns: 1 }))]);
+    fireEvent.click(within(block('Unit a')).getByRole('button', { name: 'Link the Doc again' }));
+    expect(document.activeElement).toBe(linkButton('Link another Google Doc'));
+    expect(scrollIntoView.mock.contexts).toContain(linkButton('Link another Google Doc'));
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  test('Link the Doc again offline scrolls to the disabled link button and its offline line', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    openLink([source('a', finished({ result: 'failed', cause: 'readError', failedRuns: 1 }))]);
+    fireEvent.click(within(block('Unit a')).getByRole('button', { name: 'Link the Doc again' }));
+    expect(scrollIntoView.mock.contexts).toContain(linkButton('Link another Google Doc'));
+    expect(linkButton('Link another Google Doc').disabled).toBe(true);
+    expect(screen.getByText('Linking a Doc needs a connection.')).toBeDefined();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  test('Link the Doc again is absent without the link button', () => {
+    open([source('a', finished({ result: 'failed', cause: 'readError', failedRuns: 1 }))]);
+    expect(screen.queryByRole('button', { name: 'Link the Doc again' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Link the Doc again' })).toBeNull();
+  });
+
+  test('another cause shows no link to link the Doc again', () => {
+    openLink([source('a', finished({ result: 'failed', cause: 'emptyBody', failedRuns: 1 }))]);
+    expect(screen.queryByRole('button', { name: 'Link the Doc again' })).toBeNull();
+  });
+
   test('a paused source shows only the paused notice with its cause', () => {
-    open([source('a', finished({ result: 'failed', cause: 'emptyBody', failedRuns: 3, paused: true }))]);
+    openLink([source('a', finished({ result: 'failed', cause: 'emptyBody', failedRuns: 3, paused: true }))]);
     const item = block('Unit a');
     expect(within(item).getByText('Paused after repeated failures')).toBeDefined();
     expect(within(item).getByText('Last cause: This Doc is empty. Refresh runs it now. A run that works returns it to the schedule.')).toBeDefined();
     expect(within(item).getByText('Paused. Not on the schedule.')).toBeDefined();
     expect(within(item).queryByText('This Doc is empty', { selector: 'p' })).toBeNull();
-    expect(within(item).queryByRole('link', { name: 'Link the Doc again' })).toBeNull();
+    expect(within(item).queryByRole('button', { name: 'Link the Doc again' })).toBeNull();
     expect(refreshButton('Unit a').disabled).toBe(false);
   });
 
-  test('a paused source with the cause readError shows the link', () => {
-    open([source('a', finished({ result: 'failed', cause: 'readError', failedRuns: 3, paused: true }))]);
-    expect(within(block('Unit a')).getByRole('link', { name: 'Link the Doc again' }).getAttribute('href')).toBe('#/profile');
+  test('a paused source with the cause readError shows the button', () => {
+    openLink([source('a', finished({ result: 'failed', cause: 'readError', failedRuns: 3, paused: true }))]);
+    expect(within(block('Unit a')).getByRole('button', { name: 'Link the Doc again' })).toBeDefined();
   });
 
   test('a paused source without a cause does not crash', () => {
@@ -392,5 +496,243 @@ describe('Refresh', () => {
   test('without a model port no source shows Refresh', () => {
     open([source('a', finished())], null);
     expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  });
+});
+
+describe('the link button', () => {
+  const linked = (id: string, title?: string): Source => sourceOf(id, { docId: `doc-${id}`, ...(title === undefined ? {} : { sync: { title } }) });
+
+  test('it sits after the list and reads Link another Google Doc with a linked Doc', () => {
+    openLink([linked('a', 'Lesson notes'), linked('b', 'Homework')]);
+    const button = linkButton('Link another Google Doc');
+    const list = screen.getAllByRole('list')[0] as HTMLElement;
+    expect(list.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(list.contains(button)).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Link Google Doc' })).toBeNull();
+    expect(button.disabled).toBe(false);
+  });
+
+  test('without a linked Doc it reads Link Google Doc and the view says No Doc linked yet', () => {
+    openLink([]);
+    expect(linkButton().textContent).toBe('Link Google Doc');
+    expect(screen.getByText('No Doc linked yet.')).toBeDefined();
+  });
+
+  test('a source without a docId counts as no linked Doc', () => {
+    openLink([sourceOf('seed', { sync: { title: 'Seed notes' } })]);
+    expect(linkButton().textContent).toBe('Link Google Doc');
+    expect(screen.getByText('No Doc linked yet.')).toBeDefined();
+  });
+
+  test('a linked Doc hides No Doc linked yet', () => {
+    openLink([linked('a', 'Lesson notes')]);
+    expect(screen.queryByText('No Doc linked yet.')).toBeNull();
+  });
+
+  test('a new list from the listener shows the new title and the other button text', async () => {
+    vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+    const profile = fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en' } });
+    let push: (sources: Source[]) => void = () => undefined;
+    vi.mocked(profile.watchSources).mockImplementation((_uid, listener) => {
+      push = listener;
+      listener([]);
+      return () => undefined;
+    });
+    mount(profile, idleModel().port);
+    expect(screen.queryByText('Fresh notes')).toBeNull();
+    await act(async () => push([linked('a', 'Fresh notes')]));
+    expect(block('Fresh notes')).toBeDefined();
+    expect(linkButton('Link another Google Doc')).toBeDefined();
+  });
+
+  test('no button shows before the first list', () => {
+    vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+    const profile = fakeProfile({ status: 'present', data: { ...presentData, uiLanguage: 'en' } });
+    vi.mocked(profile.watchSources).mockImplementation(() => () => undefined);
+    mount(profile, idleModel().port);
+    expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
+    expect(preloadPicker).not.toHaveBeenCalled();
+  });
+
+  test('it is hidden without the Picker config', () => {
+    openLink([], idleModel().port, null);
+    expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
+    expect(preloadPicker).not.toHaveBeenCalled();
+  });
+
+  test('it is hidden without a callable port', () => {
+    vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+    open([], null);
+    expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
+  });
+
+  test('the view preloads the Picker scripts once when the button shows', () => {
+    openLink();
+    expect(preloadPicker).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  test('a failed preload leaves the button enabled', async () => {
+    vi.mocked(preloadPicker).mockRejectedValue(new Error('offline'));
+    openLink();
+    await act(async () => undefined);
+    expect(linkButton().disabled).toBe(false);
+    expect(linkStatus().textContent).toBe('');
+  });
+
+  test('a pick calls linkDoc with the Doc id and the token and says the Doc is linked', async () => {
+    vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+    const model = fakeModel(() => Promise.resolve({ data: { sourceId: 'key-1' } }));
+    openLink([], model.port);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(pickDoc).toHaveBeenCalledExactlyOnceWith(linkConfig, expect.any(Function));
+    expect(model.port.callable).toHaveBeenCalledWith('linkDoc', 30_000);
+    expect(model.request).toHaveBeenCalledExactlyOnceWith({ docId: 'doc-1', token: 'token-1' });
+    expect(linkStatus().textContent).toBe('Doc linked.');
+  });
+
+  const failedRead = { result: 'failed', cause: 'readError' };
+
+  test.each([
+    ['a new link', { sourceId: 'key-1', relinked: false }, [linked('a')], 'Doc linked.'],
+    ['a re-link with healthy sources', { sourceId: 'key-1', relinked: true }, [linked('a')], 'This Doc is already linked. It was not added again.'],
+    [
+      'a re-link while another source has a read error',
+      { sourceId: 'key-1', relinked: true },
+      [linked('a'), sourceOf('b', { docId: 'doc-b', sync: failedRead })],
+      'This Doc is already linked. It was not added again.',
+    ],
+    [
+      'a re-link of a source with a read error',
+      { sourceId: 'key-1', relinked: true },
+      [linked('a'), sourceOf('key-1', { docId: 'doc-1', sync: failedRead })],
+      'This Doc is already linked. It was not added again. RepENtitor has access to your linked Docs again.',
+    ],
+    [
+      'a new link while a source has a read error',
+      { sourceId: 'key-1', relinked: false },
+      [sourceOf('b', { docId: 'doc-b', sync: failedRead })],
+      'Doc linked.',
+    ],
+    ['an answer with a relinked that is not a boolean', { sourceId: 'key-1', relinked: 'yes' }, [linked('a')], 'Doc linked.'],
+  ] as const)('the linkDoc answer of %s picks the message', async (_name, answer, sources, text) => {
+    vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+    openLink([...sources], fakeModel(() => Promise.resolve({ data: answer })).port);
+    const button = linkButton('Link another Google Doc');
+    await act(async () => fireEvent.click(button));
+    expect(within(button.parentElement as HTMLElement).getByRole('status').textContent).toBe(text);
+  });
+
+  function fakeLinkModel(storeGrant: (data: unknown) => Promise<{ data: unknown }>) {
+    const linkDoc = vi.fn((_data: unknown) => Promise.resolve({ data: { sourceId: 'key-1' } }));
+    const store = vi.fn(storeGrant);
+    const port: ModelPort = { callable: vi.fn((name: string) => (name === 'storeGrant' ? store : linkDoc)) };
+    return { port, linkDoc, store };
+  }
+
+  function exchangeThenPick(): void {
+    vi.mocked(pickDoc).mockImplementation(async (_config, exchange) => ({ docId: 'doc-1', token: await exchange('code-1') }));
+  }
+
+  test('the exchange of the pick calls storeGrant with the code and linkDoc gets the token it returned', async () => {
+    exchangeThenPick();
+    const model = fakeLinkModel(() => Promise.resolve({ data: { token: 'token-9' } }));
+    openLink([], model.port);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(model.port.callable).toHaveBeenCalledWith('storeGrant', 30_000);
+    expect(model.store).toHaveBeenCalledExactlyOnceWith({ code: 'code-1' });
+    expect(model.linkDoc).toHaveBeenCalledExactlyOnceWith({ docId: 'doc-1', token: 'token-9' });
+    expect(linkStatus().textContent).toBe('Doc linked.');
+  });
+
+  test('a NO_GRANT refusal of storeGrant shows the no-grant message and calls no linkDoc', async () => {
+    exchangeThenPick();
+    const model = fakeLinkModel(() => Promise.reject(new FunctionsError('failed-precondition', 'NO_GRANT [400]')));
+    openLink([], model.port);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(model.linkDoc).not.toHaveBeenCalled();
+    expect(linkStatus().textContent).toBe('Google did not give the app access. Try again and allow access.');
+    expect(linkButton().disabled).toBe(false);
+  });
+
+  test('a storeGrant answer without a token shows the failed message and calls no linkDoc', async () => {
+    exchangeThenPick();
+    const model = fakeLinkModel(() => Promise.resolve({ data: {} }));
+    openLink([], model.port);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(model.linkDoc).not.toHaveBeenCalled();
+    expect(linkStatus().textContent).toBe('The Doc was not linked. Try again.');
+  });
+
+  test('the button is busy while the link runs', async () => {
+    vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+    const pending = deferred<{ data: unknown }>();
+    openLink([], fakeModel(() => pending.promise).port);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(linkButton().disabled).toBe(true);
+    expect(linkButton().getAttribute('aria-busy')).toBe('true');
+    expect(linkStatus().textContent).toBe('Linking the Doc…');
+    await act(async () => pending.resolve({ data: { sourceId: 'key-1' } }));
+    expect(linkButton().disabled).toBe(false);
+    expect(linkButton().getAttribute('aria-busy')).toBeNull();
+    expect(linkStatus().textContent).toBe('Doc linked.');
+  });
+
+  test.each([
+    ['permission-denied', 'NOT_EDITOR', 403, 'Only an editor can link this Doc. Ask your tutor to add you as an editor.'],
+    ['already-exists', 'LINKED_ELSEWHERE', 409, 'This Doc is linked to another account.'],
+    ['failed-precondition', 'SOURCE_LIMIT', 400, 'Your account has reached the limit of linked Docs.'],
+    ['invalid-argument', 'NOT_A_DOC', 400, 'This file is not a Google Doc. Pick a Google Doc.'],
+    ['permission-denied', 'NO_ACCESS', 403, 'The app could not open this Doc. Pick it again.'],
+    ['unavailable', 'SERVICE_UNAVAILABLE', 503, 'Linking a Doc is not available right now. Try again later.'],
+    ['unavailable', 'unavailable', 503, 'Linking a Doc is not available right now. Try again later.'],
+    ['internal', 'DRIVE_FAILED', 500, 'The Doc was not linked. Try again.'],
+    ['failed-precondition', 'NO_EMAIL', 400, 'The Doc was not linked. Try again.'],
+    ['internal', 'constructor', 500, 'The Doc was not linked. Try again.'],
+    ['deadline-exceeded', 'deadline-exceeded', null, 'The Doc was not linked. Try again.'],
+  ] as const)('a %s %s refusal shows its message', async (code, message, status, text) => {
+    vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+    const sdkMessage = status === null ? message : `${message} [${status}]`;
+    openLink([], fakeModel(() => Promise.reject(new FunctionsError(code, sdkMessage))).port);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(linkStatus().textContent).toBe(text);
+    expect(linkButton().disabled).toBe(false);
+  });
+
+  test('a cancelled pick calls nothing and shows nothing', async () => {
+    const model = fakeModel(() => Promise.resolve({ data: {} }));
+    openLink([], model.port);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(pickDoc).toHaveBeenCalledOnce();
+    expect(model.request).not.toHaveBeenCalled();
+    expect(linkStatus().textContent).toBe('');
+  });
+
+  test('a cancel after a refusal clears the message', async () => {
+    vi.mocked(pickDoc).mockResolvedValueOnce({ docId: 'doc-1', token: 'token-1' });
+    openLink([], fakeModel(() => Promise.reject(new FunctionsError('invalid-argument', 'NOT_A_DOC [400]'))).port);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(linkStatus().textContent).toBe('This file is not a Google Doc. Pick a Google Doc.');
+    await act(async () => fireEvent.click(linkButton()));
+    expect(linkStatus().textContent).toBe('');
+  });
+
+  test('a Picker load failure shows the failed message and calls nothing', async () => {
+    vi.mocked(pickDoc).mockRejectedValue(new Error('Failed to load'));
+    const model = fakeModel(() => Promise.resolve({ data: {} }));
+    openLink([], model.port);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(model.request).not.toHaveBeenCalled();
+    expect(linkStatus().textContent).toBe('The Doc was not linked. Try again.');
+  });
+
+  test('offline disables the button and says why', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    openLink();
+    const line = screen.getByText('Linking a Doc needs a connection.');
+    expect(linkButton().disabled).toBe(true);
+    expect(linkButton().getAttribute('aria-describedby')).toBe(line.id);
+    expect(linkStatus().contains(line)).toBe(true);
+    await act(async () => fireEvent.click(linkButton()));
+    expect(pickDoc).not.toHaveBeenCalled();
   });
 });

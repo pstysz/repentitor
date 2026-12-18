@@ -1,4 +1,4 @@
-import { type FormEvent, type JSX, useEffect, useId, useRef, useState } from 'react';
+import { type FormEvent, type JSX, useId, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useAdmin } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
@@ -10,22 +10,21 @@ import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import { LegalLinks } from '../legal/LegalLinks.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { type ModelAvailability, useCallable, useModel } from '../model/ModelCalls.tsx';
-import { ChevronIcon, NewTabIcon, OfflineIcon } from '../nav/icons.tsx';
+import { ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
 import { useAccountDeletion } from '../profile/AccountDeletion.tsx';
 import * as deletion from '../profile/account-deletion.css.ts';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
-import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
+import { pickerConfig } from '../profile/picker.ts';
 import type { Level } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { newAnswers, useSeen } from '../reports/seen.ts';
 import { AlertIcon } from '../sync/icons.tsx';
 import { useSources } from '../sync/SourcesContext.tsx';
-import { docUrl, formatRunTime, type Source } from '../sync/source.ts';
+import { formatRunTime, type Source } from '../sync/source.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
-import { hidden as visuallyHidden } from '../training/session.css.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
 import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
@@ -35,119 +34,31 @@ export const LEVEL_INPUT_LESSONS = 5;
 
 const LINK_DOC_TIMEOUT_MS = 30_000;
 
-const DOC_LINK_REFUSALS = new Map<string, MessageKey>([
-  ['NOT_EDITOR', 'profile.docLink.notEditor'],
-  ['LINKED_ELSEWHERE', 'profile.docLink.linkedElsewhere'],
-  ['SOURCE_LIMIT', 'profile.docLink.sourceLimit'],
-  ['NOT_A_DOC', 'profile.docLink.notADoc'],
-  ['NO_ACCESS', 'profile.docLink.noAccess'],
-  ['NO_GRANT', 'profile.docLink.noGrant'],
-]);
-
-function docLinkFailure(error: unknown): MessageKey {
-  const { code, message } = error as { code?: unknown; message?: unknown };
-  const refusal = typeof message === 'string' ? DOC_LINK_REFUSALS.get(message.replace(/ \[\d+\]$/, '')) : undefined;
-  if (refusal !== undefined) return refusal;
-  return code === 'functions/unavailable' ? 'profile.docLink.unavailable' : 'profile.docLink.failed';
-}
-
-type Call = (data: unknown) => Promise<unknown>;
-
-function DocLinkRow({ config, call, storeGrant, online }: { config: PickerConfig; call: Call; storeGrant: Call; online: boolean }): JSX.Element {
-  const t = useT();
-  const offlineId = useId();
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<MessageKey | null>(null);
-  const linked = useSources()?.filter((source) => source.docId !== undefined) ?? null;
-
-  useEffect(() => {
-    preloadPicker().catch(() => undefined);
-  }, []);
-
-  async function exchange(code: string): Promise<string> {
-    const { token } = (await storeGrant({ code })) as { token?: unknown };
-    if (typeof token !== 'string' || token === '') throw new Error('storeGrant returned no token');
-    return token;
-  }
-
-  async function link(): Promise<void> {
-    setBusy(true);
-    setOutcome(null);
-    try {
-      const picked = await pickDoc(config, exchange);
-      if (picked === null) return;
-      const lost = linked?.some((source) => source.docId === picked.docId && source.cause === 'readError') === true;
-      const answer = (await call(picked)) as { relinked?: unknown } | null | undefined;
-      if (answer?.relinked !== true) setOutcome('profile.docLink.linked');
-      else setOutcome(lost ? 'profile.docLink.accessRestored' : 'profile.docLink.alreadyLinked');
-    } catch (error) {
-      setOutcome(docLinkFailure(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <li className={styles.docLink}>
-      {linked?.map((doc) => (
-        <p key={doc.id} className={styles.docTitle}>
-          {doc.title ?? t('profile.docLink.untitled')}
-        </p>
-      ))}
-      {linked !== null && (
-        <button
-          type="button"
-          className={`${secondary} ${styles.linkDoc}`}
-          disabled={!online || busy}
-          aria-busy={busy ? true : undefined}
-          aria-describedby={online ? undefined : offlineId}
-          onClick={link}
-        >
-          {busy && <span className={spinner} aria-hidden="true" />}
-          {t(linked.length > 0 ? 'profile.data.linkAnotherDoc' : 'profile.data.linkDoc')}
-        </button>
-      )}
-      <div role="status">
-        {!online && (
-          <p id={offlineId} className={form.status}>
-            <span className={form.statusIcon}>
-              <OfflineIcon />
-            </span>
-            {t('profile.docLink.offline')}
-          </p>
-        )}
-        {busy && <p className={form.status}>{t('profile.docLink.busy')}</p>}
-        {outcome !== null && <p className={styles.docLinkMessage}>{t(outcome)}</p>}
-      </div>
-    </li>
-  );
-}
-
-function SyncRow({ sources }: { sources: Source[] }): JSX.Element {
+function LinkedDocsRow({ sources }: { sources: Source[] }): JSX.Element {
   const t = useT();
   const language = useLanguage();
   const timeZone = useTimeZone();
   const runs = sources.flatMap(({ lastRunAt }) => (lastRunAt === undefined ? [] : [lastRunAt]));
   const attention = sources.some((source) => source.result === 'failed' || source.paused);
   const queued = sources.some(({ deferredAt, paused }) => deferredAt !== undefined && !paused);
-  const docs = sources.flatMap(({ id, docId, title }) => (docId === undefined ? [] : [{ id, docId, title }]));
+  const docs = sources.filter(({ docId }) => docId !== undefined).length;
+  const count = docs === 0 ? t('profile.data.linkedDocsEmpty') : t('profile.data.linkedDocsCount', { count: docs });
+  const last = runs.length === 0 ? null : t('profile.data.syncLast', { time: formatRunTime(Math.max(...runs), language, timeZone) });
 
   return (
-    <li className={styles.syncItem}>
-      <Link href="/sync" className={styles.syncRow}>
+    <li>
+      <Link href="/sync" className={styles.dataRow}>
         <span>
-          <span className={library.title}>{t('profile.data.sync')}</span>
-          {(runs.length > 0 || attention) && (
-            <span className={library.sub}>
-              {runs.length > 0 && <span>{t('profile.data.syncLast', { time: formatRunTime(Math.max(...runs), language, timeZone) })}</span>}
-              {attention && (
-                <span className={styles.syncAttention}>
-                  <AlertIcon />
-                  {t('profile.data.syncAttention')}
-                </span>
-              )}
-            </span>
-          )}
+          <span className={library.title}>{t('profile.data.linkedDocs')}</span>
+          <span className={library.sub}>
+            <span>{last === null ? count : `${count} · ${last}`}</span>
+            {attention && (
+              <span className={styles.syncAttention}>
+                <AlertIcon />
+                {t('profile.data.syncAttention')}
+              </span>
+            )}
+          </span>
           {queued && (
             <span className={library.sub}>
               <span>
@@ -160,19 +71,6 @@ function SyncRow({ sources }: { sources: Source[] }): JSX.Element {
           <ChevronIcon />
         </span>
       </Link>
-      {docs.length > 0 && (
-        <div className={styles.syncDocs}>
-          {docs.map(({ id, docId, title }) => (
-            <a key={id} className={styles.syncDocLink} href={docUrl(docId)} target="_blank" rel="noopener noreferrer">
-              {title ?? t('profile.docLink.untitled')}
-              <span className={styles.syncDocIcon}>
-                <NewTabIcon />
-              </span>{' '}
-              <span className={visuallyHidden}>{t('legal.newTab')}</span>
-            </a>
-          ))}
-        </div>
-      )}
     </li>
   );
 }
@@ -354,7 +252,9 @@ export function Profile(): JSX.Element {
       <section className={styles.dataSection}>
         <h2 className={styles.dataHeading}>{t('profile.data.title')}</h2>
         <ul className={library.list}>
-          {sources !== null && sources.length > 0 && <SyncRow sources={sources} />}
+          {sources !== null && (sources.length > 0 || (docLinkConfig !== null && linkDoc.call !== null && storeGrant.call !== null)) && (
+            <LinkedDocsRow sources={sources} />
+          )}
           <li>
             <Link href="/profile/removed" className={styles.dataRow}>
               <span>
@@ -426,9 +326,6 @@ export function Profile(): JSX.Element {
                 </Link>
               </li>
             </>
-          )}
-          {docLinkConfig !== null && linkDoc.call !== null && storeGrant.call !== null && (
-            <DocLinkRow config={docLinkConfig} call={linkDoc.call} storeGrant={storeGrant.call} online={linkDoc.online} />
           )}
           <li>
             <button type="button" className={deletion.row} onClick={accountDeletion.open}>

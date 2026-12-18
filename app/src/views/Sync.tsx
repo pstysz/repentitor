@@ -1,12 +1,13 @@
-import { type JSX, type ReactNode, useEffect, useId, useReducer, useState } from 'react';
-import { Link } from 'wouter';
+import { type JSX, type ReactNode, type RefObject, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
+import type { MessageKey } from '../i18n/catalogs.ts';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { useCallable } from '../model/ModelCalls.tsx';
 import { CheckIcon, NewTabIcon, OfflineIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
+import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import { AlertIcon, ClockIcon, CrossIcon, DashedCircleIcon, LinkIcon, MinusIcon, PauseIcon, RefreshIcon, RulerIcon } from '../sync/icons.tsx';
 import { useSources } from '../sync/SourcesContext.tsx';
 import { docUrl, formatRunTime, inProgress, progressEnds, type SectionChip, type Source } from '../sync/source.ts';
@@ -16,9 +17,27 @@ import * as form from './form.css.ts';
 import * as styles from './sync.css.ts';
 
 const REFRESH_TIMEOUT_MS = 30_000;
+const LINK_DOC_TIMEOUT_MS = 30_000;
 
+const DOC_LINK_REFUSALS = new Map<string, MessageKey>([
+  ['NOT_EDITOR', 'profile.docLink.notEditor'],
+  ['LINKED_ELSEWHERE', 'profile.docLink.linkedElsewhere'],
+  ['SOURCE_LIMIT', 'profile.docLink.sourceLimit'],
+  ['NOT_A_DOC', 'profile.docLink.notADoc'],
+  ['NO_ACCESS', 'profile.docLink.noAccess'],
+  ['NO_GRANT', 'profile.docLink.noGrant'],
+]);
+
+function docLinkFailure(error: unknown): MessageKey {
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  const refusal = typeof message === 'string' ? DOC_LINK_REFUSALS.get(message.replace(/ \[\d+\]$/, '')) : undefined;
+  if (refusal !== undefined) return refusal;
+  return code === 'functions/unavailable' ? 'profile.docLink.unavailable' : 'profile.docLink.failed';
+}
+
+type Call = (data: unknown) => Promise<unknown>;
 type Cause = NonNullable<Source['cause']>;
-type ResultKey = NonNullable<Source['result']> | 'paused' | 'running';
+type ResultKey = NonNullable<Source['result']> | 'paused' | 'running' | 'notRun';
 type ChipState = SectionChip['state'];
 
 const CAUSE_TONE: Record<Cause, 'warn' | 'bad'> = {
@@ -39,6 +58,7 @@ const RESULT_LINES: Record<ResultKey, { icon: ReactNode; tone: keyof typeof styl
   running: { icon: <span className={spinner} aria-hidden="true" />, tone: 'quiet' },
   failed: { icon: <AlertIcon />, tone: 'bad' },
   paused: { icon: <PauseIcon />, tone: 'warn' },
+  notRun: { icon: <ClockIcon />, tone: 'idle' },
 };
 
 const CHIPS: Record<ChipState, { icon: ReactNode; look: keyof typeof styles.chipLook; mark: keyof typeof styles.mark }> = {
@@ -61,22 +81,28 @@ function boldFigures(text: string): ReactNode[] {
   });
 }
 
-function LinkAgain(): JSX.Element {
+function boldValue(text: string, value: string): ReactNode[] {
+  const at = text.indexOf(value);
+  if (at < 0) return [text];
+  return [text.slice(0, at), <strong key="value">{value}</strong>, text.slice(at + value.length)];
+}
+
+function LinkAgain({ onClick }: { onClick: () => void }): JSX.Element {
   const t = useT();
   return (
-    <Link href="/profile" className={`${textButton} ${styles.linkAgain}`}>
+    <button type="button" className={`${textButton} ${styles.linkAgain}`} onClick={onClick}>
       <LinkIcon />
       {t('sync.linkAgain')}
-    </Link>
+    </button>
   );
 }
 
 const isQueued = ({ deferredAt, paused }: Source): boolean => deferredAt !== undefined && !paused;
 
-function SourceNotice({ source }: { source: Source }): JSX.Element | null {
+function SourceNotice({ source, onLinkAgain }: { source: Source; onLinkAgain: (() => void) | undefined }): JSX.Element | null {
   const t = useT();
   const { cause, paused } = source;
-  const actions = cause === 'readError' ? <LinkAgain /> : undefined;
+  const actions = cause === 'readError' && onLinkAgain !== undefined ? <LinkAgain onClick={onLinkAgain} /> : undefined;
   if (paused) {
     return (
       <div className={styles.notice}>
@@ -109,7 +135,7 @@ function resultKeyOf(source: Source, running: boolean): ResultKey | undefined {
   if (running) return 'running';
   if (source.paused) return 'paused';
   if (isQueued(source)) return 'deferred';
-  return source.lastRunAt === undefined ? undefined : source.result;
+  return source.lastRunAt === undefined ? 'notRun' : source.result;
 }
 
 type BlockProps = {
@@ -121,18 +147,23 @@ type BlockProps = {
   failed: boolean;
   describedBy: string | undefined;
   onRefresh: () => Promise<void>;
+  onLinkAgain: (() => void) | undefined;
 };
 
-function SourceBlock({ source, running, refreshable, disabled, busy, failed, describedBy, onRefresh }: BlockProps): JSX.Element {
+function SourceBlock({ source, running, refreshable, disabled, busy, failed, describedBy, onRefresh, onLinkAgain }: BlockProps): JSX.Element {
   const t = useT();
   const language = useLanguage();
   const timeZone = useTimeZone();
   const labelId = useId();
-  const { docId, lastRunAt, deferredAt, counts, chips } = source;
+  const { docId, linkedAt, lastRunAt, deferredAt, counts, chips } = source;
   const queued = isQueued(source);
   const name = source.title ?? t('profile.docLink.untitled');
   const resultKey = resultKeyOf(source, running);
   const line = resultKey === undefined ? undefined : RESULT_LINES[resultKey];
+  const timed = (key: 'sync.linkedAt' | 'sync.queuedAt' | 'sync.lastRun', millis: number): ReactNode[] => {
+    const time = formatRunTime(millis, language, timeZone);
+    return boldValue(t(key, { time }), time);
+  };
 
   return (
     <li className={styles.item}>
@@ -157,19 +188,29 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
           </p>
         )}
       </div>
+      {linkedAt !== undefined && (
+        <p className={styles.meta}>
+          <span>{timed('sync.linkedAt', linkedAt)}</span>
+        </p>
+      )}
       {queued && deferredAt !== undefined && (
         <p className={styles.meta}>
-          <span>{t('sync.queuedAt', { time: formatRunTime(deferredAt, language, timeZone) })}</span>
+          <span>{timed('sync.queuedAt', deferredAt)}</span>
         </p>
       )}
       {!queued && lastRunAt !== undefined && (
         <p className={styles.meta}>
-          <span>{t('sync.lastRun', { time: formatRunTime(lastRunAt, language, timeZone) })}</span>
-          {source.result === 'failed' && source.failedRuns > 0 && <span>{t('sync.failedRuns', { count: source.failedRuns })}</span>}
+          <span>{timed('sync.lastRun', lastRunAt)}</span>
+          {source.result === 'failed' && source.failedRuns > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{boldFigures(t('sync.failedRuns', { count: source.failedRuns }))}</span>
+            </>
+          )}
         </p>
       )}
       {!queued && lastRunAt !== undefined && counts !== undefined && <p className={styles.counts}>{boldFigures(t('sync.sections', counts))}</p>}
-      <SourceNotice source={source} />
+      <SourceNotice source={source} onLinkAgain={onLinkAgain} />
       {docId !== undefined && refreshable && (
         <div className={styles.actions}>
           <button
@@ -206,10 +247,87 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
   );
 }
 
+type LinkProps = {
+  config: PickerConfig;
+  call: Call;
+  storeGrant: Call;
+  online: boolean;
+  docs: Source[];
+  buttonRef: RefObject<HTMLButtonElement | null>;
+};
+
+function LinkDoc({ config, call, storeGrant, online, docs, buttonRef }: LinkProps): JSX.Element {
+  const linked = docs.length > 0;
+  const t = useT();
+  const offlineId = useId();
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<MessageKey | null>(null);
+
+  useEffect(() => {
+    preloadPicker().catch(() => undefined);
+  }, []);
+
+  async function exchange(code: string): Promise<string> {
+    const { token } = (await storeGrant({ code })) as { token?: unknown };
+    if (typeof token !== 'string' || token === '') throw new Error('storeGrant returned no token');
+    return token;
+  }
+
+  async function link(): Promise<void> {
+    setBusy(true);
+    setOutcome(null);
+    try {
+      const picked = await pickDoc(config, exchange);
+      if (picked === null) return;
+      const lost = docs.some((source) => source.docId === picked.docId && source.cause === 'readError');
+      const answer = (await call(picked)) as { relinked?: unknown } | null | undefined;
+      if (answer?.relinked !== true) setOutcome('profile.docLink.linked');
+      else setOutcome(lost ? 'profile.docLink.accessRestored' : 'profile.docLink.alreadyLinked');
+    } catch (error) {
+      setOutcome(docLinkFailure(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={linked ? styles.link.docs : styles.link.empty}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={`${secondary} ${styles.linkButton}`}
+        disabled={!online || busy}
+        aria-busy={busy ? true : undefined}
+        aria-describedby={online ? undefined : offlineId}
+        onClick={link}
+      >
+        {busy && <span className={spinner} aria-hidden="true" />}
+        {t(linked ? 'sync.linkAnotherDoc' : 'sync.linkDoc')}
+      </button>
+      <div role="status">
+        {!online && (
+          <p id={offlineId} className={form.status}>
+            <span className={form.statusIcon}>
+              <OfflineIcon />
+            </span>
+            {t('profile.docLink.offline')}
+          </p>
+        )}
+        {busy && <p className={form.status}>{t('profile.docLink.busy')}</p>}
+        {outcome !== null && <p className={styles.linkMessage}>{t(outcome)}</p>}
+      </div>
+    </div>
+  );
+}
+
 export function Sync(): JSX.Element {
   const t = useT();
   const sources = useSources();
   const { online, call } = useCallable('refreshSync', REFRESH_TIMEOUT_MS);
+  const [docLinkConfig] = useState(() => pickerConfig(import.meta.env));
+  const linkDoc = useCallable('linkDoc', LINK_DOC_TIMEOUT_MS);
+  const storeGrant = useCallable('storeGrant', LINK_DOC_TIMEOUT_MS);
+  const linkRef = useRef<HTMLButtonElement>(null);
   const lineId = useId();
   const [off, setOff] = useState(false);
   const [busy, setBusy] = useState<string[]>([]);
@@ -245,6 +363,13 @@ export function Sync(): JSX.Element {
 
   const lineText = !online ? t('sync.offline') : off ? t('sync.off') : null;
   const describedBy = lineText === null ? undefined : lineId;
+  const linkable = docLinkConfig !== null && linkDoc.call !== null && storeGrant.call !== null;
+  const linkedDocs = (sources ?? []).filter((source) => source.docId !== undefined);
+
+  function linkAgain(): void {
+    linkRef.current?.scrollIntoView?.({ block: 'center' });
+    linkRef.current?.focus();
+  }
 
   return (
     <ViewFrame title={t('view.sync.title')} back="/profile">
@@ -261,25 +386,39 @@ export function Sync(): JSX.Element {
               </p>
             )}
           </div>
-          <ul className={styles.list}>
-            {sources.map((source) => {
-              const running = inProgress(source, now) || (source.id in held && held[source.id] === (source.lastRunAt ?? null));
-              const isBusy = busy.includes(source.id);
-              return (
-                <SourceBlock
-                  key={source.id}
-                  source={source}
-                  running={running}
-                  refreshable={call !== null}
-                  disabled={!online || off || isBusy || running}
-                  busy={isBusy}
-                  failed={failed.includes(source.id)}
-                  describedBy={describedBy}
-                  onRefresh={() => refresh(source)}
-                />
-              );
-            })}
-          </ul>
+          {sources.length > 0 && (
+            <ul className={styles.list}>
+              {sources.map((source) => {
+                const running = inProgress(source, now) || (source.id in held && held[source.id] === (source.lastRunAt ?? null));
+                const isBusy = busy.includes(source.id);
+                return (
+                  <SourceBlock
+                    key={source.id}
+                    source={source}
+                    running={running}
+                    refreshable={call !== null}
+                    disabled={!online || off || isBusy || running}
+                    busy={isBusy}
+                    failed={failed.includes(source.id)}
+                    describedBy={describedBy}
+                    onRefresh={() => refresh(source)}
+                    onLinkAgain={linkable ? linkAgain : undefined}
+                  />
+                );
+              })}
+            </ul>
+          )}
+          {linkedDocs.length === 0 && <p className={styles.empty}>{t('sync.empty')}</p>}
+          {docLinkConfig !== null && linkDoc.call !== null && storeGrant.call !== null && (
+            <LinkDoc
+              config={docLinkConfig}
+              call={linkDoc.call}
+              storeGrant={storeGrant.call}
+              online={linkDoc.online}
+              docs={linkedDocs}
+              buttonRef={linkRef}
+            />
+          )}
         </>
       )}
     </ViewFrame>

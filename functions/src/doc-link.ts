@@ -76,6 +76,8 @@ export const createDrive = (fetchImpl: typeof fetch): Drive => {
   };
 };
 
+const linkStamp = (relink: boolean, at: FieldValue): { linkedAt?: FieldValue } => (relink ? {} : { linkedAt: at });
+
 type LinkResult = { sourceId: string; relinked: boolean };
 
 export const writeDocLink = async (db: Firestore, uid: string, docId: string, title: unknown): Promise<LinkResult> => {
@@ -88,12 +90,14 @@ export const writeDocLink = async (db: Firestore, uid: string, docId: string, ti
     const sources = await tx.get(db.collection(`${learnerPath(uid)}/sources`));
     if (link?.exists && link.get('uid') !== uid) throw new HttpsError('already-exists', 'LINKED_ELSEWHERE');
     const linked = sources.docs.filter((snapshot) => snapshot.id !== key && typeof snapshot.get('docId') === 'string').length;
+    const at = FieldValue.serverTimestamp();
     if (!link?.exists) {
       if (linked >= SOURCES_PER_ACCOUNT) throw new HttpsError('failed-precondition', 'SOURCE_LIMIT');
-      tx.set(linkRef, { uid, sourceId: key, createdAt: FieldValue.serverTimestamp() });
+      tx.set(linkRef, { uid, sourceId: key, createdAt: at });
     }
-    if (source?.exists) tx.update(sourceRef, { docId, ...(sync && { 'sync.title': sync.title }) });
-    else tx.set(sourceRef, { docId, sections: {}, ...(sync && { sync }) });
+    const stamp = linkStamp(link?.exists === true, at);
+    if (source?.exists) tx.update(sourceRef, { docId, ...stamp, ...(sync && { 'sync.title': sync.title }) });
+    else tx.set(sourceRef, { docId, sections: {}, ...stamp, ...(sync && { sync }) });
     return link?.exists === true;
   });
   return { sourceId: key, relinked };
