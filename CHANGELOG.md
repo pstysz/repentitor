@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.13.0](https://github.com/pstysz/repentitor/compare/v0.12.0...v0.13.0) (2026-12-18)
+
+
+### Features
+
+* **app:** merge the linked Docs into one section ([#1036](https://github.com/pstysz/repentitor/issues/1036)) ([3023c95](https://github.com/pstysz/repentitor/commit/3023c95b202fe21c1614fc4dd9ec2253c9afa3b2)), closes [#970](https://github.com/pstysz/repentitor/issues/970)
+* **app:** show loading as a thin line indicator ([#950](https://github.com/pstysz/repentitor/issues/950)) ([#1031](https://github.com/pstysz/repentitor/issues/1031)) ([bf2e138](https://github.com/pstysz/repentitor/commit/bf2e1380a0ccb8e0fe11b7d9dea6881bc16bd0fc))
+* **app:** show the app version in Profile ([#1020](https://github.com/pstysz/repentitor/issues/1020)) ([2fb55e1](https://github.com/pstysz/repentitor/commit/2fb55e160d5ed1660e93b8854bcc8e52e2071f13)), closes [#817](https://github.com/pstysz/repentitor/issues/817)
+* **app:** tell the learner when a Doc is already linked ([#1035](https://github.com/pstysz/repentitor/issues/1035)) ([e0d8062](https://github.com/pstysz/repentitor/commit/e0d8062a1ae3a57305d766d8c958f0db7420ae6f)), closes [#972](https://github.com/pstysz/repentitor/issues/972)
+
+
+### Bug Fixes
+
+* **app:** limit the interests input to the core caps ([#1039](https://github.com/pstysz/repentitor/issues/1039)) ([02d1616](https://github.com/pstysz/repentitor/commit/02d16169e739fb90e42af6adf9a54f27bf795f5d)), closes [#1023](https://github.com/pstysz/repentitor/issues/1023)
+* **app:** make the selected segment distinct in the dark theme ([#811](https://github.com/pstysz/repentitor/issues/811)) ([#1017](https://github.com/pstysz/repentitor/issues/1017)) ([fb59e50](https://github.com/pstysz/repentitor/commit/fb59e505d7f9007039d89f198ccad958f89abb7e))
+* **app:** show the blocked message after a forced sign-out ([#1030](https://github.com/pstysz/repentitor/issues/1030)) ([38b4e00](https://github.com/pstysz/repentitor/commit/38b4e006a7bc070aa04ab297bc88beabb3541d77)), closes [#967](https://github.com/pstysz/repentitor/issues/967)
+* **app:** show the blocked message at a cold start ([#1045](https://github.com/pstysz/repentitor/issues/1045)) ([296321b](https://github.com/pstysz/repentitor/commit/296321b6097aec48c1f7578ab297b51031948818)), closes [#1029](https://github.com/pstysz/repentitor/issues/1029)
+* **app:** start every dialog scrim below the status bar strip ([#1042](https://github.com/pstysz/repentitor/issues/1042)) ([2b1ad93](https://github.com/pstysz/repentitor/commit/2b1ad93efbd153e5daee305ecfc373961c04aea2)), closes [#1008](https://github.com/pstysz/repentitor/issues/1008)
+* **functions:** define readConfig once ([#885](https://github.com/pstysz/repentitor/issues/885)) ([#1025](https://github.com/pstysz/repentitor/issues/1025)) ([880b8bc](https://github.com/pstysz/repentitor/commit/880b8bc107c4971435c00694f59d9432fbf10780))
+* **functions:** read the rate limits from parameters.md ([#884](https://github.com/pstysz/repentitor/issues/884)) ([#1021](https://github.com/pstysz/repentitor/issues/1021)) ([5e3a159](https://github.com/pstysz/repentitor/commit/5e3a1590cf5d489066a7a706cfe50c97457b05ae))
+* **functions:** retry a failed run of the report trigger ([#1022](https://github.com/pstysz/repentitor/issues/1022)) ([820ce47](https://github.com/pstysz/repentitor/commit/820ce47c2a372078114b4c3a87de0a15d733f451)), closes [#882](https://github.com/pstysz/repentitor/issues/882)
+* **functions:** store the section hash with the lesson ([#1015](https://github.com/pstysz/repentitor/issues/1015)) ([4ee79f2](https://github.com/pstysz/repentitor/commit/4ee79f275472ba6499e64e984b38653fba93b29b)), closes [#807](https://github.com/pstysz/repentitor/issues/807)
+* **functions:** validate the learner profile in the report patch ([#883](https://github.com/pstysz/repentitor/issues/883)) ([#1024](https://github.com/pstysz/repentitor/issues/1024)) ([cf170f0](https://github.com/pstysz/repentitor/commit/cf170f081d0a544fa51197ed3195fa9c12d3b823))
+* **pipeline:** order a top homework by its own number ([#1016](https://github.com/pstysz/repentitor/issues/1016)) ([516644b](https://github.com/pstysz/repentitor/commit/516644b6b2f19923d059cc7793e944764fded1eb)), closes [#810](https://github.com/pstysz/repentitor/issues/810)
+* **pipeline:** send the stored lesson of a new section ([#809](https://github.com/pstysz/repentitor/issues/809)) ([#1019](https://github.com/pstysz/repentitor/issues/1019)) ([61afd33](https://github.com/pstysz/repentitor/commit/61afd33bff3210bb36891b430f2fa2ac9fddb3ad))
+* **pipeline:** set the request path of a Doc link run ([#808](https://github.com/pstysz/repentitor/issues/808)) ([#1013](https://github.com/pstysz/repentitor/issues/1013)) ([4a4ccc0](https://github.com/pstysz/repentitor/commit/4a4ccc09459b55c167668936233974f2980a2ea9))
+
 ## [0.12.0](https://github.com/pstysz/repentitor/compare/v0.11.0...v0.12.0) (2026-12-16)
 
 
