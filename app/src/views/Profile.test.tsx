@@ -12,7 +12,7 @@ import { formatRemovalDate } from '../lessons/lessons.ts';
 import type { ModelPort } from '../model/ModelCalls.tsx';
 import { createPerfOptIn, type PerfControl, type PerfOptIn } from '../perf/opt-in.ts';
 import { DEFAULT_REMINDERS } from '../profile/fields.ts';
-import { pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
+import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import type { ProfileData, ProfilePort } from '../profile/port.ts';
 import { writeSeen } from '../reports/seen.ts';
 import { type Source, sourceOf } from '../sync/source.ts';
@@ -571,39 +571,51 @@ test('homework alone enables the suggest button', () => {
   expect(screen.queryByText('A suggestion needs at least one lesson.')).toBeNull();
 });
 
-describe('the Sync row', () => {
+describe('the Linked Docs row', () => {
   const at = (hour: number, minute: number): Timestamp => Timestamp.fromMillis(Date.UTC(2026, 11, 9, hour, minute));
 
   const syncSource = (id: string, sync: Record<string, unknown>): Source => sourceOf(id, { docId: `doc-${id}`, sync });
+
+  const linkConfig: PickerConfig = { apiKey: 'key', clientId: 'client', appId: '123' };
 
   function openSync(sources: Source[]): void {
     mount(fakeProfile({ status: 'present', data: withUi }, sources));
   }
 
-  const syncRow = (): HTMLElement => screen.getByRole('link', { name: /^Sync/ }).closest('li') as HTMLElement;
+  const rowLink = (): HTMLElement => screen.getByRole('link', { name: /^Linked Docs/ });
 
-  test('no source gives no Sync row', () => {
-    openSync([]);
+  const rowItem = (): HTMLElement => rowLink().closest('li') as HTMLElement;
+
+  test('the row title reads Linked Docs and the row opens the sync view', () => {
+    openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' })]);
+    expect(rowLink().getAttribute('href')).toBe('#/sync');
     expect(screen.queryByRole('link', { name: /^Sync/ })).toBeNull();
   });
 
-  test('a source gives the first row of the Data section and opens the sync view', () => {
+  test('a source gives the first row of the Data section', () => {
     openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' })]);
     const items = within(within(dataSection()).getByRole('list')).getAllByRole('listitem');
-    expect(items[0]).toBe(syncRow());
-    const link = screen.getByRole('link', { name: /^Sync/ });
-    expect(link.getAttribute('href')).toBe('#/sync');
-    expect(link.textContent).toBe('SyncLast sync Dec 9, 18:30');
+    expect(items[0]).toBe(rowItem());
   });
 
-  test('two sources show the later run time', () => {
+  test('the sub line holds the Doc count and the last sync time', () => {
+    openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' })]);
+    expect(rowLink().textContent).toBe('Linked Docs1 Doc · Last sync Dec 9, 18:30');
+  });
+
+  test('two Docs read in the plural', () => {
     openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' }), syncSource('b', { lastRunAt: at(19, 5), result: 'ok' })]);
-    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).toBe('SyncLast sync Dec 9, 20:05');
+    expect(rowLink().textContent).toBe('Linked Docs2 Docs · Last sync Dec 9, 20:05');
   });
 
-  test('a source that never ran shows no time and no mark', () => {
+  test('a source without a docId does not count', () => {
+    openSync([syncSource('a', {}), sourceOf('seed', { sync: { title: 'No Doc' } })]);
+    expect(rowLink().textContent).toBe('Linked Docs1 Doc');
+  });
+
+  test('a source that never ran shows the count and no time and no mark', () => {
     openSync([syncSource('a', {})]);
-    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).toBe('Sync');
+    expect(rowLink().textContent).toBe('Linked Docs1 Doc');
   });
 
   test.each([
@@ -615,54 +627,63 @@ describe('the Sync row', () => {
     ],
   ])('%s shows Needs attention', (_name, sources) => {
     openSync(sources);
-    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).toContain('Needs attention');
+    expect(rowLink().textContent).toContain('Needs attention');
   });
 
   test('a queued source adds the queued line with a bold lead', () => {
     openSync([syncSource('a', { result: 'deferred', deferredAt: at(17, 30) })]);
-    const link = screen.getByRole('link', { name: /^Sync/ });
-    expect(link.textContent).toBe('SyncQueued. Lessons arrive within days.');
-    expect(within(link).getByText('Queued.').tagName).toBe('STRONG');
+    expect(rowLink().textContent).toBe('Linked Docs1 DocQueued. Lessons arrive within days.');
+    expect(within(rowLink()).getByText('Queued.').tagName).toBe('STRONG');
   });
 
   test('a queued source keeps the last sync line above the queued line', () => {
     openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' }), syncSource('b', { result: 'deferred', deferredAt: at(18, 0) })]);
-    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).toBe('SyncLast sync Dec 9, 18:30Queued. Lessons arrive within days.');
+    expect(rowLink().textContent).toBe('Linked Docs2 Docs · Last sync Dec 9, 18:30Queued. Lessons arrive within days.');
   });
 
   test('a source without deferredAt shows no queued line', () => {
     openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' })]);
-    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).not.toContain('Queued');
+    expect(rowLink().textContent).not.toContain('Queued');
   });
 
   test('two ok sources show no mark', () => {
     openSync([syncSource('a', { lastRunAt: at(17, 30), result: 'ok' }), syncSource('b', { lastRunAt: at(17, 0), result: 'noChanges' })]);
-    expect(screen.getByRole('link', { name: /^Sync/ }).textContent).not.toContain('Needs attention');
+    expect(rowLink().textContent).not.toContain('Needs attention');
   });
 
-  test('each source with a docId shows its title as a link to the Doc in a new tab', () => {
-    openSync([syncSource('a', { title: 'Lesson notes' }), syncSource('b', {}), sourceOf('c', { sync: { title: 'No Doc' } })]);
-    const links = within(syncRow()).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(['Sync', 'Lesson notes (opens in a new tab)', 'Linked Doc (opens in a new tab)']);
-    for (const [link, docId] of [
-      [links[1], 'doc-a'],
-      [links[2], 'doc-b'],
-    ] as const) {
-      const url = new URL(link?.getAttribute('href') ?? '');
-      expect(url.hostname).toBe('docs.google.com');
-      expect(url.pathname).toBe(`/document/d/${docId}/edit`);
-      expect(link?.getAttribute('target')).toBe('_blank');
-      expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
-    }
-    expect(within(syncRow()).queryByText('No Doc')).toBeNull();
-  });
-
-  test('the title links sit outside the sync view link and the Data section keeps one list', () => {
-    openSync([syncSource('a', { title: 'Lesson notes' })]);
-    const title = screen.getByRole('link', { name: /Lesson notes/ });
-    expect(screen.getByRole('link', { name: /^Sync/ }).contains(title)).toBe(false);
-    expect(title.closest('li')).toBe(syncRow());
+  test('the Data section holds no Doc title link and keeps one list', () => {
+    openSync([syncSource('a', { title: 'Lesson notes' }), syncSource('b', {})]);
+    expect(within(rowItem()).getAllByRole('link')).toEqual([rowLink()]);
+    expect(screen.queryByText('Lesson notes')).toBeNull();
     expect(within(dataSection()).getAllByRole('list')).toHaveLength(1);
+  });
+
+  test('without a source and without the Picker config there is no row', () => {
+    openSync([]);
+    expect(screen.queryByRole('link', { name: /^Linked Docs/ })).toBeNull();
+  });
+
+  test('the Picker config with both callables shows the row with No Doc linked yet', () => {
+    vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+    mount(fakeProfile({ status: 'present', data: withUi }, []), undefined, { status: 'loading' }, idleModel());
+    expect(rowLink().textContent).toBe('Linked DocsNo Doc linked yet');
+    expect(rowLink().getAttribute('href')).toBe('#/sync');
+  });
+
+  test('a source without a docId and no Doc shows No Doc linked yet', () => {
+    openSync([sourceOf('seed', { sync: { title: 'No Doc' } })]);
+    expect(rowLink().textContent).toBe('Linked DocsNo Doc linked yet');
+  });
+
+  test('the Picker config without a callable port shows no row', () => {
+    vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+    openSync([]);
+    expect(screen.queryByRole('link', { name: /^Linked Docs/ })).toBeNull();
+  });
+
+  test('a source shows the row without the Picker config', () => {
+    openSync([syncSource('a', {})]);
+    expect(rowLink()).toBeDefined();
   });
 });
 

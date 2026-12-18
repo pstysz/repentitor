@@ -9,22 +9,22 @@ import { removalsOf } from '../learner/apply.ts';
 import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import { LegalLinks } from '../legal/LegalLinks.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
-import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
-import { ChevronIcon, NewTabIcon, OfflineIcon } from '../nav/icons.tsx';
+import { type ModelAvailability, useCallable, useModel } from '../model/ModelCalls.tsx';
+import { ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
 import { useAccountDeletion } from '../profile/AccountDeletion.tsx';
 import * as deletion from '../profile/account-deletion.css.ts';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
+import { pickerConfig } from '../profile/picker.ts';
 import type { Level } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { newAnswers, useSeen } from '../reports/seen.ts';
 import { AlertIcon } from '../sync/icons.tsx';
 import { useSources } from '../sync/SourcesContext.tsx';
-import { docUrl, formatRunTime, type Source } from '../sync/source.ts';
+import { formatRunTime, type Source } from '../sync/source.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
-import { hidden as visuallyHidden } from '../training/session.css.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
 import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
@@ -32,31 +32,33 @@ import * as styles from './profile.css.ts';
 
 export const LEVEL_INPUT_LESSONS = 5;
 
-function SyncRow({ sources }: { sources: Source[] }): JSX.Element {
+const LINK_DOC_TIMEOUT_MS = 30_000;
+
+function LinkedDocsRow({ sources }: { sources: Source[] }): JSX.Element {
   const t = useT();
   const language = useLanguage();
   const timeZone = useTimeZone();
   const runs = sources.flatMap(({ lastRunAt }) => (lastRunAt === undefined ? [] : [lastRunAt]));
   const attention = sources.some((source) => source.result === 'failed' || source.paused);
   const queued = sources.some(({ deferredAt, paused }) => deferredAt !== undefined && !paused);
-  const docs = sources.flatMap(({ id, docId, title }) => (docId === undefined ? [] : [{ id, docId, title }]));
+  const docs = sources.filter(({ docId }) => docId !== undefined).length;
+  const count = docs === 0 ? t('profile.data.linkedDocsEmpty') : t('profile.data.linkedDocsCount', { count: docs });
+  const last = runs.length === 0 ? null : t('profile.data.syncLast', { time: formatRunTime(Math.max(...runs), language, timeZone) });
 
   return (
-    <li className={styles.syncItem}>
-      <Link href="/sync" className={styles.syncRow}>
+    <li>
+      <Link href="/sync" className={styles.dataRow}>
         <span>
-          <span className={library.title}>{t('profile.data.sync')}</span>
-          {(runs.length > 0 || attention) && (
-            <span className={library.sub}>
-              {runs.length > 0 && <span>{t('profile.data.syncLast', { time: formatRunTime(Math.max(...runs), language, timeZone) })}</span>}
-              {attention && (
-                <span className={styles.syncAttention}>
-                  <AlertIcon />
-                  {t('profile.data.syncAttention')}
-                </span>
-              )}
-            </span>
-          )}
+          <span className={library.title}>{t('profile.data.linkedDocs')}</span>
+          <span className={library.sub}>
+            <span>{last === null ? count : `${count} · ${last}`}</span>
+            {attention && (
+              <span className={styles.syncAttention}>
+                <AlertIcon />
+                {t('profile.data.syncAttention')}
+              </span>
+            )}
+          </span>
           {queued && (
             <span className={library.sub}>
               <span>
@@ -69,19 +71,6 @@ function SyncRow({ sources }: { sources: Source[] }): JSX.Element {
           <ChevronIcon />
         </span>
       </Link>
-      {docs.length > 0 && (
-        <div className={styles.syncDocs}>
-          {docs.map(({ id, docId, title }) => (
-            <a key={id} className={styles.syncDocLink} href={docUrl(docId)} target="_blank" rel="noopener noreferrer">
-              {title ?? t('profile.docLink.untitled')}
-              <span className={styles.syncDocIcon}>
-                <NewTabIcon />
-              </span>{' '}
-              <span className={visuallyHidden}>{t('legal.newTab')}</span>
-            </a>
-          ))}
-        </div>
-      )}
     </li>
   );
 }
@@ -188,6 +177,9 @@ export function Profile(): JSX.Element {
   const learner = useLearnerData();
   const sources = useSources();
   const isAdmin = useAdmin() === true;
+  const [docLinkConfig] = useState(() => pickerConfig(import.meta.env));
+  const linkDoc = useCallable('linkDoc', LINK_DOC_TIMEOUT_MS);
+  const storeGrant = useCallable('storeGrant', LINK_DOC_TIMEOUT_MS);
   const accountDeletion = useAccountDeletion();
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
@@ -260,7 +252,9 @@ export function Profile(): JSX.Element {
       <section className={styles.dataSection}>
         <h2 className={styles.dataHeading}>{t('profile.data.title')}</h2>
         <ul className={library.list}>
-          {sources !== null && sources.length > 0 && <SyncRow sources={sources} />}
+          {sources !== null && (sources.length > 0 || (docLinkConfig !== null && linkDoc.call !== null && storeGrant.call !== null)) && (
+            <LinkedDocsRow sources={sources} />
+          )}
           <li>
             <Link href="/profile/removed" className={styles.dataRow}>
               <span>
