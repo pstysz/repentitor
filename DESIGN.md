@@ -625,7 +625,7 @@ The toast is a notice with an info icon and one message, set as the notice title
 
 ### Dialogs and popover
 
-A dialog is only for a choice that needs protected focus. It is centred, at most 440 px wide, on `raised` with 8 px corners, the floating shadow and a scrim. Actions stack. Each edge of the dialog viewport pads by 16 px or the safe-area inset of that edge, whichever is larger. The sign-out warning offers Stay as primary and Sign out anyway as destructive.
+A dialog is only for a choice that needs protected focus. It is centred, at most 440 px wide, on `raised` with 8 px corners, the floating shadow and a scrim. Actions stack. The scrim starts below the strip under the status bar. The strip keeps the plate of the current band while a dialog is open. Each edge of the dialog viewport pads by 16 px or the safe-area inset of that edge, whichever is larger. The sign-out warning offers Stay as primary and Sign out anyway as destructive.
 
 The popover opens upward from its row. It is at least 232 px wide, on `raised` with a 1 px rule and the floating shadow. Items are 44 px with a leading icon.
 

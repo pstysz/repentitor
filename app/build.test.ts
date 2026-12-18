@@ -102,6 +102,17 @@ test('the band plate paints only the strip under the status bar', () => {
   expect(strip).toMatch(/pointer-events:\s*none/);
 });
 
+test('a dialog scrim starts below the status bar strip', () => {
+  const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
+  const scrims = [...css.matchAll(/\{([^{}]*)\}/g)]
+    .map((match) => match[1] ?? '')
+    .filter((rule) => /position:\s*fixed/.test(rule) && /background:\s*color-mix\(/.test(rule));
+  expect(scrims.length).toBeGreaterThan(0);
+  for (const scrim of scrims) {
+    expect(scrim).toMatch(/top:\s*calc\(var\(--app-top,\s*0(px)?\)\s*\+\s*env\(safe-area-inset-top,\s*0(px)?\)\)/);
+  }
+});
+
 test('the bottom tab bar paints above the scrolled content', () => {
   const css = output.output.flatMap((item) => (item.type === 'asset' && item.fileName.endsWith('.css') ? [String(item.source)] : [])).join('\n');
   const bars = [...css.matchAll(/\{([^{}]*)\}/g)]

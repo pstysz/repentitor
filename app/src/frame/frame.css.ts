@@ -1,5 +1,5 @@
 import { createVar, globalStyle, style } from '@vanilla-extract/css';
-import { bandTitleWeight, focusOffset, focusRing, hoverTint, pressShift } from '../theme/constants.ts';
+import { bandTitleWeight, focusOffset, focusRing, hoverTint, pressShift, scrimBlack, scrimDarkAlpha, scrimLightAlpha } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
@@ -56,6 +56,17 @@ for (const line of Object.keys(lines) as (keyof typeof lines)[]) {
     background: lines[line].plate,
   });
 }
+
+const scrimTint = (color: string, alpha: string): string => `color-mix(in srgb, ${color} ${alpha}, transparent)`;
+
+export const scrim = style({
+  position: 'fixed',
+  insetInline: 0,
+  top: 'calc(var(--app-top, 0px) + env(safe-area-inset-top, 0px))',
+  height: 'calc(var(--app-h, 100%) - env(safe-area-inset-top, 0px))',
+  background: scrimTint(vars.color.ink, scrimLightAlpha),
+  '@media': { '(prefers-color-scheme: dark)': { background: scrimTint(scrimBlack, scrimDarkAlpha) } },
+});
 
 const columnBox = {
   maxWidth: vars.layout['card-max'],
