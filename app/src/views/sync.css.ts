@@ -1,4 +1,4 @@
-import { style, styleVariants } from '@vanilla-extract/css';
+import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 import { chip } from '../lessons/chip.css.ts';
 import { focusOffset, focusRing, googleGap, hairline, ruleMeasure } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
@@ -27,7 +27,12 @@ export const empty = style({
   lineHeight: vars.type.label.lineHeight,
 });
 
-export const link = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginTop: vars.space['space-6'] });
+const linkBase = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' });
+
+export const link = styleVariants({
+  docs: [linkBase, { paddingTop: vars.space['space-6'] }],
+  empty: [linkBase, { paddingTop: vars.space['space-4'] }],
+});
 
 export const linkButton = style({
   columnGap: googleGap,
@@ -67,13 +72,15 @@ export const title = style({
 export const titleLink = style({
   display: 'inline-flex',
   alignItems: 'center',
-  minHeight: vars.layout.tap,
+  minHeight: '28px',
   color: 'inherit',
   textDecoration: 'underline',
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
 });
 
-export const titleIcon = style({ display: 'inline-flex', verticalAlign: 'middle', marginInlineStart: vars.space['space-1'] });
+export const titleIcon = style({ display: 'inline-flex', verticalAlign: 'middle', marginInlineStart: '6px' });
+
+globalStyle(`${titleIcon} svg`, { width: '20px', height: '20px' });
 
 const labelType = {
   margin: 0,
@@ -94,14 +101,22 @@ const resultIconBase = style({
   height: `calc(${vars.type.label.fontSize} * ${vars.type.label.lineHeight})`,
 });
 
+globalStyle(`${resultIconBase} svg`, { width: '20px', height: '20px' });
+globalStyle(`${resultIconBase} > span`, { width: '16px', height: '16px' });
+
+const notRunIcon = style({});
+
+globalStyle(`${notRunIcon} svg`, { strokeWidth: 2.2 });
+
 export const resultIcon = styleVariants({
   ok: [resultIconBase, { color: vars.color.ok }],
   quiet: [resultIconBase, { color: vars.color['ink-2'] }],
+  idle: [resultIconBase, notRunIcon, { color: vars.color['ink-2'] }],
   warn: [resultIconBase, { color: vars.color.warn }],
   bad: [resultIconBase, { color: vars.color.bad }],
 });
 
-export const meta = style({ ...labelType, display: 'flex', flexWrap: 'wrap', columnGap: vars.space['space-3'], color: vars.color['ink-2'] });
+export const meta = style({ ...labelType, display: 'flex', flexWrap: 'wrap', columnGap: vars.space['space-3'], color: vars.color['ink-3'] });
 
 export const counts = style({ ...labelType, color: vars.color['ink-3'] });
 

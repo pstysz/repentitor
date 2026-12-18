@@ -58,7 +58,7 @@ const RESULT_LINES: Record<ResultKey, { icon: ReactNode; tone: keyof typeof styl
   running: { icon: <span className={spinner} aria-hidden="true" />, tone: 'quiet' },
   failed: { icon: <AlertIcon />, tone: 'bad' },
   paused: { icon: <PauseIcon />, tone: 'warn' },
-  notRun: { icon: <DashedCircleIcon />, tone: 'quiet' },
+  notRun: { icon: <ClockIcon />, tone: 'idle' },
 };
 
 const CHIPS: Record<ChipState, { icon: ReactNode; look: keyof typeof styles.chipLook; mark: keyof typeof styles.mark }> = {
@@ -79,6 +79,12 @@ function boldFigures(text: string): ReactNode[] {
     offset += part.length;
     return index % 2 === 1 ? <strong key={key}>{part}</strong> : part;
   });
+}
+
+function boldValue(text: string, value: string): ReactNode[] {
+  const at = text.indexOf(value);
+  if (at < 0) return [text];
+  return [text.slice(0, at), <strong key="value">{value}</strong>, text.slice(at + value.length)];
 }
 
 function LinkAgain({ onClick }: { onClick: () => void }): JSX.Element {
@@ -154,6 +160,10 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
   const name = source.title ?? t('profile.docLink.untitled');
   const resultKey = resultKeyOf(source, running);
   const line = resultKey === undefined ? undefined : RESULT_LINES[resultKey];
+  const timed = (key: 'sync.linkedAt' | 'sync.queuedAt' | 'sync.lastRun', millis: number): ReactNode[] => {
+    const time = formatRunTime(millis, language, timeZone);
+    return boldValue(t(key, { time }), time);
+  };
 
   return (
     <li className={styles.item}>
@@ -170,11 +180,6 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
           </a>
         )}
       </h2>
-      {linkedAt !== undefined && (
-        <p className={styles.meta}>
-          <span>{t('sync.linkedAt', { time: formatRunTime(linkedAt, language, timeZone) })}</span>
-        </p>
-      )}
       <div role="status" className={styles.resultStatus}>
         {resultKey !== undefined && line !== undefined && (
           <p className={styles.result}>
@@ -183,15 +188,25 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
           </p>
         )}
       </div>
+      {linkedAt !== undefined && (
+        <p className={styles.meta}>
+          <span>{timed('sync.linkedAt', linkedAt)}</span>
+        </p>
+      )}
       {queued && deferredAt !== undefined && (
         <p className={styles.meta}>
-          <span>{t('sync.queuedAt', { time: formatRunTime(deferredAt, language, timeZone) })}</span>
+          <span>{timed('sync.queuedAt', deferredAt)}</span>
         </p>
       )}
       {!queued && lastRunAt !== undefined && (
         <p className={styles.meta}>
-          <span>{t('sync.lastRun', { time: formatRunTime(lastRunAt, language, timeZone) })}</span>
-          {source.result === 'failed' && source.failedRuns > 0 && <span>{t('sync.failedRuns', { count: source.failedRuns })}</span>}
+          <span>{timed('sync.lastRun', lastRunAt)}</span>
+          {source.result === 'failed' && source.failedRuns > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{boldFigures(t('sync.failedRuns', { count: source.failedRuns }))}</span>
+            </>
+          )}
         </p>
       )}
       {!queued && lastRunAt !== undefined && counts !== undefined && <p className={styles.counts}>{boldFigures(t('sync.sections', counts))}</p>}
@@ -273,7 +288,7 @@ function LinkDoc({ config, call, storeGrant, online, linked, buttonRef }: LinkPr
   }
 
   return (
-    <div className={styles.link}>
+    <div className={linked ? styles.link.docs : styles.link.empty}>
       <button
         ref={buttonRef}
         type="button"

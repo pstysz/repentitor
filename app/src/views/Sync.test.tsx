@@ -73,6 +73,12 @@ const countsLine = (item: HTMLElement): string | undefined =>
   within(item).getAllByText((_text, element) => element?.tagName === 'P' && / sections? (has|have) a lesson$/.test(element.textContent ?? ''))[0]
     ?.textContent;
 
+const textLine = (item: HTMLElement, text: string): HTMLElement =>
+  within(item).getByText(
+    (_content, element) =>
+      element !== null && element.textContent === text && !Array.from(element.children).some((child) => child.textContent === text),
+  );
+
 const refreshButton = (title: string): HTMLButtonElement => within(block(title)).getByRole<HTMLButtonElement>('button', { name: 'Refresh' });
 
 beforeEach(() => {
@@ -94,7 +100,7 @@ afterEach(() => {
 describe('the view', () => {
   test('the band holds Back to Profile and the title, the lead follows', () => {
     open([source('a', finished())]);
-    expect(screen.getByRole('heading', { level: 1, name: 'Sync' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Linked Docs' })).toBeDefined();
     expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('#/profile');
     expect(screen.getByText('RepENtitor reads your linked Docs and writes a lesson for each new or changed section.')).toBeDefined();
   });
@@ -112,7 +118,7 @@ describe('the view', () => {
     vi.mocked(profile.watchSources).mockImplementation(() => () => undefined);
     mount(profile, idleModel().port);
     expect(screen.getByText('Loading…')).toBeDefined();
-    expect(screen.getByRole('heading', { level: 1, name: 'Sync' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Linked Docs' })).toBeDefined();
   });
 });
 
@@ -141,17 +147,28 @@ describe('the title', () => {
 });
 
 describe('the link date', () => {
-  test('a source with linkedAt shows Linked with the time in the test zone', () => {
+  test('a source with linkedAt shows Linked with the time in bold in the test zone', () => {
     open([sourceOf('a', { docId: 'doc-a', linkedAt: at(17, 30), sync: { title: 'Unit a' } })]);
-    expect(within(block('Unit a')).getByText('Linked Dec 9, 18:30')).toBeDefined();
+    const line = textLine(block('Unit a'), 'Linked Dec 9, 18:30');
+    expect(within(line).getByText('Dec 9, 18:30').tagName).toBe('STRONG');
   });
 
-  test('the link date sits between the title and the result line', () => {
-    open([sourceOf('a', { docId: 'doc-a', linkedAt: at(17, 30), sync: { title: 'Unit a', ...finished() } })]);
+  test('the block lists the title, the result, the link date, the last run and the sections in order', () => {
+    open([
+      sourceOf('a', { docId: 'doc-a', linkedAt: at(17, 30), sync: { title: 'Unit a', ...finished({ sections: { inDoc: 19, withLesson: 18 } }) } }),
+    ]);
     const item = block('Unit a');
-    const linked = within(item).getByText('Linked Dec 9, 18:30');
-    const result = within(item).getByText('Lessons updated');
-    expect(linked.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const lines = [
+      within(item).getByRole('link', { name: `Unit a ${NEW_TAB}` }),
+      within(item).getByText('Lessons updated'),
+      textLine(item, 'Linked Dec 9, 18:30'),
+      textLine(item, 'Last run Dec 9, 18:30'),
+      textLine(item, '18 of 19 sections have a lesson'),
+      refreshButton('Unit a'),
+    ];
+    for (const [earlier, later] of lines.slice(0, -1).map((line, index) => [line, lines[index + 1]] as const)) {
+      expect(earlier.compareDocumentPosition(later as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   test('a source without linkedAt shows no Linked line', () => {
@@ -181,7 +198,7 @@ describe('the result and the meta lines', () => {
   test('a finished run shows the last run time and the sections with a lesson', () => {
     open([source('a', finished({ sections: { inDoc: 19, withLesson: 18 } }))]);
     const item = block('Unit a');
-    expect(within(item).getByText('Last run Dec 9, 18:30')).toBeDefined();
+    expect(within(textLine(item, 'Last run Dec 9, 18:30')).getByText('Dec 9, 18:30').tagName).toBe('STRONG');
     expect(countsLine(item)).toBe('18 of 19 sections have a lesson');
     expect(within(item).getByText('18').tagName).toBe('STRONG');
     expect(within(item).getByText('19').tagName).toBe('STRONG');
@@ -195,12 +212,13 @@ describe('the result and the meta lines', () => {
 
   test('a failed run shows the number of failed runs in a row', () => {
     open([source('a', finished({ result: 'failed', cause: 'error', failedRuns: 2 }))]);
-    expect(within(block('Unit a')).getByText('failed 2 times in a row')).toBeDefined();
+    const line = textLine(block('Unit a'), 'failed 2 times in a row');
+    expect(within(line).getByText('2').tagName).toBe('STRONG');
   });
 
   test('one failed run reads in the singular', () => {
     open([source('a', finished({ result: 'failed', cause: 'error', failedRuns: 1 }))]);
-    expect(within(block('Unit a')).getByText('failed 1 time in a row')).toBeDefined();
+    expect(textLine(block('Unit a'), 'failed 1 time in a row')).toBeDefined();
   });
 
   test('a source that never ran shows Not run yet, no last run and no sections line, and Refresh is enabled', () => {
@@ -226,7 +244,7 @@ describe('the queued state', () => {
     open([queued()]);
     const item = block('Unit a');
     expect(within(item).getByText('Queued for import')).toBeDefined();
-    expect(within(item).getByText('Queued Dec 9, 19:30')).toBeDefined();
+    expect(within(textLine(item, 'Queued Dec 9, 19:30')).getByText('Dec 9, 19:30').tagName).toBe('STRONG');
     expect(within(item).getByText('Your first import is queued')).toBeDefined();
     expect(
       within(item).getByText(
@@ -497,18 +515,18 @@ describe('the link button', () => {
   test('without a linked Doc it reads Link Google Doc and the view says No Doc linked yet', () => {
     openLink([]);
     expect(linkButton().textContent).toBe('Link Google Doc');
-    expect(screen.getByText('No Doc linked yet')).toBeDefined();
+    expect(screen.getByText('No Doc linked yet.')).toBeDefined();
   });
 
   test('a source without a docId counts as no linked Doc', () => {
     openLink([sourceOf('seed', { sync: { title: 'Seed notes' } })]);
     expect(linkButton().textContent).toBe('Link Google Doc');
-    expect(screen.getByText('No Doc linked yet')).toBeDefined();
+    expect(screen.getByText('No Doc linked yet.')).toBeDefined();
   });
 
   test('a linked Doc hides No Doc linked yet', () => {
     openLink([linked('a', 'Lesson notes')]);
-    expect(screen.queryByText('No Doc linked yet')).toBeNull();
+    expect(screen.queryByText('No Doc linked yet.')).toBeNull();
   });
 
   test('a new list from the listener shows the new title and the other button text', async () => {
