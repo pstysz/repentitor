@@ -10,7 +10,7 @@ argument-hint: [<sentence>]
 
 ## Steps
 
-1. With no sentence, run `flow status` with `dangerouslyDisableSandbox: true`. Print its output as it is. Then print the Request column of [Requests](#requests).
+1. With no sentence, run `flow status` with `dangerouslyDisableSandbox: true`. Print its output as it is. Then print the Request column of [Requests](#requests). `flow` with no command prints the help of every command.
 2. With a sentence in any language, map it to one row of [Requests](#requests). Run the command of the row as its Sandbox column says. `off` means `dangerouslyDisableSandbox: true`.
 3. Reply with one line in the language of the sentence that says what the command did. Then print the command output verbatim.
 4. A sentence that matches no row or more than one row gets one owner question. It follows the `questionSkill` that `flow config show --json` prints. Never guess. When the question hook denies the question, reply with the matching rows instead. With no matching row, reply with the Request column.
@@ -23,10 +23,11 @@ The Sandbox column names `off` for a command that reads the session state, opens
 
 | Request | Command | Sandbox |
 |---|---|---|
-| show the flow status | `flow status` | off |
+| show the flow status or the queue | `flow status` | off |
+| explain the commands | `flow` with no command. It prints the help | on |
 | stop new starts | `flow stop` | on |
 | shut down safely | `flow stop --wait`, as a background Bash, per [Safe shutdown](#safe-shutdown) | off |
-| resume, also after a restart | `flow orchestrate`. After its refusal `orchestrator already runs`, `flow resume` | off |
+| resume, also after a restart | `flow orchestrate` | off |
 | hold the flow to issues | `flow hold <N>...`. It replaces the hold | on |
 | add issues to the hold | `flow hold add <N>...` | on |
 | take issues out of the hold | `flow hold rm <N>...` | on |
@@ -35,7 +36,6 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | queue an issue before all others | `flow queue add <N> --first` | on |
 | take an issue out of the queue | `flow queue rm <N>` | on |
 | give an issue priority | `gh issue edit <N> --add-label <label>`. `<label>` is `labels.priority` of the `values` of `flow config show --json` | on |
-| show the queue | `flow queue list` | on |
 | pause with a reason | `flow pause <reason>` | on |
 | end the pause | `flow unpause` | on |
 | let one issue start and merge during a pause | `flow allow <N>` | on |
@@ -47,7 +47,7 @@ The Sandbox column names `off` for a command that reads the session state, opens
 
 - The owner accepts a `proposal` line of `flow status` with the priority or queue row.
 - With the `print` runner, a row that opens a tab prints the start command. Reply with that command for the owner to run.
-- The resume row removes `STOP` and opens the orchestrator tab. It refuses before it touches `STOP` when the session state is unknown.
+- The resume row removes `STOP`. It opens the orchestrator tab, or reopens each orphan tab when the orchestrator runs. It refuses before it touches `STOP` when the session state is unknown.
 - The set row takes the key whose name or description in `flow config show` matches the sentence. "set 4 slots" runs `flow config set slotCap 4 --user`. A sentence that matches no key or more than one key gets the question of step 4.
 - A refusal of `set` is the reply. Never retry it with another layer or flag.
 - A sentence that asks for this clone only runs no command. The reply names [/flow:config](../config/SKILL.md), which holds `--local`.

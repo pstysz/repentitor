@@ -385,6 +385,7 @@ describe('guard-bash stopped flow', () => {
       expect(reason).toContain('Commit');
       expect(reason).toContain('end your turn');
       expect(reason).toContain('The flow is stopped since 20');
+      expect(reason).toContain('`flow orchestrate`');
     });
   });
 
