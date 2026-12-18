@@ -272,7 +272,7 @@ export const COMMANDS = [
     args: '',
     flags: [],
     audience: ['owner'],
-    does: 'Remove a flow lock whose process is gone.',
+    does: 'Remove the lock file of the slot list and of the named-locks folder without a holder check, only after the holder process is gone.',
     example: 'flow unlock',
   },
   {
@@ -345,7 +345,7 @@ export const COMMANDS = [
     flags: ['dry-run'],
     audience: ['orchestrator'],
     does: 'Close a tab that the flow opened, by its name.',
-    example: 'flow close-tab worker-12',
+    example: 'flow close-tab 12-add-search',
   },
   {
     command: 'close-parent',
