@@ -513,7 +513,7 @@ describe('resume', () => {
   });
 });
 
-describe('cli resume', () => {
+describe('cli orchestrate with a running orchestrator', () => {
   const cliFixture = {
     stateDir: 'state',
     labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
@@ -546,7 +546,10 @@ describe('cli resume', () => {
     /** @type {Record<string, string>} */
     const table = {
       'git rev-parse --path-format=absolute --git-common-dir': commonDir,
-      'claude agents --json': JSON.stringify([{ pid: 12, cwd: repo, sessionId: 'own', status: 'busy' }]),
+      'claude agents --json': JSON.stringify([
+        { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
+        { pid: 13, cwd: repo, sessionId: 'orch', name: 'flow-orchestrator', status: 'idle' },
+      ]),
     };
     const read = (/** @type {string[]} */ command) => {
       const answer = table[command.join(' ')];
@@ -561,7 +564,7 @@ describe('cli resume', () => {
 
   it('prints the plan on a dry run, keeps STOP and logs nothing', () => {
     const { repo, stopFile, flow, logged } = cliRepo();
-    expect(flow(['resume', '--dry-run'])).toBe(`would open #7 ${repo}`);
+    expect(flow(['orchestrate', '--dry-run'])).toBe(`would open #7 ${repo}`);
     expect(existsSync(stopFile)).toBe(true);
     expect(logged()).toEqual([]);
   });
@@ -570,7 +573,7 @@ describe('cli resume', () => {
     const { repo, dir, stopFile, flow, logged } = cliRepo();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      expect(flow(['resume'])).toBe('resumed, tabs opened: 1');
+      expect(flow(['orchestrate'])).toBe('resumed, tabs opened: 1');
       expect(log.mock.calls.map(([line]) => String(line).startsWith(`cd ${repo} && sh -c `))).toEqual([true]);
     } finally {
       log.mockRestore();
@@ -585,7 +588,7 @@ describe('cli resume', () => {
     writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...cliFixture, workerModel: 'm-1' }));
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      flow(['resume']);
+      flow(['orchestrate']);
       expect(log.mock.calls.map(([line]) => String(line).includes(' sh s7 --model m-1 -n 7-x --settings '))).toEqual([true]);
     } finally {
       log.mockRestore();
@@ -595,15 +598,21 @@ describe('cli resume', () => {
   it('fails with the failed slot named when a tab does not open and logs the failure', () => {
     const { repo, dir, stopFile, flow, logged } = cliRepo();
     writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...cliFixture, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space' } }));
-    expect(() => flow(['resume'])).toThrow('failed #7: herdr runner: HC_TERMINAL_ID is not set\ntabs failed: 1, tabs opened: 0');
+    expect(() => flow(['orchestrate'])).toThrow('failed #7: herdr runner: HC_TERMINAL_ID is not set\ntabs failed: 1, tabs opened: 0');
     expect(listSlots(dir)[0]).not.toHaveProperty('resumedAt');
     expect(existsSync(stopFile)).toBe(false);
     expect(logged()).toEqual([['resume', null, 'tabs failed: 1, tabs opened: 0', '']]);
   });
 
+  it('refuses the removed resume command with the usage', () => {
+    const { stopFile, flow } = cliRepo();
+    expect(() => flow(['resume'])).toThrow(/^usage: /);
+    expect(existsSync(stopFile)).toBe(true);
+  });
+
   it('reads the own session id from CLAUDE_CODE_SESSION_ID and logs nothing on an unknown session state', () => {
     const { stopFile, flow, logged } = cliRepo();
-    expect(() => flow(['resume'], { CLAUDE_CODE_SESSION_ID: 'other' })).toThrow('session state unknown: run outside the sandbox');
+    expect(() => flow(['orchestrate'], { CLAUDE_CODE_SESSION_ID: 'other' })).toThrow('session state unknown: run outside the sandbox');
     expect(existsSync(stopFile)).toBe(true);
     expect(logged()).toEqual([]);
   });

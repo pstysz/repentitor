@@ -76,8 +76,8 @@ function waitRepo(slots, gitAnswers, sessions, ownListed = () => true) {
     return answer();
   };
   const stateRoot = join(commonDir, stateDir);
-  const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
-    cli(['stop', '--wait', ...args, '--root', repo], env, read, 10);
+  const flow = (/** @type {number | undefined} */ minutes, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
+    cli(['stop', '--wait', '--root', repo], env, read, 10, undefined, minutes);
   const log = () => readLog(stateRoot).map(({ action, reason }) => `${action} ${reason}`.replace(/since .*/, 'since'));
   return { flow, reads, log, stop: () => readStop(stopPath(commonDir, stateDir)) };
 }
@@ -123,7 +123,7 @@ describe('stop --wait', () => {
         { issue: 4, status: 'idle' },
       ],
     );
-    const error = printed(() => flow(['--timeout', '0']));
+    const error = printed(() => flow(0));
     expect(error.exitCode).toBe(2);
     expect(error.message.split('\n')).toEqual([
       'still working after 0 min',
@@ -146,12 +146,7 @@ describe('stop --wait', () => {
         { issue: 3, status: 'waiting' },
       ],
     );
-    expect(flow(['--timeout', '0']).split('\n')).toEqual([
-      'safe to shut down',
-      'slot - #1 - orphan',
-      'slot 2 #2 reviewed idle',
-      'slot 3 #3 - waiting',
-    ]);
+    expect(flow(0).split('\n')).toEqual(['safe to shut down', 'slot - #1 - orphan', 'slot 2 #2 reviewed idle', 'slot 3 #3 - waiting']);
     expect(stop()).toBeDefined();
     expect(log()).toEqual(['stop stopped since', 'stop-wait safe']);
   });
@@ -162,12 +157,12 @@ describe('stop --wait', () => {
       { [`${wt(1)} status --porcelain --untracked-files=no`]: '', [`${wt(1)} rev-parse HEAD`]: 'h1' },
       () => [{ issue: 1, status: 'idle' }],
     );
-    expect(flow(['--timeout', '0'])).toBe('safe to shut down\nslot - #1 - idle');
+    expect(flow(0)).toBe('safe to shut down\nslot - #1 - idle');
   });
 
   it('keeps a resuming slot with a stored question working', () => {
     const { flow } = waitRepo([{ issue: 1, question: 'Which name?', resumedAt: new Date().toISOString() }], {}, () => []);
-    const error = printed(() => flow(['--timeout', '0']));
+    const error = printed(() => flow(0));
     expect(error.message).toBe('still working after 0 min\nworking slot - #1 - resuming');
   });
 
@@ -177,14 +172,14 @@ describe('stop --wait', () => {
       calls += 1;
       return [{ issue: 1, status: calls === 1 ? 'busy' : 'idle' }];
     });
-    expect(flow(['--timeout', '1'])).toBe('safe to shut down\nslot - #1 - idle');
+    expect(flow(1)).toBe('safe to shut down\nslot - #1 - idle');
     expect(reads.filter((key) => key === 'claude agents --json')).toHaveLength(2);
     expect(log()).toEqual(['stop stopped since', 'stop-wait safe']);
   });
 
   it('refuses an unknown session state before it writes STOP', () => {
     const { flow, log, stop } = waitRepo([{ issue: 1 }], {}, () => []);
-    const error = printed(() => flow([], { CLAUDE_CODE_SESSION_ID: 'other' }));
+    const error = printed(() => flow(undefined, { CLAUDE_CODE_SESSION_ID: 'other' }));
     expect(error.exitCode).toBe(1);
     expect(error.message).toBe(unknownLine);
     expect(stop()).toBeUndefined();
@@ -202,14 +197,14 @@ describe('stop --wait', () => {
         return calls === 1;
       },
     );
-    const error = printed(() => flow(['--timeout', '1']));
+    const error = printed(() => flow(1));
     expect(error.exitCode).toBe(1);
     expect(error.message).toBe(unknownLine);
     expect(stop()).toBeDefined();
     expect(log()).toEqual(['stop stopped since', 'stop-wait unknown']);
   });
 
-  it('exits 2 with the working line in a child process', () => {
+  it('exits 0 with the settled slot in a child process', () => {
     const repo = mkdtempSync(join(tmpdir(), 'flow-stop-'));
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') && name !== 'CLAUDE_CODE_SESSION_ID'));
     spawnSync('git', ['init', '--quiet', repo], { env });
@@ -219,14 +214,13 @@ describe('stop --wait', () => {
     writeFileSync(join(dir, '7.json'), JSON.stringify({ issue: 7, branch: 'chore/7-x', claimedAt, ready: true, pid: deadPid }));
     const bin = join(repo, 'bin');
     mkdirSync(bin);
-    const sessions = JSON.stringify([{ pid: 1, cwd: worktreePath(realpathSync(repo), 'chore/7-x'), sessionId: 's7', status: 'busy' }]);
-    writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho '${sessions}'\n`, { mode: 0o755 });
-    const { status, stdout } = spawnSync(process.execPath, [flowPath, 'stop', '--wait', '--timeout', '0', '--root', repo], {
+    writeFileSync(join(bin, 'claude'), "#!/bin/sh\necho '[]'\n", { mode: 0o755 });
+    const { status, stdout } = spawnSync(process.execPath, [flowPath, 'stop', '--wait', '--root', repo], {
       encoding: 'utf8',
       env: { ...env, PATH: `${bin}:${env.PATH}` },
     });
-    expect(status).toBe(2);
-    expect(stdout.trim().split('\n')).toEqual(['still working after 0 min', 'working slot - #7 - busy']);
+    expect(status).toBe(0);
+    expect(stdout.trim().split('\n')).toEqual(['safe to shut down', 'slot - #7 - orphan']);
   });
 });
 
@@ -236,20 +230,13 @@ describe('stop usage', () => {
       throw new Error(`unexpected read: ${command.join(' ')}`);
     });
 
-  it('refuses --timeout without --wait', () => {
-    expect(refuse(['stop', '--timeout', '5'])).toThrow(/^usage:/);
-  });
-
-  it('refuses a timeout that is not a number of minutes of at least 0', () => {
-    expect(refuse(['stop', '--wait', '--timeout', 'x'])).toThrow(/^usage:/);
-    expect(refuse(['stop', '--wait', '--timeout', '-1'])).toThrow(/^usage:/);
-    expect(refuse(['stop', '--wait', '--timeout=-1'])).toThrow(/^usage:/);
-    expect(refuse(['stop', '--wait', '--timeout', ''])).toThrow(/^usage:/);
+  it('refuses --timeout with the usage of stop', () => {
+    expect(refuse(['stop', '--wait', '--timeout', '5'])).toThrow(usageText('stop'));
   });
 
   it('lists hold add, hold rm and stop with its wait options', () => {
     expect(usageText()).toMatch(/^usage: /);
     expect(usageText()).toContain('| hold add <issue>... | hold rm <issue>... |');
-    expect(usageText()).toContain('| stop [--wait] [--timeout <minutes>] |');
+    expect(usageText()).toContain('| stop [--wait] |');
   });
 });

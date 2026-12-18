@@ -15,7 +15,7 @@ The orchestrator holds no slot. Each wake acts on the lines of the tick, never o
 4. Run `flow watch` in the foreground with `dangerouslyDisableSandbox: true` and a Bash `timeout` of 600000. The Monitor tool runs in the sandbox and sees no session. Only one `watch` runs at a time. Its idle wake of `idleWakeMinutes` comes before the timeout.
 5. `watch` runs the tick in process after an event or `idle`. Its first line is the event and gets no action. The tick lines follow it. All of them print unless every tick line is `kept`, `work`, `wait` or `queued`. Then the event prints alone. Never end the turn while the flow runs, because each turn end sends a phone push. Never poll. When `watch` exits 0, act on its tick lines as step 2 says. Then run `watch` again at step 4.
 6. When `watch` prints `unknown` and exits 1, act as on the `unknown` line of a tick. This also covers an in-process tick that finds no own session.
-7. When `tick` exits other than 0, or `watch` exits otherwise, run `note flow-failed - "<command>" "<output>"`. Then ask one owner question that shows the output. A failing in-process tick makes `watch` exit other than 0. It takes this path. No `watch` runs until the answer. Then start again at step 1. Only such a failure that needs the owner ends a turn.
+7. When `tick` exits other than 0, or `watch` exits otherwise, run `flow note flow-failed - "<command>" "<output>"`. Then ask one owner question that shows the output. A failing in-process tick makes `watch` exit other than 0. It takes this path. No `watch` runs until the answer. Then start again at step 1. Only such a failure that needs the owner ends a turn.
 
 ## Lines
 
@@ -23,19 +23,19 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 
 | Line | Action |
 |---|---|
-| `unknown` | `note ask-unknown - "session state unknown"`, then one owner question that the session state is unknown. No `watch` until the answer. Then step 1 of [Loop](#loop) runs again. It is the only tick line |
+| `unknown` | `flow note ask-unknown - "session state unknown"`, then one owner question that the session state is unknown. No `watch` until the answer. Then step 1 of [Loop](#loop) runs again. It is the only tick line |
 | `ask block <reason>` | [Block](#block). It is the only tick line |
-| `close-tab <name> <reason>` | `close-tab <name>` |
-| `respawn <N> <reason>` | `respawn <N>` |
-| `nudge <N> <reason>` | `nudge <N>` |
+| `close-tab <name> <reason>` | `flow close-tab <name>` |
+| `respawn <N> <reason>` | `flow respawn <N>` |
+| `nudge <N> <reason>` | `flow nudge <N>` |
 | `ask <N> <reason>` | [Questions](#questions) |
 | `question <N>` | [Worker questions](#worker-questions) |
 | `push owner <line>` | one PushNotification `Owner: <line>` |
 | `push <message>`, except `push owner <line>` | one PushNotification with the message |
 | `propose <n> free slots`, `propose <n> free slots \| skipped #<N> <reason> ...` | [Proposal](#proposal) |
-| `close-parent <N> <reason>` | `close-parent <N>` |
-| `open-milestone <argument> <title>` | `open-milestone <argument> <title>` |
-| `plan <step> <milestone title>` | `plan <step> <milestone title>` |
+| `close-parent <N> <reason>` | `flow close-parent <N>` |
+| `open-milestone <argument> <title>` | `flow open-milestone <argument> <title>` |
+| `plan <step> <milestone title>` | `flow plan <step> <milestone title>` |
 | `wait stop`, `wait full <held> of <cap>`, `wait group #<P> <title>` | no start |
 | `wait pause <reason>` | no start by itself. A `candidate` line printed beside it is the issue the pause allows. It goes to [Start](#start) with no [Conflicts](#conflicts) judgment, because conflicting work cannot merge during the pause |
 | `wait hold <N> ...` | no start by itself. A `candidate` line printed beside it is a held issue. It goes to [Conflicts](#conflicts), then [Start](#start). With a `wait pause` line beside it, the `wait pause` row decides the candidate |
@@ -56,7 +56,7 @@ Before a start, judge which candidates can start beside the work in progress. Th
 - Work in progress is every other branch in `git worktree list` whose PR is not merged, with or without an issue. Read its `git diff <base ref>...<branch>`, with the base ref of the config, and from the main checkout its `git -C <worktree> diff HEAD`. Add what its issue Scope still names. An open issue assigned to the owner without a worktree counts by its Scope.
 - A branch released without a merge whose issue waits for the owner is no work in progress. The last `release` log entry of its issue has the reason `without a merge`. Its issue has no `work #<N>` line and carries `labels.parked` of the config. No `work - <cwd>` line names its worktree.
 - Work in progress also holds each issue started earlier in the same wake and the Scope of every slot without a worktree.
-- Work in progress also holds each queued or priority candidate skipped earlier in the same wake. It holds the issue of each `kept` line that `flow queue list` prints or that carries the priority label of the config.
+- Work in progress also holds each queued or priority candidate skipped earlier in the same wake. It holds the issue of each `kept` line that the `queue` line of `flow status` names or that carries the priority label of the config.
 - For each candidate, read its body and comments with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`, and the code its Scope creates or extends. Include the importers it must edit when it moves or deletes a symbol.
 - Two pieces of work conflict when the change itself overlaps. A shared file alone is no conflict. Git merges independent edits of one file. [Conflict](../land-branch/SKILL.md#conflict) of `flow:land-branch` resolves the rest. One example of each kind:
   - Same function: both change the body of one function.
@@ -70,38 +70,38 @@ Before a start, judge which candidates can start beside the work in progress. Th
 - A linked candidate counts as a skipped one in every other rule of Conflicts and [Start](#start). Its `home` or `borrow` line gets a stand-in. A queued or priority linked candidate counts as work in progress.
 - The `queued` mark of a `candidate` or `work` line counts as the priority label.
 - A queued or priority candidate held back by queued or priority work keeps its place in the order of the tick. Skip it as any other skip. Judge each later candidate as usual. A later candidate that conflicts with it is skipped.
-- All skips of a wake go in one call, `note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip.
+- All skips of a wake go in one call, `flow note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip.
 
 ## Start
 
 1. The free slots are the effective `slotCap` of `flow config show --json` minus the `work #<N>` lines.
-2. Start the `candidate <N> resume` lines first, in the order of the tick. Run `resume-claim <N>` for each. It needs no branch name. Each start takes one free slot. A refusal gets `note start-refused <N> "<refusal>"`, as step 5 says.
+2. Start the `candidate <N> resume` lines first, in the order of the tick. Run `flow resume-claim <N>` for each. It needs no branch name. Each start takes one free slot. A refusal gets `flow note start-refused <N> "<refusal>"`, as step 5 says.
 3. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots that are left.
    - A skipped `home #<P>` or `borrow #<P>` line gets a stand-in. It is the first later candidate line of `#<P>`: a `borrow #<P>` line, or else the `next #<P>` line. Judge it in [Conflicts](#conflicts). When it is free, start it in the place of the skipped line, before the later lines of other groups.
    - A `next #<P>` line starts only as such a stand-in. It is never an extra start.
    - When the stand-in of a skipped `home #<P>` line is skipped or absent, start no `borrow` line of another group in that wake. The `home` lines of other groups still start.
 4. Name the branch as `flow:start-issue` does.
-5. Run `start <N> <branch>`. A refusal writes no log line itself. It gets `note start-refused <N> "<refusal>"`. The next candidate gets the slot.
+5. Run `flow start <N> <branch>`. A refusal writes no log line itself. It gets `flow note start-refused <N> "<refusal>"`. The next candidate gets the slot.
 
 ## Questions
 
 - `ask` lines follow the `questionSkill` of the config. Each question names the issue, the reason of the line and what happens when nobody answers.
 - Before the AskUserQuestion of an `ask <N>` line, send one PushNotification `#<N> needs you: <question header>` of under 200 characters. A question asked mid-turn sends no push by itself.
 - `push` lines go to PushNotification, one per line.
-- The owner answer decides the action on its issue. An action logs itself. An answer that leads to no action gets `note ask-answer <N> "<answer>"`. The action name differs from `answer`, which lifts a block. After the last owner answer of the wake, start again at step 1 of [Loop](#loop).
+- The owner answer decides the action on its issue. An action logs itself. An answer that leads to no action gets `flow note ask-answer <N> "<answer>"`. The action name differs from `answer`, which lifts a block. After the last owner answer of the wake, start again at step 1 of [Loop](#loop).
 
 ## Worker questions
 
 A `question <N>` line is an owner question that the worker of issue `<N>` stored with `flow ask`. The worker ended its turn and waits for the answer.
 
-1. Run `question <N>`. It prints the AskUserQuestion input that the worker wrote.
+1. Run `flow next <N>` with `dangerouslyDisableSandbox: true`. Its `question` line holds the AskUserQuestion input that the worker wrote.
 2. Send one PushNotification `#<N> needs you: <header of the first question>` of under 200 characters.
 3. Call AskUserQuestion with that input as stored. Change no question, header or option.
 4. Write the answer to a file in the scratchpad with Write. The answer names each question and the picked option or the owner's text.
-5. Run `answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself.
+5. Run `flow answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself.
 6. After the last owner answer of the wake, start again at step 1 of [Loop](#loop).
 
-A declined question gets no `answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
+A declined question gets no `flow answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
 
 ## Proposal
 
@@ -115,8 +115,8 @@ A `propose <n> free slots` line opens a free-slot spell: a slot is free and no i
 6. Write `{ "value": [...], "unblock": [...] }` to a file in the scratchpad with Write. Both lists are required. Each holds at most 3 entries. Together they hold at least 1.
 7. Run `flow propose <file>` with `dangerouslyDisableSandbox: true`. Send its one output line as one PushNotification. The line names every entry with its criterion, issue and reason. It also names each skip of the spell.
 8. A validation refusal gets one corrected file and one rerun of `flow propose`. The validation refusals are `proposal needs value and unblock lists ...`, `proposal entry needs ...`, `#<N> is not open`, and the Node error of a file that cannot be read or holds invalid JSON.
-9. A second validation refusal gets `note propose-refused - "<refusal>"` and one PushNotification of the `propose <n> free slots` line.
-10. The refusal `no free-slot spell` or `proposal sent for spell <at>` gets `note propose-refused - "<refusal>"` and no push.
+9. A second validation refusal gets `flow note propose-refused - "<refusal>"` and one PushNotification of the `propose <n> free slots` line.
+10. The refusal `no free-slot spell` or `proposal sent for spell <at>` gets `flow note propose-refused - "<refusal>"` and no push.
 
 ## Upkeep
 
@@ -134,7 +134,7 @@ An `upkeep <count>` line runs these steps. Each `flow` command runs with `danger
 6. Write the report as it is to a file in the scratchpad with Write. Add no issue list and no key. `apply` reads the batch that step 1 recorded.
 7. Run `flow upkeep apply <file>`. A `#<N> refused <reason>` line is a result. It gets no rerun.
 8. A shape refusal exits 1 with the message that starts `The verdict file is`. The Node error of a file that cannot be read is one too. It gets one corrected file and one rerun of `apply`.
-9. A second shape refusal gets `note upkeep-refused - "<refusal>"`. Then `apply` runs on a file `{ "verdicts": [] }`. So no batch is judged again on the same inputs.
+9. A second shape refusal gets `flow note upkeep-refused - "<refusal>"`. Then `apply` runs on a file `{ "verdicts": [] }`. So no batch is judged again on the same inputs.
 10. The report arrives as a message, mostly while `flow watch` runs. The harness then moves `watch` to the background and prints its ID. Run steps 6 to 9 and step 1 again. Then run `flow watch moved`, only for a moved `flow watch`. Its output decides the stop:
     - `running`: stop that `watch` with `TaskStop` and its ID. It starts no tick after `watch moved`.
     - lines: that `watch` ended after its tick and gets no stop. Act on the lines as step 5 of [Loop](#loop) says for an exit 0 of `watch`.
@@ -142,11 +142,11 @@ An `upkeep <count>` line runs these steps. Each `flow` command runs with `danger
     - `failed <message>`: that `watch` exited otherwise and gets no stop. Act as step 7 of [Loop](#loop) says, with `<message>` as the output.
     - empty: that `watch` ended with no tick and gets no stop.
     Act only on the output of `watch moved`, never on the output of the moved `watch`. Then go on at step 4 of [Loop](#loop), except after `unknown` or `failed`, which follow step 6 or 7.
-11. While the agent runs, an `upkeep` line runs none of these steps. So step 1 never replaces the batch that the agent judges. A report that does not come within `stallMinutes` of the start, or a failure message, gets `note upkeep-refused - "agent lost"`. Then step 1 runs once more, and non-empty output starts a new agent. A second loss in a row waits for the next `upkeep` line. A later report of an agent noted as lost gets no `apply`, because step 1 replaced its batch.
+11. While the agent runs, an `upkeep` line runs none of these steps. So step 1 never replaces the batch that the agent judges. A report that does not come within `stallMinutes` of the start, or a failure message, gets `flow note upkeep-refused - "agent lost"`. Then step 1 runs once more, and non-empty output starts a new agent. A second loss in a row waits for the next `upkeep` line. A later report of an agent noted as lost gets no `apply`, because step 1 replaced its batch.
 
 ## Owner requests
 
-An owner sentence maps to one row of [Requests](../flow/SKILL.md#requests) of the `flow` skill and follows its steps. The command runs as the Sandbox column of that table says. In this tab the resume row runs `flow resume`. Each `flow` command logs itself.
+An owner sentence maps to one row of [Requests](../flow/SKILL.md#requests) of the `flow` skill and follows its steps. The command runs as the Sandbox column of that table says. In this tab the resume row runs `flow orchestrate`. Each `flow` command logs itself.
 
 After any reply, go on at step 4 of [Loop](#loop). A changed queue wakes `watch`.
 
@@ -154,9 +154,9 @@ After any reply, go on at step 4 of [Loop](#loop). A changed queue wakes `watch`
 
 A classifier block of any call, or an `ask block` line:
 
-1. On a new block, run `note block - "<reason>"` and send one PushNotification. An `ask block` line skips the note, because it exists, and still sends the PushNotification.
+1. On a new block, run `flow note block - "<reason>"` and send one PushNotification. An `ask block` line skips the note, because it exists, and still sends the PushNotification.
 2. Ask one owner question that follows the `questionSkill` of the config.
 3. Start nothing new until the answer. No `watch` runs meanwhile.
-4. After the answer, run `note answer - "<answer>"`. Then start again at step 1 of [Loop](#loop).
+4. After the answer, run `flow note answer - "<answer>"`. Then start again at step 1 of [Loop](#loop).
 
 A blocked call is never retried in another form.

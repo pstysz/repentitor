@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { collaboratorRoles } from './flow/adapters/github.mjs';
+import { COMMANDS, GLOBAL_FLAGS, TICK_WORDS } from './flow/commands.mjs';
 import { loadLayers, projectStrings } from './flow/config.mjs';
-import { usageText } from './flow/flow.mjs';
 import { MANAGERS } from './flow/init.mjs';
 import { UPKEEP_PREFIX } from './flow/upkeep.mjs';
 
@@ -17,11 +17,8 @@ import { UPKEEP_PREFIX } from './flow/upkeep.mjs';
  * @returns {string[]}
  */
 function scannedStrings(strings) {
-  const exempt = MANAGERS.flatMap(({ lockfile, install }) => [lockfile, install]);
-  const commands = usageText()
-    .split('|')
-    .map((alternative) => alternative.trim().split(' ')[0]);
-  return strings.filter((value) => !exempt.includes(value) && !commands.includes(value));
+  const exempt = [...MANAGERS.flatMap(({ lockfile, install }) => [lockfile, install]), ...COMMANDS.map(({ command }) => command), ...TICK_WORDS];
+  return strings.filter((value) => !exempt.includes(value));
 }
 
 /**
@@ -184,8 +181,8 @@ describe('constantFindings', () => {
     expect(find('tools/other.mjs', "'priority' tools/ #7 Repentitor")).toEqual([]);
   });
 
-  it('does not scan a value that equals a CLI command and still scans parked', () => {
-    expect(scannedStrings(['question', 'parked'])).toEqual(['parked']);
+  it('does not scan a value that equals a CLI command or a tick line word and still scans parked', () => {
+    expect(scannedStrings(['question', 'close-tab', 'parked'])).toEqual(['parked']);
   });
 
   it('accepts a package manager lockfile only when the managers table exempts it', () => {
@@ -306,20 +303,58 @@ function section(text, heading) {
   return end === -1 ? rest : rest.slice(0, end);
 }
 
+const COMMAND_SPAN = /\\?`((?:flow |npm run --silent flow -- |npm run flow -- )[^`\n]+?|[^`\n\\]*flow\.mjs [^`\n]+?)\\?`/g;
+
 /**
- * @param {string} command
- * @returns {string[]}
+ * @param {string} span
+ * @returns {string}
  */
-function literalWords(command) {
-  const words = command.split(' ').slice(1);
-  const stop = words.findIndex((word) => word.startsWith('<') || word.startsWith('--'));
-  return stop === -1 ? words : words.slice(0, stop);
+function argumentsOf(span) {
+  const mjs = span.indexOf('flow.mjs ');
+  if (mjs !== -1) return span.slice(mjs + 'flow.mjs '.length);
+  return span.replace(/^(?:flow |npm run --silent flow -- |npm run flow -- )/, '');
 }
 
-const alternatives = usageText()
-  .replace(/^usage: node \S+ /, '')
-  .split(' | ')
-  .map((alternative) => alternative.split(' '));
+/**
+ * @param {string} span
+ * @returns {string[]}
+ */
+function spanProblems(span) {
+  const words = argumentsOf(span).match(/"[^"]*"|\S+/g) ?? [];
+  const [command = '', second] = words;
+  if (command.startsWith('<')) return [];
+  const forms = COMMANDS.filter((form) => form.command === command);
+  if (forms.length === 0) return [`${span}: ${command} is no command`];
+  const subs = forms.flatMap((form) => (form.sub === undefined ? [] : [form.sub]));
+  const namesSub = second !== undefined && !/^(<|"|--)/.test(second);
+  if (namesSub && subs.length > 0 && !subs.includes(second)) return [`${span}: ${second} is no form of ${command}`];
+  if (second !== undefined && !namesSub && !forms.some((form) => form.sub === undefined)) return [`${span}: ${command} needs a subcommand`];
+  const flags = new Set([...GLOBAL_FLAGS, ...forms.flatMap((form) => form.flags)]);
+  return words
+    .filter((word) => word.startsWith('--'))
+    .flatMap((word) => word.split('|'))
+    .filter((part) => !flags.has(part.replace(/^--/, '').replace(/=.*/, '')))
+    .map((part) => `${span}: ${part} is no flag of ${command}`);
+}
+
+/**
+ * @param {string} text
+ * @returns {string[]}
+ */
+function spansOf(text) {
+  return [...text.matchAll(COMMAND_SPAN)].map((match) => match[1] ?? '');
+}
+
+/**
+ * @param {string} dir
+ * @returns {string[]}
+ */
+function filesUnder(dir) {
+  return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`;
+    return entry.isDirectory() ? filesUnder(path) : [path];
+  });
+}
 
 describe('flow skill requests', () => {
   const skillPath = join(root, '.claude/skills/flow/skills/flow/SKILL.md');
@@ -341,16 +376,55 @@ describe('flow skill requests', () => {
     const text = existsSync(skillPath) ? readFileSync(skillPath, 'utf8') : '';
     expect(text).toContain('`questionSkill` from the `values` of `flow config show --json`');
   });
+});
 
-  it('runs only commands that a usage alternative names with each flag', () => {
-    const unmatched = commands.filter((command) => {
-      const words = literalWords(command);
-      const flags = command.split(' ').filter((word) => word.startsWith('--'));
-      return !alternatives.some(
-        (alternative) => words.every((word, index) => alternative[index] === word) && flags.every((flag) => alternative.join(' ').includes(flag)),
-      );
-    });
-    expect(unmatched).toEqual([]);
+describe('flow commands in skills and hooks', () => {
+  const files = [
+    ...filesUnder('.claude/skills').filter((path) => path.endsWith('/SKILL.md')),
+    ...['.claude/hooks', '.claude/skills/flow/hooks'].flatMap((dir) =>
+      filesUnder(dir).filter((path) => path.endsWith('.mjs') && !path.endsWith('.test.mjs')),
+    ),
+  ];
+  const spans = files.flatMap((path) => spansOf(readFileSync(join(root, path), 'utf8')).map((span) => ({ path, span })));
+
+  it('reads the spans of every skill and the hook texts', () => {
+    const found = spans.map(({ span }) => span);
+    for (const span of [
+      'flow next <N>',
+      'flow orchestrate',
+      'flow gate',
+      'flow config unset <key> --user|--local|--project',
+      'node tools/flow/flow.mjs config show --json',
+    ]) {
+      expect(found).toContain(span);
+    }
+    expect(files).toContain('.claude/hooks/guard-bash.mjs');
+    expect(files).toContain('.claude/skills/flow/hooks/question.mjs');
+  });
+
+  it('runs only commands, forms and flags that the command table names', () => {
+    expect(spans.flatMap(({ path, span }) => spanProblems(span).map((problem) => `${path}: ${problem}`))).toEqual([]);
+  });
+
+  it('fails a removed command, a removed form and a flag of another form', () => {
+    for (const span of ['flow resume', 'flow queue list', 'flow pause --dry-run']) expect(spanProblems(span)).toHaveLength(1);
+  });
+
+  it('passes a prefix, a literal argument, a joined flag and a quoted flag', () => {
+    for (const span of ['flow phase <N> planned', 'flow hold', 'flow config set slotCap 4 --user', 'flow locked main <issue> "git pull --ff-only"']) {
+      expect(spanProblems(span)).toEqual([]);
+    }
+  });
+});
+
+describe('tick line words', () => {
+  it('equal the first words of the Line column of the Lines table of flow-orchestrate', () => {
+    const text = readFileSync(join(root, '.claude/skills/flow/skills/flow-orchestrate/SKILL.md'), 'utf8');
+    const words = section(text, '## Lines')
+      .split('\n')
+      .filter((line) => line.startsWith('| `'))
+      .flatMap((line) => [...(/^\| (.*?) \| /.exec(line)?.[1] ?? '').matchAll(/`([^`]+)`/g)].map((match) => (match[1] ?? '').split(' ')[0]));
+    expect([...new Set(words)].sort()).toEqual([...TICK_WORDS].sort());
   });
 });
 
@@ -396,16 +470,6 @@ describe('start-issue freshness', () => {
     for (const part of ['`flow fresh <N>`', '`verdict update`', '`verdict judge`', '--reason "not planned"', '`<worktree>/<planDir>/<N>-issue.md`']) {
       expect(freshness).toContain(part);
     }
-  });
-
-  it('runs only flow commands that a usage alternative names', () => {
-    const commands = [...freshness.matchAll(/`(flow [^`]+)`/g)].map((match) => match[1] ?? '');
-    expect(commands).toContain('flow fresh <N>');
-    const unmatched = commands.filter((command) => {
-      const words = literalWords(command);
-      return !alternatives.some((alternative) => words.every((word, index) => alternative[index] === word));
-    });
-    expect(unmatched).toEqual([]);
   });
 
   it('starts the update comment with the prefix of the code', () => {

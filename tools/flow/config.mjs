@@ -591,30 +591,26 @@ export function workerArgs(config) {
   return config.workerModel === undefined ? [] : ['--model', config.workerModel];
 }
 
+export const CLI_OPTIONS = /** @type {const} */ ({
+  root: { type: 'string' },
+  config: { type: 'string' },
+  'dry-run': { type: 'boolean' },
+  wait: { type: 'boolean' },
+  first: { type: 'boolean' },
+  json: { type: 'boolean' },
+  ledger: { type: 'string', multiple: true },
+  user: { type: 'boolean' },
+  local: { type: 'boolean' },
+  project: { type: 'boolean' },
+  fix: { type: 'string' },
+});
+
 /**
  * @param {string[]} argv
- * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, json: boolean, ledgers: string[], user: boolean, local: boolean, project: boolean, fix: string | undefined, timeout: string | undefined, watch: boolean, positionals: string[] }}
+ * @returns {{ root: string, configPath: string | undefined, dryRun: boolean, wait: boolean, first: boolean, json: boolean, ledgers: string[], user: boolean, local: boolean, project: boolean, fix: string | undefined, given: string[], positionals: string[] }}
  */
 export function cliOptions(argv) {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: {
-      root: { type: 'string' },
-      config: { type: 'string' },
-      'dry-run': { type: 'boolean' },
-      wait: { type: 'boolean' },
-      first: { type: 'boolean' },
-      json: { type: 'boolean' },
-      ledger: { type: 'string', multiple: true },
-      user: { type: 'boolean' },
-      local: { type: 'boolean' },
-      project: { type: 'boolean' },
-      fix: { type: 'string' },
-      timeout: { type: 'string' },
-      watch: { type: 'boolean' },
-    },
-  });
+  const { values, positionals, tokens } = parseArgs({ args: argv, allowPositionals: true, options: CLI_OPTIONS, tokens: true });
   const root = values.root ?? process.cwd();
   return {
     root,
@@ -628,8 +624,7 @@ export function cliOptions(argv) {
     local: values.local ?? false,
     project: values.project ?? false,
     fix: values.fix,
-    timeout: values.timeout,
-    watch: values.watch ?? false,
+    given: tokens.flatMap((token) => (token.kind === 'option' ? [token.name] : [])),
     positionals,
   };
 }

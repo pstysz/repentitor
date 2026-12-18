@@ -62,7 +62,7 @@ function deadPid() {
 function ownerLine(repo) {
   /** @type {string[]} */
   const printedLines = [];
-  createPrintRunner((line) => printedLines.push(line)).start({ name: 'owner', folder: repo, argv: [process.execPath, flowPath, 'owner', '--watch'] });
+  createPrintRunner((line) => printedLines.push(line)).start({ name: 'owner', folder: repo, argv: [process.execPath, flowPath, 'owner'] });
   return printedLines.join('\n');
 }
 
@@ -498,14 +498,6 @@ describe('ask', () => {
     actions.ask?.(['7', questionFile(input)], deps(repo, { tracker }));
     expect(repo.slot(7)?.question).toBe(JSON.stringify(input));
     expect(repo.log()).toMatchObject([{ action: 'question', issue: 7, evidence: 'label failed: no network' }]);
-  });
-
-  it('prints the stored question for the orchestrator and refuses a slot without one', () => {
-    const { flow, hold } = flowRepo();
-    hold(7, { question: JSON.stringify(input) });
-    hold(8);
-    expect(flow(['question', '7'])).toBe(JSON.stringify(input));
-    expect(() => flow(['question', '8'])).toThrow('issue 8 has no stored question');
   });
 
   it('answer sends the text to the worker, clears the question, removes the label and logs the answer', () => {
@@ -1084,13 +1076,14 @@ describe('plan', () => {
 });
 
 describe('orchestrate', () => {
-  it('is refused while a session named flow-orchestrator runs', () => {
-    const { repo, sessions, stopFile, flow } = flowRepo();
+  it('resumes the orphans and opens no orchestrator tab while a session named flow-orchestrator runs', () => {
+    const { repo, sessions, stopFile, flow, log } = flowRepo();
     sessions.push({ pid: 9, cwd: repo, name: 'flow-orchestrator', status: 'idle' });
     writeStop(stopFile);
-    expect(() => flow(['orchestrate'])).toThrow('orchestrator already runs');
-    expect(existsSync(stopFile)).toBe(true);
+    expect(flow(['orchestrate'])).toBe('resumed, tabs opened: 0');
+    expect(existsSync(stopFile)).toBe(false);
     expect(lines()).toEqual([]);
+    expect(log().map((entry) => [entry.action, entry.reason])).toEqual([['resume', 'tabs opened: 0']]);
   });
 
   it('is refused and keeps STOP when the own session is not listed', () => {
@@ -1121,7 +1114,7 @@ describe('orchestrate', () => {
     const repo = flowRepo();
     const start = vi.fn();
     actions.orchestrate?.([], deps(repo, { runner: fakeRunner({ start }) }));
-    expect(start).toHaveBeenLastCalledWith({ name: 'owner', folder: repo.repo, argv: [process.execPath, flowPath, 'owner', '--watch'] });
+    expect(start).toHaveBeenLastCalledWith({ name: 'owner', folder: repo.repo, argv: [process.execPath, flowPath, 'owner'] });
   });
 
   it('opens no owner tab while the pid of owner-watch.json runs', () => {
@@ -1275,27 +1268,5 @@ describe('note and log', () => {
     const { flow, log } = flowRepo();
     expect(() => flow(['note', 'skip', '7', 'a', 'b', 'x', 'c', 'd'])).toThrow('usage');
     expect(log()).toEqual([]);
-  });
-
-  it('prints the lines of one day in the configured time zone', () => {
-    const { stateRoot, flow } = flowRepo();
-    mkdirSync(stateRoot, { recursive: true });
-    const entries = [
-      { time: '2026-12-01T12:00:00.000Z', action: 'start', issue: 9, reason: 'feat/9-c', evidence: '-' },
-      { time: '2026-12-01T23:30:00.000Z', action: 'push', issue: null, reason: 'queue', evidence: 'empty' },
-      { time: '2026-12-02T12:00:00.000Z', action: 'nudge', issue: 4, reason: 'nudge', evidence: 't-4' },
-    ];
-    writeFileSync(join(stateRoot, 'log.jsonl'), entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''));
-    expect(flow(['log', '2026-12-02']).split('\n')).toEqual([
-      '2026-12-01T23:30:00.000Z push - queue empty',
-      '2026-12-02T12:00:00.000Z nudge #4 nudge t-4',
-    ]);
-    expect(flow(['log', '2026-12-01'])).toBe('2026-12-01T12:00:00.000Z start #9 feat/9-c -');
-  });
-
-  it('prints the lines of today by default', () => {
-    const { flow } = flowRepo();
-    flow(['note', 'answer', '7', 'go']);
-    expect(flow(['log'])).toMatch(/ answer #7 go -$/);
   });
 });

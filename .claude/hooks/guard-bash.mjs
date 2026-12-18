@@ -59,7 +59,7 @@ function stoppedFlow(text) {
   }).trim();
   const stop = readJsonIfPresent(join(gitDir, stateDir, 'STOP'));
   if (stop === undefined) return null;
-  return `The flow is stopped since ${stop.at}. Commit your work, run npm run --silent flow -- phase <issue> to record your step, then end your turn. The owner continues the flow with flow resume.`;
+  return `The flow is stopped since ${stop.at}. Commit your work, run \`npm run --silent flow -- phase <issue>\` to record your step, then end your turn. The owner continues the flow with \`flow orchestrate\`.`;
 }
 
 /**

@@ -6,19 +6,23 @@ import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
-import { cliOptions, inspectConfig, layerPaths, loadLayers, readLayers, workerArgs } from './config.mjs';
+import { formsOf, GLOBAL_FLAGS, helpText, usageText } from './commands.mjs';
+import { cliOptions, inspectConfig, layerPaths, loadLayers, readLayers } from './config.mjs';
 import { configCommand } from './config-command.mjs';
 import { doctor } from './doctor.mjs';
 import { freshness } from './fresh.mjs';
 import { init } from './init.mjs';
 import { ownerWatch } from './owner.mjs';
-import { age, collectFacts, formatRow, liveSession, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
+import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
 import { openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
 import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 export const flowPath = fileURLToPath(import.meta.url);
+export { usageText };
+
+const STOP_WAIT_MINUTES = 60;
 
 export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open', 'merged'];
 
@@ -1079,7 +1083,6 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  *   ledgers: string[],
  *   pollMs: number,
  *   timeout: number,
- *   watch: boolean,
  * }} Context
  */
 
@@ -1368,48 +1371,6 @@ function firstQuestion(question) {
 }
 
 /**
- * @param {Slot[]} slots
- * @param {ReturnType<import('./adapters/index.mjs').Sessions['list']>} list
- * @param {string} mainRoot
- * @param {number} now
- * @returns {string[]}
- */
-export function inboxLines(slots, list, mainRoot, now) {
-  const slotOf = (/** @type {(typeof list)[number]} */ session) =>
-    slots.find((candidate) => liveSession(candidate.sessionId, candidate.branch, worktreePath(mainRoot, candidate.branch), [session]));
-  const line = (/** @type {Slot} */ slot, /** @type {string} */ name, /** @type {string} */ fallback) => {
-    const since = slot.questionAt ?? slot.heartbeat;
-    const text = slot.question ? firstQuestion(slot.question) : fallback;
-    return `#${slot.issue} ${since ? age(now - Date.parse(since)) : '-'} ${name} ${text}`;
-  };
-  const waiting = list.filter((session) => session.status === 'waiting' && (session.cwd === mainRoot || session.cwd.startsWith(`${mainRoot}/`)));
-  const waitingLines = waiting.map((session) => {
-    const name = session.name ?? session.cwd;
-    const waitingFor = session.waitingFor ?? '-';
-    const slot = slotOf(session);
-    return slot ? line(slot, name, waitingFor) : `- - ${name} ${waitingFor}`;
-  });
-  const askedLines = slots
-    .filter((slot) => slot.question && !waiting.some((session) => slotOf(session) === slot))
-    .map((slot) => {
-      const session = list.find((candidate) => slotOf(candidate) === slot);
-      return line(slot, session?.name ?? session?.cwd ?? '-', '-');
-    });
-  return [...waitingLines, ...askedLines];
-}
-
-/**
- * @param {Context} context
- * @returns {string}
- */
-function inbox({ commonDir, dir, env, adapters }) {
-  const list = readSessions(adapters().sessions);
-  if (list === undefined || !sessionsKnown(list, env.CLAUDE_CODE_SESSION_ID)) return 'session state unknown: run outside the sandbox';
-  const lines = inboxLines(listSlots(dir), list, dirname(commonDir), Date.now());
-  return lines.length > 0 ? lines.join('\n') : 'no waiting sessions';
-}
-
-/**
  * @param {Context} context
  * @param {number} issue
  * @returns {string}
@@ -1427,49 +1388,6 @@ function next({ commonDir, dir, read, adapters, config }, issue) {
     `pr ${facts.pr}`,
     ...(slot.question ? [`question ${slot.question}`] : []),
   ].join('\n');
-}
-
-/**
- * @param {string} dir
- * @param {number} issue
- * @returns {string}
- */
-function storedQuestion(dir, issue) {
-  const slot = findSlot(dir, issue);
-  if (!slot) throw new Error(`slot of issue ${issue} is not held`);
-  if (slot.question === undefined) throw new Error(`issue ${issue} has no stored question`);
-  return slot.question;
-}
-
-/**
- * @param {Context} context
- * @returns {string}
- */
-function resumeFlow({ config, root, dryRun, commonDir, dir, read, env }) {
-  const { runner, sessions } = createAdapters(config, writingExec(read, root), env);
-  /** @type {string[]} */
-  const lines = [];
-  const options = {
-    dir,
-    stopFile: stopPath(commonDir, config.stateDir),
-    mainRoot: dirname(commonDir),
-    runner,
-    sessions,
-    ownId: env.CLAUDE_CODE_SESSION_ID,
-    now: Date.now(),
-    args: workerArgs(config),
-    dryRun,
-    print: (/** @type {string} */ line) => lines.push(line),
-  };
-  try {
-    const opened = resume(options);
-    if (!dryRun) logCommand({ commonDir, config }, 'resume', null, `tabs opened: ${opened}`);
-    return [...lines, ...(dryRun ? [] : [`resumed, tabs opened: ${opened}`])].join('\n');
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.startsWith('tabs failed:')) logCommand({ commonDir, config }, 'resume', null, message);
-    throw new Error([...lines, message].join('\n'));
-  }
 }
 
 /**
@@ -2300,14 +2218,6 @@ function ownerQueueFacts(stateRoot, entries) {
 }
 
 /**
- * @param {Context} context
- * @returns {string}
- */
-function ownerCommand({ config, commonDir }) {
-  return renderOwner(readText(join(commonDir, config.stateDir, `${STATUS_FACTS}.json`)), Date.now()).text;
-}
-
-/**
  * @param {string | undefined} text
  * @param {number} now
  * @returns {{ text: string, count: number }}
@@ -2647,10 +2557,6 @@ function queueCommand(command, { commonDir, config, dir, first }, args, usage) {
   const entry = (/** @type {string} */ action, /** @type {number | null} */ issue, /** @type {string} */ reason) =>
     appendLog(stateRoot, { time: new Date().toISOString(), action, issue, reason, evidence: '' });
   const [verb, arg] = args;
-  if (args.length === 1 && verb === 'list' && !first) {
-    entry('queue-list', null, 'listed');
-    return queueLine(readQueue(path));
-  }
   const issue = Number(arg);
   if (args.length !== 2 || !Number.isInteger(issue) || issue <= 0) throw new Error(usage);
   if (verb === 'add') {
@@ -2772,10 +2678,7 @@ function watchCommand(command, context, args, usage) {
 function issueless(command, context) {
   if (command === 'tick') return tick(context);
   if (command === 'status') return status(context);
-  if (command === 'owner')
-    return context.watch ? ownerWatchCommand(context, { print: console.log, warn: console.error, sleep }) : ownerCommand(context);
-  if (command === 'inbox') return inbox(context);
-  if (command === 'resume') return resumeFlow(context);
+  if (command === 'owner') return ownerWatchCommand(context, { print: console.log, warn: console.error, sleep });
   if (command === 'unlock') {
     const slots = unlock(context.dir);
     const named = unlock(namedLocksDir(join(context.commonDir, context.config.stateDir)));
@@ -2888,20 +2791,11 @@ function unclaimCommand(context, issue) {
  */
 function withIssue(command, issue, arg, context) {
   const { config, commonDir, dir, read, env } = context;
-  if (command === 'claim' && arg) {
-    const { tracker } = context.adapters();
-    const result = claim(dir, issue, arg, staleLookup(read, tracker.issueState), config.slotCap, true);
-    clearReapedLabels(result, config.labels.question, tracker, context.writeTracker);
-    if (result.status === 'refused')
-      throw new Error(refusalText(result, listSlots(dir), commonDir, context.adapters().sessions, env.CLAUDE_CODE_SESSION_ID));
-    return result.status;
-  }
   if (command === 'phase') return recordPhase(dir, issue, arg, read, env, context.adapters().runner.self(env));
   if (command === 'release') return releaseCommand(context, issue);
   if (command === 'unclaim') return unclaimCommand(context, issue);
   if (command === 'next') return next(context, issue);
   if (command === 'fresh') return freshness({ number: issue, baseRef: config.baseRef, read, tracker: context.adapters().tracker }).join('\n');
-  if (command === 'question') return storedQuestion(dir, issue);
   if (command === 'allow') {
     const { allow } = allowPause(pausePath(commonDir, config.stateDir), issue);
     logCommand(context, 'allow', issue, 'allowed');
@@ -2962,40 +2856,72 @@ function doctorCommand({ configPath, commonDir, env, root, reader, fix, usage })
 }
 
 /**
+ * @param {string | undefined} command
  * @returns {string}
  */
-export function usageText() {
-  return `usage: node ${flowPath} claim <issue> <branch> | release <issue> | unclaim <issue> | phase <issue> [phase] | next <issue> | fresh <issue> | question <issue> | status | owner [--watch] | inbox | tick | watch | watch moved | upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] | stop [--wait] [--timeout <minutes>] | pause <reason> | unpause | paused <issue or -> [--wait] | allow <issue> | hold <issue>... | hold add <issue>... | hold rm <issue>... | hold clear | queue add <issue> [--first] | queue rm <issue> | queue list | locked <name> <issue or -> <command> | gate | resume [--dry-run] | unlock | cost <estimate> [--ledger <path>] | start <issue> <branch> | respawn <issue> | resume-claim <issue> | nudge <issue> | ask <issue> <file> | answer <issue> <file> | propose <file> | close-tab <name> | close-parent <issue> | open-milestone <argument> <title> | plan <step> <milestone title> | note <action> <issue or -> <reason> [evidence] | note <action> <issue or -> <reason> <evidence> [<issue or -> <reason> <evidence> ...] | log [YYYY-MM-DD] | config show [--json] | config set <key> <value> --user|--local|--project | config unset <key> --user|--local|--project | doctor [--fix <check>] | init [--dry-run] [<key>=<value>...] | orchestrate [--dry-run] [--root <dir>] [--config <file>]`;
+function usageFor(command) {
+  return `${usageText(command)}\n${helpText(flowPath, command)}`;
 }
 
 /**
  * @param {string[]} argv
- * @param {string} usage
+ * @returns {string | undefined}
+ */
+function commandOf(argv) {
+  for (let index = 0; index < argv.length; index += 1) {
+    const word = /** @type {string} */ (argv[index]);
+    if (word === '--root' || word === '--config') index += 1;
+    else if (!word.startsWith('--')) return word;
+  }
+  return undefined;
+}
+
+/**
+ * @param {string[]} argv
  * @returns {ReturnType<typeof cliOptions>}
  */
-function readOptions(argv, usage) {
+function readOptions(argv) {
   try {
-    const options = cliOptions(argv);
-    if (options.watch && options.positionals[0] !== 'owner') throw new Error(usage);
-    return options;
+    return cliOptions(argv);
   } catch (error) {
-    if (hasCode(error, 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE')) throw new Error(usage);
+    if (hasCode(error, 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') || hasCode(error, 'ERR_PARSE_ARGS_UNKNOWN_OPTION'))
+      throw new Error(usageFor(commandOf(argv)));
     throw error;
   }
 }
 
 /**
  * @param {string | undefined} command
- * @param {boolean} wait
- * @param {string | undefined} timeout
- * @param {string} usage
- * @returns {number}
+ * @param {string | undefined} second
+ * @returns {import('./commands.mjs').Form[]}
  */
-function timeoutMinutes(command, wait, timeout, usage) {
-  if (timeout === undefined) return 60;
-  const minutes = Number(timeout);
-  if (!(command === 'stop' && wait) || timeout.trim() === '' || !Number.isFinite(minutes) || minutes < 0) throw new Error(usage);
-  return minutes;
+function selectedForms(command, second) {
+  const forms = formsOf(command);
+  const named = forms.filter((form) => form.sub !== undefined && form.sub === second);
+  if (named.length > 0) return named;
+  const plain = forms.filter((form) => form.sub === undefined);
+  return plain.length > 0 ? plain : forms;
+}
+
+/**
+ * @param {string | undefined} command
+ * @param {string | undefined} text
+ * @param {number} estimate
+ * @param {string} usage
+ */
+function refuseBadEstimate(command, text, estimate, usage) {
+  if (command === 'cost' && (text?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
+}
+
+/**
+ * @param {string[]} words
+ * @param {string[]} given
+ * @param {string} usage
+ */
+function refuseGivenFlags([command, second], given, usage) {
+  if (formsOf(command).length === 0) return;
+  const allowed = new Set([...GLOBAL_FLAGS, ...selectedForms(command, second).flatMap((form) => form.flags)]);
+  if (!given.every((name) => allowed.has(name))) throw new Error(usage);
 }
 
 /**
@@ -3016,30 +2942,17 @@ function cliExec(reader, root, injected, write) {
  * @param {(command: string[], maxBuffer?: number) => string} [read]
  * @param {number} [pollMs]
  * @param {import('./adapters/index.mjs').Exec['write']} [write]
+ * @param {number} [waitMinutes]
  * @returns {string}
  */
-export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined) {
-  const usage = usageText();
-  const {
-    root,
-    configPath,
-    dryRun,
-    wait,
-    first,
-    json,
-    ledgers,
-    user,
-    local,
-    project,
-    fix,
-    timeout,
-    watch: watching,
-    positionals,
-  } = readOptions(argv, usage);
+export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined, waitMinutes = STOP_WAIT_MINUTES) {
+  const { root, configPath, dryRun, wait, first, json, ledgers, user, local, project, fix, given, positionals } = readOptions(argv);
   const [command, issueArg, arg] = positionals;
+  if (command === undefined) return helpText(flowPath);
+  const usage = usageFor(command);
+  refuseGivenFlags(positionals, given, usage);
   const estimate = Number(issueArg);
-  if (command === 'cost' && (issueArg?.trim() === '' || !Number.isFinite(estimate) || estimate < 0)) throw new Error(usage);
-  const minutes = timeoutMinutes(command, wait, timeout, usage);
+  refuseBadEstimate(command, issueArg, estimate, usage);
   const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
   const writer = cliExec(reader, root, read !== undefined, write);
   const commonDir = gitCommonDir(reader);
@@ -3069,8 +2982,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined) 
     estimate,
     ledgers,
     pollMs,
-    timeout: minutes,
-    watch: watching,
+    timeout: waitMinutes,
   };
   const output =
     watchCommand(command, context, positionals.slice(1), usage) ??

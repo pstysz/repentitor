@@ -98,7 +98,7 @@ function rangeText({ type, min = 1, max }) {
  */
 function listing(usage) {
   const rows = SCHEMA.map((entry) => [entry.key, typeText(entry), defaultText(entry), rangeText(entry), entry.scope, entry.description].join(' '));
-  return [usage, ...rows].join('\n');
+  return [usage.split('\n')[0], ...rows].join('\n');
 }
 
 /**

@@ -25,13 +25,13 @@ import {
   claimGroup,
   clearHold,
   clearPause,
+  clearReapedLabels,
   clearStop,
   cli,
   costVerdict,
   daySpend,
   findSlot,
   holdPath,
-  inboxLines,
   isRunning,
   issueWorktrees,
   listNamedLocks,
@@ -54,6 +54,7 @@ import {
   readStop,
   release,
   removeTab,
+  renderOwner,
   slotsDir,
   staleLookup,
   stopPath,
@@ -912,85 +913,6 @@ describe('orphanLines', () => {
   });
 });
 
-describe('inboxLines', () => {
-  const mainRoot = '/repo';
-  const now = Date.parse('2026-12-01T10:00:00.000Z');
-  const ago = (/** @type {number} */ minutes) => new Date(now - minutes * 60 * 1000).toISOString();
-  const worktree = '/repo/.claude/worktrees/chore+7-x';
-  const asked = {
-    issue: 7,
-    branch: 'chore/7-x',
-    claimedAt: ago(90),
-    ready: true,
-    pid: 1,
-    sessionId: 's7',
-    heartbeat: ago(1),
-    question: JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [], multiSelect: false }] }),
-    questionAt: ago(3),
-  };
-  const other = { issue: 8, branch: 'chore/8-x', claimedAt: ago(90), ready: true, pid: 1, sessionId: 's8' };
-  const waiting = { pid: 11, cwd: worktree, sessionId: 's7', name: '7-x', status: 'waiting', waitingFor: 'input needed' };
-
-  it('lists a waiting worker with its question and age', () => {
-    expect(inboxLines([asked, other], [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
-  });
-
-  it('lists a permission prompt with waitingFor', () => {
-    const { question: _question, questionAt: _questionAt, ...plain } = asked;
-    const slots = [{ ...plain, heartbeat: ago(12) }, other];
-    const sessions = [
-      { ...waiting, waitingFor: 'permission needed' },
-      { pid: 12, cwd: '/repo/.claude/worktrees/chore+8-x', sessionId: 's8', name: '8-x', status: 'waiting', waitingFor: 'permission needed' },
-    ];
-    expect(inboxLines(slots, sessions, mainRoot, now)).toEqual(['#7 12m 7-x permission needed', '#8 - 8-x permission needed']);
-  });
-
-  it('lists a waiting owner session without a slot', () => {
-    const sessions = [
-      { pid: 13, cwd: mainRoot, sessionId: 'own', name: 'owner', status: 'waiting', waitingFor: 'input needed' },
-      { pid: 14, cwd: `${mainRoot}/app`, sessionId: 'plain', status: 'waiting', waitingFor: 'input needed' },
-    ];
-    expect(inboxLines([other], sessions, mainRoot, now)).toEqual(['- - owner input needed', '- - /repo/app input needed']);
-  });
-
-  it('prints the first of several stored questions', () => {
-    const slots = [{ ...asked, question: JSON.stringify({ questions: [{ question: 'Which name?' }, { question: 'And when?' }] }) }];
-    expect(inboxLines(slots, [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
-  });
-
-  it('prints the first line of a question stored as text', () => {
-    const slots = [{ ...asked, question: 'Which name?\n\nThe second question' }];
-    expect(inboxLines(slots, [waiting], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
-  });
-
-  it('maps a second session in a worktree to its slot', () => {
-    const helper = { pid: 15, cwd: `${worktree}/app`, sessionId: 's9', name: 'helper', status: 'waiting', waitingFor: 'input needed' };
-    expect(inboxLines([asked, other], [helper], mainRoot, now)).toEqual(['#7 3m helper Which name?']);
-  });
-
-  it('leaves out a waiting session of another repository', () => {
-    const sessions = [
-      { ...waiting, sessionId: 'x1', name: 'elsewhere', cwd: '/other/repo' },
-      { ...waiting, sessionId: 'x2', name: 'sibling', cwd: '/repo-two' },
-    ];
-    expect(inboxLines([other], sessions, mainRoot, now)).toEqual([]);
-  });
-
-  it('leaves out busy and idle sessions without a stored question', () => {
-    const { question: _question, questionAt: _questionAt, ...plain } = asked;
-    const sessions = [
-      { ...waiting, status: 'busy' },
-      { ...waiting, status: 'idle' },
-    ];
-    expect(inboxLines([plain], sessions, mainRoot, now)).toEqual([]);
-  });
-
-  it('lists a stored question of a slot whose session is not waiting', () => {
-    expect(inboxLines([asked, other], [{ ...waiting, status: 'idle' }], mainRoot, now)).toEqual(['#7 3m 7-x Which name?']);
-    expect(inboxLines([asked], [], mainRoot, now)).toEqual(['#7 3m - Which name?']);
-  });
-});
-
 describe('listSlots', () => {
   it('ignores temp files', () => {
     const dir = freshDir();
@@ -1216,19 +1138,15 @@ describe('tab records', () => {
 });
 
 describe('cli', () => {
-  it('claims a reserved slot in the git common dir of the cwd', () => {
+  it('writes the pause in the git common dir of the cwd', () => {
     const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
     // A git hook sets GIT_DIR, which would point both commands at the real repository.
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
     spawnSync('git', ['init', '--quiet', repo], { env });
     writeFileSync(join(repo, 'flow.config.json'), JSON.stringify(fixture));
-    const { status, stdout } = spawnSync(process.execPath, [flowPath, 'claim', '7', 'chore/7-x'], { cwd: repo, encoding: 'utf8', env });
+    const { status } = spawnSync(process.execPath, [flowPath, 'pause', 'probe'], { cwd: repo, encoding: 'utf8', env });
     expect(status).toBe(0);
-    expect(stdout.trim()).toBe('claimed');
-    const dir = slotsDir(join(realpathSync(repo), '.git'), stateDir);
-    expect(listSlots(dir)).toMatchObject([{ issue: 7, branch: 'chore/7-x', reserved: true }]);
-    expect(claim(dir, 8, 'chore/8-x', lookup(''), slotCap)).toEqual({ status: 'claimed' });
-    expect(listSlots(dir).map((slot) => slot.issue)).toEqual([7, 8]);
+    expect(readPause(pausePath(join(realpathSync(repo), '.git'), stateDir))).toMatchObject({ reason: 'probe' });
   });
 
   describe('status and next', () => {
@@ -1950,43 +1868,48 @@ describe('cli', () => {
         expect(facts()).toEqual(before);
       });
 
-      describe('owner command', () => {
-        it('prints one line per stored entry in order and reads no tracker', () => {
+      describe('owner queue text', () => {
+        /** @param {string} commonDir */
+        const queueText = (commonDir) => {
+          const path = join(commonDir, stateDir, 'status-facts.json');
+          return renderOwner(existsSync(path) ? readFileSync(path, 'utf8') : undefined, Date.now()).text;
+        };
+
+        it('prints one line per stored entry in order', () => {
           const pull = {
             number: 40,
             title: 'Release',
             headRefName: 'release-branch',
             createdAt: new Date(Date.now() - 25 * hour).toISOString(),
           };
-          const { reads, flow } = queueRepo({
+          const { commonDir, flow } = queueRepo({
             ...runsAnswer([run(10, 2)]),
             [viewKey(10)]: view({ ship: 'failure' }),
             [pullsKey]: JSON.stringify([pull]),
           });
           flow(['tick']);
-          const before = reads.length;
-          expect(flow(['owner']).split('\n')).toEqual([
+          expect(queueText(commonDir).split('\n')).toEqual([
             'deploy - 2h blocks 0 job ship failed in run 10 of Ship',
             'pr #40 25h blocks 0 merge or close the PR: Release',
             'action #11 0m blocks 0 do the owner steps: Eleven',
             'question #7 0m blocks 0 answer the stored question',
           ]);
-          expect(reads.slice(before).filter((key) => key.startsWith('gh '))).toEqual([]);
         });
 
         it('prints owner queue empty before a tick and after a tick with no entry', () => {
-          const { dir, flow } = statusRepo(factsAnswers({ order: [] }));
-          expect(flow(['owner'])).toBe('owner queue empty');
+          const { commonDir, dir, flow } = statusRepo(factsAnswers({ order: [] }));
+          expect(queueText(commonDir)).toBe('owner queue empty');
           rmSync(join(dir, '7.json'));
           flow(['tick']);
-          expect(flow(['owner'])).toBe('owner queue empty');
+          expect(queueText(commonDir)).toBe('owner queue empty');
         });
 
-        it('lists owner --watch in the usage and refuses --watch with another command', () => {
+        it('lists owner without a flag and refuses --watch with every command', () => {
           const { flow } = statusRepo();
-          expect(usageText()).toContain('| owner [--watch] |');
-          expect(() => flow(['tick', '--watch'])).toThrow(usageText());
-          expect(() => flow(['status', '--watch'])).toThrow(usageText());
+          expect(usageText()).toContain('| owner |');
+          expect(() => flow(['owner', '--watch'])).toThrow(usageText('owner'));
+          expect(() => flow(['tick', '--watch'])).toThrow(usageText('tick'));
+          expect(() => flow(['status', '--watch'])).toThrow(usageText('status'));
         });
       });
 
@@ -1996,7 +1919,7 @@ describe('cli', () => {
           vi.restoreAllMocks();
         });
 
-        it('the cli owner --watch renames through the writing exec of the cli', () => {
+        it('the cli owner renames through the writing exec of the cli', () => {
           /** @type {string[][]} */
           const writes = [];
           const { repo, commonDir, flow } = statusRepo({ 'hc get t-1 --json': JSON.stringify({ labels: { 'herdr.tab': 'tb-1' } }) }, (command) => {
@@ -2014,7 +1937,7 @@ describe('cli', () => {
           vi.spyOn(console, 'error').mockImplementation(() => {
             throw stop;
           });
-          expect(() => flow(['owner', '--watch'], { HC_TERMINAL_ID: 't-1' })).toThrow(stop);
+          expect(() => flow(['owner'], { HC_TERMINAL_ID: 't-1' })).toThrow(stop);
           expect(writes).toEqual([['herdr-app', 'do', 'tab.rename', '--id', 'tb-1', '--name', 'owner 0']]);
           expect(printed).toEqual(['\x1b[2J\x1b[Howner queue empty']);
           expect(readJson(join(commonDir, stateDir, 'owner-watch.json'))).toMatchObject({ pid: process.pid });
@@ -2466,7 +2389,7 @@ describe('cli', () => {
       ];
 
       it('lists the link and apply forms of upkeep in the usage', () => {
-        expect(usageText()).toContain('| upkeep | upkeep link <issue> <blocker> <reason> | upkeep apply <file> [--dry-run] |');
+        expect(usageText()).toContain('| upkeep | upkeep link <issue> <blocker> <reason> [--dry-run] | upkeep apply <file> [--dry-run] |');
       });
 
       it('flow upkeep link writes the link, then the comment, then one log entry and prints the link', () => {
@@ -2534,7 +2457,7 @@ describe('cli', () => {
         [['upkeep', 'bogus']],
       ])('flow %j throws the usage', (args) => {
         const { writes, flow } = upkeepRepo(pair);
-        expect(() => flow(args)).toThrow(usageText());
+        expect(() => flow(args)).toThrow(usageText('upkeep'));
         expect(writes).toEqual([]);
       });
 
@@ -3091,7 +3014,7 @@ describe('cli', () => {
       it('lists watch moved in the usage and throws the usage for another watch argument', () => {
         const { flow } = statusRepo();
         expect(usageText()).toContain('| watch | watch moved |');
-        expect(() => flow(['watch', 'bogus'])).toThrow(usageText());
+        expect(() => flow(['watch', 'bogus'])).toThrow(usageText('watch'));
       });
     });
 
@@ -3207,9 +3130,9 @@ describe('cli', () => {
       });
 
       it('a claim of a new issue removes the proposal', () => {
-        const { propose, proposalFile, flow } = spellRepo();
+        const { dir, propose, proposalFile, flow } = spellRepo();
         propose(valid);
-        expect(flow(['claim', '10', 'chore/10-x'])).toBe('claimed');
+        expect(claim(dir, 10, 'chore/10-x', () => false, slotCap, true)).toEqual({ status: 'claimed' });
         expect(existsSync(proposalFile)).toBe(false);
         expect(
           flow(['status'])
@@ -3219,12 +3142,12 @@ describe('cli', () => {
       });
 
       it('a claim of an issue that holds a slot record keeps the proposal', () => {
-        const { dir, propose, proposalFile, flow } = spellRepo({ answers: { 'gh issue view 9 --json state --jq .state': 'OPEN' } });
+        const { dir, propose, proposalFile } = spellRepo();
         const { pid } = spawnSync(process.execPath, ['-e', '']);
         const slot = { issue: 9, branch: 'chore/9-x', claimedAt: turnAt, ready: false, pid, reserved: true };
         writeFileSync(join(dir, '9.json'), JSON.stringify(slot));
         propose(valid);
-        expect(flow(['claim', '9', 'chore/9-x'])).toBe('rerun');
+        expect(claim(dir, 9, 'chore/9-x', () => false, slotCap, true)).toEqual({ status: 'rerun' });
         expect(existsSync(proposalFile)).toBe(true);
       });
 
@@ -3619,8 +3542,8 @@ describe('cli', () => {
       expect(() => flow(['paused', '-'])).toThrow(`${line}, allows #9`);
       expect(() => flow(['paused', '10'])).toThrow(`${line}, allows #9`);
       expect(flow(['paused', '9'])).toBe('allowed #9');
-      expect(() => flow(['claim', '10', 'chore/10-x'])).toThrow(`${line}, allows #9`);
-      expect(flow(['claim', '9', 'chore/9-x'])).toBe('claimed');
+      expect(claim(dir, 10, 'chore/10-x', () => false, slotCap, true)).toEqual({ status: 'refused', reason: `${line}, allows #9` });
+      expect(claim(dir, 9, 'chore/9-x', () => false, slotCap, true)).toEqual({ status: 'claimed' });
       expect(listSlots(dir).map((slot) => slot.issue)).toEqual([7, 8, 9]);
     });
 
@@ -3817,13 +3740,17 @@ describe('cli', () => {
       ]);
     });
 
-    it('queue list prints the line or no queue and logs', () => {
+    it('status prints the queue line, and none for an empty queue', () => {
       const { commonDir, flow } = statusRepo();
-      expect(flow(['queue', 'list'])).toBe('no queue');
+      const queueLines = () =>
+        flow(['status'])
+          .split('\n')
+          .filter((line) => line.startsWith('queue '));
+      expect(queueLines()).toEqual([]);
       flow(['queue', 'add', '5']);
       flow(['queue', 'add', '6']);
-      expect(flow(['queue', 'list'])).toBe('queue #5 #6');
-      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toEqual(['queue-list', 'queue-add', 'queue-add', 'queue-list']);
+      expect(queueLines()).toEqual(['queue #5 #6']);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toEqual(['queue-add', 'queue-add']);
     });
 
     it('rejects a malformed queue command', () => {
@@ -3834,7 +3761,7 @@ describe('cli', () => {
       expect(() => flow(['queue', 'add', '0'])).toThrow('usage:');
       expect(() => flow(['queue', 'add', '5', '6'])).toThrow('usage:');
       expect(() => flow(['queue', 'rm', '5', '--first'])).toThrow('usage:');
-      expect(() => flow(['queue', 'list', '--first'])).toThrow('usage:');
+      expect(() => flow(['queue', 'list'])).toThrow('usage:');
       expect(() => flow(['queue', 'drop', '5'])).toThrow('usage:');
     });
 
@@ -4184,12 +4111,17 @@ describe('cli', () => {
       function reapingClaim(answers, phase) {
         /** @type {string[]} */
         const writes = [];
-        const { commonDir, dir, flow } = statusRepo({ ...unlisted, ...answers }, (command) => {
+        const write = (/** @type {string[]} */ command) => {
           writes.push(command.join(' '));
           return '';
-        });
+        };
+        const { commonDir, dir, flow, read } = statusRepo({ ...unlisted, ...answers }, write);
         if (phase) updateSlot(dir, 7, { phase });
-        return { commonDir, dir, flow, writes, result: flow(['claim', '9', 'chore/9-x']) };
+        const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
+        const { tracker } = createAdapters(config, { read, write }, {});
+        const decision = claim(dir, 9, 'chore/9-x', staleLookup(read, tracker.issueState), slotCap, true);
+        clearReapedLabels(decision, config.labels.question, tracker, () => tracker);
+        return { commonDir, dir, flow, writes, result: decision.status };
       }
 
       const releases = (/** @type {string} */ commonDir) => readLog(join(commonDir, stateDir)).filter(({ action }) => action === 'release');
@@ -4281,6 +4213,15 @@ describe('cli', () => {
         'git worktree list --porcelain': 'worktree /a\nbranch refs/heads/chore/7-x\n\nworktree /b\nbranch refs/heads/chore/8-x',
         'gh issue view 7 --json state --jq .state': 'OPEN',
         'gh issue view 8 --json state --jq .state': 'OPEN',
+        'gh issue view 9 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+          title: 'Task',
+          state: 'OPEN',
+          assignees: [],
+          labels: [],
+          url: '',
+          projectItems: [],
+          parent: null,
+        }),
       };
 
       /** @param {number} cap */
@@ -4293,7 +4234,7 @@ describe('cli', () => {
       it('lists the orphan slot with its release command and skips a live slot', () => {
         const { dir, flow } = cappedRepo(2);
         const claimedAt = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir).find((slot) => slot.issue === 8)).claimedAt;
-        expect(() => flow(['claim', '9', 'chore/9-x'])).toThrow(
+        expect(() => flow(['start', '9', 'chore/9-x'])).toThrow(
           `2 of 2 slots are held\n#8 chore/8-x claimed ${claimedAt}: node ${flowPath} release 8`,
         );
       });
@@ -4302,7 +4243,7 @@ describe('cli', () => {
         const { flow } = cappedRepo(2);
         let message = '';
         try {
-          flow(['claim', '9', 'chore/9-x'], { CLAUDE_CODE_SESSION_ID: 'other' });
+          flow(['start', '9', 'chore/9-x'], { CLAUDE_CODE_SESSION_ID: 'other' });
         } catch (error) {
           message = error instanceof Error ? error.message : '';
         }
@@ -4311,9 +4252,27 @@ describe('cli', () => {
 
       it('reads the sessions only when the cap is full', () => {
         const { reads, flow } = cappedRepo(slotCap);
-        expect(flow(['claim', '9', 'chore/9-x'])).toBe('claimed');
+        const started = vi.spyOn(console, 'log').mockImplementation(() => {});
+        flow(['start', '9', 'chore/9-x']);
+        started.mockRestore();
         expect(reads).not.toContain('claude agents --json');
       });
+    });
+
+    it('prints the stored JSON question of next on one line and refuses the removed question command', () => {
+      const { dir, flow } = statusRepo({
+        'gh pr list --head chore/7-x --state all --json state --limit 1': '[]',
+        'gh pr list --head chore/8-x --state all --json state --limit 1': '[]',
+      });
+      const stored = JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [], multiSelect: false }] });
+      writeFileSync(join(dir, '7.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(dir, '7.json'), 'utf8')), question: stored }));
+      expect(flow(['next', '7']).split('\n')).toContain(`question ${stored}`);
+      expect(
+        flow(['next', '8'])
+          .split('\n')
+          .some((line) => line.startsWith('question ')),
+      ).toBe(false);
+      expect(() => flow(['question', '7'])).toThrow(/^usage: /);
     });
 
     it('prints the next step, the worktree, the branch, the pull request and the question', () => {
@@ -4391,33 +4350,38 @@ describe('cli', () => {
     it('lists fresh in the usage and refuses an issue that is not a number', () => {
       const { flow } = statusRepo();
       expect(usageText()).toContain('| next <issue> | fresh <issue> |');
-      expect(() => flow(['fresh', 'x'])).toThrow(usageText());
+      expect(() => flow(['fresh', 'x'])).toThrow(usageText('fresh'));
     });
 
-    describe('inbox', () => {
-      it('prints the waiting sessions of the repository', () => {
-        const { repo, worktree, flow } = statusRepo({
-          'claude agents --json': () =>
-            JSON.stringify([
-              { pid: 11, cwd: worktree, sessionId: 's7', name: '7-x', status: 'waiting', waitingFor: 'input needed' },
-              { pid: 12, cwd: repo, sessionId: 'own', status: 'busy' },
-            ]),
-        });
-        expect(flow(['inbox'])).toBe('#7 3m 7-x Which name?');
+    describe('flags a form does not read', () => {
+      it('refuses a flag of another form and writes nothing', () => {
+        const { commonDir, flow } = statusRepo();
+        expect(() => flow(['pause', 'x', '--dry-run'])).toThrow(usageText('pause'));
+        expect(existsSync(pausePath(commonDir, stateDir))).toBe(false);
+        expect(() => flow(['tick', '--json'])).toThrow(usageText('tick'));
+        expect(() => flow(['hold', 'add', '5', '--first'])).toThrow(usageText('hold'));
+        expect(() => flow(['upkeep', '--dry-run'])).toThrow(usageText('upkeep'));
       });
 
-      it('prints a stored question of a busy session, then no waiting sessions once it is answered', () => {
-        const { dir, worktree, flow } = statusRepo();
-        expect(flow(['inbox'])).toBe(`#7 3m ${worktree} Which name?`);
-        const { question: _question, ...slot } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
-        writeFileSync(join(dir, '7.json'), JSON.stringify(slot));
-        expect(flow(['inbox'])).toBe('no waiting sessions');
-      });
-
-      it('warns when the session state is unknown', () => {
+      it('prints the usage of the command for a flag the parser does not know', () => {
         const { flow } = statusRepo();
-        expect(flow(['inbox'], { CLAUDE_CODE_SESSION_ID: 'other' })).toBe('session state unknown: run outside the sandbox');
+        expect(() => flow(['stop', '--wait', '--timeout', '5'])).toThrow(usageText('stop'));
+        expect(() => flow(['status', '--bogus'])).toThrow(usageText('status'));
+        expect(() => flow(['--bogus'])).toThrow(usageText());
       });
+
+      it('accepts the flags of the form and the global flags', () => {
+        const { flow } = statusRepo();
+        expect(JSON.parse(flow(['status', '--json']))).toHaveProperty('slots');
+        expect(() => flow(['paused', '-'])).not.toThrow(usageText('paused'));
+        expect(() => flow(['upkeep', 'link', '1', '2', 'r', '--dry-run'])).not.toThrow(usageText('upkeep'));
+        expect(() => flow(['config', 'show', '--json'])).not.toThrow(usageText('config'));
+      });
+    });
+
+    it.each([['claim', '7', 'chore/7-x'], ['inbox'], ['log'], ['log', '2026-12-01']])('refuses the removed command %s with the usage', (...words) => {
+      const { flow } = statusRepo();
+      expect(() => flow(words)).toThrow(/^usage: /);
     });
   });
 
@@ -4845,7 +4809,7 @@ describe('init command', () => {
   it('lists init in the usage', () => {
     const configPath = join(mkdtempSync(join(tmpdir(), 'flow-init-cli-')), 'flow.config.json');
     writeFileSync(configPath, JSON.stringify(fixture));
-    expect(() => cli(['nope', '--config', configPath], {}, () => '/x/.git')).toThrow('init [--dry-run] [<key>=<value>...]');
+    expect(() => cli(['nope', '--config', configPath], {}, () => '/x/.git')).toThrow('init [<key>=<value>...] [--dry-run]');
   });
 
   it('prints the file and the missing lines in a repository without a config', () => {

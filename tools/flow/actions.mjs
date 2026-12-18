@@ -3,7 +3,6 @@ import { dirname, join, resolve } from 'node:path';
 import { keyDescription, workerArgs } from './config.mjs';
 import {
   appendLog,
-  calendarDay,
   changeSlot,
   claim,
   claimGroup,
@@ -22,7 +21,6 @@ import {
   pausePath,
   pauseRefusal,
   readJson,
-  readLog,
   readPause,
   readSessions,
   readStop,
@@ -34,7 +32,7 @@ import {
   tabsDir,
   writeTab,
 } from './flow.mjs';
-import { liveSession, openTab, sessionsKnown, tabName } from './resume.mjs';
+import { liveSession, openTab, resume, sessionsKnown, tabName } from './resume.mjs';
 import { recordSession } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').LogEntry} LogEntry */
@@ -383,21 +381,44 @@ function note([action, ...rest], deps) {
   return triples.map(([issue, reason, evidence]) => finish(deps, action, issue, reason, evidence)).join('\n');
 }
 
-/** @type {Action} */
-function log([day], deps) {
-  const { timeZone } = deps.config.cost;
-  if (day !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error(deps.usage);
-  const wanted = day ?? calendarDay(deps.now, timeZone);
-  const lines = readLog(stateRoot(deps))
-    .filter((entry) => calendarDay(Date.parse(entry.time), timeZone) === wanted)
-    .map(logLine);
-  return lines.length > 0 ? lines.join('\n') : `no log lines on ${wanted}`;
+/**
+ * @param {Deps} deps
+ * @returns {string}
+ */
+function resumeTabs(deps) {
+  const { config, commonDir, dir, runner, sessions, env, now, dryRun } = deps;
+  /** @type {string[]} */
+  const lines = [];
+  const options = {
+    dir,
+    stopFile: stopPath(commonDir, config.stateDir),
+    mainRoot: dirname(commonDir),
+    runner,
+    sessions,
+    ownId: env.CLAUDE_CODE_SESSION_ID,
+    now,
+    args: workerArgs(config),
+    dryRun,
+    print: (/** @type {string} */ line) => lines.push(line),
+  };
+  /** @param {string} reason */
+  const logResume = (reason) =>
+    appendLog(stateRoot(deps), { time: new Date(now).toISOString(), action: 'resume', issue: null, reason, evidence: '' });
+  try {
+    const opened = resume(options);
+    if (!dryRun) logResume(`tabs opened: ${opened}`);
+    return [...lines, ...(dryRun ? [] : [`resumed, tabs opened: ${opened}`])].join('\n');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.startsWith('tabs failed:')) logResume(message);
+    throw new Error([...lines, message].join('\n'));
+  }
 }
 
 /** @type {Action} */
 function orchestrate(_args, deps) {
   const { config, commonDir, runner, dryRun } = deps;
-  if (knownSessions(deps).some((session) => session.name === ORCHESTRATOR)) throw new Error('orchestrator already runs');
+  if (knownSessions(deps).some((session) => session.name === ORCHESTRATOR)) return resumeTabs(deps);
   const stopFile = stopPath(commonDir, config.stateDir);
   const stop = readStop(stopFile);
   if (!dryRun) clearStop(stopFile);
@@ -420,7 +441,7 @@ function openOwnerTab(deps) {
   try {
     const watcher = readJson(join(stateRoot(deps), `${OWNER_WATCH}.json`));
     if (watcher && isRunning(watcher.pid)) return finish(deps, 'owner-tab', null, 'already runs', String(watcher.pid));
-    const terminal = deps.runner.start({ name: 'owner', folder: dirname(deps.commonDir), argv: [process.execPath, flowPath, 'owner', '--watch'] });
+    const terminal = deps.runner.start({ name: 'owner', folder: dirname(deps.commonDir), argv: [process.execPath, flowPath, 'owner'] });
     return finish(deps, 'owner-tab', null, 'opened', terminal ?? '-');
   } catch (error) {
     return finish(deps, 'owner-tab', null, `failed ${error instanceof Error ? error.message : String(error)}`, '-');
@@ -440,6 +461,5 @@ export const actions = {
   'open-milestone': openMilestone,
   plan,
   note,
-  log,
   orchestrate,
 };
