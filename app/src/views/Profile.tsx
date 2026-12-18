@@ -1,4 +1,4 @@
-import { type FormEvent, type JSX, useEffect, useId, useRef, useState } from 'react';
+import { type FormEvent, type JSX, useId, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useAdmin } from '../auth/auth.tsx';
 import { ViewFrame } from '../frame/ViewFrame.tsx';
@@ -9,7 +9,7 @@ import { removalsOf } from '../learner/apply.ts';
 import { useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import { LegalLinks } from '../legal/LegalLinks.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
-import { type ModelAvailability, useCallable, useModel } from '../model/ModelCalls.tsx';
+import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
 import { ChevronIcon, NewTabIcon, OfflineIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
@@ -17,7 +17,6 @@ import { useAccountDeletion } from '../profile/AccountDeletion.tsx';
 import * as deletion from '../profile/account-deletion.css.ts';
 import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
-import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import type { Level } from '../profile/port.ts';
 import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { newAnswers, useSeen } from '../reports/seen.ts';
@@ -32,94 +31,6 @@ import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
 import * as styles from './profile.css.ts';
 
 export const LEVEL_INPUT_LESSONS = 5;
-
-const LINK_DOC_TIMEOUT_MS = 30_000;
-
-const DOC_LINK_REFUSALS = new Map<string, MessageKey>([
-  ['NOT_EDITOR', 'profile.docLink.notEditor'],
-  ['LINKED_ELSEWHERE', 'profile.docLink.linkedElsewhere'],
-  ['SOURCE_LIMIT', 'profile.docLink.sourceLimit'],
-  ['NOT_A_DOC', 'profile.docLink.notADoc'],
-  ['NO_ACCESS', 'profile.docLink.noAccess'],
-  ['NO_GRANT', 'profile.docLink.noGrant'],
-]);
-
-function docLinkFailure(error: unknown): MessageKey {
-  const { code, message } = error as { code?: unknown; message?: unknown };
-  const refusal = typeof message === 'string' ? DOC_LINK_REFUSALS.get(message.replace(/ \[\d+\]$/, '')) : undefined;
-  if (refusal !== undefined) return refusal;
-  return code === 'functions/unavailable' ? 'profile.docLink.unavailable' : 'profile.docLink.failed';
-}
-
-type Call = (data: unknown) => Promise<unknown>;
-
-function DocLinkRow({ config, call, storeGrant, online }: { config: PickerConfig; call: Call; storeGrant: Call; online: boolean }): JSX.Element {
-  const t = useT();
-  const offlineId = useId();
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<MessageKey | null>(null);
-  const linked = useSources()?.filter((source) => source.docId !== undefined) ?? null;
-
-  useEffect(() => {
-    preloadPicker().catch(() => undefined);
-  }, []);
-
-  async function exchange(code: string): Promise<string> {
-    const { token } = (await storeGrant({ code })) as { token?: unknown };
-    if (typeof token !== 'string' || token === '') throw new Error('storeGrant returned no token');
-    return token;
-  }
-
-  async function link(): Promise<void> {
-    setBusy(true);
-    setOutcome(null);
-    try {
-      const picked = await pickDoc(config, exchange);
-      if (picked === null) return;
-      await call(picked);
-      setOutcome('profile.docLink.linked');
-    } catch (error) {
-      setOutcome(docLinkFailure(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <li className={styles.docLink}>
-      {linked?.map((doc) => (
-        <p key={doc.id} className={styles.docTitle}>
-          {doc.title ?? t('profile.docLink.untitled')}
-        </p>
-      ))}
-      {linked !== null && (
-        <button
-          type="button"
-          className={`${secondary} ${styles.linkDoc}`}
-          disabled={!online || busy}
-          aria-busy={busy ? true : undefined}
-          aria-describedby={online ? undefined : offlineId}
-          onClick={link}
-        >
-          {busy && <span className={spinner} aria-hidden="true" />}
-          {t(linked.length > 0 ? 'profile.data.linkAnotherDoc' : 'profile.data.linkDoc')}
-        </button>
-      )}
-      <div role="status">
-        {!online && (
-          <p id={offlineId} className={form.status}>
-            <span className={form.statusIcon}>
-              <OfflineIcon />
-            </span>
-            {t('profile.docLink.offline')}
-          </p>
-        )}
-        {busy && <p className={form.status}>{t('profile.docLink.busy')}</p>}
-        {outcome !== null && <p className={styles.docLinkMessage}>{t(outcome)}</p>}
-      </div>
-    </li>
-  );
-}
 
 function SyncRow({ sources }: { sources: Source[] }): JSX.Element {
   const t = useT();
@@ -277,9 +188,6 @@ export function Profile(): JSX.Element {
   const learner = useLearnerData();
   const sources = useSources();
   const isAdmin = useAdmin() === true;
-  const [docLinkConfig] = useState(() => pickerConfig(import.meta.env));
-  const linkDoc = useCallable('linkDoc', LINK_DOC_TIMEOUT_MS);
-  const storeGrant = useCallable('storeGrant', LINK_DOC_TIMEOUT_MS);
   const accountDeletion = useAccountDeletion();
   const [browser] = useState(browserLanguage);
   const storedUi = data.uiLanguage ?? browser;
@@ -424,9 +332,6 @@ export function Profile(): JSX.Element {
                 </Link>
               </li>
             </>
-          )}
-          {docLinkConfig !== null && linkDoc.call !== null && storeGrant.call !== null && (
-            <DocLinkRow config={docLinkConfig} call={linkDoc.call} storeGrant={storeGrant.call} online={linkDoc.online} />
           )}
           <li>
             <button type="button" className={deletion.row} onClick={accountDeletion.open}>

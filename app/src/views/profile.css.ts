@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { focusOffset, focusRing, googleGap, hairline, listRowMin, ruleMeasure } from '../theme/constants.ts';
+import { focusOffset, focusRing, googleGap, hairline, ruleMeasure } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { status } from './form.css.ts';
 import { row as libraryRow } from './library.css.ts';
@@ -60,36 +60,6 @@ export const syncAttention = style({
   fontWeight: 700,
   '@media': { [wide]: { flexBasis: 'auto' } },
 });
-
-export const docLink = style({
-  boxSizing: 'border-box',
-  display: 'flex',
-  flexDirection: 'column',
-  justifyContent: 'center',
-  alignItems: 'flex-start',
-  minHeight: listRowMin,
-  padding: `${vars.space['space-3']} ${vars.space['space-2']} ${vars.space['space-3']} ${vars.space['space-1']}`,
-  borderBottom: `${hairline} solid ${vars.color.rule}`,
-});
-
-export const docTitle = style({
-  margin: 0,
-  marginBottom: vars.space['space-2'],
-  maxWidth: ruleMeasure,
-  overflowWrap: 'anywhere',
-  fontFamily: vars.type.title.fontFamily,
-  fontSize: vars.type.title.fontSize,
-  fontWeight: vars.type.title.fontWeight,
-  lineHeight: vars.type.title.lineHeight,
-  letterSpacing: vars.type.title.letterSpacing,
-});
-
-export const linkDoc = style({
-  columnGap: googleGap,
-  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
-});
-
-export const docLinkMessage = style([status, { maxWidth: ruleMeasure, overflowWrap: 'anywhere' }]);
 
 export const suggestion = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginTop: vars.space['space-7'] });
 
