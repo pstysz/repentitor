@@ -109,7 +109,7 @@ Before the day:
 - The seed of [Source seed](#source-seed) is merged. The Link day issue gets a native "blocked by" link to its issue.
 - The Link day issue gets native "blocked by" links to the Import day issue and #777.
 
-Step 5: the operator runs the seed of [Source seed](#source-seed) with `--dry-run`, then without it. Then the operator links the Doc with "Link Doc" in the Data section of Profile. The link keeps the seeded states, per [Doc link](claude-integration.md#doc-link).
+Step 5: the operator runs the seed of [Source seed](#source-seed) with `--dry-run`, then without it. Then the operator links the Doc with "Link Google Doc" at the end of the sync view. The link keeps the seeded states, per [Doc link](claude-integration.md#doc-link).
 
 Step 6:
 - The first sync starts after the link. It sends on the Batch path, per [Request paths](lesson-pipeline.md#request-paths).

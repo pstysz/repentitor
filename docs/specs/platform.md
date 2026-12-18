@@ -43,7 +43,7 @@ The Impeccable plugin of [Tooling](../../AGENTS.md#tooling) produces the mockups
 
 - Mockups cover the admin panel: Statistics, Telemetry, Health, Reports, Accounts with the account view, Controls and the Audit log.
 - They cover each confirm dialog of an admin action, the issue step of [Report queue](#report-queue) and the dry run of [Lesson regeneration](#lesson-regeneration).
-- They cover the learner views of this stage: the `maintenance` and `hardStop` banner, the queued first import in the sync view and the Profile Sync row, the account deletion dialog with its sign-in step and the blocked account message on the sign-in view.
+- They cover the learner views of this stage: the `maintenance` and `hardStop` banner, the queued first import in the sync view and the Profile Linked Docs row, the account deletion dialog with its sign-in step and the blocked account message on the sign-in view.
 - Each mockup shows 375 px and desktop width, in the light and the dark theme.
 - The owner approves them before any view code of the stage.
 - Mockup files are not committed.
@@ -413,7 +413,7 @@ Deferral and the queue:
 - The queue is the sync queue of the [Automation stage spec](automation.md#sync-queue). It needs no other container.
 - A deferred run is a sync run. It reads the Doc with the learner's grant as `doc-sync`, exits outside `normal` and waits while Cloud Scheduler is paused in `hardStop`.
 - The checks of the [sync check schedule](../parameters.md#project-limits) give up to 4 deferred imports a day. That exceeds the 2 a day the pool covers, per ADR 0015.
-- The sync view and the Profile Sync row show the queued state with a catalog message. The message says the lessons arrive within days.
+- The sync view and the Profile Linked Docs row show the queued state with a catalog message. The message says the lessons arrive within days.
 - The PR answers the queue rows of [Risks and open questions](../architecture.md#risks-and-open-questions) and the Deferred first import row of [Functions](../architecture.md#functions).
 - It needs the Sync queue of the [Automation stage spec](automation.md#sync-queue).
 
