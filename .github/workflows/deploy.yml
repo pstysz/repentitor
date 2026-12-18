@@ -3,6 +3,12 @@ name: deploy
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Pass --force to firebase deploy
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,6 +19,7 @@ concurrency:
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -32,7 +39,7 @@ jobs:
 
   production:
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -94,12 +101,14 @@ jobs:
       - name: Deploy
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-        run: npx --no-install firebase deploy --only firestore,functions,hosting:app --non-interactive --project "$GCP_PROJECT_ID"
+          FORCE_FLAG: ${{ inputs.force && '--force' || '' }}
+        run: npx --no-install firebase deploy --only firestore,functions,hosting:app --non-interactive ${FORCE_FLAG:+"$FORCE_FLAG"} --project "$GCP_PROJECT_ID"
       - name: Check the live version
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           VERSION: ${{ needs.release-please.outputs.version }}
         run: |
+          VERSION=${VERSION:-$(jq -r .version package.json)}
           for attempt in {1..10}; do
             live=$(curl --fail --silent --show-error "https://$GCP_PROJECT_ID.web.app/version.json" | jq -r .version) || live=""
             if [ "$live" = "$VERSION" ]; then

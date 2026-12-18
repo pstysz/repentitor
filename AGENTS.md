@@ -80,7 +80,7 @@ Read a file when the task touches its subject.
 - Extra reviewers of the Review of `flow:land-branch`: `/security-review` in a `general-purpose` agent when `firestore.rules`, `functions/` or sign-in change. `/impeccable critique` in a `general-purpose` agent when files under `app/src/` that render UI change.
 - The deploy targets of [Cleanup](.claude/skills/flow/skills/land-branch/SKILL.md#cleanup) step 5 of `flow:land-branch`:
   - The review site: job `review` of `preview.yml` deploys it on each merge to `main` that changes a path of the `push` filter of that file. It has no live version check.
-  - Production: job `production` of `deploy.yml` deploys it only when a release is created. Its step "Check the live version" is the live version check. A merge without a release waits for the next release.
+  - Production: job `production` of `deploy.yml` deploys it when a release is created or on a manual run of `deploy.yml`. Its step "Check the live version" is the live version check. A merge without a release waits for the next release.
 - A session that merges a release PR runs [Merge](.claude/skills/flow/skills/land-branch/SKILL.md#merge) steps 5 and 6 and the deploy target lines of Cleanup step 5 of `flow:land-branch` for that merge, with `-` as `<issue>`. It does so before it reports the release as done.
 - The PR text check: `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < pr-body.md` passes. `<cfg>` is `<main>/private/gitleaks.toml` when it exists, else `.gitleaks.toml`.
 - A stage spec, the issue drafts of a stage and the mockups a stage spec names stay owner approvals. A flow planning session drafts them and asks only for the approval.

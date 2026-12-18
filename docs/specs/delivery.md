@@ -152,14 +152,16 @@ The owner creates the GitHub App once.
 
 ## Production deploy
 
-Workflow `deploy` runs on every push to `main`.
+Workflow `deploy` runs on every push to `main` and on a manual run.
 
-1. Job `release-please` makes an App token with `actions/create-github-app-token` and runs release-please.
-2. Job `production` runs only when `release_created` is `true`.
-   It checks out the merge commit, which carries the tag, and runs `npm ci` and the build.
+1. Job `release-please` runs only on a push. It makes an App token with `actions/create-github-app-token` and runs release-please.
+2. Job `production` runs when `release_created` is `true` or on a manual run.
+   After a release it checks out the merge commit, which carries the tag. A manual run checks out the run's commit on `main` and takes the version from `package.json`.
+   It runs `npm ci` and the build.
    It fails when `FIREBASE_WEB_CONFIG`, `RECAPTCHA_SITE_KEY`, `LEGAL_CONTROLLER_NAME` or `LEGAL_CONTACT_EMAIL` is empty.
 3. It authenticates as the production account and maps target `app` to the default site.
    It runs `firebase deploy --only firestore,functions,hosting:app --non-interactive --project <project id>`.
+   A manual run with the input `force` adds `--force`.
 4. It fetches `https://<project id>.web.app/version.json` up to 10 times, 30 seconds apart, and fails unless one response equals the new version.
    The Hosting CDN can serve the previous file for a short time after a release.
    The default Hosting domain works before the operator connects `<APP_DOMAIN>`.
@@ -185,7 +187,8 @@ Workflow `deploy` runs on every push to `main`.
   firebase-tools then wants a cleanup policy for the container images of that region, and a non-interactive deploy cannot answer its question.
   The operator sets the policy once per region and then runs "Re-run failed jobs":
   `firebase functions:artifacts:setpolicy --location <region> --days 1 --force --project <project id>`.
-  The workflow does not pass `--force` to `firebase deploy`, because it would also delete functions missing from the source without a question.
+  A release deploy does not pass `--force` to `firebase deploy`, because it would also delete functions missing from the source, Firestore indexes and field overrides missing from the source without a question.
+  The exception is a manual run with `force`. A function that newly sets retry needs one such run once.
 - The first event trigger of a project can fail once while the Eventarc service agent propagates. "Re-run failed jobs" then repeats the deploy.
 - A concurrency group `deploy` without cancel keeps one deploy at a time.
 
