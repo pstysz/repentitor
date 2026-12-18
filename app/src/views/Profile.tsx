@@ -76,8 +76,10 @@ function DocLinkRow({ config, call, storeGrant, online }: { config: PickerConfig
     try {
       const picked = await pickDoc(config, exchange);
       if (picked === null) return;
-      await call(picked);
-      setOutcome('profile.docLink.linked');
+      const lost = linked?.some((source) => source.docId === picked.docId && source.cause === 'readError') === true;
+      const answer = (await call(picked)) as { relinked?: unknown } | null | undefined;
+      if (answer?.relinked !== true) setOutcome('profile.docLink.linked');
+      else setOutcome(lost ? 'profile.docLink.accessRestored' : 'profile.docLink.alreadyLinked');
     } catch (error) {
       setOutcome(docLinkFailure(error));
     } finally {

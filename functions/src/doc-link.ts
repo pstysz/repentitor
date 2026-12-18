@@ -76,12 +76,14 @@ export const createDrive = (fetchImpl: typeof fetch): Drive => {
   };
 };
 
-export const writeDocLink = async (db: Firestore, uid: string, docId: string, title: unknown): Promise<string> => {
+type LinkResult = { sourceId: string; relinked: boolean };
+
+export const writeDocLink = async (db: Firestore, uid: string, docId: string, title: unknown): Promise<LinkResult> => {
   const key = await docLinkKey(docId);
   const linkRef = db.doc(docLinkPath(key));
   const sourceRef = db.doc(sourcePath(uid, key));
   const sync = typeof title === 'string' ? { title } : undefined;
-  await db.runTransaction(async (tx) => {
+  const relinked = await db.runTransaction(async (tx) => {
     const [link, source] = await tx.getAll(linkRef, sourceRef);
     const sources = await tx.get(db.collection(`${learnerPath(uid)}/sources`));
     if (link?.exists && link.get('uid') !== uid) throw new HttpsError('already-exists', 'LINKED_ELSEWHERE');
@@ -92,8 +94,9 @@ export const writeDocLink = async (db: Firestore, uid: string, docId: string, ti
     }
     if (source?.exists) tx.update(sourceRef, { docId, ...(sync && { 'sync.title': sync.title }) });
     else tx.set(sourceRef, { docId, sections: {}, ...(sync && { sync }) });
+    return link?.exists === true;
   });
-  return key;
+  return { sourceId: key, relinked };
 };
 
 const inputOf = (data: unknown): { docId: string; token: string } | undefined => {
@@ -119,15 +122,7 @@ const editableTitle = async (drive: Drive, docId: string, token: string, email: 
 };
 
 export const createLinkDoc =
-  ({
-    db,
-    drive,
-    enqueue,
-  }: {
-    db: Firestore;
-    drive: Drive;
-    enqueue: Enqueue;
-  }): ((caller: Caller | undefined, data: unknown) => Promise<{ sourceId: string }>) =>
+  ({ db, drive, enqueue }: { db: Firestore; drive: Drive; enqueue: Enqueue }): ((caller: Caller | undefined, data: unknown) => Promise<LinkResult>) =>
   async (caller, data) => {
     if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
     const input = inputOf(data);
@@ -137,9 +132,9 @@ export const createLinkDoc =
     if (state === 'hardStop') throw new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
     const { docId, token } = input;
     const title = await editableTitle(drive, docId, token, email);
-    const sourceId = await writeDocLink(db, caller.uid, docId, title);
-    if (state === 'normal') await enqueue({ uid: caller.uid, sourceId, trigger: 'link' }).catch(() => undefined);
-    return { sourceId };
+    const result = await writeDocLink(db, caller.uid, docId, title);
+    if (state === 'normal') await enqueue({ uid: caller.uid, sourceId: result.sourceId, trigger: 'link' }).catch(() => undefined);
+    return result;
   };
 
 let handler: ReturnType<typeof createLinkDoc> | undefined;

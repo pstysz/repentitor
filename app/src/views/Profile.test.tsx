@@ -832,6 +832,40 @@ test('a pick calls linkDoc with the Doc id and the token and says the Doc is lin
   expect(linkStatus().textContent).toBe('Doc linked.');
 });
 
+const failedRead = { result: 'failed', cause: 'readError' };
+
+test.each([
+  ['a new link', { sourceId: 'key-1', relinked: false }, [linkedDoc('a')], 'Doc linked.'],
+  ['a re-link with healthy sources', { sourceId: 'key-1', relinked: true }, [linkedDoc('a')], 'This Doc is already linked. It was not added again.'],
+  [
+    'a re-link while another source has a read error',
+    { sourceId: 'key-1', relinked: true },
+    [linkedDoc('a'), sourceOf('b', { docId: 'doc-b', sync: failedRead })],
+    'This Doc is already linked. It was not added again.',
+  ],
+  [
+    'a re-link of a source with a read error',
+    { sourceId: 'key-1', relinked: true },
+    [linkedDoc('a'), sourceOf('key-1', { docId: 'doc-1', sync: failedRead })],
+    'This Doc is already linked. It was not added again. RepENtitor has access to your linked Docs again.',
+  ],
+  [
+    'a new link while a source has a read error',
+    { sourceId: 'key-1', relinked: false },
+    [sourceOf('b', { docId: 'doc-b', sync: failedRead })],
+    'Doc linked.',
+  ],
+  ['an answer with a relinked that is not a boolean', { sourceId: 'key-1', relinked: 'yes' }, [linkedDoc('a')], 'Doc linked.'],
+] as const)('the linkDoc answer of %s picks the message', async (_name, answer, sources, text) => {
+  vi.mocked(pickerConfig).mockReturnValue(linkConfig);
+  vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+  const model = fakeModel(() => Promise.resolve({ data: answer }));
+  mount(fakeProfile({ status: 'present', data: withUi }, [...sources]), undefined, { status: 'loading' }, model.port);
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Link another Doc' });
+  await act(async () => fireEvent.click(button));
+  expect(within(button.closest('li') as HTMLElement).getByRole('status').textContent).toBe(text);
+});
+
 function fakeLinkModel(storeGrant: (data: unknown) => Promise<{ data: unknown }>) {
   const linkDoc = vi.fn((_data: unknown) => Promise.resolve({ data: { sourceId: 'key-1' } }));
   const store = vi.fn(storeGrant);
