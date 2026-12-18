@@ -32,7 +32,7 @@ import {
   tabsDir,
   writeTab,
 } from './flow.mjs';
-import { liveSession, openTab, sessionsKnown, tabName } from './resume.mjs';
+import { liveSession, openTab, resume, sessionsKnown, tabName } from './resume.mjs';
 import { recordSession } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').LogEntry} LogEntry */
@@ -381,10 +381,44 @@ function note([action, ...rest], deps) {
   return triples.map(([issue, reason, evidence]) => finish(deps, action, issue, reason, evidence)).join('\n');
 }
 
+/**
+ * @param {Deps} deps
+ * @returns {string}
+ */
+function resumeTabs(deps) {
+  const { config, commonDir, dir, runner, sessions, env, now, dryRun } = deps;
+  /** @type {string[]} */
+  const lines = [];
+  const options = {
+    dir,
+    stopFile: stopPath(commonDir, config.stateDir),
+    mainRoot: dirname(commonDir),
+    runner,
+    sessions,
+    ownId: env.CLAUDE_CODE_SESSION_ID,
+    now,
+    args: workerArgs(config),
+    dryRun,
+    print: (/** @type {string} */ line) => lines.push(line),
+  };
+  /** @param {string} reason */
+  const logResume = (reason) =>
+    appendLog(stateRoot(deps), { time: new Date(now).toISOString(), action: 'resume', issue: null, reason, evidence: '' });
+  try {
+    const opened = resume(options);
+    if (!dryRun) logResume(`tabs opened: ${opened}`);
+    return [...lines, ...(dryRun ? [] : [`resumed, tabs opened: ${opened}`])].join('\n');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.startsWith('tabs failed:')) logResume(message);
+    throw new Error([...lines, message].join('\n'));
+  }
+}
+
 /** @type {Action} */
 function orchestrate(_args, deps) {
   const { config, commonDir, runner, dryRun } = deps;
-  if (knownSessions(deps).some((session) => session.name === ORCHESTRATOR)) throw new Error('orchestrator already runs');
+  if (knownSessions(deps).some((session) => session.name === ORCHESTRATOR)) return resumeTabs(deps);
   const stopFile = stopPath(commonDir, config.stateDir);
   const stop = readStop(stopFile);
   if (!dryRun) clearStop(stopFile);

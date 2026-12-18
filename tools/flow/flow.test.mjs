@@ -3740,13 +3740,17 @@ describe('cli', () => {
       ]);
     });
 
-    it('queue list prints the line or no queue and logs', () => {
+    it('status prints the queue line, and none for an empty queue', () => {
       const { commonDir, flow } = statusRepo();
-      expect(flow(['queue', 'list'])).toBe('no queue');
+      const queueLines = () =>
+        flow(['status'])
+          .split('\n')
+          .filter((line) => line.startsWith('queue '));
+      expect(queueLines()).toEqual([]);
       flow(['queue', 'add', '5']);
       flow(['queue', 'add', '6']);
-      expect(flow(['queue', 'list'])).toBe('queue #5 #6');
-      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toEqual(['queue-list', 'queue-add', 'queue-add', 'queue-list']);
+      expect(queueLines()).toEqual(['queue #5 #6']);
+      expect(readLog(join(commonDir, stateDir)).map((entry) => entry.action)).toEqual(['queue-add', 'queue-add']);
     });
 
     it('rejects a malformed queue command', () => {
@@ -3757,7 +3761,7 @@ describe('cli', () => {
       expect(() => flow(['queue', 'add', '0'])).toThrow('usage:');
       expect(() => flow(['queue', 'add', '5', '6'])).toThrow('usage:');
       expect(() => flow(['queue', 'rm', '5', '--first'])).toThrow('usage:');
-      expect(() => flow(['queue', 'list', '--first'])).toThrow('usage:');
+      expect(() => flow(['queue', 'list'])).toThrow('usage:');
       expect(() => flow(['queue', 'drop', '5'])).toThrow('usage:');
     });
 
@@ -4253,6 +4257,22 @@ describe('cli', () => {
         started.mockRestore();
         expect(reads).not.toContain('claude agents --json');
       });
+    });
+
+    it('prints the stored JSON question of next on one line and refuses the removed question command', () => {
+      const { dir, flow } = statusRepo({
+        'gh pr list --head chore/7-x --state all --json state --limit 1': '[]',
+        'gh pr list --head chore/8-x --state all --json state --limit 1': '[]',
+      });
+      const stored = JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [], multiSelect: false }] });
+      writeFileSync(join(dir, '7.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(dir, '7.json'), 'utf8')), question: stored }));
+      expect(flow(['next', '7']).split('\n')).toContain(`question ${stored}`);
+      expect(
+        flow(['next', '8'])
+          .split('\n')
+          .some((line) => line.startsWith('question ')),
+      ).toBe(false);
+      expect(() => flow(['question', '7'])).toThrow(/^usage: /);
     });
 
     it('prints the next step, the worktree, the branch, the pull request and the question', () => {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { collaboratorRoles } from './flow/adapters/github.mjs';
+import { COMMANDS, TICK_WORDS } from './flow/commands.mjs';
 import { loadLayers, projectStrings } from './flow/config.mjs';
 import { usageText } from './flow/flow.mjs';
 import { MANAGERS } from './flow/init.mjs';
@@ -17,11 +18,8 @@ import { UPKEEP_PREFIX } from './flow/upkeep.mjs';
  * @returns {string[]}
  */
 function scannedStrings(strings) {
-  const exempt = MANAGERS.flatMap(({ lockfile, install }) => [lockfile, install]);
-  const commands = usageText()
-    .split('|')
-    .map((alternative) => alternative.trim().split(' ')[0]);
-  return strings.filter((value) => !exempt.includes(value) && !commands.includes(value));
+  const exempt = [...MANAGERS.flatMap(({ lockfile, install }) => [lockfile, install]), ...COMMANDS.map(({ command }) => command), ...TICK_WORDS];
+  return strings.filter((value) => !exempt.includes(value));
 }
 
 /**
@@ -184,8 +182,8 @@ describe('constantFindings', () => {
     expect(find('tools/other.mjs', "'priority' tools/ #7 Repentitor")).toEqual([]);
   });
 
-  it('does not scan a value that equals a CLI command and still scans parked', () => {
-    expect(scannedStrings(['question', 'parked'])).toEqual(['parked']);
+  it('does not scan a value that equals a CLI command or a tick line word and still scans parked', () => {
+    expect(scannedStrings(['question', 'close-tab', 'parked'])).toEqual(['parked']);
   });
 
   it('accepts a package manager lockfile only when the managers table exempts it', () => {
@@ -351,6 +349,17 @@ describe('flow skill requests', () => {
       );
     });
     expect(unmatched).toEqual([]);
+  });
+});
+
+describe('tick line words', () => {
+  it('equal the first words of the Line column of the Lines table of flow-orchestrate', () => {
+    const text = readFileSync(join(root, '.claude/skills/flow/skills/flow-orchestrate/SKILL.md'), 'utf8');
+    const words = section(text, '## Lines')
+      .split('\n')
+      .filter((line) => line.startsWith('| `'))
+      .flatMap((line) => [...(/^\| (.*?) \| /.exec(line)?.[1] ?? '').matchAll(/`([^`]+)`/g)].map((match) => (match[1] ?? '').split(' ')[0]));
+    expect([...new Set(words)].sort()).toEqual([...TICK_WORDS].sort());
   });
 });
 

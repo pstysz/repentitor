@@ -7,13 +7,13 @@ import { actions } from './actions.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { formsOf, GLOBAL_FLAGS, helpText, usageText } from './commands.mjs';
-import { cliOptions, inspectConfig, layerPaths, loadLayers, readLayers, workerArgs } from './config.mjs';
+import { cliOptions, inspectConfig, layerPaths, loadLayers, readLayers } from './config.mjs';
 import { configCommand } from './config-command.mjs';
 import { doctor } from './doctor.mjs';
 import { freshness } from './fresh.mjs';
 import { init } from './init.mjs';
 import { ownerWatch } from './owner.mjs';
-import { collectFacts, formatRow, nextStep, resume, sessionsKnown, slotState, tabName } from './resume.mjs';
+import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
 import { openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
 import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
@@ -1391,49 +1391,6 @@ function next({ commonDir, dir, read, adapters, config }, issue) {
 }
 
 /**
- * @param {string} dir
- * @param {number} issue
- * @returns {string}
- */
-function storedQuestion(dir, issue) {
-  const slot = findSlot(dir, issue);
-  if (!slot) throw new Error(`slot of issue ${issue} is not held`);
-  if (slot.question === undefined) throw new Error(`issue ${issue} has no stored question`);
-  return slot.question;
-}
-
-/**
- * @param {Context} context
- * @returns {string}
- */
-function resumeFlow({ config, root, dryRun, commonDir, dir, read, env }) {
-  const { runner, sessions } = createAdapters(config, writingExec(read, root), env);
-  /** @type {string[]} */
-  const lines = [];
-  const options = {
-    dir,
-    stopFile: stopPath(commonDir, config.stateDir),
-    mainRoot: dirname(commonDir),
-    runner,
-    sessions,
-    ownId: env.CLAUDE_CODE_SESSION_ID,
-    now: Date.now(),
-    args: workerArgs(config),
-    dryRun,
-    print: (/** @type {string} */ line) => lines.push(line),
-  };
-  try {
-    const opened = resume(options);
-    if (!dryRun) logCommand({ commonDir, config }, 'resume', null, `tabs opened: ${opened}`);
-    return [...lines, ...(dryRun ? [] : [`resumed, tabs opened: ${opened}`])].join('\n');
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.startsWith('tabs failed:')) logCommand({ commonDir, config }, 'resume', null, message);
-    throw new Error([...lines, message].join('\n'));
-  }
-}
-
-/**
  * @param {number} ms
  * @param {string} timeZone
  * @returns {string}
@@ -2600,10 +2557,6 @@ function queueCommand(command, { commonDir, config, dir, first }, args, usage) {
   const entry = (/** @type {string} */ action, /** @type {number | null} */ issue, /** @type {string} */ reason) =>
     appendLog(stateRoot, { time: new Date().toISOString(), action, issue, reason, evidence: '' });
   const [verb, arg] = args;
-  if (args.length === 1 && verb === 'list' && !first) {
-    entry('queue-list', null, 'listed');
-    return queueLine(readQueue(path));
-  }
   const issue = Number(arg);
   if (args.length !== 2 || !Number.isInteger(issue) || issue <= 0) throw new Error(usage);
   if (verb === 'add') {
@@ -2726,7 +2679,6 @@ function issueless(command, context) {
   if (command === 'tick') return tick(context);
   if (command === 'status') return status(context);
   if (command === 'owner') return ownerWatchCommand(context, { print: console.log, warn: console.error, sleep });
-  if (command === 'resume') return resumeFlow(context);
   if (command === 'unlock') {
     const slots = unlock(context.dir);
     const named = unlock(namedLocksDir(join(context.commonDir, context.config.stateDir)));
@@ -2844,7 +2796,6 @@ function withIssue(command, issue, arg, context) {
   if (command === 'unclaim') return unclaimCommand(context, issue);
   if (command === 'next') return next(context, issue);
   if (command === 'fresh') return freshness({ number: issue, baseRef: config.baseRef, read, tracker: context.adapters().tracker }).join('\n');
-  if (command === 'question') return storedQuestion(dir, issue);
   if (command === 'allow') {
     const { allow } = allowPause(pausePath(commonDir, config.stateDir), issue);
     logCommand(context, 'allow', issue, 'allowed');

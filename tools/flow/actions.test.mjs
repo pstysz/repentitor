@@ -500,14 +500,6 @@ describe('ask', () => {
     expect(repo.log()).toMatchObject([{ action: 'question', issue: 7, evidence: 'label failed: no network' }]);
   });
 
-  it('prints the stored question for the orchestrator and refuses a slot without one', () => {
-    const { flow, hold } = flowRepo();
-    hold(7, { question: JSON.stringify(input) });
-    hold(8);
-    expect(flow(['question', '7'])).toBe(JSON.stringify(input));
-    expect(() => flow(['question', '8'])).toThrow('issue 8 has no stored question');
-  });
-
   it('answer sends the text to the worker, clears the question, removes the label and logs the answer', () => {
     const repo = flowRepo();
     repo.hold(7, {
@@ -1084,13 +1076,14 @@ describe('plan', () => {
 });
 
 describe('orchestrate', () => {
-  it('is refused while a session named flow-orchestrator runs', () => {
-    const { repo, sessions, stopFile, flow } = flowRepo();
+  it('resumes the orphans and opens no orchestrator tab while a session named flow-orchestrator runs', () => {
+    const { repo, sessions, stopFile, flow, log } = flowRepo();
     sessions.push({ pid: 9, cwd: repo, name: 'flow-orchestrator', status: 'idle' });
     writeStop(stopFile);
-    expect(() => flow(['orchestrate'])).toThrow('orchestrator already runs');
-    expect(existsSync(stopFile)).toBe(true);
+    expect(flow(['orchestrate'])).toBe('resumed, tabs opened: 0');
+    expect(existsSync(stopFile)).toBe(false);
     expect(lines()).toEqual([]);
+    expect(log().map((entry) => [entry.action, entry.reason])).toEqual([['resume', 'tabs opened: 0']]);
   });
 
   it('is refused and keeps STOP when the own session is not listed', () => {

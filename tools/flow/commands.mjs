@@ -27,6 +27,26 @@ export const FLAGS = {
   fix: { usage: '--fix <check>', does: 'Run the fix of one failed check.' },
 };
 
+export const TICK_WORDS = [
+  'unknown',
+  'ask',
+  'close-tab',
+  'respawn',
+  'nudge',
+  'question',
+  'push',
+  'propose',
+  'close-parent',
+  'open-milestone',
+  'plan',
+  'wait',
+  'kept',
+  'queued',
+  'upkeep',
+  'candidate',
+  'work',
+];
+
 const issueOrDash = '<issue or ->';
 
 /** @type {Form[]} */
