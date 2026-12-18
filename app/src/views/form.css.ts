@@ -39,7 +39,7 @@ export const help = style({
   lineHeight: vars.type.body.lineHeight,
 });
 
-export const error = style([help, { color: vars.color.bad }]);
+export const error = style([help, { color: vars.color.bad, fontWeight: vars.type.label.fontWeight }]);
 
 export const input = style({
   boxSizing: 'border-box',
