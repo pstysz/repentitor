@@ -3,7 +3,7 @@ import { LANGUAGE_CODE } from '@repentitor/core/store/ids';
 import { learnerSchema } from '@repentitor/core/store/learner';
 import { expect, test } from 'vitest';
 import { presentProfile } from '../test-profile.ts';
-import { changedFields, cleanName, firstWord, newAccount, newLearner, parseInterests } from './fields.ts';
+import { changedFields, cleanName, firstWord, interestsProblem, newAccount, newLearner, parseInterests } from './fields.ts';
 import { defaultNativeLanguage, languageOptions, NATIVE_LANGUAGES } from './languages.ts';
 
 const BERLIN = 'Europe/Berlin';
@@ -11,6 +11,21 @@ const BERLIN = 'Europe/Berlin';
 test('parseInterests splits, trims and drops empties and duplicates', () => {
   expect(parseInterests(' travel, , travel ,music ')).toEqual(['travel', 'music']);
   expect(parseInterests('')).toEqual([]);
+});
+
+test.each([
+  {
+    name: '20 items of 50 units',
+    interests: Array.from({ length: 20 }, (_, index) => `${String(index).padStart(2, '0')}${'x'.repeat(48)}`),
+    problem: null,
+  },
+  { name: 'one item of 25 emoji', interests: ['😀'.repeat(25)], problem: null },
+  { name: '21 items', interests: Array.from({ length: 21 }, (_, index) => `item ${index}`), problem: 'count' },
+  { name: 'one item of 51 units', interests: ['x'.repeat(51)], problem: 'length' },
+  { name: 'one item of 26 emoji', interests: ['😀'.repeat(26)], problem: 'length' },
+] as const)('interestsProblem reports $problem for $name like the core schema', ({ interests, problem }) => {
+  expect(interestsProblem(interests)).toBe(problem);
+  expect(learnerSchema.shape.interests.safeParse(interests).success).toBe(problem === null);
 });
 
 test('firstWord returns the first word of a name', () => {

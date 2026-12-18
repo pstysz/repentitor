@@ -15,7 +15,7 @@ import { useToast } from '../notices/toast.tsx';
 import { SignOut } from '../offline/SignOut.tsx';
 import { useAccountDeletion } from '../profile/AccountDeletion.tsx';
 import * as deletion from '../profile/account-deletion.css.ts';
-import { changedFields, cleanName, parseInterests } from '../profile/fields.ts';
+import { changedFields, cleanName, interestsProblem, parseInterests } from '../profile/fields.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { pickerConfig } from '../profile/picker.ts';
 import type { Level } from '../profile/port.ts';
@@ -195,9 +195,10 @@ export function Profile(): JSX.Element {
 
   const { nativeLanguage, level, uiLanguage } = values;
   const displayName = cleanName(values.displayName);
+  const interests = parseInterests(values.interests);
   const changed =
-    displayName !== null && nativeLanguage !== '' && level !== ''
-      ? changedFields(data, { displayName, nativeLanguage, level, interests: parseInterests(values.interests) })
+    displayName !== null && nativeLanguage !== '' && level !== '' && interestsProblem(interests) === null
+      ? changedFields(data, { displayName, nativeLanguage, level, interests })
       : null;
   const uiChanged = uiLanguage !== data.uiLanguage;
   const ready = changed !== null && (Object.keys(changed).length > 0 || uiChanged);

@@ -4,7 +4,7 @@ import * as consent from '../consent/consent.css.ts';
 import { useRecordConsent } from '../consent/record-consent.ts';
 import { browserLanguage } from '../i18n/browser-language.ts';
 import { useT } from '../i18n/LanguageProvider.tsx';
-import { cleanName, firstWord, MIN_AGE, newAccount, newLearner, parseInterests } from '../profile/fields.ts';
+import { cleanName, firstWord, interestsProblem, MIN_AGE, newAccount, newLearner, parseInterests } from '../profile/fields.ts';
 import { defaultNativeLanguage } from '../profile/languages.ts';
 import type { ProfilePort } from '../profile/port.ts';
 import { primary, spinner } from '../theme/button.css.ts';
@@ -30,7 +30,8 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
 
   const { nativeLanguage, level, uiLanguage } = values;
   const cleanedName = cleanName(values.displayName);
-  const ready = adult && accepted && cleanedName !== null && nativeLanguage !== '' && level !== '' && !saving;
+  const interests = parseInterests(values.interests);
+  const ready = adult && accepted && cleanedName !== null && nativeLanguage !== '' && level !== '' && interestsProblem(interests) === null && !saving;
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -38,7 +39,7 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
     setSaving(true);
     setFailed(false);
     const account = newAccount(uiLanguage, browser, Intl.DateTimeFormat().resolvedOptions().timeZone);
-    const learner = newLearner({ displayName: cleanedName, nativeLanguage, level, interests: parseInterests(values.interests) });
+    const learner = newLearner({ displayName: cleanedName, nativeLanguage, level, interests });
     try {
       await port.onboard(uid, account, learner);
     } catch {

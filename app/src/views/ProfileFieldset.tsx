@@ -1,7 +1,8 @@
+import { INTEREST_CAP, INTEREST_MAX } from '@repentitor/core/store/learner';
 import { type JSX, useId } from 'react';
 import { catalogs } from '../i18n/catalogs.ts';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
-import { LEVELS } from '../profile/fields.ts';
+import { interestsProblem, LEVELS, parseInterests } from '../profile/fields.ts';
 import { languageOptions } from '../profile/languages.ts';
 import type { Level } from '../profile/port.ts';
 import * as form from './form.css.ts';
@@ -24,6 +25,13 @@ export function ProfileFieldset({ values, onChange }: { values: ProfileValues; o
   const language = useLanguage();
   const id = useId();
   const { displayName, nativeLanguage, level, interests, uiLanguage } = values;
+  const problem = interestsProblem(parseInterests(interests));
+  const interestsError =
+    problem === 'count'
+      ? t('profile.interests.tooMany', { cap: INTEREST_CAP })
+      : problem === 'length'
+        ? t('profile.interests.tooLong', { max: INTEREST_MAX })
+        : null;
   return (
     <>
       <div className={form.field}>
@@ -95,13 +103,19 @@ export function ProfileFieldset({ values, onChange }: { values: ProfileValues; o
           id={`${id}-interests`}
           className={form.input}
           type="text"
-          aria-describedby={`${id}-interests-help`}
+          aria-invalid={interestsError === null ? undefined : true}
+          aria-describedby={interestsError === null ? `${id}-interests-help` : `${id}-interests-help ${id}-interests-error`}
           value={interests}
           onChange={(event) => onChange({ interests: event.target.value })}
         />
         <p id={`${id}-interests-help`} className={form.help}>
           {t('profile.interests.help')}
         </p>
+        {interestsError !== null && (
+          <p id={`${id}-interests-error`} className={form.error}>
+            {interestsError}
+          </p>
+        )}
       </div>
       <div className={form.field}>
         <label className={form.label} htmlFor={`${id}-ui`}>

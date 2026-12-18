@@ -169,6 +169,40 @@ test('Save stays disabled with no change or a blank name', () => {
   expect(save().disabled).toBe(true);
 });
 
+test('more interests than the cap show the field error and send no write', async () => {
+  open();
+  const input = screen.getByLabelText<HTMLInputElement>('Interests');
+  fireEvent.change(input, { target: { value: Array.from({ length: 21 }, (_, index) => `item ${index}`).join(', ') } });
+  const error = screen.getByText('Enter at most 20 interests.');
+  expect(input.getAttribute('aria-invalid')).toBe('true');
+  expect(input.getAttribute('aria-describedby')).toContain(error.id);
+  expect(error.getAttribute('role')).toBeNull();
+  expect(save().disabled).toBe(true);
+  await act(async () => fireEvent.submit(save().closest('form') as HTMLFormElement));
+  expect(port.updateProfile).not.toHaveBeenCalled();
+  expect(port.setUiLanguage).not.toHaveBeenCalled();
+  expect(screen.queryByText('Changes saved.')).toBeNull();
+});
+
+test('an interest over the length cap shows the field error and sends no write', async () => {
+  open();
+  const input = screen.getByLabelText<HTMLInputElement>('Interests');
+  fireEvent.change(input, { target: { value: 'x'.repeat(51) } });
+  expect(screen.getByText('Each interest can have at most 50 characters.')).toBeDefined();
+  expect(save().disabled).toBe(true);
+  await act(async () => fireEvent.submit(save().closest('form') as HTMLFormElement));
+  expect(port.updateProfile).not.toHaveBeenCalled();
+});
+
+test('interests within the caps show no field error', () => {
+  open();
+  const input = screen.getByLabelText<HTMLInputElement>('Interests');
+  fireEvent.change(input, { target: { value: 'x'.repeat(50) } });
+  expect(screen.queryByText(/at most/)).toBeNull();
+  expect(input.getAttribute('aria-invalid')).toBeNull();
+  expect(save().disabled).toBe(false);
+});
+
 test('a save shows the saved toast', async () => {
   open();
   choose('CEFR level', 'B2');
