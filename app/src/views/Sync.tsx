@@ -252,11 +252,12 @@ type LinkProps = {
   call: Call;
   storeGrant: Call;
   online: boolean;
-  linked: boolean;
+  docs: Source[];
   buttonRef: RefObject<HTMLButtonElement | null>;
 };
 
-function LinkDoc({ config, call, storeGrant, online, linked, buttonRef }: LinkProps): JSX.Element {
+function LinkDoc({ config, call, storeGrant, online, docs, buttonRef }: LinkProps): JSX.Element {
+  const linked = docs.length > 0;
   const t = useT();
   const offlineId = useId();
   const [busy, setBusy] = useState(false);
@@ -278,8 +279,10 @@ function LinkDoc({ config, call, storeGrant, online, linked, buttonRef }: LinkPr
     try {
       const picked = await pickDoc(config, exchange);
       if (picked === null) return;
-      await call(picked);
-      setOutcome('profile.docLink.linked');
+      const lost = docs.some((source) => source.docId === picked.docId && source.cause === 'readError');
+      const answer = (await call(picked)) as { relinked?: unknown } | null | undefined;
+      if (answer?.relinked !== true) setOutcome('profile.docLink.linked');
+      else setOutcome(lost ? 'profile.docLink.accessRestored' : 'profile.docLink.alreadyLinked');
     } catch (error) {
       setOutcome(docLinkFailure(error));
     } finally {
@@ -412,7 +415,7 @@ export function Sync(): JSX.Element {
               call={linkDoc.call}
               storeGrant={storeGrant.call}
               online={linkDoc.online}
-              linked={linkedDocs.length > 0}
+              docs={linkedDocs}
               buttonRef={linkRef}
             />
           )}

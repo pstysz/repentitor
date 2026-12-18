@@ -590,6 +590,38 @@ describe('the link button', () => {
     expect(linkStatus().textContent).toBe('Doc linked.');
   });
 
+  const failedRead = { result: 'failed', cause: 'readError' };
+
+  test.each([
+    ['a new link', { sourceId: 'key-1', relinked: false }, [linked('a')], 'Doc linked.'],
+    ['a re-link with healthy sources', { sourceId: 'key-1', relinked: true }, [linked('a')], 'This Doc is already linked. It was not added again.'],
+    [
+      'a re-link while another source has a read error',
+      { sourceId: 'key-1', relinked: true },
+      [linked('a'), sourceOf('b', { docId: 'doc-b', sync: failedRead })],
+      'This Doc is already linked. It was not added again.',
+    ],
+    [
+      'a re-link of a source with a read error',
+      { sourceId: 'key-1', relinked: true },
+      [linked('a'), sourceOf('key-1', { docId: 'doc-1', sync: failedRead })],
+      'This Doc is already linked. It was not added again. RepENtitor has access to your linked Docs again.',
+    ],
+    [
+      'a new link while a source has a read error',
+      { sourceId: 'key-1', relinked: false },
+      [sourceOf('b', { docId: 'doc-b', sync: failedRead })],
+      'Doc linked.',
+    ],
+    ['an answer with a relinked that is not a boolean', { sourceId: 'key-1', relinked: 'yes' }, [linked('a')], 'Doc linked.'],
+  ] as const)('the linkDoc answer of %s picks the message', async (_name, answer, sources, text) => {
+    vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+    openLink([...sources], fakeModel(() => Promise.resolve({ data: answer })).port);
+    const button = linkButton('Link another Google Doc');
+    await act(async () => fireEvent.click(button));
+    expect(within(button.parentElement as HTMLElement).getByRole('status').textContent).toBe(text);
+  });
+
   function fakeLinkModel(storeGrant: (data: unknown) => Promise<{ data: unknown }>) {
     const linkDoc = vi.fn((_data: unknown) => Promise.resolve({ data: { sourceId: 'key-1' } }));
     const store = vi.fn(storeGrant);

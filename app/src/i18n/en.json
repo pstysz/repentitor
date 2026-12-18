@@ -591,6 +591,8 @@
   "profile.data.deleteAccountSub": "Remove your account and all its data.",
   "profile.docLink.untitled": "Linked Doc",
   "profile.docLink.linked": "Doc linked.",
+  "profile.docLink.alreadyLinked": "This Doc is already linked. It was not added again.",
+  "profile.docLink.accessRestored": "This Doc is already linked. It was not added again. RepENtitor has access to your linked Docs again.",
   "profile.docLink.notEditor": "Only an editor can link this Doc. Ask your tutor to add you as an editor.",
   "profile.docLink.linkedElsewhere": "This Doc is linked to another account.",
   "profile.docLink.sourceLimit": "Your account has reached the limit of linked Docs.",
