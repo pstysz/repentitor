@@ -3,7 +3,6 @@ import { dirname, join, resolve } from 'node:path';
 import { keyDescription, workerArgs } from './config.mjs';
 import {
   appendLog,
-  calendarDay,
   changeSlot,
   claim,
   claimGroup,
@@ -22,7 +21,6 @@ import {
   pausePath,
   pauseRefusal,
   readJson,
-  readLog,
   readPause,
   readSessions,
   readStop,
@@ -384,17 +382,6 @@ function note([action, ...rest], deps) {
 }
 
 /** @type {Action} */
-function log([day], deps) {
-  const { timeZone } = deps.config.cost;
-  if (day !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error(deps.usage);
-  const wanted = day ?? calendarDay(deps.now, timeZone);
-  const lines = readLog(stateRoot(deps))
-    .filter((entry) => calendarDay(Date.parse(entry.time), timeZone) === wanted)
-    .map(logLine);
-  return lines.length > 0 ? lines.join('\n') : `no log lines on ${wanted}`;
-}
-
-/** @type {Action} */
 function orchestrate(_args, deps) {
   const { config, commonDir, runner, dryRun } = deps;
   if (knownSessions(deps).some((session) => session.name === ORCHESTRATOR)) throw new Error('orchestrator already runs');
@@ -420,7 +407,7 @@ function openOwnerTab(deps) {
   try {
     const watcher = readJson(join(stateRoot(deps), `${OWNER_WATCH}.json`));
     if (watcher && isRunning(watcher.pid)) return finish(deps, 'owner-tab', null, 'already runs', String(watcher.pid));
-    const terminal = deps.runner.start({ name: 'owner', folder: dirname(deps.commonDir), argv: [process.execPath, flowPath, 'owner', '--watch'] });
+    const terminal = deps.runner.start({ name: 'owner', folder: dirname(deps.commonDir), argv: [process.execPath, flowPath, 'owner'] });
     return finish(deps, 'owner-tab', null, 'opened', terminal ?? '-');
   } catch (error) {
     return finish(deps, 'owner-tab', null, `failed ${error instanceof Error ? error.message : String(error)}`, '-');
@@ -440,6 +427,5 @@ export const actions = {
   'open-milestone': openMilestone,
   plan,
   note,
-  log,
   orchestrate,
 };
