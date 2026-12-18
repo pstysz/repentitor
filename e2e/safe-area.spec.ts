@@ -225,3 +225,53 @@ test('dialogs stay inside the safe area', async ({ page }) => {
   expectInside(skipWithInsets, phone, 'skip dialog');
   expectCentred(skipWithInsets, 'skip dialog with insets', phone);
 });
+
+test('the status strip keeps the band plate above each dialog scrim', async ({ page }) => {
+  await newLearner(page, admin, 'safe.area.strip@example.com');
+  await setInsets(page, iphone);
+  await page.reload();
+
+  const strip = { x: 0, y: 0, width, height: iphone.top };
+  const grab = (): Promise<Buffer> => page.screenshot({ clip: strip, animations: 'disabled' });
+  const expectStripKept = async (open: () => Promise<Locator>, close: () => Promise<void>, name: string): Promise<void> => {
+    const closed = await grab();
+    const dialog = await open();
+    await expect(dialog).toBeVisible();
+    const opened = await grab();
+    expect(opened.equals(closed), `${name} leaves the strip as it was`).toBe(true);
+    await close();
+    await expect(dialog).toBeHidden();
+  };
+
+  await practiseExercises(page, 'H01');
+  await expectStripKept(
+    async () => {
+      await page.getByRole('button', { name: en['session.skip'] }).click();
+      return page.getByRole('dialog', { name: en['session.skipDialog.title'] });
+    },
+    () => page.getByRole('button', { name: en['session.skipDialog.cancel'] }).click(),
+    'skip dialog',
+  );
+
+  await answerTyped(page, 'at');
+  await expectStripKept(
+    async () => {
+      await page.getByRole('button', { name: en['session.more'] }).click();
+      await page.getByRole('menuitem', { name: en['report.open'] }).click();
+      return page.getByRole('dialog', { name: en['report.title'] });
+    },
+    () => page.getByRole('button', { name: en['report.cancel'] }).click(),
+    'report dialog',
+  );
+
+  await page.goto('/#/profile');
+  await expect(heading(page)).toHaveText(en['view.profile.title']);
+  await expectStripKept(
+    async () => {
+      await page.getByRole('button', { name: en['profile.data.deleteAccount'] }).click();
+      return page.getByRole('alertdialog', { name: en['accountDeletion.title'] });
+    },
+    () => page.getByRole('button', { name: en['accountDeletion.keep'] }).click(),
+    'account deletion dialog',
+  );
+});

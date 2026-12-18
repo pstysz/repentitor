@@ -1,4 +1,5 @@
 import { style } from '@vanilla-extract/css';
+import { scrim as frameScrim } from '../frame/frame.css.ts';
 import { destructive } from '../theme/button.css.ts';
 import {
   floatingFar,
@@ -9,15 +10,11 @@ import {
   floatingNearAlphaLight,
   googleGap,
   scrimBlack,
-  scrimDarkAlpha,
-  scrimLightAlpha,
 } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const dialogMax = '440px';
 const tint = (color: string, alpha: string): string => `color-mix(in srgb, ${color} ${alpha}, transparent)`;
-const scrimLight = tint(vars.color.ink, scrimLightAlpha);
-const scrimDark = tint(scrimBlack, scrimDarkAlpha);
 const shadowLight = `${floatingFar} ${tint(vars.color.ink, floatingFarAlphaLight)}, ${floatingNear} ${tint(vars.color.ink, floatingNearAlphaLight)}`;
 const shadowDark = `${floatingFar} ${tint(scrimBlack, floatingFarAlphaDark)}, ${floatingNear} ${tint(scrimBlack, floatingNearAlphaDark)}`;
 const dark = '(prefers-color-scheme: dark)';
@@ -38,12 +35,7 @@ export const trigger = style([
   },
 ]);
 
-export const scrim = style({
-  position: 'fixed',
-  inset: 0,
-  background: scrimLight,
-  '@media': { [dark]: { background: scrimDark } },
-});
+export const scrim = style([frameScrim]);
 
 export const viewport = style({
   position: 'fixed',

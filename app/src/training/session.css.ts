@@ -1,5 +1,5 @@
 import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
-import { bandOn } from '../frame/frame.css.ts';
+import { bandOn, scrim as frameScrim } from '../frame/frame.css.ts';
 import { destructive, primary, secondary } from '../theme/button.css.ts';
 import {
   controlBorder,
@@ -17,8 +17,6 @@ import {
   pressShift,
   ruleMeasure,
   scrimBlack,
-  scrimDarkAlpha,
-  scrimLightAlpha,
 } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import { input } from '../views/form.css.ts';
@@ -274,23 +272,15 @@ export const menuItem = style({
 });
 
 const shadowTint = createVar();
-const scrimAlpha = createVar();
 
 const floating = {
-  vars: { [shadowTint]: vars.color.ink, [scrimAlpha]: scrimLightAlpha },
+  vars: { [shadowTint]: vars.color.ink },
   '@media': {
-    '(prefers-color-scheme: dark)': { vars: { [shadowTint]: scrimBlack, [scrimAlpha]: scrimDarkAlpha } },
+    '(prefers-color-scheme: dark)': { vars: { [shadowTint]: scrimBlack } },
   },
 } as const;
 
-export const scrim = style({
-  ...floating,
-  position: 'fixed',
-  insetInline: 0,
-  top: 'var(--app-top, 0px)',
-  height: 'var(--app-h, 100%)',
-  background: `color-mix(in srgb, ${shadowTint} ${scrimAlpha}, transparent)`,
-});
+export const scrim = style([frameScrim]);
 
 export const dialogViewport = style({
   position: 'fixed',
