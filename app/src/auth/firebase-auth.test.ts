@@ -11,7 +11,7 @@ import {
 } from 'firebase/auth';
 import { afterEach, expect, test, vi } from 'vitest';
 import { appCheckWarm } from '../boot/app-check.ts';
-import { SIGN_OUT_WAIT_MS } from '../offline/sign-out.ts';
+import { removeAppKeys, SIGN_OUT_WAIT_MS } from '../offline/sign-out.ts';
 import { APP_CHECK_WARM_UP_CAP_MS, firebaseAuthPort, hasAdminClaim, toAuthUser } from './firebase-auth.ts';
 import { SIGN_IN_START_LIMIT_MS } from './standalone-guard.ts';
 
@@ -298,4 +298,276 @@ test('storage that throws leaves the port working', async () => {
   emit(null);
   await expect(port.checkSignOut?.()).resolves.toBeUndefined();
   expect(listener).toHaveBeenLastCalledWith(null);
+});
+
+const REFRESH_KEY = 'repentitor.refreshToken';
+const TOKEN_URL = 'https://securetoken.googleapis.com/v1/token?key=test-key';
+const SDK_CONFIG = { apiKey: 'test-key', apiScheme: 'https', tokenApiHost: 'securetoken.googleapis.com' };
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+function coldPort(options: { local?: StorageLike; session?: StorageLike; emulatorConfig?: unknown; apiKey?: string } = {}) {
+  const local = (options.local ?? fakeStorage()) as ReturnType<typeof fakeStorage>;
+  const session = options.session ?? fakeStorage();
+  vi.mocked(getAuth).mockReturnValueOnce({
+    currentUser: null,
+    config: { ...SDK_CONFIG, apiKey: options.apiKey ?? SDK_CONFIG.apiKey },
+    emulatorConfig: options.emulatorConfig ?? null,
+  } as unknown as ReturnType<typeof getAuth>);
+  const emits: Array<(user: User | null) => void> = [];
+  vi.mocked(onAuthStateChanged).mockImplementation(((_auth: unknown, next: (user: User | null) => void) => {
+    emits.push(next);
+    return () => undefined;
+  }) as unknown as typeof onAuthStateChanged);
+  const port = firebaseAuthPort({} as FirebaseApp, undefined, session, local);
+  const subscribe = () => {
+    const listener = vi.fn();
+    port.onChange(listener);
+    const emit = emits[emits.length - 1] ?? (() => undefined);
+    return { listener, emit: (user: User | null) => emit(user) };
+  };
+  return { port, local, session, subscribe };
+}
+
+function withToken(refreshToken: string | undefined): User {
+  return { uid: 'u1', displayName: null, refreshToken, getIdToken: vi.fn(async () => 'token') } as unknown as User;
+}
+
+function stubFetch(answer: () => Promise<Response>) {
+  const fetchMock = vi.fn(answer);
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function refusal(message: string, status = 400): () => Promise<Response> {
+  return async () => new Response(JSON.stringify({ error: { message } }), { status });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.mocked(onAuthStateChanged).mockReset();
+  vi.mocked(onAuthStateChanged).mockImplementation((() => () => undefined) as unknown as typeof onAuthStateChanged);
+});
+
+test('a user auth state stores its refresh token', () => {
+  const { local, subscribe } = coldPort();
+  subscribe().emit(withToken('r1'));
+  expect(local.items.get(REFRESH_KEY)).toBe('r1');
+});
+
+test('a user auth state without a refresh token stores nothing', () => {
+  const { local, subscribe } = coldPort();
+  const { emit } = subscribe();
+  emit(withToken(undefined));
+  emit(withToken(''));
+  expect(local.items.size).toBe(0);
+});
+
+test('a first null state with a copy posts it as a form body and holds the listener until the answer', async () => {
+  const local = fakeStorage({ [REFRESH_KEY]: 'r1' });
+  const { port, subscribe } = coldPort({ local });
+  const answer = Promise.withResolvers<Response>();
+  const fetchMock = stubFetch(() => answer.promise);
+  const { listener, emit } = subscribe();
+  emit(null);
+  expect(fetchMock).toHaveBeenCalledOnce();
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe(TOKEN_URL);
+  expect(init.method).toBe('POST');
+  expect(new Headers(init.headers).get('Content-Type')).toBe('application/x-www-form-urlencoded');
+  expect(String(init.body)).toBe('grant_type=refresh_token&refresh_token=r1');
+  expect(local.items.has(REFRESH_KEY)).toBe(false);
+  await Promise.resolve();
+  expect(listener).not.toHaveBeenCalled();
+  answer.resolve(new Response(JSON.stringify({ error: { message: 'USER_DISABLED' } }), { status: 400 }));
+  await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(null));
+  expect(port.blocked?.()).toBe(true);
+});
+
+test('USER_DISABLED sets blocked before the listener gets null', async () => {
+  const { port, subscribe } = coldPort({ local: fakeStorage({ [REFRESH_KEY]: 'r1' }) });
+  stubFetch(refusal('USER_DISABLED'));
+  const { listener, emit } = subscribe();
+  let blockedAtCall: boolean | undefined;
+  listener.mockImplementation(() => {
+    blockedAtCall = port.blocked?.();
+  });
+  emit(null);
+  await vi.waitFor(() => expect(listener).toHaveBeenCalledOnce());
+  expect(blockedAtCall).toBe(true);
+});
+
+test('a message USER_DISABLED with a detail counts as disabled', async () => {
+  const { port, subscribe } = coldPort({ local: fakeStorage({ [REFRESH_KEY]: 'r1' }) });
+  stubFetch(refusal('USER_DISABLED : the user account has been disabled'));
+  const { listener, emit } = subscribe();
+  emit(null);
+  await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(null));
+  expect(port.blocked?.()).toBe(true);
+});
+
+test.each([
+  ['TOKEN_EXPIRED', refusal('TOKEN_EXPIRED')],
+  ['INVALID_REFRESH_TOKEN', refusal('INVALID_REFRESH_TOKEN')],
+  ['an ok response', async () => new Response(JSON.stringify({ id_token: 'x' }), { status: 200 })],
+  ['a body that is not JSON', async () => new Response('not json', { status: 400 })],
+  ['a rejected fetch', () => Promise.reject(new TypeError('offline'))],
+])('%s leaves blocked false and calls the listener with null', async (_name, answer) => {
+  const { port, subscribe } = coldPort({ local: fakeStorage({ [REFRESH_KEY]: 'r1' }) });
+  stubFetch(answer);
+  const { listener, emit } = subscribe();
+  emit(null);
+  await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(null));
+  expect(port.blocked?.()).toBe(false);
+});
+
+test('a request that never settles calls the listener with null at the sign-out wait', async () => {
+  vi.useFakeTimers();
+  const { port, subscribe } = coldPort({ local: fakeStorage({ [REFRESH_KEY]: 'r1' }) });
+  stubFetch(() => new Promise(() => undefined));
+  const { listener, emit } = subscribe();
+  emit(null);
+  await vi.advanceTimersByTimeAsync(SIGN_OUT_WAIT_MS - 1);
+  expect(listener).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(listener).toHaveBeenCalledWith(null);
+  expect(port.blocked?.()).toBe(false);
+});
+
+test('with an emulator the request goes to the emulator token path', async () => {
+  const { subscribe } = coldPort({
+    local: fakeStorage({ [REFRESH_KEY]: 'r1' }),
+    emulatorConfig: { protocol: 'http', host: '127.0.0.1', port: 9099 },
+    apiKey: 'demo-key',
+  });
+  const fetchMock = stubFetch(refusal('USER_DISABLED'));
+  const { listener, emit } = subscribe();
+  emit(null);
+  await vi.waitFor(() => expect(listener).toHaveBeenCalled());
+  expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('http://127.0.0.1:9099/securetoken.googleapis.com/v1/token?key=demo-key');
+});
+
+test('two subscriptions on one port make one request and both get null after it', async () => {
+  const { port, subscribe } = coldPort({ local: fakeStorage({ [REFRESH_KEY]: 'r1' }) });
+  const fetchMock = stubFetch(refusal('USER_DISABLED'));
+  const first = subscribe();
+  const second = subscribe();
+  first.emit(null);
+  second.emit(null);
+  await vi.waitFor(() => {
+    expect(first.listener).toHaveBeenCalledWith(null);
+    expect(second.listener).toHaveBeenCalledWith(null);
+  });
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(port.blocked?.()).toBe(true);
+});
+
+test('a user state that arrives during the check wins over the held null', async () => {
+  const { subscribe } = coldPort({ local: fakeStorage({ [REFRESH_KEY]: 'r1' }) });
+  const answer = Promise.withResolvers<Response>();
+  stubFetch(() => answer.promise);
+  const { listener, emit } = subscribe();
+  emit(null);
+  const user = withToken('r2');
+  emit(user);
+  expect(listener).toHaveBeenCalledTimes(1);
+  answer.resolve(new Response(JSON.stringify({ error: { message: 'USER_DISABLED' } }), { status: 400 }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(listener).toHaveBeenCalledTimes(1);
+  expect(listener).toHaveBeenLastCalledWith({ uid: 'u1', name: null });
+});
+
+test('a set session key makes no request and removes the copy', () => {
+  const local = fakeStorage({ [REFRESH_KEY]: 'r1' });
+  const { port, subscribe } = coldPort({ local, session: fakeStorage({ [BLOCKED_KEY]: '1' }) });
+  const fetchMock = stubFetch(refusal('USER_DISABLED'));
+  const { listener, emit } = subscribe();
+  emit(null);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(local.items.has(REFRESH_KEY)).toBe(false);
+  expect(listener).toHaveBeenCalledWith(null);
+  expect(port.blocked?.()).toBe(true);
+});
+
+test('a first null state with no copy calls the listener at once and makes no request', () => {
+  const { subscribe } = coldPort();
+  const fetchMock = stubFetch(refusal('USER_DISABLED'));
+  const { listener, emit } = subscribe();
+  emit(null);
+  expect(listener).toHaveBeenCalledWith(null);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test('a later null after a user state runs the token check and no refresh request', async () => {
+  const { port, subscribe } = coldPort();
+  const fetchMock = stubFetch(refusal('USER_DISABLED'));
+  const { emit } = subscribe();
+  const user = withToken('r1');
+  emit(user);
+  emit(null);
+  await port.checkSignOut?.();
+  expect(user.getIdToken).toHaveBeenCalledWith(true);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test('a later null with no blocked answer removes the copy', async () => {
+  const { local, port, subscribe } = coldPort();
+  const { emit } = subscribe();
+  emit(withToken('r1'));
+  emit(null);
+  await port.checkSignOut?.();
+  expect(local.items.has(REFRESH_KEY)).toBe(false);
+});
+
+test('removeAppKeys removes the copy that the port wrote to the local storage', () => {
+  localStorage.clear();
+  const { subscribe } = coldPort({ local: localStorage });
+  subscribe().emit(withToken('r1'));
+  expect(localStorage.getItem(REFRESH_KEY)).toBe('r1');
+  removeAppKeys(localStorage);
+  expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
+});
+
+test('a port sign-out removes the copy and a later cold start makes no request', async () => {
+  const local = fakeStorage();
+  const { port, subscribe } = coldPort({ local });
+  subscribe().emit(withToken('r1'));
+  expect(local.items.get(REFRESH_KEY)).toBe('r1');
+  await port.signOut();
+  expect(local.items.has(REFRESH_KEY)).toBe(false);
+
+  const fetchMock = stubFetch(refusal('USER_DISABLED'));
+  const next = coldPort({ local });
+  const { listener, emit } = next.subscribe();
+  emit(null);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(listener).toHaveBeenCalledWith(null);
+});
+
+test('a local storage that throws leaves the port working', async () => {
+  const boom = () => {
+    throw new Error('storage denied');
+  };
+  const { port, subscribe } = coldPort({ local: { getItem: boom, setItem: boom, removeItem: boom } });
+  const fetchMock = stubFetch(refusal('USER_DISABLED'));
+  const { listener, emit } = subscribe();
+  emit(withToken('r1'));
+  emit(null);
+  expect(listener).toHaveBeenLastCalledWith(null);
+  await port.signOut();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test('a later null with a blocked answer keeps the copy', async () => {
+  const { local, port, subscribe } = coldPort();
+  const { emit } = subscribe();
+  emit({
+    uid: 'u1',
+    displayName: null,
+    refreshToken: 'r1',
+    getIdToken: vi.fn(() => Promise.reject({ code: 'auth/user-disabled' })),
+  } as unknown as User);
+  emit(null);
+  await port.checkSignOut?.();
+  expect(local.items.get(REFRESH_KEY)).toBe('r1');
 });

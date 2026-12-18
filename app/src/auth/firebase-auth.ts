@@ -1,5 +1,14 @@
 import type { FirebaseApp } from 'firebase/app';
-import { GoogleAuthProvider, getAuth, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  type Auth,
+  GoogleAuthProvider,
+  getAuth,
+  onAuthStateChanged,
+  reauthenticateWithPopup,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { appCheckWarm } from '../boot/app-check.ts';
 import { SIGN_OUT_WAIT_MS, settlesWithin } from '../offline/sign-out.ts';
 import type { AuthPort, AuthUser } from './auth.tsx';
@@ -56,35 +65,126 @@ function takeBlockedFlag(storage: BlockedStorage | undefined): boolean {
   }
 }
 
-function rememberBlocked(storage: BlockedStorage | undefined, error: unknown): void {
-  if (signInErrorKey(error) !== 'signIn.blocked') return;
+function rememberBlocked(storage: BlockedStorage | undefined, error: unknown): boolean {
+  if (signInErrorKey(error) !== 'signIn.blocked') return false;
   try {
     storage?.setItem(BLOCKED_KEY, '1');
   } catch {}
+  return true;
 }
 
-export function firebaseAuthPort(app: FirebaseApp, env?: GuardEnv, storage: BlockedStorage | undefined = sessionStore()): AuthPort {
+const REFRESH_KEY = 'repentitor.refreshToken';
+
+function localStore(): BlockedStorage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function keepRefreshToken(storage: BlockedStorage | undefined, user: User | null): void {
+  const token = user?.refreshToken;
+  if (!token) return;
+  try {
+    storage?.setItem(REFRESH_KEY, token);
+  } catch {}
+}
+
+function forgetRefreshToken(storage: BlockedStorage | undefined): void {
+  try {
+    storage?.removeItem(REFRESH_KEY);
+  } catch {}
+}
+
+function takeRefreshToken(storage: BlockedStorage | undefined): string | null {
+  try {
+    const token = storage?.getItem(REFRESH_KEY) || null;
+    if (token !== null) storage?.removeItem(REFRESH_KEY);
+    return token;
+  } catch {
+    return null;
+  }
+}
+
+function tokenUrl(auth: Auth): string {
+  const { apiKey, tokenApiHost, apiScheme } = auth.config;
+  const emulator = auth.emulatorConfig;
+  const origin = emulator ? `${emulator.protocol}://${emulator.host}${emulator.port === null ? '' : `:${emulator.port}`}/` : `${apiScheme}://`;
+  return `${origin}${tokenApiHost}/v1/token?key=${encodeURIComponent(apiKey)}`;
+}
+
+async function refreshSaysDisabled(auth: Auth, token: string): Promise<boolean> {
+  const response = await fetch(tokenUrl(auth), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token }),
+  });
+  if (response.ok) return false;
+  const body = (await response.json()) as { error?: { message?: unknown } };
+  const message = body.error?.message;
+  return typeof message === 'string' && message.split(' : ')[0] === 'USER_DISABLED';
+}
+
+function checkForcedSignOut(last: User, storage: BlockedStorage | undefined, local: BlockedStorage | undefined): Promise<void> {
+  const asked = last.getIdToken(true).then(
+    () => forgetRefreshToken(local),
+    (error: unknown) => {
+      if (!rememberBlocked(storage, error)) forgetRefreshToken(local);
+    },
+  );
+  return settlesWithin(asked, SIGN_OUT_WAIT_MS).then(() => undefined);
+}
+
+export function firebaseAuthPort(
+  app: FirebaseApp,
+  env?: GuardEnv,
+  storage: BlockedStorage | undefined = sessionStore(),
+  local: BlockedStorage | undefined = localStore(),
+): AuthPort {
   const auth = getAuth(app);
-  const blocked = takeBlockedFlag(storage);
+  let blocked = takeBlockedFlag(storage);
   let leaving = false;
   let check: Promise<void> = Promise.resolve();
+  let coldCheck: Promise<void> | null | undefined;
+  const coldStart = (): Promise<void> | null => {
+    if (coldCheck !== undefined) return coldCheck;
+    const token = takeRefreshToken(local);
+    if (token === null || blocked) {
+      coldCheck = null;
+      return null;
+    }
+    const asked = refreshSaysDisabled(auth, token).then((disabled) => {
+      if (disabled) blocked = true;
+    });
+    coldCheck = settlesWithin(asked, SIGN_OUT_WAIT_MS).then(() => undefined);
+    return coldCheck;
+  };
   return {
     onChange: (listener) => {
       let last: User | null = null;
-      return onAuthStateChanged(auth, (user) => {
-        if (last !== null && user === null && !leaving) {
-          check = settlesWithin(
-            last.getIdToken(true).then(
-              () => undefined,
-              (error: unknown) => rememberBlocked(storage, error),
-            ),
-            SIGN_OUT_WAIT_MS,
-          ).then(() => undefined);
-        }
+      let states = 0;
+      let closed = false;
+      const deliverHeld = (order: number): void => {
+        if (!closed && order === states) listener(null);
+      };
+      const unsubscribe = onAuthStateChanged(auth, (user) => {
+        const order = ++states;
+        keepRefreshToken(local, user);
+        if (last !== null && user === null && !leaving) check = checkForcedSignOut(last, storage, local);
         if (user === null) leaving = false;
         last = user;
-        listener(toAuthUser(user));
+        const held = order === 1 && user === null ? coldStart() : null;
+        if (held === null) {
+          listener(toAuthUser(user));
+          return;
+        }
+        void held.then(() => deliverHeld(order));
       });
+      return () => {
+        closed = true;
+        unsubscribe();
+      };
     },
     blocked: () => blocked,
     checkSignOut: () => check,
@@ -114,6 +214,7 @@ export function firebaseAuthPort(app: FirebaseApp, env?: GuardEnv, storage: Bloc
     },
     signOut: () => {
       leaving = true;
+      forgetRefreshToken(local);
       return signOut(auth);
     },
     isAdmin: () => hasAdminClaim(auth.currentUser),

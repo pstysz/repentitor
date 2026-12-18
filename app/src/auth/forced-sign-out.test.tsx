@@ -10,7 +10,11 @@ vi.mock('firebase/auth', async (importOriginal) => {
   const original = await importOriginal<typeof import('firebase/auth')>();
   return {
     ...original,
-    getAuth: vi.fn(() => ({ currentUser: null })),
+    getAuth: vi.fn(() => ({
+      currentUser: null,
+      config: { apiKey: 'test-key', apiScheme: 'https', tokenApiHost: 'securetoken.googleapis.com' },
+      emulatorConfig: null,
+    })),
     onAuthStateChanged: vi.fn(() => () => undefined),
     signOut: vi.fn(async () => undefined),
   };
@@ -18,7 +22,10 @@ vi.mock('firebase/auth', async (importOriginal) => {
 
 vi.mock('../boot/app-check.ts', () => ({ appCheckWarm: vi.fn(async () => undefined) }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const BLOCKED_TEXT = 'This account is blocked. You cannot sign in with it.';
 
@@ -35,7 +42,11 @@ function fakeSessionStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem
   };
 }
 
-function openTab(storage: ReturnType<typeof fakeSessionStorage>, onSignedOut: () => void): (user: User | null) => void {
+function openTab(
+  storage: ReturnType<typeof fakeSessionStorage>,
+  onSignedOut: () => void,
+  local: ReturnType<typeof fakeSessionStorage> = fakeSessionStorage(),
+): (user: User | null) => void {
   let emit: (user: User | null) => void = () => undefined;
   vi.mocked(onAuthStateChanged).mockImplementationOnce(((_auth: unknown, next: (user: User | null) => void) => {
     emit = next;
@@ -43,7 +54,7 @@ function openTab(storage: ReturnType<typeof fakeSessionStorage>, onSignedOut: ()
   }) as unknown as typeof onAuthStateChanged);
   render(
     <LanguageProvider>
-      <AuthGate auth={firebaseAuthPort({} as FirebaseApp, undefined, storage)} onSignedOut={onSignedOut}>
+      <AuthGate auth={firebaseAuthPort({} as FirebaseApp, undefined, storage, local)} onSignedOut={onSignedOut}>
         <p>signed in</p>
       </AuthGate>
     </LanguageProvider>,
@@ -82,5 +93,66 @@ test('a forced sign-out of an account that is not blocked shows no message on th
   const reloaded = openTab(storage, vi.fn());
   reloaded(null);
   await screen.findByRole('button', { name: /sign in with google/i });
+  expect(screen.queryByText(BLOCKED_TEXT)).toBeNull();
+});
+
+const TOKEN_URL = 'https://securetoken.googleapis.com/v1/token?key=test-key';
+
+function answerRefresh(message: string): ReturnType<typeof vi.fn> {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: { message } }), { status: 400 }));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function signedInThenClosed(local: ReturnType<typeof fakeSessionStorage>): void {
+  const emit = openTab(fakeSessionStorage(), vi.fn(), local);
+  emit({ uid: 'u1', displayName: 'Ada', refreshToken: 'r1', getIdToken: vi.fn() } as unknown as User);
+  cleanup();
+}
+
+test('a cold start of a blocked account shows the blocked message on the sign-in view', async () => {
+  const local = fakeSessionStorage();
+  signedInThenClosed(local);
+  const fetchMock = answerRefresh('USER_DISABLED');
+
+  const cold = openTab(fakeSessionStorage(), vi.fn(), local);
+  cold(null);
+  expect(await screen.findByText(BLOCKED_TEXT)).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledOnce();
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe(TOKEN_URL);
+  expect(init.method).toBe('POST');
+  expect(new Headers(init.headers).get('Content-Type')).toBe('application/x-www-form-urlencoded');
+  expect(String(init.body)).toBe('grant_type=refresh_token&refresh_token=r1');
+});
+
+test('a cold start after a revoked session that is not blocked shows no message', async () => {
+  const local = fakeSessionStorage();
+  signedInThenClosed(local);
+  answerRefresh('TOKEN_EXPIRED');
+
+  const cold = openTab(fakeSessionStorage(), vi.fn(), local);
+  cold(null);
+  await screen.findByRole('button', { name: /sign in with google/i });
+  expect(screen.queryByText(BLOCKED_TEXT)).toBeNull();
+});
+
+test('a cold start after a sign-out the app started asks for no token', async () => {
+  const local = fakeSessionStorage();
+  const port = firebaseAuthPort({} as FirebaseApp, undefined, fakeSessionStorage(), local);
+  let emit: (user: User | null) => void = () => undefined;
+  vi.mocked(onAuthStateChanged).mockImplementationOnce(((_auth: unknown, next: (user: User | null) => void) => {
+    emit = next;
+    return () => undefined;
+  }) as unknown as typeof onAuthStateChanged);
+  port.onChange(() => undefined);
+  emit({ uid: 'u1', displayName: 'Ada', refreshToken: 'r1', getIdToken: vi.fn() } as unknown as User);
+  await port.signOut();
+  const fetchMock = answerRefresh('USER_DISABLED');
+
+  const cold = openTab(fakeSessionStorage(), vi.fn(), local);
+  cold(null);
+  await screen.findByRole('button', { name: /sign in with google/i });
+  expect(fetchMock).not.toHaveBeenCalled();
   expect(screen.queryByText(BLOCKED_TEXT)).toBeNull();
 });

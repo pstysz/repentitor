@@ -238,7 +238,8 @@ The follow-ups of [ADR 0004](../adr/0004-react-vite-pwa.md#consequences).
 - Every change from a signed-in learner to no signed-in learner reloads the browser tab. The reloaded tab starts signed out and runs the cleanup.
 - The cleanup covers a sign-out the app did not start, such as a failed token refresh. This includes one found at a cold start.
   It also covers a failed or slow clear in sign-out.
-- A sign-out the app did not start first asks for a new token of the last learner, for at most 2 s, then reloads. An `auth/user-disabled` answer sets the session storage key `repentitor.blocked`. The key outlives the reload and not the browser tab. The reloaded tab reads and removes it at start. Its sign-in view shows the blocked message. A block found at a cold start shows no message.
+- A sign-out the app did not start first asks for a new token of the last learner, for at most 2 s, then reloads. An `auth/user-disabled` answer sets the session storage key `repentitor.blocked`. The key outlives the reload and not the browser tab. The reloaded tab reads and removes it at start. Its sign-in view shows the blocked message.
+- While a learner is signed in, the app keeps a copy of the refresh token in the local storage key `repentitor.refreshToken`. A first auth state with no learner and a copy present sends the copy to the token endpoint, for at most 2 s, and removes it. A `USER_DISABLED` answer shows the blocked message on the sign-in view. Any other answer shows none. The signed-out cleanup waits for this check, so it starts up to 2 s later.
 - The cleanup never runs while a learner is signed in.
 - The app reads the Performance Monitoring opt-in before the first auth state, so an old opt-in can load the SDK.
   The cleanup then turns Performance Monitoring off again.
@@ -374,6 +375,7 @@ The app now starts Firebase only after the learner accepts the [heartbeat consen
 | Local storage | `firestore_zombie_…_<clientId>` | `<APP_ORIGIN>` | Firestore on page hide | marks a closed tab | yes | sign-out | stays |
 | Local storage | `repentitor.marks.<uid>` | `<APP_ORIGIN>` | `app/src/learner/marks.ts` | delta sync watermarks | yes | sign-in, from code. Not measured: the review site ran newer code than the production rules of v0.2.0, so one read was denied and the app skipped the write. | removed |
 | Local storage | `repentitor.reportsSeen.<uid>` | `<APP_ORIGIN>` | `app/src/reports/seen.ts` | the seen count and time of report answers on this device | yes | sign-in, from code. Not measured | removed |
+| Local storage | `repentitor.refreshToken` | `<APP_ORIGIN>` | `app/src/auth/firebase-auth.ts` | a copy of the refresh token, to ask for the account state after the SDK drops the user at a cold start | yes, it carries the sign-in refusal | sign-in, from code. Not measured | removed |
 | Local storage | `repentitor.unsynced` | `<APP_ORIGIN>` | `app/src/offline/unsynced.ts` | count of answers not uploaded yet | yes | transient during the session | removed at 0 |
 | Local storage | `repentitor.perf` | `<APP_ORIGIN>` | `app/src/perf/opt-in.ts` | the opt-in choice | yes, it records the choice | opt-in | removed |
 | Local storage | `repentitor.storageConsent` | `<APP_ORIGIN>` | `app/src/boot/` | records the storage answer | yes, it records the choice | first launch, from code. Not measured | stays. A withdrawal removes it. |
