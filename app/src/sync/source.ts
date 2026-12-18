@@ -17,6 +17,7 @@ export type Source = {
   id: string;
   docId?: string;
   title?: string;
+  linkedAt?: number;
   lastRunAt?: number;
   requestedAt?: number;
   deferredAt?: number;
@@ -70,6 +71,7 @@ export function sourceOf(id: string, data: DocumentData): Source {
   const sync = recordOf(data.sync);
   const docId = typeof data.docId === 'string' ? data.docId : undefined;
   const title = typeof sync.title === 'string' ? sync.title : undefined;
+  const linkedAt = millisOf(data.linkedAt);
   const lastRunAt = millisOf(sync.lastRunAt);
   const requestedAt = millisOf(sync.requestedAt);
   const deferredAt = millisOf(sync.deferredAt);
@@ -82,6 +84,7 @@ export function sourceOf(id: string, data: DocumentData): Source {
     id,
     ...(docId === undefined ? {} : { docId }),
     ...(title === undefined ? {} : { title }),
+    ...(linkedAt === undefined ? {} : { linkedAt }),
     ...(lastRunAt === undefined ? {} : { lastRunAt }),
     ...(requestedAt === undefined ? {} : { requestedAt }),
     ...(deferredAt === undefined ? {} : { deferredAt }),

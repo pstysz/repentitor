@@ -50,6 +50,12 @@ describe('sourceOf', () => {
     });
   });
 
+  test('reads the link time of the Doc', () => {
+    expect(sourceOf('s1', { docId: 'doc-a', linkedAt: at('2026-12-01T08:00:00Z') })).toMatchObject({
+      linkedAt: Date.parse('2026-12-01T08:00:00Z'),
+    });
+  });
+
   test('a source with no fields has no optional value and zero failed runs', () => {
     expect(sourceOf('s1', {})).toEqual({ id: 's1', failedRuns: 0, paused: false, chips: [] });
   });
@@ -60,6 +66,7 @@ describe('sourceOf', () => {
     ['lastRunAt', { sync: { lastRunAt: 5 } }],
     ['requestedAt', { sync: { requestedAt: 'now' } }],
     ['deferredAt', { sync: { deferredAt: 5 } }],
+    ['linkedAt', { linkedAt: 5 }],
     ['leaseAt', { lease: { at: 'now' } }],
     ['result', { sync: { result: 'great' } }],
     ['cause', { sync: { cause: 'bad' } }],
