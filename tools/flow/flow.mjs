@@ -1177,7 +1177,13 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
     ...(known ? [] : ['session state unknown: run outside the sandbox']),
     ...groups.map((group) => `group #${group.key.slice(group.key.indexOf(':') + 1)} ${group.name ?? '-'} slots ${group.slots}`),
     ...slots.map((slot, index) =>
-      formatRow(slot, states[index] ?? '-', collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read), now),
+      formatRow(
+        slot,
+        states[index] ?? '-',
+        collectFacts(slot, worktreePath(dirname(commonDir), slot.branch), read),
+        now,
+        slot.sessionId !== undefined && slot.sessionId === env.CLAUDE_CODE_SESSION_ID,
+      ),
     ),
     ...listNamedLocks(join(commonDir, config.stateDir)).map((lock) => `lock ${lock.name} ${namedLockText(lock)}`),
     ...(facts?.next && 'skipped' in facts.next ? facts.next.skipped : []).map(({ issue, cause }) => `skip #${issue} ${cause}`),
