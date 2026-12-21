@@ -6,9 +6,9 @@ const GAP = '___';
 
 export const promptLang = (card: SessionCard, native: string): string => (card.type === 'vocab' || card.type === 'translate' ? native : 'en');
 
-type Props = { text: string; lang: string; className?: string };
+type Props = { text: string; lang: string; words: number; className?: string };
 
-export function Prompt({ text, lang, className = styles.prompt }: Props): JSX.Element {
+export function Prompt({ text, lang, words, className = styles.prompt }: Props): JSX.Element {
   let start = 0;
   return (
     <p lang={lang} className={className}>
@@ -17,11 +17,16 @@ export function Prompt({ text, lang, className = styles.prompt }: Props): JSX.El
         start += part.length + GAP.length;
         return (
           <Fragment key={key}>
-            {index > 0 && (
-              <span className={styles.gap}>
-                <span className={styles.hidden}>{GAP}</span>
-              </span>
-            )}
+            {index > 0 &&
+              Array.from({ length: words }, (_, word) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the segments are identical and never reorder
+                <Fragment key={word}>
+                  {word > 0 && ' '}
+                  <span className={styles.gap}>
+                    <span className={styles.hidden}>{GAP}</span>
+                  </span>
+                </Fragment>
+              ))}
             {part}
           </Fragment>
         );

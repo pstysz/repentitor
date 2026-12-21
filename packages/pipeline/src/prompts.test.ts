@@ -7,6 +7,7 @@ const LESSON_VERSIONS = [
   { version: 3, sha256: 'c4ed26bc53d224ab45e878059c1018bd337c1e20e53a90da037d1adb322addd5' },
   { version: 4, sha256: 'a8a22ccbf99fb3ee8d1e7bb7c8a4aa9774dc44cd4e93245393b5f4d1076ca1d0' },
   { version: 5, sha256: '8fafb177d4e6439bbc8f788e7127a24f5e25fc6cda38e6b560f4e73d31c0f1b9' },
+  { version: 6, sha256: 'e7c85927c36882609376b3726f2ed2b238849bdc3b873e8a97d1a795a97e5fbf' },
 ];
 
 const prompt = loadPrompt(readFileSync(new URL('../prompts/lesson.md', import.meta.url), 'utf8'));

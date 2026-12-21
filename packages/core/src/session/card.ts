@@ -94,5 +94,7 @@ export const lessonCards = (lesson: Lesson): SessionCard[] => [
   ...lesson.exercises.map((exercise) => exerciseCard(lesson.id, exercise, lesson.items)),
 ];
 
+export const wordCount = (text: string): number => Math.max(1, text.split(/\s+/).filter((word) => word !== '').length);
+
 export const gradeCard = (card: SessionCard, input: string): Verdict =>
   card.options === null ? checkAnswer(input, card.target) : input === card.answer ? 'correct' : 'wrong';

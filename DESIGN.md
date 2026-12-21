@@ -525,7 +525,7 @@ The summary tally holds "Passed" with the count of green marks and "Again" with 
 
 ### Card stage
 
-The prompt block takes the height of its content. The answer field sits directly below it. A gap in the prompt is a 3 px underline in the line colour. A lesson item card shows its native sentence inside the prompt block, above the prompt, at 0.875rem in `ink-2`. A gap exercise card shows a cue there in the same style. It is the native text of its linked vocabulary item after the lead "Fill the gap with the correct form:", or the `prompt` field of the exercise without the lead. Any other exercise card shows no cue there. A choice card puts its options in the answer position, in two columns for a pair. A tap on an option answers it.
+The prompt block takes the height of its content. The answer field sits directly below it. A gap in the prompt is a 3 px underline in the line colour. A gap whose answer has N words shows N underlines separated by a space. A lesson item card shows its native sentence inside the prompt block, above the prompt, at 0.875rem in `ink-2`. A gap exercise card shows a cue there in the same style. It is the native text of its linked vocabulary item after the lead "Fill the gap with the correct form:", or the `prompt` field of the exercise without the lead. Any other exercise card shows no cue there. A choice card puts its options in the answer position, in two columns for a pair. A tap on an option answers it.
 
 Before the answer, the action row holds Skip (plain), Hint (outlined secondary) and Check (primary). A choice card has Skip only, and only before the answer.
 

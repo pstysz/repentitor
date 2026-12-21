@@ -7,22 +7,22 @@
       "kind": "lesson",
       "number": 1,
       "title": "Lesson 1",
-      "topic": "Czasowniki dzienne, powitania i przyimek on przy dniach tygodnia",
-      "date": "2026-11-26",
+      "topic": "Codzienna rutyna, przyimek 'on' przy dniach tygodnia i powitania",
+      "date": "2026-12-21",
       "dateApprox": true,
       "order": 1,
       "items": [
         {
           "id": "L01-v01",
           "kind": "vocab",
-          "native": "budzić się, obudzić się",
+          "native": "budzić się, wstawać",
           "en": "wake up",
           "accept": [
             "wake up"
           ],
           "alt": [],
           "context": "I wake up at seven every day.",
-          "note": "Czasownik frazowy: wake up znaczy budzić się. Zobacz słownik.",
+          "note": "Czasownik frazowy: wake up = obudzić się. Czasownik i 'up' tworzą jedno znaczenie.",
           "tags": [
             "vocab",
             "phrasal verb"
@@ -32,31 +32,31 @@
         {
           "id": "L01-v02",
           "kind": "vocab",
-          "native": "w (przy dniu tygodnia)",
-          "en": "on",
+          "native": "w piątek (z nazwą dnia tygodnia)",
+          "en": "on Friday",
           "accept": [
-            "on"
+            "on Friday"
           ],
           "alt": [],
           "context": "The meeting is on Friday.",
-          "note": "Z dniami tygodnia używamy przyimka on: on Friday znaczy w piątek.",
+          "note": "Przy dniach tygodnia używamy przyimka 'on'. Mówimy 'on Friday', nie 'in Friday'.",
           "tags": [
             "vocab",
-            "grammar"
+            "preposition"
           ],
           "source": "tutor"
         },
         {
           "id": "L01-v03",
           "kind": "vocab",
-          "native": "Dzień dobry",
+          "native": "Dzień dobry (rano)",
           "en": "Good morning",
           "accept": [
             "Good morning"
           ],
           "alt": [],
           "context": "Good morning",
-          "note": "Powitanie używane rano.",
+          "note": "Powitanie używane do południa.",
           "tags": [
             "vocab",
             "greetings"
@@ -66,14 +66,14 @@
         {
           "id": "L01-v04",
           "kind": "vocab",
-          "native": "Jak się masz?",
-          "en": "How are you?",
+          "native": "Dobrze, dziękuję.",
+          "en": "Fine, thanks.",
           "accept": [
-            "How are you?"
+            "Fine, thanks."
           ],
           "alt": [],
-          "context": "How are you?",
-          "note": "Pytanie o samopoczucie. Odpowiedź: Fine, thanks.",
+          "context": "Fine, thanks.",
+          "note": "Typowa odpowiedź na pytanie 'How are you?'.",
           "tags": [
             "vocab",
             "greetings"
@@ -83,16 +83,14 @@
         {
           "id": "L01-v05",
           "kind": "vocab",
-          "native": "Dobrze, dziękuję.",
-          "en": "Fine, thanks.",
+          "native": "Jak się masz?",
+          "en": "How are you?",
           "accept": [
-            "Fine, thanks."
+            "How are you?"
           ],
-          "alt": [
-            "Fine, thank you."
-          ],
-          "context": "Fine, thanks.",
-          "note": "Typowa odpowiedź na pytanie How are you?",
+          "alt": [],
+          "context": "How are you?",
+          "note": "Standardowe pytanie o samopoczucie po powitaniu.",
           "tags": [
             "vocab",
             "greetings"
@@ -103,19 +101,15 @@
       "grammar": [
         {
           "id": "L01-g01",
-          "title": "Present simple dla nawyków",
-          "rule": "Czynności powtarzające się (every day, always) wyrażamy w Present Simple. Przy he, she i it dodajemy -s do czasownika: wakes, works.",
+          "title": "Present simple: codzienne nawyki",
+          "rule": "Present simple opisuje codzienne czynności i nawyki. Przy he, she, it dodajemy do czasownika -s lub -es.",
           "examples": [
             {
-              "en": "I work at eight every day.",
+              "en": "She drinks coffee every morning.",
               "ok": true
             },
             {
-              "en": "She wakes up at seven every day.",
-              "ok": true
-            },
-            {
-              "en": "She wake up at seven every day.",
+              "en": "She drink coffee every morning.",
               "ok": false
             }
           ],
@@ -123,15 +117,15 @@
         },
         {
           "id": "L01-g02",
-          "title": "Przyimek on z dniami tygodnia",
-          "rule": "Z dniami tygodnia używamy przyimka on: on Monday, on Sunday, on Friday.",
+          "title": "Przyimek 'on' przy dniach tygodnia",
+          "rule": "Przed nazwami dni tygodnia używamy przyimka 'on': on Monday, on Sunday (w poniedziałek, w niedzielę).",
           "examples": [
             {
-              "en": "We meet on Monday.",
+              "en": "We cook pasta on Sunday.",
               "ok": true
             },
             {
-              "en": "We meet in Monday.",
+              "en": "We cook pasta in Sunday.",
               "ok": false
             }
           ],
@@ -141,26 +135,40 @@
       "exercises": [
         {
           "id": "L01-e01",
-          "prompt": "Uzupełnij lukę czasownikiem.",
-          "explain": "Po I używamy formy bez -s: I wake up.",
+          "prompt": "Uzupełnij lukę czasownikiem frazowym z lekcji.",
+          "explain": "Czasownik frazowy 'wake up' = obudzić się. Pasuje do zdania o porze wstawania.",
           "itemId": "L01-v01",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "I always ___ up at six on weekdays.",
-          "answer": "wake",
+          "sentence": "On Sundays I ___ late and then cook brunch.",
+          "answer": "wake up",
           "accept": [
-            "wake"
+            "wake up"
           ],
           "alt": []
         },
         {
           "id": "L01-e02",
-          "prompt": "Wybierz przyimek.",
-          "explain": "Z dniami tygodnia używamy on.",
+          "prompt": "Uzupełnij lukę przyimkiem.",
+          "explain": "Przy dniach tygodnia używamy przyimka 'on'.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "The cooking class starts ___ Monday evening.",
+          "answer": "on",
+          "accept": [
+            "on"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e03",
+          "prompt": "Wybierz właściwy przyimek.",
+          "explain": "Z dniem tygodnia używamy 'on', więc poprawne jest 'on'.",
           "itemId": "L01-v02",
           "strictPunct": false,
           "type": "choice",
-          "sentence": "We cook dinner together ___ Sunday.",
+          "sentence": "Let's meet ___ Saturday at the music festival.",
           "options": [
             "on",
             "in",
@@ -172,103 +180,85 @@
           ]
         },
         {
-          "id": "L01-e03",
-          "prompt": "Uzupełnij lukę właściwą formą czasownika.",
-          "explain": "Przy she, he i it dodajemy -s: wakes up.",
-          "itemId": "L01-v01",
-          "strictPunct": false,
-          "type": "gap",
-          "sentence": "My sister ___ up early to bake bread.",
-          "answer": "wakes",
-          "accept": [
-            "wakes"
-          ],
-          "alt": []
-        },
-        {
           "id": "L01-e04",
           "prompt": "Popraw błąd w zdaniu.",
-          "explain": "Przy she dodajemy -s do czasownika.",
+          "explain": "Po 'She' czasownik w present simple dostaje końcówkę -s.",
           "strictPunct": false,
           "type": "fix",
-          "sentence": "She wake up at seven every day.",
-          "answer": "She wakes up at seven every day.",
+          "sentence": "She wake up early to practise the piano.",
+          "answer": "She wakes up early to practise the piano.",
           "accept": [
-            "She wakes up at seven every day."
+            "She wakes up early to practise the piano."
           ],
-          "alt": []
+          "alt": [
+            "She wakes up early to practice the piano."
+          ]
         },
         {
           "id": "L01-e05",
-          "prompt": "Wybierz odpowiedź.",
-          "explain": "To typowa odpowiedź na pytanie How are you?",
-          "itemId": "L01-v05",
-          "strictPunct": false,
-          "type": "choice",
-          "sentence": "A: How are you? B: ___",
-          "options": [
-            "Fine, thanks.",
-            "On Friday.",
-            "Good morning, tea."
-          ],
-          "answer": "Fine, thanks.",
-          "accept": [
-            "Fine, thanks."
-          ]
-        },
-        {
-          "id": "L01-e06",
-          "prompt": "Przetłumacz na angielski.",
-          "explain": "Z dniem tygodnia używamy przyimka on.",
-          "itemId": "L01-v02",
-          "strictPunct": false,
-          "type": "translate",
-          "native": "Spotkanie jest w piątek.",
-          "answer": "The meeting is on Friday.",
-          "accept": [
-            "The meeting is on Friday."
-          ]
-        },
-        {
-          "id": "L01-e07",
-          "prompt": "Uzupełnij lukę przyimkiem.",
-          "explain": "Z dniami tygodnia używamy on.",
-          "itemId": "L01-v02",
-          "strictPunct": false,
-          "type": "gap",
-          "sentence": "The concert is ___ Saturday night.",
-          "answer": "on",
-          "accept": [
-            "on"
-          ],
-          "alt": []
-        },
-        {
-          "id": "L01-e08",
-          "prompt": "Przetłumacz na angielski.",
-          "explain": "Powitanie rano i pytanie o samopoczucie.",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Powitanie rano, potem pytanie o samopoczucie.",
           "itemId": "L01-v03",
           "strictPunct": false,
           "type": "translate",
           "native": "Dzień dobry, jak się masz?",
           "answer": "Good morning, how are you?",
           "accept": [
-            "Good morning, how are you?",
+            "Good morning, how are you?"
+          ],
+          "alt": [
             "Good morning. How are you?"
           ]
         },
         {
-          "id": "L01-e09",
-          "prompt": "Popraw zdanie.",
-          "explain": "Przy I nie dodajemy -s do czasownika.",
+          "id": "L01-e06",
+          "prompt": "Uzupełnij lukę właściwą formą.",
+          "explain": "Z zaimkiem 'you' używamy formy 'are' w pytaniu 'How are you?'.",
+          "itemId": "L01-v05",
           "strictPunct": false,
-          "type": "fix",
-          "sentence": "I wakes up at six on Sunday.",
-          "answer": "I wake up at six on Sunday.",
-          "accept": [
-            "I wake up at six on Sunday."
+          "type": "choice",
+          "sentence": "Hello! How ___ you today?",
+          "options": [
+            "is",
+            "are",
+            "am"
           ],
-          "alt": []
+          "answer": "are",
+          "accept": [
+            "are"
+          ]
+        },
+        {
+          "id": "L01-e07",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Po 'like' czasownik dostaje -ing lub po 'to' stoi w bezokoliczniku; 'while I cook' oznacza podczas gotowania.",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Lubię słuchać muzyki podczas gotowania.",
+          "answer": "I like listening to music while I cook.",
+          "accept": [
+            "I like listening to music while I cook."
+          ],
+          "alt": [
+            "I like to listen to music while I cook."
+          ]
+        },
+        {
+          "id": "L01-e08",
+          "prompt": "Uzupełnij lukę właściwą formą czasownika.",
+          "explain": "W present simple przy 'My sister' (she) dodajemy -s do czasownika.",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "My sister ___ pasta every Sunday.",
+          "options": [
+            "cooks",
+            "cook",
+            "cooking"
+          ],
+          "answer": "cooks",
+          "accept": [
+            "cooks"
+          ]
         }
       ]
     },

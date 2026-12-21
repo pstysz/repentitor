@@ -6,6 +6,7 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { ToastSlot } from '../notices/toast.tsx';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { useCardLesson } from './card-lesson.ts';
+import { gapWords } from './cards.ts';
 import { Prompt, promptLang } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
 import * as session from './session.css.ts';
@@ -31,7 +32,7 @@ function RedCard({ card, station }: { card: SessionCard; station: number }): JSX
   const native = useProfile().data.nativeLanguage;
   return (
     <li className={styles.card} data-line={line}>
-      <Prompt text={card.prompt} lang={promptLang(card, native)} className={styles.cardPrompt} />
+      <Prompt text={card.prompt} lang={promptLang(card, native)} words={gapWords(card)} className={styles.cardPrompt} />
       <p className={styles.cardMeta}>{t('session.summary.card', { n: station, type: t(`session.type.${card.type}`) })}</p>
     </li>
   );
