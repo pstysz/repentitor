@@ -23,7 +23,7 @@ export const auditEntrySchema = z
     details: auditDetailsSchema,
     result: auditResultSchema,
   })
-  .refine((entry) => (entry.actor === 'admin') === (entry.actorUid !== undefined), {
+  .refine((entry) => entry.actorUid === undefined || entry.actor === 'admin', {
     message: 'actorUid is present only for the admin actor',
     path: ['actorUid'],
   });

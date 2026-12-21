@@ -104,6 +104,24 @@ describe('firestoreAdminPort', () => {
     ]);
   });
 
+  it('reads an admin entry whose actorUid was cleared as a row', async () => {
+    const { actorUid: _actorUid, ...cleared } = entry(1);
+    await seed('c1', cleared);
+    const { entries } = await portOf(adminDb()).auditLog();
+
+    expect(entries).toEqual([
+      {
+        id: 'c1',
+        at: (BASE + 1) * 1000,
+        action: 'setBudget',
+        actor: 'admin',
+        subjectUid: 'u1',
+        details: { limit: 1, mode: 'hardStop' },
+        result: 'ok',
+      },
+    ]);
+  });
+
   it('returns an empty list for an empty log', async () => {
     expect(await portOf(adminDb()).auditLog()).toEqual({ entries: [], next: null });
   });

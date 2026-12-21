@@ -65,9 +65,9 @@ describe('ACCOUNT_LOCATIONS', () => {
     expect(Object.values(SAMPLES).some((path) => covers(location, path))).toBe(true);
   });
 
-  test('holds 5 paths, 9 collections and 3 queries', () => {
+  test('holds 5 paths, 9 collections and 4 queries', () => {
     const count = (find: AccountLocation['find']): number => ACCOUNT_LOCATIONS.filter((location) => location.find === find).length;
-    expect([count('path'), count('collection'), count('query')]).toEqual([5, 9, 3]);
+    expect([count('path'), count('collection'), count('query')]).toEqual([5, 9, 4]);
   });
 
   test('only the grant location names secret fields', () => {
@@ -117,8 +117,9 @@ describe('ACCOUNT_LOCATIONS', () => {
       'docLinks',
       'adminReports',
       'auditLog',
+      'auditLogActor',
     ]);
-    expect(new Set(keys).size).toBe(17);
+    expect(new Set(keys).size).toBe(18);
   });
 
   test('the keys pass as audit details keys', () => {
@@ -132,6 +133,7 @@ describe('ACCOUNT_LOCATIONS', () => {
       ['docLinks', 'uid'],
       ['platform/admin/reports', 'uid'],
       ['auditLog', 'subjectUid'],
+      ['auditLog', 'actorUid'],
     ]);
   });
 });

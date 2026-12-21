@@ -218,7 +218,7 @@ The operator sets it up once:
 
 The export follows [Backups and export](../adr/0011-privacy-and-data-rights.md#backups-and-export).
 
-- `ACCOUNT_LOCATIONS` in `packages/core/src/store/` lists every location of account data of ADR 0011, with how each is found: a path, a collection or a query on `uid` or `subjectUid`.
+- `ACCOUNT_LOCATIONS` in `packages/core/src/store/` lists every location of account data of ADR 0011, with how each is found: a path, a collection or a query on `uid`, `subjectUid` or `actorUid`.
 - The list adds `removed` of [ADR 0017](../adr/0017-removal-marks.md), which ADR 0011 predates.
 - The list adds `grants/{uid}` of [ADR 0024](../adr/0024-learner-grant-for-doc-reads.md), which ADR 0011 predates.
 - A location may name secret fields. The export leaves them out of the documents it returns. The grant location names `token`, so the export holds `createdAt` and no ciphertext.
