@@ -171,6 +171,23 @@ describe('checkAnswer', () => {
     expect(checkAnswer(answer, entries, TERMS).rows.map(({ id }) => id)).toEqual(['v01', 'c01', 'v02']);
   });
 
+  it('drops a returned note that equals the sent note', () => {
+    const answer = {
+      notes: [
+        { id: 'v01', note: 'A.' },
+        { id: 'c01', note: 'B.' },
+        { id: 'v02', note: 'Means to finish.' },
+      ],
+    };
+    expect(checkAnswer(answer, entries, TERMS)).toEqual({
+      rows: [
+        { id: 'v01', note: 'A.' },
+        { id: 'c01', note: 'B.' },
+      ],
+      refused: [],
+    });
+  });
+
   it('refuses a note that still holds a term', () => {
     const answer = {
       notes: [

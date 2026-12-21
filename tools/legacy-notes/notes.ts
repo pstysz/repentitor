@@ -71,7 +71,7 @@ export const checkAnswer = (
   entries: readonly Entry[],
   terms: readonly string[],
 ): { rows: { id: string; note: string }[]; refused: Refusal[] } => {
-  const sent = new Set(entries.map(({ id }) => id));
+  const sent = new Map(entries.map(({ id, note }) => [id, note]));
   const counts = new Map<string, number>();
   for (const { id } of answer.notes) counts.set(id, (counts.get(id) ?? 0) + 1);
   const rows: { id: string; note: string }[] = [];
@@ -79,8 +79,8 @@ export const checkAnswer = (
   for (const [id, count] of counts) {
     const note = answer.notes.find((entry) => entry.id === id)?.note ?? '';
     const reason = reasonOf(sent.has(id), count, note, terms);
-    if (reason === undefined) rows.push({ id, note });
-    else refused.push({ id, reason });
+    if (reason !== undefined) refused.push({ id, reason });
+    else if (note !== sent.get(id)) rows.push({ id, note });
   }
   for (const { id, flagged } of entries) if (flagged && !counts.has(id)) refused.push({ id, reason: 'missing' });
   return { rows, refused };
