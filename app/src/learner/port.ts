@@ -31,6 +31,7 @@ export type LearnerPort = {
   watch(uid: string, timeZone: string, listener: (state: LearnerState) => void): () => void;
   write(ops: readonly WriteOp[]): Promise<void>;
   refreshLessons(): void;
+  reread(): void;
   pendingWrites(): Promise<void>;
   close(): Promise<void>;
 };

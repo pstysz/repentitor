@@ -180,6 +180,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
   }
 
   let trigger: (() => void) | undefined;
+  let reload: (() => void) | undefined;
 
   return {
     watch(uid, timeZone, listener) {
@@ -258,15 +259,18 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         else if (last) void lessonsAgain(last);
       };
       trigger = onTrigger;
+      reload = onOnline;
       void run(false);
       return () => {
         stopped = true;
         if (trigger === onTrigger) trigger = undefined;
+        if (reload === onOnline) reload = undefined;
         cancelRetry();
         unlisten();
       };
     },
     refreshLessons: () => trigger?.(),
+    reread: () => reload?.(),
     async write(ops) {
       const batch = writeBatch(db);
       for (const op of ops) {

@@ -619,6 +619,60 @@ describe('refreshLessons', () => {
   });
 });
 
+describe('reread', () => {
+  const entry = (reps: number, lastReviewAt: number): EntryState => ({
+    state: 2,
+    scheduleStatus: 'review',
+    stability: 3,
+    stabilityFast: 2,
+    difficulty: 5,
+    dueAt: 5_000,
+    lastReviewAt,
+    reps,
+    lapses: 0,
+    scheduledDays: 3,
+    learningStep: 0,
+    v: 1,
+    recent: [],
+    hard: null,
+  });
+
+  const none: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set(), words: new Set() };
+
+  const freshStart = async () => {
+    await seedLessons();
+    await seed(progressPath(UID, 'L01'), { schemaVersion: 1, updatedAt: OLD, items: { c01: entry(1, 1000) } });
+    const db = client();
+    const marks = memoryMarkStore();
+    const watch = watching(db, marks, NOVEMBER, manualNet(false));
+    await watch.next('fresh');
+    return { db, marks, ...watch };
+  };
+
+  it('after a second client write emits its newer item', async () => {
+    const { port, states, next } = await freshStart();
+    const second = firestoreLearnerPort(client(), memoryMarkStore(), () => Date.parse(NOVEMBER), manualNet(false));
+    await second.write(answerOps({ uid: UID, day: '2026-11-26', states: { 'L01:c01': entry(2, 2000) }, records: {}, pages: {}, known: none }));
+    const fresh = next('fresh');
+
+    port.reread();
+    await fresh;
+
+    expect(states.map((state) => state.status)).toEqual(['loading', 'cached', 'fresh', 'fresh']);
+    expect(dataOf(states).progress.L01?.items?.c01).toEqual(entry(2, 2000));
+  });
+
+  it('after stop emits nothing', async () => {
+    const { db, marks, port, states, stop } = await freshStart();
+
+    stop();
+    port.reread();
+    await start(db, marks, NOVEMBER);
+
+    expect(states.map((state) => state.status)).toEqual(['loading', 'cached', 'fresh']);
+  });
+});
+
 describe('write', () => {
   const DAY = '2026-11-26';
   const MONTH = '2026-11';

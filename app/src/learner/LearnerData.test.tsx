@@ -1,6 +1,6 @@
 import type { SessionCard } from '@repentitor/core/session/card';
 import type { EntryState } from '@repentitor/core/srs/state';
-import { statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
+import { progressPath, statsMonthPath, statsSummaryPath } from '@repentitor/core/store/paths';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -59,6 +59,7 @@ test('unmount stops the watch', () => {
     watch: vi.fn(() => stop),
     write: vi.fn(() => Promise.resolve()),
     refreshLessons: vi.fn(),
+    reread: vi.fn(),
     pendingWrites: vi.fn(() => Promise.resolve()),
     close: vi.fn(() => Promise.resolve()),
   });
@@ -470,6 +471,78 @@ test('a visible page writes nothing on visibilitychange', async () => {
   await ready(port);
   hide('visible');
   expect(port.write).not.toHaveBeenCalled();
+});
+
+const T0 = Date.parse('2026-12-02T10:00:00+01:00');
+const T1 = Date.parse('2026-12-02T11:00:00+01:00');
+const T2 = Date.parse('2026-12-02T12:00:00+01:00');
+
+const reviewed = (steps: number[]): EntryState => ({
+  ...unreviewed,
+  reps: steps.length,
+  lastReviewAt: steps.at(-1) ?? null,
+  recent: steps.map((t) => ({ t, o: 'correct' as const })),
+});
+
+const withItem = (state: EntryState): LearnerData => ({
+  ...empty,
+  progress: { L01: { schemaVersion: 1, updatedAt: 7, items: { c01: state } } },
+});
+
+const rereadEmitting = (port: LearnerPort, emit: (next: LearnerState) => void, next: LearnerState): void => {
+  vi.mocked(port.reread).mockImplementation(() => emit(next));
+};
+
+test('an item written by a second client before the page turns visible keeps its newer review step after the next answer', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(T2);
+  const { port, emit } = liveLearner({ status: 'cached', data: withItem(reviewed([T0])) });
+  rereadEmitting(port, emit, { status: 'fresh', data: withItem(reviewed([T0, T1])) });
+  await ready(port);
+  hide('visible');
+  answer();
+  const progressWrite = written(port).find((op) => op.path === progressPath('learner-1', 'L01'));
+  const item = progressWrite?.fields.find((field) => field.path.join('/') === 'items/c01');
+  const spec = item?.value as { kind: 'value'; value: EntryState };
+  expect(spec.value.recent.map((step) => step.t)).toEqual([T0, T1, T2]);
+});
+
+test('a visible page rereads once and hidden does not reread', async () => {
+  const port = fakeLearner({ status: 'fresh', data: empty });
+  await ready(port);
+  hide('visible');
+  expect(port.reread).toHaveBeenCalledTimes(1);
+  hide('hidden');
+  expect(port.reread).toHaveBeenCalledTimes(1);
+});
+
+test('the reread after a visible page writes one summary', async () => {
+  const { port, emit } = liveLearner({ status: 'fresh', data: empty });
+  rereadEmitting(port, emit, { status: 'fresh', data: empty });
+  await ready(port);
+  expect(summaries(port)).toHaveLength(1);
+  hide('visible');
+  expect(summaries(port)).toHaveLength(2);
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(summaries(port)).toHaveLength(2);
+});
+
+test('a reread that ends offline writes no summary until the next fresh emission', async () => {
+  const { port, emit } = liveLearner({ status: 'fresh', data: empty });
+  rereadEmitting(port, emit, { status: 'offline', data: empty });
+  await ready(port);
+  hide('visible');
+  expect(summaries(port)).toHaveLength(1);
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(summaries(port)).toHaveLength(2);
+});
+
+test('a visible page during the start read writes one summary for the start', async () => {
+  const { port, emit } = liveLearner({ status: 'cached', data: empty });
+  await ready(port);
+  hide('visible');
+  act(() => emit({ status: 'fresh', data: empty }));
+  expect(summaries(port)).toHaveLength(1);
 });
 
 test('unmount removes the visibilitychange listener', async () => {
