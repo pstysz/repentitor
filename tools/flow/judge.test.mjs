@@ -64,7 +64,7 @@ describe('judgeCall', () => {
       '--tools',
       'Read,Grep,Glob',
       '--disallowedTools',
-      'Read(**/private/**),Read(//main/private/**),Grep(**/private/**),Grep(//main/private/**),Glob(**/private/**),Glob(//main/private/**)',
+      'Read(**/private/**),Read(//main/private/**),Read(**/.env*),Read(//main/**/.env*),Grep(**/private/**),Grep(//main/private/**),Grep(**/.env*),Grep(//main/**/.env*),Glob(**/private/**),Glob(//main/private/**),Glob(**/.env*),Glob(//main/**/.env*)',
       '--output-format',
       'json',
       '--json-schema',
@@ -78,17 +78,23 @@ describe('judgeCall', () => {
     expect(calls[0]?.args.slice(-2)).toEqual(['--model', 'haiku']);
   });
 
-  it('denies private for Read, Grep and Glob by a wildcard path and by the absolute path under the main root', () => {
+  it('denies private and env files for Read, Grep and Glob by a wildcard path and by the absolute path under the main root', () => {
     const { calls } = call({ mainRoot: '/Users/me/repo' });
     const args = calls[0]?.args ?? [];
     const denied = (args[args.indexOf('--disallowedTools') + 1] ?? '').split(',');
     expect(denied).toEqual([
       'Read(**/private/**)',
       'Read(//Users/me/repo/private/**)',
+      'Read(**/.env*)',
+      'Read(//Users/me/repo/**/.env*)',
       'Grep(**/private/**)',
       'Grep(//Users/me/repo/private/**)',
+      'Grep(**/.env*)',
+      'Grep(//Users/me/repo/**/.env*)',
       'Glob(**/private/**)',
       'Glob(//Users/me/repo/private/**)',
+      'Glob(**/.env*)',
+      'Glob(//Users/me/repo/**/.env*)',
     ]);
     expect(args).toContain('Read,Grep,Glob');
   });

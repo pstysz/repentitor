@@ -1208,6 +1208,26 @@ describe('orchestrate', () => {
     expect(existsSync(join(dry.stateRoot, 'orchestrator.json'))).toBe(false);
   });
 
+  it('stores the terminal of the own session in orchestrator.json when the own session is flow-orchestrator', () => {
+    const repo = flowRepo();
+    repo.sessions.push({ pid: 9, cwd: repo.repo, sessionId: 'own', name: 'flow-orchestrator', status: 'idle' });
+    const output = actions.orchestrate?.([], deps(repo, { runner: fakeRunner({ self: () => 't-5' }), now: Date.parse('2026-12-21T12:00:00+01:00') }));
+    expect(JSON.parse(readFileSync(join(repo.stateRoot, 'orchestrator.json'), 'utf8'))).toEqual({ terminal: 't-5', at: '2026-12-21T11:00:00.000Z' });
+    expect(output).not.toContain('channel has no terminal');
+  });
+
+  it('prints that the channel has no terminal when orchestrator.json stays missing', () => {
+    const noSelf = flowRepo();
+    noSelf.sessions.push({ pid: 9, cwd: noSelf.repo, sessionId: 'own', name: 'flow-orchestrator', status: 'idle' });
+    expect(actions.orchestrate?.([], deps(noSelf, {}))).toContain('channel has no terminal: run flow orchestrate in the flow-orchestrator tab');
+    expect(existsSync(join(noSelf.stateRoot, 'orchestrator.json'))).toBe(false);
+    const other = flowRepo();
+    other.sessions.push({ pid: 9, cwd: other.repo, sessionId: 'channel', name: 'flow-orchestrator', status: 'idle' });
+    const output = actions.orchestrate?.([], deps(other, { runner: fakeRunner({ self: () => 't-5' }) }));
+    expect(output).toContain('channel has no terminal: run flow orchestrate in the flow-orchestrator tab');
+    expect(existsSync(join(other.stateRoot, 'orchestrator.json'))).toBe(false);
+  });
+
   it('opens the loop tab when the pid of loop.json is dead', () => {
     const { stateRoot, flow, log } = flowRepo();
     mkdirSync(stateRoot, { recursive: true });

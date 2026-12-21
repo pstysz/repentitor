@@ -431,7 +431,17 @@ function orchestrate(_args, deps) {
   const { config, commonDir, runner, dryRun } = deps;
   const known = knownSessions(deps);
   const loopLine = openFlowTab(deps, { action: 'loop-tab', name: 'loop', file: LOOP, command: 'loop' });
-  if (known.some((session) => session.name === ORCHESTRATOR)) return `${loopLine}\n${resumeTabs(deps)}`;
+  const channel = known.find((session) => session.name === ORCHESTRATOR);
+  if (channel) {
+    const own = runner.self(deps.env);
+    if (!dryRun && own !== undefined && channel.sessionId !== undefined && channel.sessionId === deps.env.CLAUDE_CODE_SESSION_ID) {
+      writeState(stateRoot(deps), CHANNEL, { terminal: own, at: new Date(deps.now).toISOString() });
+    }
+    const noTerminal = existsSync(join(stateRoot(deps), `${CHANNEL}.json`))
+      ? []
+      : ['channel has no terminal: run flow orchestrate in the flow-orchestrator tab'];
+    return [loopLine, ...noTerminal, resumeTabs(deps)].join('\n');
+  }
   const stopFile = stopPath(commonDir, config.stateDir);
   const stop = readStop(stopFile);
   if (!dryRun) clearStop(stopFile);

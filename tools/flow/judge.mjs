@@ -45,7 +45,12 @@ export function judgeCall({ exec, kind, model, input, schema, timeoutMs, mainRoo
     '--tools',
     TOOLS.join(','),
     '--disallowedTools',
-    TOOLS.flatMap((tool) => [`${tool}(**/private/**)`, `${tool}(/${mainRoot}/private/**)`]).join(','),
+    TOOLS.flatMap((tool) => [
+      `${tool}(**/private/**)`,
+      `${tool}(/${mainRoot}/private/**)`,
+      `${tool}(**/.env*)`,
+      `${tool}(/${mainRoot}/**/.env*)`,
+    ]).join(','),
     '--output-format',
     'json',
     '--json-schema',
