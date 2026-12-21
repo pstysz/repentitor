@@ -3,7 +3,7 @@ import type { EntryState } from '@repentitor/core/srs/state';
 import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import type { WordPage } from '@repentitor/core/store/words';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
@@ -117,7 +117,9 @@ describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 
     await answerRight(user, 'get up');
     const toast = await screen.findByText(TOAST);
     const row = screen.getByRole('button', { name: 'Next' }).parentElement as HTMLElement;
-    expect((row.firstElementChild as Element).contains(toast)).toBe(true);
+    expect(row.contains(toast)).toBe(false);
+    expect((row.previousElementSibling as Element).contains(toast)).toBe(true);
+    expect(screen.getByRole('region', { name: 'Correct' }).contains(toast)).toBe(false);
     expect(screen.getByRole('button', { name: 'More' })).toBeDefined();
   });
 
@@ -167,5 +169,66 @@ describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 
     act(() => emit({ status: 'loading' }));
     await answerRight(user, 'get up');
     expect(screen.queryByText(TOAST)).toBeNull();
+  });
+});
+
+describe('the toast times out after the skip dialog', () => {
+  const TOAST_MS = 6000;
+  const click = (name: string): Promise<void> => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+  const touch = (target: Element): void => {
+    fireEvent.pointerDown(target, { pointerType: 'touch' });
+    fireEvent.pointerUp(target, { pointerType: 'touch' });
+  };
+  const english: Record<string, string> = { wstawać: 'get up', siadać: 'sit down', stać: 'stand up' };
+
+  async function toastBehindSkippedCard(): Promise<string> {
+    const lastRight = NOW - AUTO_REMOVE_GAP;
+    const items = [
+      getUp,
+      { ...getUp, id: 'v2', native: 'siadać', en: 'sit down', accept: ['sit down'] },
+      { ...getUp, id: 'v3', native: 'stać', en: 'stand up', accept: ['stand up'] },
+    ];
+    const marked = (): EntryState => hardState(lastRight, markedAt(lastRight));
+    const data: LearnerData = {
+      ...lessonData(marked()),
+      lessons: { L03: { ...lesson, items } },
+      progress: { L03: { schemaVersion: 1, updatedAt: null, items: { v1: marked(), v2: marked(), v3: marked() }, exercises: {} } },
+    };
+    await startSession({ status: 'fresh', data });
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const native = Object.keys(english).find((each) => screen.queryByText(each) !== null) as string;
+    const title = `"${english[native]}" is no longer tricky.`;
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), { target: { value: english[native] } });
+    await click('Check');
+    expect(screen.getByText(title)).toBeDefined();
+    await click('Next');
+    await click('Skip');
+    await click('Skip in this session');
+    return title;
+  }
+
+  const elapse = (): void => {
+    act(() => vi.advanceTimersByTime(TOAST_MS));
+  };
+
+  test('the toast times out after the skip dialog', async () => {
+    const title = await toastBehindSkippedCard();
+    elapse();
+    expect(screen.queryByText(title)).toBeNull();
+  });
+
+  test('the toast times out after the skip dialog and a touch on it', async () => {
+    const title = await toastBehindSkippedCard();
+    touch(screen.getByText(title));
+    elapse();
+    expect(screen.queryByText(title)).toBeNull();
+  });
+
+  test('the toast times out after the skip dialog and a window blur', async () => {
+    const title = await toastBehindSkippedCard();
+    fireEvent.blur(window);
+    elapse();
+    expect(screen.queryByText(title)).toBeNull();
   });
 });

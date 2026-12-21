@@ -38,12 +38,23 @@ export function ToastProvider({ children }: { children?: ReactNode }): JSX.Eleme
   );
 }
 
-export function ToastSlot(): JSX.Element {
+export function ToastSlot({ inFlow = false }: { inFlow?: boolean }): JSX.Element {
   const { setToastSlot } = useSession();
-  return <div ref={setToastSlot} className={styles.toastSlot} />;
+  return <div ref={setToastSlot} className={inFlow ? styles.toastSlotInFlow : styles.toastSlot} />;
 }
 
 export function useToast(): (message: string) => void {
-  const { add } = Toast.useToastManager();
-  return useCallback((message: string) => add({ title: message }), [add]);
+  const { add, close } = Toast.useToastManager();
+  const { active } = useSession();
+  return useCallback(
+    (message: string) => {
+      if (!active) {
+        add({ title: message });
+        return;
+      }
+      const id = add({ title: message, timeout: 0 });
+      setTimeout(() => close(id), TOAST_MS);
+    },
+    [add, close, active],
+  );
 }

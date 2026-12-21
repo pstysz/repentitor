@@ -620,7 +620,7 @@ An inline message, never a modal. It has a `surface` fill, a 1 px rule, 8 px cor
 The toast is a notice with an info icon and one message, set as the notice title. It has no further text and no actions. It spans the content column.
 
 - **Outside a session**: it sits 16 px above the tab bar. From 1024 px it sits 16 px above the bottom edge or the bottom inset, beside the rail.
-- **In a session**: it sits directly above the action row, so Next stays visible and tappable. For its display time it covers the content above the row, such as the correct answer. This applies to every toast in a session.
+- **In a session**: it takes its own space directly above the action row. It never covers the feedback panel, the answer field or the action row. Next stays visible and tappable. It closes after its display time, even after a tap or a dialog.
 - **Auto-removal**: the toast names the task, as in `"{task title}" is no longer tricky.`
 
 ### Dialogs and popover

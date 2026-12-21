@@ -96,11 +96,17 @@ export const toastSlot = style({
   pointerEvents: 'none',
 });
 
+export const toastRoot = style({ pointerEvents: 'auto' });
+
+export const toastSlotInFlow = style({
+  selectors: {
+    [`&:not(:has(${toastRoot}))`]: { display: 'none' },
+  },
+});
+
 export const toastViewportInSlot = style({
   display: 'flex',
   flexDirection: 'column',
   gap: vars.space['space-2'],
   pointerEvents: 'none',
 });
-
-export const toastRoot = style({ pointerEvents: 'auto' });

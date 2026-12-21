@@ -410,8 +410,8 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             suggestion={{ row: actionsRef, seen, onMark: markSuggested }}
           />
         )}
+        <ToastSlot inFlow />
         <div ref={actionsRef} className={rowClass(answered)} data-line={line}>
-          <ToastSlot />
           {answered === null ? (
             <>
               <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>
