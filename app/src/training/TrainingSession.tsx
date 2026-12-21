@@ -3,7 +3,7 @@ import { parseKey } from '@repentitor/core/entry/key';
 import { type HintStep, hintLadder } from '@repentitor/core/hint/ladder';
 import { gradeCard, type SessionCard } from '@repentitor/core/session/card';
 import { withoutModelCards } from '@repentitor/core/session/mix';
-import { answerRun, currentCard, overrideRun, type Run, redoWrong, skipRun, startRun } from '@repentitor/core/session/run';
+import { answerRun, currentCard, overrideRun, type Run, redoWrong, removeAnswered, skipRun, startRun } from '@repentitor/core/session/run';
 import { suggestHard } from '@repentitor/core/srs/hard';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
 import type { EntryState } from '@repentitor/core/srs/state';
@@ -28,6 +28,7 @@ import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { statesOf } from '../learner/apply.ts';
 import { useLearnerData, useTraining } from '../learner/LearnerData.tsx';
 import type { LearnerData } from '../learner/port.ts';
+import type { Trainer } from '../learner/trainer.ts';
 import { ownTasksOf, tasksOf } from '../lessons/tasks.ts';
 import { type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { ToastSlot, useToast } from '../notices/toast.tsx';
@@ -194,10 +195,14 @@ function Cue({ card, native }: { card: SessionCard; native: string }): JSX.Eleme
   );
 }
 
+const removal = (trainer: Trainer | null, key: string, act: () => void): (() => void) | undefined =>
+  trainer === null || parseKey(key).kind === 'own' ? undefined : act;
+
 function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: CardViewProps): JSX.Element {
   const t = useT();
   const native = useProfile().data.nativeLanguage;
   const trainer = useTraining();
+  const toast = useToast();
   const answerCard = useAnswer();
   const model = useModel('hint');
   const noteId = useId();
@@ -323,16 +328,20 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
     reset();
   };
 
-  const leave = (): void => {
-    setSkipping(false);
-    const after = skipRun(run);
+  const advance = (after: Run): void => {
     setRun(after);
     if (currentCard(after) === null) {
       onFinish();
       return;
     }
+    setAnswered(null);
     setInput('');
     reset();
+  };
+
+  const leave = (): void => {
+    setSkipping(false);
+    advance(skipRun(run));
   };
 
   const skip = (): void => {
@@ -343,6 +352,12 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   const remove = (): void => {
     trainer?.remove(card.key);
     leave();
+  };
+
+  const removeAnswer = (): void => {
+    trainer?.remove(card.key);
+    toast(t('session.removed'));
+    advance(removeAnswered(run));
   };
 
   const setHard = (on: boolean): void => {
@@ -439,18 +454,19 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             </>
           ) : (
             <>
-              <MoreMenu key="more" state={entry} reportable={!isGenerated(answered.card)} onHard={setHard} onReport={() => setReporting(true)} />
+              <MoreMenu
+                key="more"
+                state={entry}
+                reportable={!isGenerated(answered.card)}
+                onHard={setHard}
+                onReport={() => setReporting(true)}
+                onRemove={removal(trainer, card.key, removeAnswer)}
+              />
               <AnsweredActions key="answered" answered={answered} check={answerCheck} nextRef={nextRef} onNext={next} onCount={count} />
             </>
           )}
         </div>
-        <SkipDialog
-          open={skipping}
-          line={line}
-          onSkip={skip}
-          onRemove={trainer === null || parseKey(card.key).kind === 'own' ? undefined : remove}
-          onCancel={() => setSkipping(false)}
-        />
+        <SkipDialog open={skipping} line={line} onSkip={skip} onRemove={removal(trainer, card.key, remove)} onCancel={() => setSkipping(false)} />
         <CardReport answered={answered} line={line} open={reporting} onClose={() => setReporting(false)} />
       </div>
     </ViewFrame>

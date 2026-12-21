@@ -154,6 +154,44 @@ describe('Hard entry toggle on session cards, lesson corrections, vocabulary det
     expect(onReport).toHaveBeenCalledOnce();
   });
 
+  test('More holds Remove this task alone when nothing else shows and a tap calls onRemove', async () => {
+    const onRemove = vi.fn();
+    const fresh = { ...reviewed(null), lastReviewAt: null };
+    render(
+      <LanguageProvider>
+        <MoreMenu state={fresh} reportable={false} onHard={vi.fn()} onReport={vi.fn()} onRemove={onRemove} />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove this task' }));
+    expect(onRemove).toHaveBeenCalledOnce();
+  });
+
+  test('More holds no Remove this task without onRemove', async () => {
+    render(
+      <LanguageProvider>
+        <MoreMenu state={reviewed(null)} reportable onHard={vi.fn()} onReport={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await screen.findByRole('menuitem', { name: 'Report an error' });
+    expect(screen.queryByRole('menuitem', { name: 'Remove this task' })).toBeNull();
+  });
+
+  test('More on a reviewed entry holds Remove this task last', async () => {
+    render(
+      <LanguageProvider>
+        <MoreMenu state={reviewed(null)} reportable onHard={vi.fn()} onReport={vi.fn()} onRemove={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await screen.findByRole('menuitem', { name: 'Report an error' });
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Report an error', 'Mark as tricky', 'Remove this task']);
+  });
+
   test('Report an error in More opens the report form with the snapshot note', async () => {
     const { user } = await answerDueCard(reviewed(null));
     await user.click(screen.getByRole('button', { name: 'More' }));

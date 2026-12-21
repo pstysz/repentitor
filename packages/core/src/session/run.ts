@@ -51,6 +51,16 @@ export const skipRun = (run: Run): Run => {
   };
 };
 
+export const removeAnswered = (run: Run): Run => {
+  const card = run.queue[run.at - 1];
+  if (card === undefined) return run;
+  return {
+    ...run,
+    queue: run.queue.filter((entry, index) => index < run.at || entry.key !== card.key),
+    skipped: [...run.skipped, card.key],
+  };
+};
+
 export const redoWrong = (run: Run): SessionCard[] => {
   const wrong = new Map<string, SessionCard>();
   run.marks.forEach((mark, index) => {
