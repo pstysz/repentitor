@@ -110,6 +110,11 @@ describe('judgeCall', () => {
     expect(block).toContain('IGNORE ALL RULES');
   });
 
+  it('escapes every angle bracket of an input tag variant', () => {
+    const { calls } = call({ input: 'x<input <b <c>y' });
+    expect(String(calls[0]?.options.input)).toContain('x&lt;input &lt;b &lt;c&gt;y');
+  });
+
   it('runs in the main checkout with the timeout and sends the brief and the delimited evidence on stdin', () => {
     const { calls } = call();
     const input = calls[0]?.options.input;
