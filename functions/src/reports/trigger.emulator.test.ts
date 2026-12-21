@@ -3,6 +3,8 @@ import type { Report } from '@repentitor/core/store/report';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type DocumentReference, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import type { Github, GithubIssue } from './github.ts';
+import { createReportIssue } from './issue.ts';
 import { createReportTrigger } from './trigger.ts';
 
 const UID = 'learner-1';
@@ -55,7 +57,7 @@ const noPatch = async () => undefined;
 
 const run = async (deleted = false) => {
   const current = (await reportRef().get()).data() as Report | undefined;
-  await createReportTrigger({ db, now: () => NOW, patch: noPatch })(UID, REPORT_ID, current, deleted ? undefined : current);
+  await createReportTrigger({ db, now: () => NOW, patch: noPatch, issue: noPatch })(UID, REPORT_ID, current, deleted ? undefined : current);
 };
 
 const dataOf = async (ref: () => DocumentReference) => (await ref().get()).data();
@@ -71,7 +73,11 @@ beforeAll(() => {
 });
 
 afterEach(async () => {
-  await Promise.all([db.recursiveDelete(db.collection('learners')), db.recursiveDelete(db.doc('platform/admin'))]);
+  await Promise.all([
+    db.recursiveDelete(db.collection('learners')),
+    db.recursiveDelete(db.doc('platform/admin')),
+    db.doc('platform/health').delete(),
+  ]);
 });
 
 afterAll(async () => {
@@ -169,7 +175,12 @@ describe('Report lifecycle step 5: the patch run', () => {
 
   const deliver = async (before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined) => {
     const patch = vi.fn(async (_uid: string, _reportId: string) => undefined);
-    await createReportTrigger({ db, now: () => NOW, patch })(UID, REPORT_ID, before as Report | undefined, after as Report | undefined);
+    await createReportTrigger({ db, now: () => NOW, patch, issue: noPatch })(
+      UID,
+      REPORT_ID,
+      before as Report | undefined,
+      after as Report | undefined,
+    );
     return patch;
   };
 
@@ -178,7 +189,7 @@ describe('Report lifecycle step 5: the patch run', () => {
     const patch = vi.fn(async () => {
       expect((await mirrorRef().get()).exists).toBe(true);
     });
-    await createReportTrigger({ db, now: () => NOW, patch })(UID, REPORT_ID, undefined, reportOf() as Report);
+    await createReportTrigger({ db, now: () => NOW, patch, issue: noPatch })(UID, REPORT_ID, undefined, reportOf() as Report);
     expect(patch).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
   });
 
@@ -204,12 +215,115 @@ describe('Report lifecycle step 5: the patch run', () => {
     const patch = vi.fn(async () => {
       throw new Error('patch failed');
     });
-    await expect(createReportTrigger({ db, now: () => NOW, patch })(UID, REPORT_ID, undefined, reportOf() as Report)).resolves.toBeUndefined();
+    await expect(
+      createReportTrigger({ db, now: () => NOW, patch, issue: noPatch })(UID, REPORT_ID, undefined, reportOf() as Report),
+    ).resolves.toBeUndefined();
     expect(patch).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
   });
 
   test('with learners/{uid} absent, a new open report does not run the patch', async () => {
     await seed({ learner: null });
     expect(await deliver(undefined, reportOf())).not.toHaveBeenCalled();
+  });
+});
+
+describe('Automatic issue: the trigger runs the issue step', () => {
+  const needsCode = (overrides: Record<string, unknown> = {}) =>
+    reportOf({
+      status: 'needs-code',
+      claudeVerdict: { outcome: 'needs-code', diagnosis: 'The checker rejects a valid form.' },
+      resolution: { at: ANSWERED_AT, by: 'model', note: 'n' },
+      ...overrides,
+    });
+
+  const github = () => {
+    let next = 100;
+    return {
+      createIssue: vi.fn(async (_issue: { title: string; body: string }) => ++next),
+      getIssue: vi.fn(async (_number: number) => ({ state: 'open', stateReason: null, closedAt: null }) as GithubIssue | 'gone'),
+    };
+  };
+
+  const trigger = (client: Github, issue?: (uid: string, reportId: string) => Promise<void>) =>
+    createReportTrigger({
+      db,
+      now: () => NOW,
+      patch: noPatch,
+      issue: issue ?? createReportIssue({ db, github: client, now: () => NOW, timeoutMs: 300_000, cap: 10, windowMs: 3 * 86_400_000, log: vi.fn() }),
+    });
+
+  const deliverTo = async (run: ReturnType<typeof trigger>, id: string, before: Record<string, unknown> | undefined) => {
+    const ref = db.doc(`${learnerPath(UID)}/reports/${id}`);
+    await run(UID, id, before as Report | undefined, (await ref.get()).data() as Report);
+  };
+
+  test('a report that turns needs-code reaches issued with no admin call, then the issued write releases the cap place', async () => {
+    await db.recursiveDelete(db.collection('auditLog'));
+    await seed({ report: needsCode() });
+    const client = github();
+    const run = trigger(client);
+
+    await deliverTo(run, REPORT_ID, reportOf());
+    const issued = await dataOf(reportRef);
+    expect(issued).toMatchObject({ status: 'issued', resolution: { by: 'code', code: 'issued', issue: 101 } });
+    expect((await mirrorRef().get()).exists).toBe(true);
+
+    await deliverTo(run, REPORT_ID, needsCode());
+    expect(await counters()).toStrictEqual({ openReports: 0, answeredReports: 2 });
+    expect((await mirrorRef().get()).exists).toBe(false);
+    expect(client.createIssue).toHaveBeenCalledTimes(1);
+    expect((await db.collection('auditLog').get()).empty).toBe(true);
+  });
+
+  test('two reports of one learner on the same key and reason run in turn and hold the same issue', async () => {
+    await seed({ learner: { openReports: 2, reportSeq: 2 }, report: needsCode() });
+    await db.doc(`${learnerPath(UID)}/reports/r2`).set(needsCode());
+    const client = github();
+    const run = trigger(client);
+
+    await deliverTo(run, REPORT_ID, reportOf());
+    await deliverTo(run, 'r2', reportOf());
+
+    const first = (await dataOf(reportRef))?.resolution?.issue;
+    const second = (await db.doc(`${learnerPath(UID)}/reports/r2`).get()).data()?.resolution?.issue;
+    expect(first).toBe(101);
+    expect(second).toBe(101);
+    expect(client.createIssue).toHaveBeenCalledTimes(1);
+  });
+
+  test('a throwing issue step does not stop the mirror, the release of a final report or the patch', async () => {
+    const failing = async () => {
+      throw new Error('issue failed');
+    };
+    const patch = vi.fn(async (_uid: string, _reportId: string) => undefined);
+    const run = createReportTrigger({ db, now: () => NOW, patch, issue: failing });
+
+    await seed({ report: needsCode() });
+    await expect(run(UID, REPORT_ID, reportOf() as Report, needsCode() as Report)).resolves.toBeUndefined();
+    expect(await dataOf(mirrorRef)).toStrictEqual({ ...needsCode(), uid: UID });
+
+    await reportRef().update({ status: 'fixed' });
+    const final = (await dataOf(reportRef)) as Report;
+    await expect(run(UID, REPORT_ID, needsCode() as Report, final)).resolves.toBeUndefined();
+    expect(await counters()).toStrictEqual({ openReports: 0, answeredReports: 1 });
+    expect((await mirrorRef().get()).exists).toBe(false);
+
+    await reportRef().set(reportOf());
+    await expect(run(UID, REPORT_ID, undefined, reportOf() as Report)).resolves.toBeUndefined();
+    expect(patch).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
+  });
+
+  test('a needs-code report with an unchanged retryAt does not run the issue step', async () => {
+    await seed({ report: needsCode({ handling: { claimedAt: NOW } }) });
+    const issue = vi.fn(async (_uid: string, _reportId: string) => undefined);
+    await deliverTo(trigger(github(), issue), REPORT_ID, needsCode());
+    expect(issue).not.toHaveBeenCalled();
+  });
+
+  test('a changed retryAt on a needs-code report runs the issue step', async () => {
+    await seed({ report: needsCode({ handling: { retryAt: NOW } }) });
+    const issue = vi.fn(async (_uid: string, _reportId: string) => undefined);
+    await deliverTo(trigger(github(), issue), REPORT_ID, needsCode());
+    expect(issue).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
   });
 });

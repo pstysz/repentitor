@@ -12,7 +12,7 @@ import type { LogWrite } from '../model/log.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
 const SCHEDULE = reportRetrySchedule(parameters);
-const OPEN: Report['status'][] = ['open', 'limited'];
+const RETRIED: Report['status'][] = ['open', 'limited', 'needs-code'];
 
 type Counts = { retried: number; skipped: number; failed: number };
 type Outcome = keyof Counts;
@@ -38,7 +38,7 @@ export const createReportRetry = ({
       const claimedAt = report.handling?.claimedAt;
       const live = claimedAt !== undefined && at - claimedAt < timeoutMs;
       const young = report.status === 'open' && at - (report.createdAt as Timestamp).toMillis() < timeoutMs;
-      if (!OPEN.includes(report.status) || live || young) return 'skipped';
+      if (!RETRIED.includes(report.status) || live || young) return 'skipped';
       tx.update(snapshot.ref, { 'handling.retryAt': at });
       return 'retried';
     });
@@ -48,7 +48,7 @@ export const createReportRetry = ({
     const counts: Counts = { retried: 0, skipped: 0, failed: 0 };
     if (serviceStateOf((await db.doc(platformConfigPath()).get()).data()) === 'normal') {
       const at = now();
-      const mirrors = await db.collection('platform/admin/reports').where('status', 'in', OPEN).get();
+      const mirrors = await db.collection('platform/admin/reports').where('status', 'in', RETRIED).get();
       const outcomes = await Promise.all(mirrors.docs.map((mirror) => retry(mirror, at).catch((): Outcome => 'failed')));
       for (const outcome of outcomes) counts[outcome] += 1;
     }
