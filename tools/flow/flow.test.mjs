@@ -37,6 +37,7 @@ import {
   listNamedLocks,
   listSlots,
   listTabs,
+  loopCommand,
   markReady,
   orphanLines,
   ownerWatchCommand,
@@ -5196,6 +5197,205 @@ describe('daySpend', () => {
     expect(() => daySpend([{ path: 'a/ledger.json', entries: [{ id: 'L01', reserved: 1 }] }], '2026-12-01', 'Europe/Berlin')).toThrow(
       'a/ledger.json: entry L01 has no run timestamp',
     );
+  });
+});
+
+describe('loop command', () => {
+  const idleMs = parseConfig(JSON.stringify(fixture), 'fixture.json').idleWakeMinutes * 60000;
+  const stop = new Error('stop');
+
+  /**
+   * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { name?: string, status: string }[], terminal?: string | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number }} options
+   */
+  function loopRepo({ run, sessions = [{ name: 'flow-orchestrator', status: 'idle' }], terminal = 't-1', outbox, configPath, stopAfterSleeps = 1 }) {
+    const commonDir = join(mkdtempSync(join(tmpdir(), 'flow-loop-')), '.git');
+    const stateRoot = join(commonDir, stateDir);
+    mkdirSync(stateRoot, { recursive: true });
+    if (terminal !== null) writeFileSync(join(stateRoot, 'orchestrator.json'), JSON.stringify({ terminal, at: '2026-12-21T10:00:00.000Z' }));
+    if (outbox !== undefined) writeFileSync(join(stateRoot, 'outbox.json'), JSON.stringify(outbox));
+    const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
+    /** @type {string[][]} */
+    const calls = [];
+    /** @type {string[]} */
+    const sent = [];
+    /** @type {number[]} */
+    const slept = [];
+    /** @type {string[]} */
+    const reads = [];
+    const context = {
+      config,
+      commonDir,
+      configPath,
+      read: (/** @type {string[]} */ command) => {
+        const key = command.join(' ');
+        reads.push(key);
+        if (key === 'git remote') return 'origin\n';
+        if (key === 'git remote get-url origin') return 'git@github.com:o/r.git';
+        throw new Error(`unexpected read: ${key}`);
+      },
+      adapters: () => /** @type {never} */ ({ sessions: { list: () => sessions } }),
+      writeRunner: () =>
+        /** @type {never} */ ({ send: (/** @type {string} */ target, /** @type {string} */ text) => sent.push(`${target} ${text}`) }),
+    };
+    const asked = /** @type {{ kind: string, input: string }[]} */ ([]);
+    const io = {
+      run: (/** @type {string[]} */ argv) => {
+        calls.push(argv);
+        return run(argv);
+      },
+      ask: (/** @type {string} */ kind, /** @type {string} */ input) => {
+        asked.push({ kind, input });
+        return { verdicts: [{ issue: 7, verdict: 'free', reason: 'free', evidence: 'no overlap', branch: 'chore/7-x' }] };
+      },
+      sleep: (/** @type {number} */ ms) => {
+        slept.push(ms);
+        if (slept.length >= stopAfterSleeps) throw stop;
+      },
+    };
+    const start = () => loopCommand(/** @type {never} */ (context), /** @type {never} */ (io));
+    const outboxFile = () => readJson(join(stateRoot, 'outbox.json'));
+    return { commonDir, stateRoot, calls, sent, slept, asked, start, outboxFile, log: () => readLog(stateRoot) };
+  }
+
+  /** @param {string[]} argv */
+  const plain = (argv) => (argv[0] === '--config' ? argv.slice(2) : argv);
+
+  it('refuses to start while the pid of loop.json runs', () => {
+    const { stateRoot, start } = loopRepo({ run: () => ({ status: 0, stdout: '' }) });
+    writeFileSync(join(stateRoot, 'loop.json'), JSON.stringify({ pid: process.pid, at: '2026-12-21T10:00:00.000Z' }));
+    expect(start).toThrow(`loop already runs ${process.pid}`);
+  });
+
+  it('replaces the pid of loop.json when that process is dead', () => {
+    const { stateRoot, start } = loopRepo({ run: () => ({ status: 1, stdout: 'boom' }) });
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    writeFileSync(join(stateRoot, 'loop.json'), JSON.stringify({ pid, at: '2026-12-21T10:00:00.000Z' }));
+    expect(start).toThrow(stop);
+    expect(readJson(join(stateRoot, 'loop.json')).pid).toBe(process.pid);
+  });
+
+  it('runs the tick first, then the watch, and sleeps idleWakeMinutes only after a failure', () => {
+    const { calls, slept, start } = loopRepo({
+      run: (argv) => (plain(argv)[0] === 'watch' ? { status: 1, stdout: 'broken' } : { status: 0, stdout: '' }),
+    });
+    expect(start).toThrow(stop);
+    expect(calls.map(plain)).toEqual([['tick'], ['watch'], ['note', 'flow-failed', '-', 'watch', 'broken']]);
+    expect(slept).toEqual([idleMs]);
+  });
+
+  it('passes --config <file> to every child call, the judge path and the failure note included', () => {
+    const configPath = join(tmpdir(), 'probe', 'flow.json');
+    /** @type {string[][]} */
+    const seen = [];
+    const { calls, asked, start } = loopRepo({
+      configPath,
+      run: (argv) => {
+        seen.push(argv);
+        if (plain(argv)[0] === 'tick') return { status: 0, stdout: 'candidate 7 [] Issue 7' };
+        if (plain(argv)[0] === 'watch') return { status: 1, stdout: 'broken' };
+        return { status: 0, stdout: '' };
+      },
+    });
+    expect(start).toThrow(stop);
+    expect(asked.map(({ kind }) => kind)).toEqual(['conflicts']);
+    const commands = calls.map((argv) => plain(argv).slice(0, 2).join(' '));
+    expect(commands).toEqual(['tick', 'start 7', 'watch', 'note flow-failed']);
+    expect(calls.every((argv) => argv[0] === '--config' && argv[1] === configPath)).toBe(true);
+  });
+
+  it('passes no --config when the loop got none', () => {
+    const { calls, start } = loopRepo({ run: (argv) => (argv[0] === 'watch' ? { status: 1, stdout: 'broken' } : { status: 0, stdout: '' }) });
+    expect(start).toThrow(stop);
+    expect(calls.some((argv) => argv.includes('--config'))).toBe(false);
+  });
+
+  it('forwards a line as one message to the idle channel session and logs it', () => {
+    const { sent, outboxFile, log, start } = loopRepo({
+      run: (argv) => {
+        if (argv[0] === 'tick') return { status: 0, stdout: 'ask 5 why\npush owner 3 waits' };
+        return argv[0] === 'watch' ? { status: 1, stdout: 'broken' } : { status: 0, stdout: '' };
+      },
+    });
+    expect(start).toThrow(stop);
+    expect(sent).toEqual(['t-1 Flow lines: ask 5 why | push owner 3 waits', 't-1 Flow lines: flow-failed watch broken']);
+    expect(outboxFile().lines).toEqual([]);
+    expect(log().map(({ action, reason }) => [action, reason])).toEqual([
+      ['forward', 'Flow lines: ask 5 why | push owner 3 waits'],
+      ['forward', 'Flow lines: flow-failed watch broken'],
+    ]);
+  });
+
+  it('keeps the outbox while the channel session is busy or waiting and when no terminal is stored', () => {
+    for (const own of [
+      { sessions: [{ name: 'flow-orchestrator', status: 'busy' }] },
+      { sessions: [{ name: 'flow-orchestrator', status: 'waiting' }] },
+      { terminal: null },
+    ]) {
+      const { sent, outboxFile, start } = loopRepo({
+        ...own,
+        run: (argv) => (argv[0] === 'tick' ? { status: 0, stdout: 'ask 5 why' } : { status: 1, stdout: 'broken' }),
+      });
+      expect(start).toThrow(stop);
+      expect(sent).toEqual([]);
+      expect(outboxFile().lines).toEqual(['ask 5 why', 'flow-failed watch broken']);
+    }
+  });
+
+  it('sends an outbox that survived a restart', () => {
+    const { sent, start } = loopRepo({ outbox: { lines: ['question 9'], once: [] }, run: () => ({ status: 1, stdout: 'broken' }) });
+    expect(start).toThrow(stop);
+    expect(sent[0]).toBe('t-1 Flow lines: question 9 | flow-failed tick broken');
+  });
+
+  it('forwards unknown once per spell, sleeps idleWakeMinutes and retries with a tick', () => {
+    const { calls, sent, slept, outboxFile, start } = loopRepo({ stopAfterSleeps: 2, run: () => ({ status: 1, stdout: 'unknown\n' }) });
+    expect(start).toThrow(stop);
+    expect(calls.map(plain)).toEqual([['tick'], ['tick']]);
+    expect(slept).toEqual([idleMs, idleMs]);
+    expect(sent).toEqual(['t-1 Flow lines: unknown']);
+    expect(outboxFile()).toEqual({ lines: [], once: ['unknown'] });
+  });
+
+  it('forwards unknown again after a clean wake ended the spell', () => {
+    /** @type {{ status: number, stdout: string }[]} */
+    const script = [
+      { status: 1, stdout: 'unknown' },
+      { status: 0, stdout: '' },
+      { status: 0, stdout: 'idle' },
+      { status: 1, stdout: 'unknown' },
+    ];
+    const { sent, slept, start } = loopRepo({ stopAfterSleeps: 2, run: () => script.shift() ?? { status: 1, stdout: 'unknown' } });
+    expect(start).toThrow(stop);
+    expect(slept).toHaveLength(2);
+    expect(sent).toEqual(['t-1 Flow lines: unknown', 't-1 Flow lines: unknown']);
+  });
+
+  it('forwards the same failure text once per spell', () => {
+    const { sent, start } = loopRepo({ stopAfterSleeps: 3, run: () => ({ status: 2, stdout: 'same\nbroken\n' }) });
+    expect(start).toThrow(stop);
+    expect(sent).toEqual(['t-1 Flow lines: flow-failed tick same broken']);
+  });
+
+  it('notes a failure with the command and the output', () => {
+    const { calls, start } = loopRepo({ run: () => ({ status: 3, stdout: 'bad things\n' }) });
+    expect(start).toThrow(stop);
+    expect(calls).toContainEqual(['note', 'flow-failed', '-', 'tick', 'bad things']);
+  });
+
+  it('turns an exception of a wake into a failure and keeps the loop alive', () => {
+    let thrown = false;
+    const { calls, slept, start } = loopRepo({
+      run: () => {
+        if (!thrown) {
+          thrown = true;
+          throw new Error('spawn failed');
+        }
+        return { status: 0, stdout: '' };
+      },
+    });
+    expect(start).toThrow(stop);
+    expect(calls.map(plain)).toEqual([['tick'], ['note', 'flow-failed', '-', 'loop', 'spawn failed']]);
+    expect(slept).toEqual([idleMs]);
   });
 });
 

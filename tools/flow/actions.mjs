@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { keyDescription, workerArgs } from './config.mjs';
 import {
   appendLog,
+  CHANNEL,
   changeSlot,
   claim,
   claimGroup,
@@ -13,6 +14,7 @@ import {
   flowPath,
   isRunning,
   issueWorktrees,
+  LOOP,
   listSlots,
   listTabs,
   markReady,
@@ -30,10 +32,11 @@ import {
   staleLookup,
   stopPath,
   tabsDir,
+  writeState,
   writeTab,
 } from './flow.mjs';
 import { liveSession, openTab, resume, sessionsKnown, tabName } from './resume.mjs';
-import { recordSession } from './tick.mjs';
+import { ORCHESTRATOR, recordSession } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').LogEntry} LogEntry */
 /**
@@ -53,7 +56,6 @@ import { recordSession } from './tick.mjs';
  * @typedef {(args: string[], deps: Deps) => string} Action
  */
 
-const ORCHESTRATOR = 'flow-orchestrator';
 const UNKNOWN = 'session state unknown: run outside the sandbox';
 
 /**
@@ -427,7 +429,9 @@ function resumeTabs(deps) {
 /** @type {Action} */
 function orchestrate(_args, deps) {
   const { config, commonDir, runner, dryRun } = deps;
-  if (knownSessions(deps).some((session) => session.name === ORCHESTRATOR)) return resumeTabs(deps);
+  const known = knownSessions(deps);
+  const loopLine = openFlowTab(deps, { action: 'loop-tab', name: 'loop', file: LOOP, command: 'loop' });
+  if (known.some((session) => session.name === ORCHESTRATOR)) return `${loopLine}\n${resumeTabs(deps)}`;
   const stopFile = stopPath(commonDir, config.stateDir);
   const stop = readStop(stopFile);
   if (!dryRun) clearStop(stopFile);
@@ -438,22 +442,24 @@ function orchestrate(_args, deps) {
     args: ['--autocompact', String(config.orchestratorWindow)],
     remoteControl: true,
   });
+  if (!dryRun && terminal !== undefined) writeState(stateRoot(deps), CHANNEL, { terminal, at: new Date(deps.now).toISOString() });
   const line = finish(deps, 'orchestrate', null, stop ? `STOP at ${stop.at} removed` : 'no STOP', terminal ?? '-');
-  return `${line}\n${openOwnerTab(deps)}`;
+  return `${loopLine}\n${line}\n${openFlowTab(deps, { action: 'owner-tab', name: 'owner', file: OWNER_WATCH, command: 'owner' })}`;
 }
 
 /**
  * @param {Deps} deps
+ * @param {{ action: string, name: string, file: string, command: string }} tab
  * @returns {string}
  */
-function openOwnerTab(deps) {
+function openFlowTab(deps, { action, name, file, command }) {
   try {
-    const watcher = readJson(join(stateRoot(deps), `${OWNER_WATCH}.json`));
-    if (watcher && isRunning(watcher.pid)) return finish(deps, 'owner-tab', null, 'already runs', String(watcher.pid));
-    const terminal = deps.runner.start({ name: 'owner', folder: dirname(deps.commonDir), argv: [process.execPath, flowPath, 'owner'] });
-    return finish(deps, 'owner-tab', null, 'opened', terminal ?? '-');
+    const watcher = readJson(join(stateRoot(deps), `${file}.json`));
+    if (watcher && isRunning(watcher.pid)) return finish(deps, action, null, 'already runs', String(watcher.pid));
+    const terminal = deps.runner.start({ name, folder: dirname(deps.commonDir), argv: [process.execPath, flowPath, command] });
+    return finish(deps, action, null, 'opened', terminal ?? '-');
   } catch (error) {
-    return finish(deps, 'owner-tab', null, `failed ${error instanceof Error ? error.message : String(error)}`, '-');
+    return finish(deps, action, null, `failed ${error instanceof Error ? error.message : String(error)}`, '-');
   }
 }
 

@@ -67,6 +67,17 @@ function ownerLine(repo) {
 }
 
 /**
+ * @param {string} repo
+ * @returns {string}
+ */
+function loopLine(repo) {
+  /** @type {string[]} */
+  const printedLines = [];
+  createPrintRunner((line) => printedLines.push(line)).start({ name: 'loop', folder: repo, argv: [process.execPath, flowPath, 'loop'] });
+  return printedLines.join('\n');
+}
+
+/**
  * @param {Record<string, string | (() => string)>} [answers]
  * @param {(command: string[]) => string} [write]
  */
@@ -1124,10 +1135,26 @@ describe('orchestrate', () => {
     const { repo, sessions, stopFile, flow, log } = flowRepo();
     sessions.push({ pid: 9, cwd: repo, name: 'flow-orchestrator', status: 'idle' });
     writeStop(stopFile);
-    expect(flow(['orchestrate'])).toBe('resumed, tabs opened: 0');
+    expect(flow(['orchestrate']).split('\n').at(-1)).toBe('resumed, tabs opened: 0');
     expect(existsSync(stopFile)).toBe(false);
+    expect(lines()).toEqual([loopLine(repo)]);
+    expect(log().map((entry) => [entry.action, entry.reason])).toEqual([
+      ['loop-tab', 'opened'],
+      ['resume', 'tabs opened: 0'],
+    ]);
+  });
+
+  it('opens no loop tab while the pid of loop.json runs, also with a running flow-orchestrator', () => {
+    const { repo, sessions, stateRoot, flow, log } = flowRepo();
+    sessions.push({ pid: 9, cwd: repo, name: 'flow-orchestrator', status: 'idle' });
+    mkdirSync(stateRoot, { recursive: true });
+    writeFileSync(join(stateRoot, 'loop.json'), JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+    flow(['orchestrate']);
     expect(lines()).toEqual([]);
-    expect(log().map((entry) => [entry.action, entry.reason])).toEqual([['resume', 'tabs opened: 0']]);
+    expect(log().map((entry) => [entry.action, entry.reason])).toEqual([
+      ['loop-tab', 'already runs'],
+      ['resume', 'tabs opened: 0'],
+    ]);
   });
 
   it('is refused and keeps STOP when the own session is not listed', () => {
@@ -1144,21 +1171,63 @@ describe('orchestrate', () => {
     flow(['orchestrate']);
     expect(existsSync(stopFile)).toBe(false);
     expect(lines()).toEqual([
+      loopLine(repo),
       `cd ${repo} && claude --autocompact 150000 -n flow-orchestrator --remote-control flow-orchestrator /flow:flow-orchestrate`,
       ownerLine(repo),
     ]);
     expect(log().map((entry) => [entry.action, entry.reason])).toEqual([
+      ['loop-tab', 'opened'],
       ['orchestrate', expect.stringMatching(/^STOP at .+ removed$/)],
       ['owner-tab', 'opened'],
     ]);
     expect(listTabs(tabsDir(commonDir, fixture.stateDir))).toEqual([]);
   });
 
-  it('starts the owner tab with the owner watch argv', () => {
+  it('starts the loop tab before the channel session, then the owner tab, with the flow argv of each', () => {
     const repo = flowRepo();
     const start = vi.fn();
     actions.orchestrate?.([], deps(repo, { runner: fakeRunner({ start }) }));
+    expect(start.mock.calls.map(([worker]) => worker.name)).toEqual(['loop', 'flow-orchestrator', 'owner']);
+    expect(start).toHaveBeenNthCalledWith(1, { name: 'loop', folder: repo.repo, argv: [process.execPath, flowPath, 'loop'] });
     expect(start).toHaveBeenLastCalledWith({ name: 'owner', folder: repo.repo, argv: [process.execPath, flowPath, 'owner'] });
+  });
+
+  it('stores the terminal of the channel session in orchestrator.json', () => {
+    const repo = flowRepo();
+    const start = (/** @type {Parameters<import('./adapters/index.mjs').Runner['start']>[0]} */ worker) => ('argv' in worker ? 't-9' : 't-1');
+    actions.orchestrate?.([], deps(repo, { runner: fakeRunner({ start }), now: Date.parse('2026-12-21T12:00:00+01:00') }));
+    expect(JSON.parse(readFileSync(join(repo.stateRoot, 'orchestrator.json'), 'utf8'))).toEqual({ terminal: 't-1', at: '2026-12-21T11:00:00.000Z' });
+  });
+
+  it('stores no orchestrator.json when the runner gives no terminal or in a dry run', () => {
+    const quiet = flowRepo();
+    actions.orchestrate?.([], deps(quiet, {}));
+    expect(existsSync(join(quiet.stateRoot, 'orchestrator.json'))).toBe(false);
+    const dry = flowRepo();
+    actions.orchestrate?.([], deps(dry, { runner: fakeRunner({ start: () => 't-1' }), dryRun: true }));
+    expect(existsSync(join(dry.stateRoot, 'orchestrator.json'))).toBe(false);
+  });
+
+  it('opens the loop tab when the pid of loop.json is dead', () => {
+    const { stateRoot, flow, log } = flowRepo();
+    mkdirSync(stateRoot, { recursive: true });
+    writeFileSync(join(stateRoot, 'loop.json'), JSON.stringify({ pid: deadPid(), at: new Date().toISOString() }));
+    flow(['orchestrate']);
+    expect(log().map((entry) => `${entry.action} ${entry.reason}`)).toContain('loop-tab opened');
+  });
+
+  it('logs a failed loop tab start and still opens the channel session and the owner tab', () => {
+    const repo = flowRepo();
+    const start = (/** @type {Parameters<import('./adapters/index.mjs').Runner['start']>[0]} */ worker) => {
+      if ('argv' in worker && worker.argv.includes('loop')) throw new Error('no loop tab');
+      return 't-1';
+    };
+    actions.orchestrate?.([], deps(repo, { runner: fakeRunner({ start }) }));
+    expect(repo.log().map((entry) => [entry.action, entry.reason, entry.evidence])).toEqual([
+      ['loop-tab', 'failed no loop tab', '-'],
+      ['orchestrate', 'no STOP', 't-1'],
+      ['owner-tab', 'opened', 't-1'],
+    ]);
   });
 
   it('opens no owner tab while the pid of owner-watch.json runs', () => {
@@ -1168,6 +1237,7 @@ describe('orchestrate', () => {
     flow(['orchestrate']);
     expect(lines()).not.toContain(ownerLine(repo));
     expect(log().map((entry) => [entry.action, entry.reason])).toEqual([
+      ['loop-tab', 'opened'],
       ['orchestrate', 'no STOP'],
       ['owner-tab', 'already runs'],
     ]);
@@ -1180,6 +1250,7 @@ describe('orchestrate', () => {
     flow(['orchestrate']);
     expect(lines()).toContain(ownerLine(repo));
     expect(log().map((entry) => [entry.action, entry.reason])).toEqual([
+      ['loop-tab', 'opened'],
       ['orchestrate', 'no STOP'],
       ['owner-tab', 'opened'],
     ]);
@@ -1188,19 +1259,21 @@ describe('orchestrate', () => {
   it('logs a failed owner tab start and keeps the orchestrate entry', () => {
     const repo = flowRepo();
     const start = (/** @type {Parameters<import('./adapters/index.mjs').Runner['start']>[0]} */ worker) => {
-      if ('argv' in worker) throw new Error('no tab');
+      if ('argv' in worker && worker.argv.includes('owner')) throw new Error('no tab');
       return 't-1';
     };
     actions.orchestrate?.([], deps(repo, { runner: fakeRunner({ start }) }));
     expect(repo.log().map((entry) => [entry.action, entry.reason, entry.evidence])).toEqual([
+      ['loop-tab', 'opened', 't-1'],
       ['orchestrate', 'no STOP', 't-1'],
       ['owner-tab', 'failed no tab', '-'],
     ]);
   });
 
-  it('prints both start lines in a dry run and writes no log', () => {
+  it('prints the three start lines in a dry run and writes no log', () => {
     const { repo, flow, log } = flowRepo();
     const output = flow(['orchestrate', '--dry-run']).split('\n');
+    expect(output).toContain(`would run: ${loopLine(repo)}`);
     expect(output).toContain(
       `would run: cd ${repo} && claude --autocompact 150000 -n flow-orchestrator --remote-control flow-orchestrator /flow:flow-orchestrate`,
     );

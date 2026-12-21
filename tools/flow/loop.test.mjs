@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { TICK_WORDS } from './commands.mjs';
-import { judgeCandidates, judgeProposal, judgeUpkeep, LINE_HANDLERS, loopWake } from './loop.mjs';
+import {
+  addLine,
+  addOnce,
+  endSpell,
+  flushOutbox,
+  judgeCandidates,
+  judgeProposal,
+  judgeUpkeep,
+  LINE_HANDLERS,
+  loopWake,
+  readOutbox,
+} from './loop.mjs';
 
 /**
  * @param {Record<string, { status?: number, stdout?: string }>} replies
@@ -232,7 +243,7 @@ function judging({ flow = {}, sh = {}, answers = [], slotCap = 3 } = {}) {
       return `/state/judge/${name}`;
     },
     forward: (/** @type {string} */ line) => forwarded.push(line),
-    config: { slotCap, baseRef: 'origin/main', repo: 'o/r' },
+    config: { slotCap, baseRef: 'origin/trunk', repo: 'o/r' },
   };
   return { deps, calls, shells, asked, files, forwarded };
 }
@@ -250,7 +261,7 @@ describe('judgeCandidates', () => {
     judgeCandidates(deps, ['candidate 9 [] Nine'], ['candidate 9 [] Nine', 'work #8 queued x']);
     expect(shells).toEqual([
       'git worktree list --porcelain',
-      'git diff origin/main...feat/8-search',
+      'git diff origin/trunk...feat/8-search',
       'git -C /wt/eight diff HEAD',
       'gh issue view -R o/r 9 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
       'gh issue view -R o/r 8 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
@@ -556,5 +567,75 @@ describe('judgeProposal', () => {
     judgeProposal(deps, line);
     expect(calls).toEqual([['status', '--json']]);
     expect(forwarded).toEqual([]);
+  });
+});
+
+describe('outbox', () => {
+  const box = (/** @type {string[]} */ lines = [], /** @type {string[]} */ once = []) => ({ lines, once });
+  const sessionsOf = (/** @type {string} */ status, name = 'flow-orchestrator') => [{ name, status }];
+
+  /**
+   * @param {ReturnType<typeof box>} state
+   * @param {{ sessions?: { name?: string, status: string }[] | undefined, terminal?: string | undefined }} [own]
+   */
+  function flush(state, own = {}) {
+    /** @type {[string, string][]} */
+    const sent = [];
+    const result = flushOutbox(state, {
+      sessions: 'sessions' in own ? own.sessions : sessionsOf('idle'),
+      terminal: 'terminal' in own ? own.terminal : 't-1',
+      send: (terminal, text) => sent.push([terminal, text]),
+    });
+    return { ...result, sent };
+  }
+
+  it('sends every pending line as one message when the channel session is idle, then empties the outbox', () => {
+    const { box: after, sent, message } = flush(box(['ask 5 why', 'push owner 3 waits']));
+    expect(sent).toEqual([['t-1', 'Flow lines: ask 5 why | push owner 3 waits']]);
+    expect(message).toBe('Flow lines: ask 5 why | push owner 3 waits');
+    expect(after.lines).toEqual([]);
+  });
+
+  it('keeps the lines while the channel session is busy or waiting', () => {
+    for (const status of ['busy', 'waiting']) {
+      const { box: after, sent } = flush(box(['ask 5 why']), { sessions: sessionsOf(status) });
+      expect(sent).toEqual([]);
+      expect(after.lines).toEqual(['ask 5 why']);
+    }
+  });
+
+  it('keeps the lines when no session is named flow-orchestrator, the list is unknown or no terminal is stored', () => {
+    for (const own of [{ sessions: sessionsOf('idle', 'other') }, { sessions: undefined }, { terminal: undefined }]) {
+      const { box: after, sent } = flush(box(['ask 5 why']), own);
+      expect(sent).toEqual([]);
+      expect(after.lines).toEqual(['ask 5 why']);
+    }
+  });
+
+  it('sends nothing for an empty outbox', () => {
+    expect(flush(box()).sent).toEqual([]);
+  });
+
+  it('adds a line once while it waits', () => {
+    expect(addLine(addLine(box(), 'question 5'), 'question 5').lines).toEqual(['question 5']);
+  });
+
+  it('forwards an unknown or failure text once per spell, also after a send', () => {
+    const first = addOnce(box(), 'unknown');
+    const sent = flush(first).box;
+    expect(addOnce(sent, 'unknown').lines).toEqual([]);
+    expect(addOnce(sent, 'flow-failed tick boom').lines).toEqual(['flow-failed tick boom']);
+  });
+
+  it('forwards the same text again after a clean wake ended the spell', () => {
+    const sent = flush(addOnce(box(), 'unknown')).box;
+    expect(addOnce(endSpell(sent), 'unknown').lines).toEqual(['unknown']);
+  });
+
+  it('reads a missing or damaged outbox file as an empty one and survives a restart', () => {
+    expect(readOutbox(undefined)).toEqual(box());
+    expect(readOutbox('not json')).toEqual(box());
+    const state = addOnce(addLine(box(), 'ask 5 why'), 'unknown');
+    expect(readOutbox(JSON.stringify(state))).toEqual(state);
   });
 });

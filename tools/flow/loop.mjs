@@ -1,3 +1,5 @@
+import { ORCHESTRATOR } from './tick.mjs';
+
 /**
  * @typedef {{ status: number, stdout: string }} RunResult
  * @typedef {'candidate' | 'upkeep' | 'propose'} JudgeKind
@@ -80,18 +82,26 @@ export const LINE_HANDLERS = {
 const JUDGE_ORDER = /** @type {JudgeKind[]} */ (['candidate', 'upkeep', 'propose']);
 
 /**
+ * @param {(argv: string[]) => RunResult} run
+ * @param {string | undefined} file
+ * @returns {(argv: string[]) => RunResult}
+ */
+export function withConfig(run, file) {
+  return (argv) => run(file === undefined ? argv : ['--config', file, ...argv]);
+}
+
+/**
  * @param {{
  *   run: (argv: string[]) => RunResult,
  *   judge: (kind: JudgeKind, lines: string[], all: string[]) => void,
  *   forward: (line: string) => void,
- *   config: { file?: string },
+ *   config: { file?: string | undefined },
  *   first: boolean,
  * }} options
  * @returns {{ ok: true } | { ok: false, command: string, status: number, output: string }}
  */
 export function loopWake({ run, judge, forward, config, first }) {
-  const prefix = config.file === undefined ? [] : ['--config', config.file];
-  const call = (/** @type {string[]} */ argv) => run([...prefix, ...argv]);
+  const call = withConfig(run, config.file);
   const name = first ? 'tick' : 'watch';
   const { status, stdout } = call([name]);
   const printed = stdout.split('\n').filter((line) => line.trim() !== '');
@@ -430,4 +440,58 @@ export function judgeProposal(deps, line) {
   }
   call(['note', 'propose-refused', '-', refusal]);
   forward(line);
+}
+
+/** @typedef {{ lines: string[], once: string[] }} Outbox */
+
+/**
+ * @param {string | undefined} text
+ * @returns {Outbox}
+ */
+export function readOutbox(text) {
+  try {
+    const { lines, once } = JSON.parse(text ?? '');
+    return { lines: Array.isArray(lines) ? lines : [], once: Array.isArray(once) ? once : [] };
+  } catch {
+    return { lines: [], once: [] };
+  }
+}
+
+/**
+ * @param {Outbox} box
+ * @param {string} line
+ * @returns {Outbox}
+ */
+export function addLine(box, line) {
+  return box.lines.includes(line) ? box : { ...box, lines: [...box.lines, line] };
+}
+
+/**
+ * @param {Outbox} box
+ * @param {string} line
+ * @returns {Outbox}
+ */
+export function addOnce(box, line) {
+  return box.once.includes(line) ? box : { lines: [...box.lines, line], once: [...box.once, line] };
+}
+
+/**
+ * @param {Outbox} box
+ * @returns {Outbox}
+ */
+export function endSpell(box) {
+  return box.once.length === 0 ? box : { ...box, once: [] };
+}
+
+/**
+ * @param {Outbox} box
+ * @param {{ sessions: { name?: string | undefined, status: string }[] | undefined, terminal: string | undefined, send: (terminal: string, text: string) => void }} channel
+ * @returns {{ box: Outbox, message: string | undefined }}
+ */
+export function flushOutbox(box, { sessions, terminal, send }) {
+  const idle = sessions?.some(({ name, status }) => name === ORCHESTRATOR && status === 'idle') === true;
+  if (box.lines.length === 0 || !idle || terminal === undefined) return { box, message: undefined };
+  const message = `Flow lines: ${box.lines.join(' | ')}`;
+  send(terminal, message);
+  return { box: { ...box, lines: [] }, message };
 }

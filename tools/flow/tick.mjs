@@ -70,6 +70,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  * }} Out
  */
 
+export const ORCHESTRATOR = 'flow-orchestrator';
 const MINUTE = 60 * 1000;
 const PUSH_LIMIT = 200;
 const CI_WAIT_STALLS = 2;
@@ -544,7 +545,13 @@ function workLines({ slots, tabs, labels, queued, ownId, mainRoot }, list) {
       (slot) => `work #${slot.issue} ${tag(slot)}${bracket(labels[slot.issue] ?? [])} ${slot.branch} ${worktreePath(mainRoot, slot.branch)}`,
     ),
     ...list
-      .filter((session) => session.sessionId !== ownId && (session.cwd === mainRoot || session.cwd.startsWith(`${mainRoot}/`)) && !own(session))
+      .filter(
+        (session) =>
+          session.sessionId !== ownId &&
+          session.name !== ORCHESTRATOR &&
+          (session.cwd === mainRoot || session.cwd.startsWith(`${mainRoot}/`)) &&
+          !own(session),
+      )
       .map((session) => `work - ${session.cwd} ${session.name ?? '-'}`),
   ];
 }
