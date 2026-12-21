@@ -662,6 +662,20 @@ describe('reread', () => {
     expect(dataOf(states).progress.L01?.items?.c01).toEqual(entry(2, 2000));
   });
 
+  it('heard during a lessons read emits one full read with the newer item and lesson', async () => {
+    const { port, states } = await freshStart();
+    const second = firestoreLearnerPort(client(), memoryMarkStore(), () => Date.parse(NOVEMBER), manualNet(false));
+    await second.write(answerOps({ uid: UID, day: '2026-11-26', states: { 'L01:c01': entry(2, 2000) }, records: {}, pages: {}, known: none }));
+    await seed(lessonPath(UID, 'L01'), lesson('L01', 'One new', LATER));
+
+    port.refreshLessons();
+    port.reread();
+    await vi.waitFor(() => expect(dataOf(states).progress.L01?.items?.c01).toEqual(entry(2, 2000)));
+
+    expect(states.map((state) => state.status)).toEqual(['loading', 'cached', 'fresh', 'fresh']);
+    expect(titles(states).L01).toBe('One new');
+  });
+
   it('after stop emits nothing', async () => {
     const { db, marks, port, states, stop } = await freshStart();
 

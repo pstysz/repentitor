@@ -233,9 +233,15 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
       const lessonsAgain = async (from: Raws) => {
         running = true;
         wanted = false;
-        const next = await readLessons(uid, from, emit);
+        heard = false;
+        const next = await readLessons(uid, from, (state) => {
+          if (!heard) emit(state);
+        });
         running = false;
-        settle(next);
+        if (!heard || stopped) return settle(next);
+        wanted = false;
+        if (next) last = next;
+        onOnline();
       };
       const run = async (again: boolean) => {
         running = true;
