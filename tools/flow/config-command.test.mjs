@@ -112,6 +112,19 @@ describe('config show', () => {
     expect(shown.values).toMatchObject({ slotCap: 3, activeGroups: 3, stallMinutes: 20, idleWakeMinutes: 4, baseRef: 'trunk' });
   });
 
+  it('lists ownerWaitMinutes with its default of 20', () => {
+    const { flow } = setup();
+    const shown = JSON.parse(flow('show', '--json'));
+    expect(shown.keys.find((/** @type {{ key: string }} */ { key }) => key === 'ownerWaitMinutes')).toEqual({
+      key: 'ownerWaitMinutes',
+      value: 20,
+      layer: 'defaults',
+      scope: 'user',
+      default: 20,
+      description: 'Minutes a worker waits on the owner before it gives its slot back',
+    });
+  });
+
   it('reports a missing user and local file', () => {
     const { flow, userPath, localPath } = setup();
     const { files } = JSON.parse(flow('show', '--json'));

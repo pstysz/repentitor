@@ -5,18 +5,21 @@ import {
   appendLog,
   CHANNEL,
   changeSlot,
+  changeWait,
   claim,
   claimGroup,
   clearReapedLabels,
   clearStop,
   decide,
   findSlot,
+  findWait,
   flowPath,
   isRunning,
   issueWorktrees,
   LOOP,
   listSlots,
   listTabs,
+  listWaits,
   markReady,
   OWNER_WATCH,
   pauseLine,
@@ -29,11 +32,13 @@ import {
   refusalText,
   release,
   removeTab,
+  removeWait,
   staleLookup,
   stopPath,
   tabsDir,
   writeState,
   writeTab,
+  writeWait,
 } from './flow.mjs';
 import { liveSession, openTab, resume, sessionsKnown, tabName } from './resume.mjs';
 import { ORCHESTRATOR, recordSession } from './tick.mjs';
@@ -186,29 +191,53 @@ function respawn([issueArg], deps) {
 /** @type {Action} */
 function resumeClaim([issueArg], deps) {
   const issue = issueNumber(issueArg, deps.usage);
-  const { config, commonDir, dir, read, env, runner, tracker, sessions, now, dryRun } = deps;
+  const { config, commonDir, dir, read, env, tracker, sessions, dryRun } = deps;
   refuseStopped(deps);
   const tree = issueWorktrees(read(['git', 'worktree', 'list', '--porcelain'])).find((entry) => entry.issue === issue);
   if (!tree) throw new Error(`issue ${issue} has no worktree`);
   const { branch, path } = tree;
   if (!existsSync(path)) throw new Error(`worktree ${path} of issue ${issue} is missing`);
   if (findSlot(dir, issue)) throw new Error(`issue ${issue} holds a slot record`);
-  if (liveSession(undefined, branch, path, knownSessions(deps))) throw new Error(`issue ${issue} has a live session in ${path}`);
+  const wait = findWait(dir, issue);
+  if (wait && wait.answer === undefined) throw new Error(`issue ${issue} waits for the owner answer`);
+  if (liveSession(wait?.sessionId, branch, path, knownSessions(deps))) throw new Error(`issue ${issue} has a live session in ${path}`);
   const result = dryRun
     ? (pauseRefusal(dir, issue) ?? decide(listSlots(dir), issue, branch, config.slotCap, false, true))
-    : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, false, undefined, true);
+    : claim(dir, issue, branch, staleLookup(read, tracker.issueState), config.slotCap, false, wait?.sessionId, true);
   clearReapedLabels(result, config.labels.question, tracker, () => tracker);
   if (result.status === 'refused') throw new Error(refusalText(result, listSlots(dir), commonDir, sessions, env.CLAUDE_CODE_SESSION_ID));
   if (result.status !== 'continued') throw new Error(`issue ${issue} is already claimed by ${branch}: ${result.status}`);
   if (dryRun) return `would resume #${issue} ${branch}`;
-  markReady(dir, issue, { resumedClaim: true });
+  openClaim(deps, issue, wait);
+  return finish(deps, 'resume-claim', issue, branch, findSlot(dir, issue)?.terminal ?? '-');
+}
+
+/**
+ * @param {Deps} deps
+ * @param {number} issue
+ * @param {import('./flow.mjs').WaitRecord | undefined} wait
+ */
+function openClaim({ config, commonDir, dir, runner, now }, issue, wait) {
+  markReady(dir, issue, wait ? restored(wait) : { resumedClaim: true });
   try {
     openTab({ dir, mainRoot: dirname(commonDir), runner, now, args: workerArgs(config) }, heldSlot(dir, issue));
   } catch (error) {
     release(dir, issue, false);
+    if (wait) writeWait(dir, wait);
     throw error;
   }
-  return finish(deps, 'resume-claim', issue, branch, findSlot(dir, issue)?.terminal ?? '-');
+  if (wait) removeWait(dir, issue);
+}
+
+/** @type {(keyof import('./flow.mjs').Slot)[]} */
+const RESTORED = ['phase', 'passed', 'head', 'phaseAt', 'turns', 'queued', 'resumedClaim', 'answer', 'answerAt'];
+
+/**
+ * @param {import('./flow.mjs').WaitRecord} wait
+ * @returns {Partial<import('./flow.mjs').Slot>}
+ */
+function restored(wait) {
+  return Object.fromEntries(RESTORED.flatMap((key) => (wait[key] === undefined ? [] : [[key, wait[key]]])));
 }
 
 /** @type {Action} */
@@ -251,11 +280,13 @@ function ask([issueArg, file], deps) {
   const questionAt = new Date(now).toISOString();
   const asking = (/** @type {import('./flow.mjs').Slot} */ slot) =>
     slot.resumedClaim === true
-      ? listSlots(dir).find((other) => other.issue !== issue && other.resumedClaim === true && other.question !== undefined)?.issue
+      ? [...listSlots(dir), ...listWaits(dir).filter((wait) => wait.answer === undefined)].find(
+          (other) => other.issue !== issue && other.resumedClaim === true && other.question !== undefined,
+        )?.issue
       : undefined;
   let deferredBy = dryRun ? asking(held) : undefined;
   if (!dryRun)
-    changeSlot(dir, issue, ({ questionAskedAt: _asked, ...slot }) => {
+    changeSlot(dir, issue, ({ questionAskedAt: _asked, answer: _answer, answerAt: _answerAt, ...slot }) => {
       deferredBy = asking(slot);
       return deferredBy === undefined ? { ...slot, question, questionAt } : undefined;
     });
@@ -276,11 +307,14 @@ function answer([issueArg, file], deps) {
     .replace(/\s*\n\s*/g, ' ')
     .trim();
   if (text === '') throw new Error(deps.usage);
-  const { dir, runner, dryRun } = deps;
-  const { terminal } = heldSlot(dir, issue);
-  if (!terminal) throw new Error(`issue ${issue} has no terminal`);
-  runner.send(terminal, text);
-  if (!dryRun) changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...slot }) => slot);
+  const { dir, runner, now, dryRun } = deps;
+  const slot = findSlot(dir, issue);
+  if (slot) {
+    if (!slot.terminal) throw new Error(`issue ${issue} has no terminal`);
+    runner.send(slot.terminal, text);
+    if (!dryRun) changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...held }) => held);
+  } else if (!findWait(dir, issue)) throw new Error(`slot of issue ${issue} is not held`);
+  else if (!dryRun) changeWait(dir, issue, (wait) => ({ ...wait, answer: text, answerAt: new Date(now).toISOString() }));
   return finish(deps, 'answer', issue, 'owner answered', ownerLabel(deps, issue, false) ?? text);
 }
 
@@ -288,8 +322,10 @@ function answer([issueArg, file], deps) {
 function answered([issueArg], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   const { dir } = deps;
-  if (!heldSlot(dir, issue).question) return `no stored question #${issue}`;
-  changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...slot }) => slot);
+  const held = heldSlot(dir, issue);
+  if (!held.question && held.answer === undefined) return `no stored question #${issue}`;
+  changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, answer: _answer, answerAt: _answerAt, ...slot }) => slot);
+  if (!held.question) return finish(deps, 'answer', issue, 'taken after a resume', '-');
   return finish(deps, 'answer', issue, 'answered in the worker tab', ownerLabel(deps, issue, false) ?? '-');
 }
 

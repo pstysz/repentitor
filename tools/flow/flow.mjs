@@ -18,7 +18,7 @@ import { addLine, addOnce, endSpell, flushOutbox, judgeCandidates, judgeProposal
 import { ownerWatch } from './owner.mjs';
 import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
-import { openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
+import { dueWaits, openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
 import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
@@ -58,7 +58,10 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   askedFor?: string | undefined,
  *   queued?: boolean,
  *   resumedClaim?: boolean,
+ *   answer?: string,
+ *   answerAt?: string,
  * }} Slot
+ * @typedef {Slot & { releasedAt: string }} WaitRecord
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
@@ -409,6 +412,106 @@ function recordTab(dir, { branch, issue, terminal, sessionId }) {
     branch,
     issue,
     at: new Date().toISOString(),
+  });
+}
+
+/**
+ * @param {string} dir
+ * @returns {string}
+ */
+function waitsDir(dir) {
+  return join(dirname(dir), 'waits');
+}
+
+/**
+ * @param {string} dir
+ * @returns {WaitRecord[]}
+ */
+export function listWaits(dir) {
+  const folder = waitsDir(dir);
+  /** @type {string[]} */
+  let names;
+  try {
+    names = readdirSync(folder);
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return [];
+    throw error;
+  }
+  return names
+    .filter((name) => /^\d+\.json$/.test(name))
+    .map((name) => readJson(join(folder, name)))
+    .filter((wait) => wait !== undefined)
+    .sort((a, b) => a.issue - b.issue);
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {WaitRecord | undefined}
+ */
+export function findWait(dir, issue) {
+  return readJson(slotPath(waitsDir(dir), issue));
+}
+
+/**
+ * @param {string} dir
+ * @param {WaitRecord} wait
+ */
+function putWait(dir, wait) {
+  const folder = waitsDir(dir);
+  mkdirSync(folder, { recursive: true });
+  const tmp = tempPath(folder, String(wait.issue));
+  writeFileSync(tmp, JSON.stringify(wait));
+  renameSync(tmp, slotPath(folder, wait.issue));
+}
+
+/**
+ * @param {string} dir
+ * @param {WaitRecord} wait
+ */
+export function writeWait(dir, wait) {
+  withLock(dir, () => putWait(dir, wait));
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {(wait: WaitRecord) => WaitRecord | undefined} change
+ * @returns {WaitRecord | undefined}
+ */
+export function changeWait(dir, issue, change) {
+  return withLock(dir, () => {
+    const wait = findWait(dir, issue);
+    const changed = wait && change(wait);
+    if (changed) putWait(dir, changed);
+    return changed;
+  });
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {boolean}
+ */
+export function removeWait(dir, issue) {
+  return withLock(dir, () => remove(slotPath(waitsDir(dir), issue)));
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} questionAt
+ * @returns {boolean}
+ */
+export function releaseWaiting(dir, issue, questionAt) {
+  return withLock(dir, () => {
+    const slot = findSlot(dir, issue);
+    if (!slot?.question || slot.questionAt !== questionAt) return false;
+    recordTab(dir, slot);
+    putWait(dir, { ...slot, releasedAt: new Date().toISOString() });
+    remove(slotPath(dir, issue));
+    if (slot.group !== undefined) startWait(dir, slot.group);
+    return true;
   });
 }
 
@@ -1386,7 +1489,7 @@ function firstQuestion(question) {
  * @returns {string}
  */
 function next({ commonDir, dir, read, adapters, config }, issue) {
-  const slot = findSlot(dir, issue);
+  const slot = findSlot(dir, issue) ?? findWait(dir, issue);
   if (!slot) throw new Error(`slot of issue ${issue} is not held`);
   const worktree = worktreePath(dirname(commonDir), slot.branch);
   const facts = collectFacts(slot, worktree, read, adapters().tracker);
@@ -1396,7 +1499,7 @@ function next({ commonDir, dir, read, adapters, config }, issue) {
     `worktree ${facts.worktree ? worktree : '-'}`,
     `branch ${slot.branch}`,
     `pr ${facts.pr}`,
-    ...(slot.question ? [`question ${slot.question}`] : []),
+    ...(slot.answer ? [`answer ${slot.answer}`] : slot.question ? [`question ${slot.question}`] : []),
   ].join('\n');
 }
 
@@ -2266,6 +2369,39 @@ export function ownerWatchCommand({ config, commonDir, env, pollMs, writeRunner 
 }
 
 /**
+ * @param {string} dir
+ * @param {string} stateRoot
+ * @param {{ issue: number, questionAt: string }[]} due
+ * @param {string} time
+ */
+function moveWaits(dir, stateRoot, due, time) {
+  for (const { issue, questionAt } of due)
+    if (releaseWaiting(dir, issue, questionAt))
+      appendLog(stateRoot, { time, action: 'owner-wait', issue, reason: 'slot given back', evidence: `question at ${questionAt}` });
+}
+
+/**
+ * @param {string} dir
+ * @param {string} stateRoot
+ * @param {Pick<import('./tick.mjs').TickPlan, 'marks' | 'waitDrops'>} plan
+ * @param {Slot[]} slots
+ * @param {string} time
+ */
+function applyMarks(dir, stateRoot, { marks, waitDrops }, slots, time) {
+  for (const { issue, fields } of marks)
+    if (!changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }))) changeWait(dir, issue, (wait) => ({ ...wait, ...fields }));
+  for (const issue of waitDrops)
+    if (removeWait(dir, issue))
+      appendLog(stateRoot, {
+        time,
+        action: 'owner-wait',
+        issue,
+        reason: 'dropped',
+        evidence: slots.some((slot) => slot.issue === issue) ? 'slot record held' : 'issue closed',
+      });
+}
+
+/**
  * @typedef {{
  *   run: (argv: string[]) => import('./loop.mjs').RunResult,
  *   ask: import('./loop.mjs').Judging['ask'],
@@ -2416,16 +2552,20 @@ function tick(context) {
   const ownId = env.CLAUDE_CODE_SESSION_ID;
   const sessions = readSessions(adapters.sessions);
   const groups = readGroups(dir);
+  const stop = readStop(stopPath(commonDir, config.stateDir));
+  const log = readLog(stateRoot);
+  const mainRoot = dirname(commonDir);
+  const now = Date.now();
+  const time = new Date(now).toISOString();
+  moveWaits(dir, stateRoot, dueWaits({ slots: listSlots(dir), sessions, stop, log, ownId, mainRoot }, config, now), time);
   const slots = listSlots(dir);
+  const waits = listWaits(dir);
   const known = sessionsKnown(sessions, ownId);
   const notices = readJson(join(stateRoot, 'notices.json')) ?? {};
   const tabs = listTabs(tabsDir(commonDir, config.stateDir));
-  const stop = readStop(stopPath(commonDir, config.stateDir));
   const pause = readPause(pausePath(commonDir, config.stateDir));
   const holdFile = holdPath(commonDir, config.stateDir);
   const hold = readHold(holdFile);
-  const mainRoot = dirname(commonDir);
-  const now = Date.now();
   const { issues, ...facts } = known
     ? trackerFacts(context, slots, adapters, hold, notices)
     : {
@@ -2448,12 +2588,11 @@ function tick(context) {
         issues: [],
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
-  const log = readLog(stateRoot);
-  const plan = planTick({ slots, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log, ownId, mainRoot, pick }, config, now);
-  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader: adapters.tracker });
+  const plan = planTick({ slots, waits, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log, ownId, mainRoot, pick }, config, now);
+  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots: [...slots, ...waits], now, reader: adapters.tracker });
   const lifted = plan.lift && hold !== undefined && withLock(dir, () => clearHold(holdFile, hold));
   if (plan.lift && !lifted) return '';
-  for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
+  applyMarks(dir, stateRoot, plan, slots, time);
   if (plan.groups !== undefined) writeTurns(dir, groups, plan.groups);
   for (const entry of plan.log) appendLog(stateRoot, entry);
   const queued = dropQueued(context, facts.queued, plan.dequeue);

@@ -40,7 +40,7 @@ The handler is who acts. `process` is the loop process, `judge` is its model cal
 | `kept <N> <reason>` | none | no judgment, no note, no start. The verdict stands from an earlier wake for `stallMinutes`. Then the tick prints `candidate` again |
 | `queued <N> <reason>` | none | no action. A queued issue that cannot start, with its reason |
 | `upkeep <count>` | judge | [Upkeep](#upkeep). The tick rechecked `<count>` issues for drift and stored the findings |
-| `candidate <N> resume [<labels>] <title>` | process | [Start](#start) with no [Conflicts](#conflicts) judgment, because its worktree already counts as work in progress |
+| `candidate <N> resume [<labels>] <title>` | process | [Start](#start) with no [Conflicts](#conflicts) judgment, because its worktree already counts as work in progress. A wait record with a stored answer prints first. Its tab reopens the session with `claude --resume <sessionId>` |
 | `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>`, `candidate <N> home #<P> [<labels>] <title>`, `candidate <N> borrow #<P> [<labels>] <title>`, `candidate <N> next #<P> [<labels>] <title>` | judge | [Conflicts](#conflicts), then [Start](#start). `#<P>` names the group. A `next` line starts only as a stand-in |
 | `work #<N> ...`, `work #<N> queued ...`, `work - <cwd> <name>` | none | the work in progress of [Conflicts](#conflicts) |
 
@@ -80,7 +80,7 @@ Answer with one verdict per candidate: `{ "verdicts": [ { "issue": <N>, "verdict
 The loop process starts what the judge cleared. It holds the rules in code.
 
 1. The free slots are `slotCap` of the effective config minus the `work #<N>` lines and the `candidate <N> resume` lines.
-2. A `candidate <N> resume` line runs `flow resume-claim <N>`, in the order of the tick, before the judged lines. A refusal gets `flow note start-refused <N> "<refusal>"`.
+2. A `candidate <N> resume` line runs `flow resume-claim <N>`, in the order of the tick, before the judged lines. An answered worker prints first. For an answered worker it reopens the session with `claude --resume <sessionId>` and the stored answer. A refusal gets `flow note start-refused <N> "<refusal>"`.
 3. All `conflict` verdicts go in one call, `flow note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip. A `depends` verdict runs `flow upkeep link <N> <M> "<reason>"`. Its `blocked by` or `already blocked by` line links the candidate and gets no triple. A refused link gets a triple with the refusal as evidence.
 4. The cleared candidates start in the order of the tick, up to the free slots left.
    - A skipped `home #<P>` or `borrow #<P>` line gets a stand-in. It is the first later candidate line of `#<P>`: a `borrow #<P>` line, or else the `next #<P>` line. When it is cleared, it starts in the place of the skipped line, before the later lines of other groups.
@@ -98,13 +98,13 @@ The loop process starts what the judge cleared. It holds the rules in code.
 
 ## Worker questions
 
-A `question <N>` line is an owner question that the worker of issue `<N>` stored with `flow ask`. The worker ended its turn and waits for the answer.
+A `question <N>` line is an owner question that the worker of issue `<N>` stored with `flow ask`. The worker ended its turn and waits for the answer. When the question was asked and is older than `ownerWaitMinutes`, the tick gives the slot of an idle worker back. Its slot record turns into a wait record and the tick prints `close-tab` for its tab. `flow next <N>` still prints the question.
 
-1. Run `flow next <N>`. Its `question` line holds the AskUserQuestion input that the worker wrote. When it prints no `question` line, the worker tab got the answer. Skip steps 2 to 5.
+1. Run `flow next <N>`. Its `question` line holds the AskUserQuestion input that the worker wrote. When it prints no `question` line, the worker got the answer. Skip steps 2 to 5.
 2. Send one PushNotification `#<N> needs you: <header of the first question>` of under 200 characters.
 3. Call AskUserQuestion with that input as stored. Change no question, header or option.
 4. Write the answer to a file in the scratchpad with Write. The answer names each question and the picked option or the owner's text.
-5. Run `flow answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself.
+5. Run `flow answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself. For a wait record it stores the answer instead. The tick then prints `candidate <N> resume` for the issue.
 6. After the last owner answer, end the turn.
 
 A declined question gets no `flow answer`. The tick prints its `question` line again `stallMinutes` after it was asked.

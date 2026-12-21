@@ -80,7 +80,7 @@ export const COMMANDS = [
     args: '<issue>',
     flags: [],
     audience: ['worker', 'orchestrator'],
-    does: 'Print the step a resumed worker continues at, and the stored owner question when the slot holds one.',
+    does: 'Print the step a resumed worker continues at, and the stored owner answer, else the stored owner question, of its slot or wait record.',
     example: 'flow next 12',
   },
   {
@@ -336,7 +336,7 @@ export const COMMANDS = [
     args: '<issue> <file>',
     flags: ['dry-run'],
     audience: ['orchestrator'],
-    does: 'Send the owner answer in a file to the worker tab and clear the question.',
+    does: 'Send the owner answer in a file to the worker tab and clear the question, or store the answer in the wait record of a worker that gave its slot back.',
     example: 'flow answer 12 reply.txt',
   },
   {
@@ -344,7 +344,7 @@ export const COMMANDS = [
     args: '<issue>',
     flags: [],
     audience: ['worker'],
-    does: 'Clear the stored owner question after the answer reached the worker tab.',
+    does: 'Clear the stored owner question and the stored owner answer after the answer reached the worker.',
     example: 'flow answered 12',
   },
   {

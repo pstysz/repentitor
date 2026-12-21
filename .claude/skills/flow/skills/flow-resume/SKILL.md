@@ -6,13 +6,15 @@ argument-hint: <issue number>
 
 # Resume an issue
 
-The input is an issue number `<N>`. A resumed conversation is context only. The facts come from the commands below. `<main>` is the folder of the main checkout. The config is `flow.config.json` in `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of the config.
+The input is an issue number `<N>`. After a worker gave its slot back, the owner answer to its stored question follows the number. A resumed conversation is context only. The facts come from the commands below. `<main>` is the folder of the main checkout. The config is `flow.config.json` in `<main>`. `flow` is `node <main>/<flowDir>/flow.mjs`, with `flowDir` of the config.
 
 ## Steps
 
-1. Run `flow next <N>`. It prints `step <step>`, `worktree <path>` or `worktree -`, `branch <branch>`, `pr <state>`, and `question <JSON>` when the slot holds one.
+1. Run `flow next <N>`. It prints `step <step>`, `worktree <path>` or `worktree -`, `branch <branch>` and `pr <state>`. Then it prints `answer <text>` when the record stores an owner answer, else `question <JSON>` when it stores a question.
 2. When it prints a worktree path and the session works elsewhere, call `EnterWorktree` with that `path`.
 3. Run `flow phase <N>`. It records this session in the slot and keeps the phase.
+
+When `flow next` printed an `answer` line, the owner answered the stored question while the worker had no slot. Run `flow answered <N>`. Post the record of the question in `<planDir>/<N>-question.json` and the answer as [Owner questions](../start-issue/SKILL.md#owner-questions) of `flow:start-issue` says. Then continue at step 6 with that answer. Steps 4 and 5 run only without an `answer` line.
 4. When it printed a question, the slot shows it unanswered: write the printed JSON to `<planDir>/<N>-question.json`, run `flow ask <N> <planDir>/<N>-question.json` and end the turn.
 5. When `flow next` printed no question and the issue lacks the planning label of the config, read the issue with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`. An open owner question is a comment that asks the owner for an answer or an action, with no later comment that records the answer or the action. When one exists, write the latest one as AskUserQuestion input under the `questionSkill` of the config to `<planDir>/<N>-question.json`. Run `flow ask <N> <file>` and end the turn. When none exists, the issue carries `labels.question` of the config, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.
 

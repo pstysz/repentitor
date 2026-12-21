@@ -75,14 +75,15 @@ describe('workerArgv resume script', () => {
 
   /**
    * @param {number} code
+   * @param {string} [prompt]
    * @returns {string[]}
    */
-  function runResume(code) {
+  function runResume(code, prompt = 'go') {
     const log = join(dir, 'calls.log');
     const fake = join(dir, 'claude');
     const exitFirst = code === 0 ? '0' : '1';
     writeFileSync(fake, `#!/bin/sh\necho "$*" >> "${log}"\nif [ "$1" = "--resume" ]; then exit ${exitFirst}; fi\nexit 0\n`, { mode: 0o755 });
-    const argv = workerArgv('w-1', 'go', 's-1', ['--model', 'm-1']);
+    const argv = workerArgv('w-1', prompt, 's-1', ['--model', 'm-1']);
     execFileSync('/bin/sh', argv.slice(1), { env: { PATH: `${dir}:/bin:/usr/bin` }, timeout: 5000 });
     return readFileSync(log, 'utf8').trim().split('\n');
   }
@@ -94,5 +95,11 @@ describe('workerArgv resume script', () => {
 
   it('runs only the resume when it exits 0', () => {
     expect(runResume(0)).toEqual([`--resume s-1 --model m-1 -n w-1 --settings {"remoteControlAtStartup":false} go`]);
+  });
+
+  it('passes a prompt with double quotes, braces and $HOME unchanged to the resume and the fallback', () => {
+    const prompt = '/flow:flow-resume 7 Owner answer to the stored question: Take "A" {x} $HOME';
+    const tail = `--model m-1 -n w-1 --settings {"remoteControlAtStartup":false} ${prompt}`;
+    expect(runResume(1, prompt)).toEqual([`--resume s-1 ${tail}`, tail]);
   });
 });
