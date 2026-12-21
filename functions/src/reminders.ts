@@ -88,7 +88,12 @@ export const createReminders = ({ db, send, now, log }: { db: Firestore; send: S
     const skipped = { outcome: 'skipped' as const, rejected: [] };
     const { reminders, timezone, pushTokens } = account;
     if (maintenance || (reminders.nextAt ?? at) < at - STALE_MS || pushTokens.length === 0) return skipped;
-    const today = dayKey(at, timezone);
+    let today: string;
+    try {
+      today = dayKey(at, timezone);
+    } catch {
+      return skipped;
+    }
     const month = await monthOf(uid, today.slice(0, 7));
     if ((month?.days?.[today.slice(8)]?.n ?? 0) > 0) return skipped;
     const [summarySnapshot, streak] = await Promise.all([db.doc(statsSummaryPath(uid)).get(), streakFor(uid, today, month)]);

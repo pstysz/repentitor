@@ -294,6 +294,16 @@ describe('Study reminder job: a daily push', () => {
     expect(send).not.toHaveBeenCalled();
     expect((await accountOf('broken'))?.reminders.nextAt).toBeUndefined();
   });
+
+  test('a fresh nextAt with an invalid timezone sends nothing, counts no failure and removes nextAt in one run', async () => {
+    await seed('broken');
+    await db.doc(accountPath('broken')).update({ timezone: 'Not/AZone' });
+    const send = vi.fn<Send>(delivered);
+    expect(await runWith({ send })).toStrictEqual({ sent: 0, skipped: 1, failed: 0 });
+    expect(send).not.toHaveBeenCalled();
+    expect((await accountOf('broken'))?.reminders.nextAt).toBeUndefined();
+    expect(await hours()).toStrictEqual([]);
+  });
 });
 
 describe('Reminder status', () => {
