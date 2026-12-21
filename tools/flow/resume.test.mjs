@@ -205,6 +205,18 @@ describe('formatRow', () => {
       '#7 slot - - chore/7-x - orphan - heartbeat - queued',
     );
   });
+
+  it('marks the row of the slot the caller holds', () => {
+    expect(formatRow(slot, 'orphan', { worktree: false, pr: 'none', commit: '' }, now, true)).toBe(
+      '#7 slot - - chore/7-x - orphan - heartbeat - this-session',
+    );
+  });
+
+  it('keeps the queued mark last on the own row', () => {
+    expect(formatRow({ ...slot, queued: true }, 'orphan', { worktree: false, pr: 'none', commit: '' }, now, true)).toBe(
+      '#7 slot - - chore/7-x - orphan - heartbeat - this-session queued',
+    );
+  });
 });
 
 describe('resumePlan', () => {

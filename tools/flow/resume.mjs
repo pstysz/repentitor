@@ -109,13 +109,14 @@ export function age(ms) {
  * @param {string} state
  * @param {Facts} facts
  * @param {number} now
+ * @param {boolean} [own] true when the caller's session holds the slot
  * @returns {string}
  */
-export function formatRow(slot, state, facts, now) {
+export function formatRow(slot, state, facts, now, own = false) {
   const [sha, time] = facts.commit.split(' ');
   const commit = sha && time ? `${sha} ${age(now - Number(time) * 1000)}` : '-';
   const heartbeat = slot.heartbeat ? age(now - Date.parse(slot.heartbeat)) : '-';
-  return `#${slot.issue} slot ${slot.number ?? '-'} ${slot.group ?? '-'} ${slot.branch} ${slot.phase ?? '-'} ${state} ${commit} heartbeat ${heartbeat}${slot.queued ? ' queued' : ''}`;
+  return `#${slot.issue} slot ${slot.number ?? '-'} ${slot.group ?? '-'} ${slot.branch} ${slot.phase ?? '-'} ${state} ${commit} heartbeat ${heartbeat}${own ? ' this-session' : ''}${slot.queued ? ' queued' : ''}`;
 }
 
 /**

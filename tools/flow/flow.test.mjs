@@ -1242,6 +1242,35 @@ describe('cli', () => {
       ]);
     });
 
+    it('marks the row of the slot this session holds', () => {
+      const { flow } = statusRepo();
+      expect(flow(['status'], { CLAUDE_CODE_SESSION_ID: 's7' }).split('\n')).toEqual([
+        `2 of ${slotCap} slots`,
+        '#7 slot - - chore/7-x implemented busy abc1234 12m heartbeat 3m this-session',
+        '#8 slot - - chore/8-x - orphan - heartbeat -',
+      ]);
+    });
+
+    it('marks the own row when the session state is unknown', () => {
+      const { flow } = statusRepo({
+        'claude agents --json': () => {
+          throw new Error('spawnSync claude ENOENT');
+        },
+      });
+      const lines = flow(['status'], { CLAUDE_CODE_SESSION_ID: 's7' }).split('\n');
+      expect(lines).toContain('session state unknown: run outside the sandbox');
+      expect(lines).toContain('#7 slot - - chore/7-x implemented ? abc1234 12m heartbeat 3m this-session');
+      expect(lines).toContain('#8 slot - - chore/8-x - ? - heartbeat -');
+    });
+
+    it('keeps queued last on the own row', () => {
+      const { dir, flow } = statusRepo();
+      updateSlot(dir, 7, { queued: true });
+      expect(flow(['status'], { CLAUDE_CODE_SESSION_ID: 's7' }).split('\n')[1]).toBe(
+        '#7 slot - - chore/7-x implemented busy abc1234 12m heartbeat 3m this-session queued',
+      );
+    });
+
     it('prints a group line per group key before the slot rows', () => {
       const { commonDir, dir, reads, flow } = statusRepo();
       updateSlot(dir, 7, { number: 1, group: 'parent:5' });
