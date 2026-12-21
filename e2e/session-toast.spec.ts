@@ -5,7 +5,7 @@ import { progressPath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
-import { answerTyped, newLearner, nextCard, practiseExercises, projectId, wipeEmulators } from './support.ts';
+import { answerTyped, fakeKeyboard, newLearner, nextCard, practiseExercises, projectId, wipeEmulators } from './support.ts';
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -79,22 +79,10 @@ const seedTricky = async (uid: string): Promise<void> => {
     });
 };
 
-const fakeKeyboard = (): void => {
-  const native = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height')?.get;
-  if (native === undefined) throw new Error('no visualViewport height');
-  Object.defineProperty(VisualViewport.prototype, 'height', {
-    configurable: true,
-    get() {
-      const open = (window as unknown as { __keyboard?: boolean }).__keyboard === true;
-      return open ? 852 - 336 : native.call(this);
-    },
-  });
-};
-
 const toastOf = (page: Page): Locator => page.getByRole('region', { name: en['toast.label'] }).locator('> *').first();
 
 test('the session toast stays clear of the feedback, the field and the row, and times out after a skip', async ({ page }) => {
-  await page.addInitScript(fakeKeyboard);
+  await page.addInitScript(fakeKeyboard, height - keyboard);
   const uid = await newLearner(page, admin, 'session.toast@example.com');
   await seedTricky(uid);
   await page.reload();

@@ -110,6 +110,56 @@ test('reveals a newly focused field while the keyboard stays open', () => {
   expect(second.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
 });
 
+type Scrollable<T extends HTMLElement> = T & { scrollIntoView: ReturnType<typeof vi.fn> };
+
+const view = (insideMain: boolean): { input: Scrollable<HTMLInputElement>; row: Scrollable<HTMLDivElement> } => {
+  const input = Object.assign(document.createElement('input'), { scrollIntoView: vi.fn() });
+  const row = Object.assign(document.createElement('div'), { scrollIntoView: vi.fn() });
+  row.dataset.reveal = '';
+  const main = document.createElement('main');
+  main.append(row);
+  if (insideMain) main.prepend(input);
+  else document.body.append(input);
+  document.body.append(main);
+  return { input, row };
+};
+
+test('scrolls the marked row into view before the focused field', () => {
+  cleanup = pinViewport(win);
+  const { input, row } = view(true);
+  input.focus();
+  openKeyboard();
+  expect(row.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  expect(input.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  const rowCall = row.scrollIntoView.mock.invocationCallOrder[0] ?? Infinity;
+  const inputCall = input.scrollIntoView.mock.invocationCallOrder[0] ?? 0;
+  expect(rowCall).toBeLessThan(inputCall);
+});
+
+test('leaves the marked row of a view that does not hold the focused field', () => {
+  cleanup = pinViewport(win);
+  const { input, row } = view(false);
+  input.focus();
+  openKeyboard();
+  expect(input.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  expect(row.scrollIntoView).not.toHaveBeenCalled();
+});
+
+test('scrolls nothing on later viewport events once the keyboard has settled', () => {
+  cleanup = pinViewport(win);
+  const { input, row } = view(true);
+  input.focus();
+  openKeyboard();
+  vi.advanceTimersByTime(600);
+  input.scrollIntoView.mockClear();
+  row.scrollIntoView.mockClear();
+  viewport.dispatchEvent(new Event('scroll'));
+  viewport.dispatchEvent(new Event('resize'));
+  vi.advanceTimersByTime(100);
+  expect(input.scrollIntoView).not.toHaveBeenCalled();
+  expect(row.scrollIntoView).not.toHaveBeenCalled();
+});
+
 test('stops listening after cleanup', () => {
   const stop = pinViewport(win);
   vi.advanceTimersByTime(100);
