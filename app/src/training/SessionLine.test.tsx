@@ -42,6 +42,16 @@ test('SessionLine shows every station when finished', () => {
   expect(screen.queryByText('35 of 34')).toBeNull();
 });
 
+test('SessionLine keeps the compact size up to 60 stations', () => {
+  render(<SessionLine marks={[]} total={60} at={null} line="items" />);
+  expect(screen.getByRole('list').getAttribute('data-compact')).toBe('');
+});
+
+test('SessionLine shrinks the finished line above 60 stations', () => {
+  render(<SessionLine marks={[]} total={61} at={null} line="items" />);
+  expect(screen.getByRole('list').getAttribute('data-compact')).toBe('tiny');
+});
+
 test('SessionLine shows a short finished line at full size', () => {
   render(<SessionLine marks={[]} total={5} at={null} line="items" />);
   expect(screen.getAllByRole('listitem')).toHaveLength(5);
