@@ -7,76 +7,90 @@
       "kind": "homework",
       "number": 1,
       "title": "Homework 1",
-      "topic": "Opisywanie swojego poranka: Present Simple, przyimki czasu i słowa kolejności",
-      "date": "2026-11-26",
+      "topic": "Zadanie domowe: trzy zdania o Twoim poranku (Present Simple i poranna rutyna)",
+      "date": "2026-12-21",
       "dateApprox": true,
       "order": 1.5,
-      "items": [],
+      "items": [
+        {
+          "id": "H01-v01",
+          "kind": "vocab",
+          "native": "budzić się o siódmej",
+          "en": "wake up at seven",
+          "accept": [
+            "wake up at seven"
+          ],
+          "alt": [
+            "get up at seven"
+          ],
+          "context": "I wake up at seven on weekdays.",
+          "note": "Dodane przez Claude do tematu pracy domowej. 'Wake up' to czasownik frazowy: obudzić się. 'Get up' znaczy wstać z łóżka.",
+          "tags": [
+            "vocab",
+            "morning"
+          ],
+          "source": "claude"
+        },
+        {
+          "id": "H01-v02",
+          "kind": "vocab",
+          "native": "myć zęby",
+          "en": "brush my teeth",
+          "accept": [
+            "brush my teeth"
+          ],
+          "alt": [],
+          "context": "I brush my teeth before breakfast.",
+          "note": "Dodane przez Claude do tematu pracy domowej. Po angielsku zęby się 'szczotkuje' (brush), a nie 'myje'.",
+          "tags": [
+            "vocab",
+            "morning"
+          ],
+          "source": "claude"
+        },
+        {
+          "id": "H01-v03",
+          "kind": "vocab",
+          "native": "robić śniadanie",
+          "en": "make breakfast",
+          "accept": [
+            "make breakfast"
+          ],
+          "alt": [
+            "prepare breakfast",
+            "cook breakfast"
+          ],
+          "context": "I make breakfast and listen to music.",
+          "note": "Dodane przez Claude do tematu pracy domowej. Z posiłkami najczęściej używamy czasownika 'make', np. make breakfast, make dinner.",
+          "tags": [
+            "vocab",
+            "morning",
+            "cooking"
+          ],
+          "source": "claude"
+        }
+      ],
       "grammar": [
         {
           "id": "H01-g01",
-          "title": "Present Simple do opisu rutyny",
-          "rule": "Rutynę i codzienne czynności opisujemy w czasie Present Simple. W 3. osobie liczby pojedynczej (he, she, it) dodajemy końcówkę -s lub -es (makes, brushes). Przysłówki częstotliwości (always, usually, often, never) stoją przed czasownikiem głównym, ale po czasowniku be (I am always tired).",
+          "title": "Present Simple do opisu codziennej rutyny",
+          "rule": "Czynności powtarzalne, takie jak poranna rutyna, opisujemy czasem Present Simple. Po 'I/you/we/they' używamy podstawowej formy czasownika. Po 'he/she/it' dodajemy -s lub -es. Nie używamy 'am/is/are' razem z czasownikiem w formie podstawowej.",
           "examples": [
             {
-              "en": "I usually make tea before I cook breakfast.",
+              "en": "I drink coffee every morning.",
               "ok": true
             },
             {
-              "en": "My sister listens to music in the kitchen.",
+              "en": "She wakes up at six.",
               "ok": true
             },
             {
-              "en": "My sister listen to music in the kitchen.",
+              "en": "She wake up at six.",
               "ok": false
             },
             {
-              "en": "I always am late on Mondays.",
+              "en": "I am brush my teeth every morning.",
               "ok": false
-            }
-          ],
-          "source": "claude"
-        },
-        {
-          "id": "H01-g02",
-          "title": "Przyimki czasu: at, in, on",
-          "rule": "Przy dokładnej godzinie używamy at (at 7:00). Z porami dnia używamy in (in the morning, in the evening), a z dniami tygodnia on (on Monday). Wyjątek: at night.",
-          "examples": [
-            {
-              "en": "I wake up at six thirty.",
-              "ok": true
-            },
-            {
-              "en": "I practise guitar in the morning.",
-              "ok": true
-            },
-            {
-              "en": "I wake up in six thirty.",
-              "ok": false
-            },
-            {
-              "en": "We cook together on Sunday.",
-              "ok": true
-            }
-          ],
-          "source": "claude"
-        },
-        {
-          "id": "H01-g03",
-          "title": "Słowa kolejności: first, then, after that",
-          "rule": "Aby uporządkować opis poranka, używamy słów first, then, after that, next, finally. Na początku zdania zwykle stawiamy po nich przecinek (First, I ...). Można też łączyć czynności przez and then.",
-          "examples": [
-            {
-              "en": "First, I stretch. After that, I put on some music.",
-              "ok": true
-            },
-            {
-              "en": "I boil water and then I make pasta for lunch.",
-              "ok": true
-            },
-            {
-              "en": "Finally I have a coffee.",
-              "ok": true
             }
           ],
           "source": "claude"
@@ -85,101 +99,26 @@
       "exercises": [
         {
           "id": "H01-e01",
-          "prompt": "Uzupełnij zdanie czasownikiem w Present Simple.",
-          "explain": "Po I używamy podstawowej formy czasownika: I wake up. Wake up znaczy 'budzić się'.",
+          "prompt": "Uzupełnij lukę czasownikiem frazowym (phrasal verb) oznaczającym 'obudzić się'.",
+          "explain": "'Wake up' to czasownik frazowy: obudzić się. Po 'I' używamy formy podstawowej.",
+          "itemId": "H01-v01",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "I usually ___ up at seven o'clock.",
-          "answer": "wake",
+          "sentence": "On Sundays I ___ at nine.",
+          "answer": "wake up",
           "accept": [
-            "wake"
+            "wake up"
           ],
           "alt": []
         },
         {
           "id": "H01-e02",
-          "prompt": "Wybierz właściwy przyimek.",
-          "explain": "Z porami dnia używamy in: in the morning.",
-          "strictPunct": false,
-          "type": "choice",
-          "sentence": "I listen to music ___ the morning.",
-          "options": [
-            "in",
-            "at",
-            "on"
-          ],
-          "answer": "in",
-          "accept": [
-            "in"
-          ]
-        },
-        {
-          "id": "H01-e03",
-          "prompt": "Wybierz poprawną formę czasownika.",
-          "explain": "My brother to 3. osoba liczby pojedynczej, więc czasownik dostaje końcówkę -s: drinks. Every morning to rutyna, więc Present Simple.",
-          "strictPunct": false,
-          "type": "choice",
-          "sentence": "My brother ___ coffee every morning.",
-          "options": [
-            "drinks",
-            "drink",
-            "is drinking"
-          ],
-          "answer": "drinks",
-          "accept": [
-            "drinks"
-          ]
-        },
-        {
-          "id": "H01-e04",
-          "prompt": "Popraw błąd w zdaniu.",
-          "explain": "W 3. osobie liczby pojedynczej (she) czasownik potrzebuje końcówki -s: makes.",
-          "strictPunct": false,
-          "type": "fix",
-          "sentence": "She make breakfast at eight.",
-          "answer": "She makes breakfast at eight.",
-          "accept": [
-            "She makes breakfast at eight.",
-            "She makes breakfast at eight"
-          ],
-          "alt": []
-        },
-        {
-          "id": "H01-e05",
-          "prompt": "Uzupełnij zdanie przyimkiem czasu.",
-          "explain": "Przy dokładnej godzinie używamy at: at 7:30.",
+          "prompt": "Uzupełnij lukę właściwym czasownikiem.",
+          "explain": "Zęby się 'szczotkuje': brush my teeth.",
+          "itemId": "H01-v02",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "I have breakfast ___ 7:30.",
-          "answer": "at",
-          "accept": [
-            "at"
-          ],
-          "alt": []
-        },
-        {
-          "id": "H01-e06",
-          "prompt": "Popraw szyk zdania (miejsce przysłówka częstotliwości).",
-          "explain": "Przysłówek częstotliwości stoi po czasowniku be: I am always hungry.",
-          "strictPunct": false,
-          "type": "fix",
-          "sentence": "I always am hungry in the morning.",
-          "answer": "I am always hungry in the morning.",
-          "accept": [
-            "I am always hungry in the morning.",
-            "I'm always hungry in the morning.",
-            "I am always hungry in the morning",
-            "I'm always hungry in the morning"
-          ],
-          "alt": []
-        },
-        {
-          "id": "H01-e07",
-          "prompt": "Uzupełnij zdanie czasownikiem opisującym poranną czynność.",
-          "explain": "Brush your teeth to 'myć zęby'. After that to słowa kolejności, po których podajemy następną czynność.",
-          "strictPunct": false,
-          "type": "gap",
-          "sentence": "After that, I ___ my teeth.",
+          "sentence": "I ___ my teeth before I leave home.",
           "answer": "brush",
           "accept": [
             "brush"
@@ -187,36 +126,116 @@
           "alt": []
         },
         {
-          "id": "H01-e08",
+          "id": "H01-e03",
+          "prompt": "Wybierz poprawną formę czasownika.",
+          "explain": "Po 'she' w Present Simple dodajemy -s: makes.",
+          "itemId": "H01-v03",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "She ___ breakfast at seven.",
+          "options": [
+            "make",
+            "makes",
+            "making"
+          ],
+          "answer": "makes",
+          "accept": [
+            "makes"
+          ]
+        },
+        {
+          "id": "H01-e04",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Po 'he' w Present Simple czasownik dostaje końcówkę -s: wakes.",
+          "itemId": "H01-v01",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "He wake up at six.",
+          "answer": "He wakes up at six.",
+          "accept": [
+            "He wakes up at six.",
+            "He wakes up at six"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e05",
           "prompt": "Przetłumacz zdanie na angielski.",
-          "explain": "Używamy słów kolejności (first, then), przyimka in z porą dnia i Present Simple do opisu rutyny.",
+          "explain": "Posiłki 'robimy' czasownikiem make. Czynności rutynowe opisujemy w Present Simple.",
+          "itemId": "H01-v03",
           "strictPunct": false,
           "type": "translate",
-          "native": "Rano najpierw parzę kawę, a potem robię śniadanie.",
-          "answer": "In the morning, I first make coffee and then I make breakfast.",
+          "native": "Robię śniadanie i słucham muzyki.",
+          "answer": "I make breakfast and listen to music.",
           "accept": [
-            "In the morning, I first make coffee and then I make breakfast.",
-            "In the morning I first make coffee and then I make breakfast.",
-            "In the morning, first I make coffee and then I make breakfast.",
-            "First, I make coffee, and then I make breakfast in the morning."
+            "I make breakfast and listen to music.",
+            "I make breakfast and listen to music"
           ],
           "alt": [
-            "In the morning, I first make coffee and then I prepare breakfast."
+            "I prepare breakfast and listen to music."
           ]
+        },
+        {
+          "id": "H01-e06",
+          "prompt": "Wybierz poprawną formę do opisu codziennego zwyczaju.",
+          "explain": "Po 'I' w Present Simple używamy formy podstawowej bez 'am' i bez -s: drink.",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "I ___ coffee every morning.",
+          "options": [
+            "drink",
+            "am drink",
+            "drinks"
+          ],
+          "answer": "drink",
+          "accept": [
+            "drink"
+          ]
+        },
+        {
+          "id": "H01-e07",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Nie łączymy 'am' z czasownikiem w formie podstawowej. Rutynę opisujemy w Present Simple: I brush.",
+          "itemId": "H01-v02",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "I am brush my teeth every morning.",
+          "answer": "I brush my teeth every morning.",
+          "accept": [
+            "I brush my teeth every morning.",
+            "I brush my teeth every morning"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e08",
+          "prompt": "Uzupełnij lukę właściwą formą czasownika 'listen'.",
+          "explain": "Po 'my brother' (he) czasownik dostaje końcówkę -s: listens.",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "My brother ___ to music while he cooks.",
+          "answer": "listens",
+          "accept": [
+            "listens"
+          ],
+          "alt": []
         },
         {
           "id": "H01-e09",
           "prompt": "Przetłumacz zdanie na angielski.",
-          "explain": "Przysłówek usually stoi przed czasownikiem głównym. While lub when łączą dwie jednoczesne czynności.",
+          "explain": "'Budzić się' to wake up. Godzinę wprowadzamy przyimkiem 'at'.",
+          "itemId": "H01-v01",
           "strictPunct": false,
           "type": "translate",
-          "native": "Zwykle słucham muzyki, kiedy gotuję.",
-          "answer": "I usually listen to music while I cook.",
+          "native": "Budzę się o siódmej.",
+          "answer": "I wake up at seven.",
           "accept": [
-            "I usually listen to music while I cook.",
-            "I usually listen to music when I cook.",
-            "I usually listen to music while I'm cooking.",
-            "I usually listen to music while I am cooking."
+            "I wake up at seven.",
+            "I wake up at seven",
+            "I wake up at 7."
+          ],
+          "alt": [
+            "I wake up at 7"
           ]
         }
       ]

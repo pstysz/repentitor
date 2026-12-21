@@ -7,120 +7,31 @@
       "kind": "homework",
       "number": 1,
       "title": "Homework 1",
-      "topic": "Praca domowa: trzy zdania o swoim poranku (poranna rutyna, czas Present Simple)",
-      "date": "2026-11-26",
+      "topic": "Praca domowa: napisz trzy zdania o swoim poranku (opisywanie codziennej rutyny w czasie Present Simple)",
+      "date": "2026-12-21",
       "dateApprox": true,
       "order": 1.5,
-      "items": [
-        {
-          "id": "H01-v01",
-          "kind": "vocab",
-          "native": "budzić się",
-          "en": "wake up",
-          "accept": [
-            "wake up"
-          ],
-          "alt": [],
-          "context": "Write three sentences about your morning.",
-          "note": "Dodatek Claude: przydatne wyrażenie do opisu poranka. 'Wake up' to obudzić się (otworzyć oczy), np. 'I wake up at seven.'",
-          "tags": [
-            "vocab",
-            "routine"
-          ],
-          "source": "claude"
-        },
-        {
-          "id": "H01-v02",
-          "kind": "vocab",
-          "native": "wstawać (z łóżka)",
-          "en": "get up",
-          "accept": [
-            "get up"
-          ],
-          "alt": [],
-          "context": "Write three sentences about your morning.",
-          "note": "Dodatek Claude: 'get up' to wstać z łóżka, a 'wake up' to obudzić się. W 3. osobie: 'He gets up at six.'",
-          "tags": [
-            "vocab",
-            "routine"
-          ],
-          "source": "claude"
-        },
-        {
-          "id": "H01-v03",
-          "kind": "vocab",
-          "native": "jeść śniadanie",
-          "en": "have breakfast",
-          "accept": [
-            "have breakfast"
-          ],
-          "alt": [
-            "eat breakfast"
-          ],
-          "context": "Write three sentences about your morning.",
-          "note": "Dodatek Claude: po angielsku najczęściej mówimy 'have breakfast' (bez 'the' i bez 'a'). 'Eat breakfast' też jest poprawne, ale rzadsze.",
-          "tags": [
-            "vocab",
-            "routine",
-            "food"
-          ],
-          "source": "claude"
-        },
-        {
-          "id": "H01-v04",
-          "kind": "vocab",
-          "native": "myć zęby",
-          "en": "brush my teeth",
-          "accept": [
-            "brush my teeth"
-          ],
-          "alt": [
-            "clean my teeth"
-          ],
-          "context": "Write three sentences about your morning.",
-          "note": "Dodatek Claude: zęby się 'szczotkuje' – 'brush my teeth'. Pamiętaj o zaimku dzierżawczym 'my', którego po polsku nie używamy.",
-          "tags": [
-            "vocab",
-            "routine"
-          ],
-          "source": "claude"
-        },
-        {
-          "id": "H01-v05",
-          "kind": "vocab",
-          "native": "robić kawę",
-          "en": "make coffee",
-          "accept": [
-            "make coffee",
-            "make a coffee"
-          ],
-          "alt": [],
-          "context": "Write three sentences about your morning.",
-          "note": "Dodatek Claude: z jedzeniem i napojami używamy 'make', nie 'do': 'make coffee', 'make breakfast', 'make pancakes'.",
-          "tags": [
-            "vocab",
-            "routine",
-            "cooking"
-          ],
-          "source": "claude"
-        }
-      ],
+      "items": [],
       "grammar": [
         {
           "id": "H01-g01",
-          "title": "Present Simple – codzienna rutyna",
-          "rule": "Do opisu tego, co robimy regularnie (np. każdego ranka), używamy czasu Present Simple. W 3. osobie liczby pojedynczej (he, she, it) dodajemy do czasownika końcówkę -s lub -es.",
+          "title": "Present Simple do opisu codziennej rutyny",
+          "rule": "Gdy opisujesz to, co robisz regularnie (np. każdego ranka), używasz czasu Present Simple, a nie Present Continuous. W 3. osobie liczby pojedynczej (he, she, it, imię) dodajesz -s lub -es do czasownika. Przeczenia tworzysz z don't / doesn't + forma podstawowa.",
           "examples": [
             {
               "en": "I make coffee every morning.",
               "ok": true
             },
             {
-              "en": "She listens to music on the bus.",
+              "en": "She cooks eggs for breakfast.",
               "ok": true
             },
             {
-              "en": "He cook breakfast at eight.",
+              "en": "He don't eat breakfast.",
+              "ok": false
+            },
+            {
+              "en": "Every morning I am making coffee.",
               "ok": false
             }
           ],
@@ -128,35 +39,11 @@
         },
         {
           "id": "H01-g02",
-          "title": "Przyimki czasu: at, in, on",
-          "rule": "'At' z godziną (at 7 o'clock), 'in' z porą dnia (in the morning), 'on' z dniem tygodnia (on Monday).",
+          "title": "Pozycja przysłówków częstotliwości",
+          "rule": "Przysłówki always, usually, often, sometimes, never stawiasz przed głównym czasownikiem, ale po czasowniku 'to be'. Nie wstawiaj ich między czasownik a dopełnienie.",
           "examples": [
             {
-              "en": "I get up at six thirty.",
-              "ok": true
-            },
-            {
-              "en": "I practise the guitar in the morning.",
-              "ok": true
-            },
-            {
-              "en": "The homework is due on Monday.",
-              "ok": true
-            },
-            {
-              "en": "I go to the market in Saturday.",
-              "ok": false
-            }
-          ],
-          "source": "claude"
-        },
-        {
-          "id": "H01-g03",
-          "title": "Miejsce przysłówków częstotliwości",
-          "rule": "Przysłówki takie jak always, usually, often, never stawiamy przed głównym czasownikiem, ale po czasowniku 'be'.",
-          "examples": [
-            {
-              "en": "I usually have toast for breakfast.",
+              "en": "I usually listen to music in the morning.",
               "ok": true
             },
             {
@@ -164,7 +51,31 @@
               "ok": true
             },
             {
-              "en": "I drink always tea.",
+              "en": "I eat always toast for breakfast.",
+              "ok": false
+            }
+          ],
+          "source": "claude"
+        },
+        {
+          "id": "H01-g03",
+          "title": "Przyimki czasu: in the morning, at 7 o'clock, on Sundays",
+          "rule": "Mówimy 'in the morning' (pora dnia), 'at' + godzina (at 7 o'clock, at 6:30) oraz 'on' + dzień tygodnia (on Monday, on Sundays).",
+          "examples": [
+            {
+              "en": "I wake up at 7 o'clock.",
+              "ok": true
+            },
+            {
+              "en": "I practise the guitar in the morning.",
+              "ok": true
+            },
+            {
+              "en": "I bake bread on Sundays.",
+              "ok": true
+            },
+            {
+              "en": "I wake up in 7 o'clock.",
               "ok": false
             }
           ],
@@ -174,159 +85,148 @@
       "exercises": [
         {
           "id": "H01-e01",
-          "prompt": "Uzupełnij lukę jednym słowem.",
-          "explain": "'Wake up' znaczy obudzić się. 'Get up' (wstać) też pasuje, ale ćwiczymy 'wake up'.",
-          "itemId": "H01-v01",
+          "prompt": "Wstaw czasownik z nawiasu w poprawnej formie czasu Present Simple.",
+          "explain": "Opisujemy codzienną czynność, więc używamy Present Simple. Podmiot 'My sister' to 3. osoba liczby pojedynczej, dlatego dodajemy -s: listens.",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "Every morning I ___ up at seven and listen to jazz.",
-          "answer": "wake",
+          "sentence": "My sister ___ (listen) to music while she cooks breakfast.",
+          "answer": "listens",
           "accept": [
-            "wake"
+            "listens"
           ],
-          "alt": [
-            "get"
-          ]
+          "alt": []
         },
         {
           "id": "H01-e02",
-          "prompt": "Wybierz poprawne słowo.",
-          "explain": "Śniadanie po angielsku się 'ma': 'have breakfast'.",
-          "itemId": "H01-v03",
+          "prompt": "Wstaw brakujący przyimek.",
+          "explain": "Z konkretną godziną używamy przyimka 'at': at 7 o'clock.",
           "strictPunct": false,
-          "type": "choice",
-          "sentence": "I usually ___ breakfast at 8 a.m.",
-          "options": [
-            "have",
-            "do",
-            "take"
-          ],
-          "answer": "have",
+          "type": "gap",
+          "sentence": "I usually wake up ___ 7 o'clock.",
+          "answer": "at",
           "accept": [
-            "have"
-          ]
+            "at"
+          ],
+          "alt": []
         },
         {
           "id": "H01-e03",
-          "prompt": "Popraw błąd w zdaniu.",
-          "explain": "W 3. osobie liczby pojedynczej (she) w Present Simple dodajemy -s: 'makes'.",
+          "prompt": "Wstaw brakujący przyimek.",
+          "explain": "Z porami dnia używamy 'in': in the morning, in the evening.",
           "strictPunct": false,
-          "type": "fix",
-          "sentence": "She make pancakes every morning.",
-          "answer": "She makes pancakes every morning.",
+          "type": "gap",
+          "sentence": "I always drink green tea ___ the morning.",
+          "answer": "in",
           "accept": [
-            "She makes pancakes every morning."
+            "in"
           ],
           "alt": []
         },
         {
           "id": "H01-e04",
-          "prompt": "Wybierz poprawny przyimek.",
-          "explain": "Z porą dnia używamy 'in': 'in the morning'.",
+          "prompt": "Wybierz poprawną odpowiedź.",
+          "explain": "Czasownik 'listen' wymaga przyimka 'to' przed tym, czego słuchamy. 'Every morning' oznacza rutynę, więc Present Simple, a nie Present Continuous.",
           "strictPunct": false,
           "type": "choice",
-          "sentence": "I listen to the radio ___ the morning.",
+          "sentence": "I ___ jazz on the radio every morning.",
           "options": [
-            "in",
-            "on",
-            "at"
+            "listen to",
+            "listen",
+            "am listening to"
           ],
-          "answer": "in",
+          "answer": "listen to",
           "accept": [
-            "in"
+            "listen to"
           ]
         },
         {
           "id": "H01-e05",
-          "prompt": "Uzupełnij lukę przyimkiem.",
-          "explain": "Z dniami tygodnia używamy 'on': 'on Monday'.",
+          "prompt": "Wybierz poprawną formę czasownika.",
+          "explain": "Imię (Learner) to 3. osoba liczby pojedynczej, więc w Present Simple dodajemy -s: cooks.",
           "strictPunct": false,
-          "type": "gap",
-          "sentence": "My piano lesson is ___ Monday.",
-          "answer": "on",
-          "accept": [
-            "on"
+          "type": "choice",
+          "sentence": "Every morning Learner ___ scrambled eggs for breakfast.",
+          "options": [
+            "cooks",
+            "cook",
+            "cooking"
           ],
-          "alt": []
+          "answer": "cooks",
+          "accept": [
+            "cooks"
+          ]
         },
         {
           "id": "H01-e06",
-          "prompt": "Popraw błąd w zdaniu.",
-          "explain": "Przysłówek częstotliwości 'always' stoi przed głównym czasownikiem: 'always drink'.",
+          "prompt": "Popraw błąd w zdaniu i napisz całe poprawne zdanie.",
+          "explain": "Przysłówek częstotliwości 'always' stoi przed głównym czasownikiem, a nie między czasownikiem a dopełnieniem.",
           "strictPunct": false,
           "type": "fix",
-          "sentence": "I drink always coffee before work.",
-          "answer": "I always drink coffee before work.",
+          "sentence": "I eat always porridge for breakfast.",
+          "answer": "I always eat porridge for breakfast.",
           "accept": [
-            "I always drink coffee before work."
+            "I always eat porridge for breakfast."
           ],
           "alt": []
         },
         {
           "id": "H01-e07",
-          "prompt": "Uzupełnij lukę jednym słowem.",
-          "explain": "Zęby się szczotkuje: 'brush my teeth'. 'Clean' też jest możliwe, ale rzadsze.",
-          "itemId": "H01-v04",
+          "prompt": "Popraw błąd w zdaniu i napisz całe poprawne zdanie.",
+          "explain": "W 3. osobie liczby pojedynczej (she) przeczenie w Present Simple tworzymy z 'doesn't', a nie 'don't'.",
           "strictPunct": false,
-          "type": "gap",
-          "sentence": "After breakfast I ___ my teeth.",
-          "answer": "brush",
+          "type": "fix",
+          "sentence": "She don't have breakfast on weekdays.",
+          "answer": "She doesn't have breakfast on weekdays.",
           "accept": [
-            "brush"
+            "She doesn't have breakfast on weekdays.",
+            "She does not have breakfast on weekdays."
           ],
-          "alt": [
-            "clean"
-          ]
+          "alt": []
         },
         {
           "id": "H01-e08",
-          "prompt": "Wybierz poprawny czasownik.",
-          "explain": "Z kawą i jedzeniem używamy 'make', a w 3. osobie dodajemy -s: 'makes'.",
-          "itemId": "H01-v05",
+          "prompt": "Popraw błąd w zdaniu i napisz całe poprawne zdanie.",
+          "explain": "'On Sundays' oznacza powtarzającą się czynność, więc używamy Present Simple (I make), a nie Present Continuous (I am making).",
           "strictPunct": false,
-          "type": "choice",
-          "sentence": "My dad ___ coffee for everyone at 7 o'clock.",
-          "options": [
-            "makes",
-            "does",
-            "make"
-          ],
-          "answer": "makes",
+          "type": "fix",
+          "sentence": "On Sundays I am making pancakes in the morning.",
+          "answer": "On Sundays I make pancakes in the morning.",
           "accept": [
-            "makes"
-          ]
+            "On Sundays I make pancakes in the morning.",
+            "On Sundays, I make pancakes in the morning.",
+            "I make pancakes on Sunday mornings."
+          ],
+          "alt": []
         },
         {
           "id": "H01-e09",
-          "prompt": "Przetłumacz na angielski.",
-          "explain": "Rutyna – czas Present Simple. 'Rano' to 'in the morning', 'robić kawę' to 'make coffee'.",
-          "itemId": "H01-v05",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Rutyna = Present Simple. 'Usually' stoi przed czasownikiem, a 'listen' wymaga 'to'.",
           "strictPunct": false,
           "type": "translate",
-          "native": "Rano robię kawę i słucham muzyki.",
-          "answer": "In the morning I make coffee and listen to music.",
+          "native": "Zwykle słucham muzyki, kiedy robię śniadanie.",
+          "answer": "I usually listen to music when I make breakfast.",
           "accept": [
-            "In the morning I make coffee and listen to music.",
-            "In the morning, I make coffee and listen to music.",
-            "I make coffee and listen to music in the morning."
-          ],
-          "alt": [
-            "In the morning I make a coffee and listen to music."
+            "I usually listen to music when I make breakfast.",
+            "I usually listen to music while I make breakfast.",
+            "I usually listen to music when I'm making breakfast.",
+            "I usually listen to music while I'm making breakfast.",
+            "I usually listen to music when I cook breakfast.",
+            "I usually listen to music while I cook breakfast."
           ]
         },
         {
           "id": "H01-e10",
-          "prompt": "Przetłumacz na angielski.",
-          "explain": "'Wstawać' to 'get up'. Brat to 'he', więc 'gets'. Z godziną używamy 'at'.",
-          "itemId": "H01-v02",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Pora dnia: 'in the morning'. Codzienne czynności opisujemy w Present Simple: I drink, I read.",
           "strictPunct": false,
           "type": "translate",
-          "native": "Mój brat wstaje o szóstej.",
-          "answer": "My brother gets up at six.",
+          "native": "Rano piję kawę i czytam przepisy.",
+          "answer": "In the morning I drink coffee and read recipes.",
           "accept": [
-            "My brother gets up at six.",
-            "My brother gets up at 6.",
-            "My brother gets up at six o'clock."
+            "In the morning I drink coffee and read recipes.",
+            "In the morning, I drink coffee and read recipes.",
+            "I drink coffee and read recipes in the morning."
           ]
         }
       ]

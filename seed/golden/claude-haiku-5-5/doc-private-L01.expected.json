@@ -7,116 +7,86 @@
       "kind": "lesson",
       "number": 1,
       "title": "Lesson 1",
-      "topic": "Czasowniki w codziennym użyciu: dojeżdżanie do pracy, godziny otwarcia i kończące się zapasy",
-      "date": "2026-11-26",
+      "topic": "Czasowniki opisujące codzienny dojazd i godziny otwarcia oraz wyrażenie 'run out of'",
+      "date": "2026-12-21",
       "dateApprox": true,
       "order": 1,
       "items": [
         {
           "id": "L01-v01",
           "kind": "vocab",
-          "native": "dojeżdżać regularnie (do pracy, szkoły)",
-          "en": "commute",
+          "native": "regularnie dojeżdżać do pracy lub szkoły",
+          "en": "to commute",
           "accept": [
+            "to commute",
             "commute"
           ],
-          "alt": [
-            "commutes"
-          ],
+          "alt": [],
           "context": "Ottilie commutes by train every day.",
-          "note": "commute to znaczy regularnie dojeżdżać do pracy lub szkoły. W 3. osobie l.poj. piszemy commutes.",
+          "note": "Czasownik 'commute' oznacza codzienne dojeżdżanie między domem a pracą lub szkołą. Często łączy się go z 'by train', 'by bus' lub 'by car'.",
           "tags": [
-            "vocab",
-            "verbs"
+            "vocab"
           ],
           "source": "tutor"
         },
         {
           "id": "L01-v02",
           "kind": "vocab",
-          "native": "otwierać się, być otwartym (o sklepie, piekarni)",
-          "en": "open",
+          "native": "otwierać się (o sklepie, piekarni itp.)",
+          "en": "to open",
           "accept": [
+            "to open",
             "open"
           ],
-          "alt": [
-            "opens"
-          ],
+          "alt": [],
           "context": "The bakery opens at six.",
-          "note": "Gdy mówimy o sklepie lub lokalu, open znaczy otwierać się o określonej godzinie. W zdaniu z 3. osobą l.poj. piszemy opens.",
+          "note": "Mówiąc o godzinach otwarcia używa się 'opens at' i podaje godzinę. Tu 'open' nie ma dopełnienia, czyli sklep sam się otwiera.",
           "tags": [
-            "vocab",
-            "verbs"
+            "vocab"
           ],
           "source": "tutor"
         },
         {
           "id": "L01-v03",
           "kind": "vocab",
-          "native": "skończyć się (o zapasach)",
-          "en": "run out of",
+          "native": "skończyło się nam (czegoś)",
+          "en": "to run out of",
           "accept": [
+            "to run out of",
             "run out of"
           ],
-          "alt": [
-            "ran out of"
-          ],
+          "alt": [],
           "context": "We ran out of milk.",
-          "note": "run out of znaczy wyczerpać zapasy, skończyć się. W czasie przeszłym Past Simple to ran out of.",
+          "note": "Czasownik złożony: 'run out of' oznacza, że czegoś zabrakło, bo się skończyło. Po 'out of' zawsze stoi rzeczownik, np. 'run out of milk'. Czas przeszły: ran out of.",
           "tags": [
-            "vocab",
-            "phrasal"
+            "vocab"
           ],
           "source": "tutor"
         }
       ],
       "grammar": [
         {
-          "id": "L01-g01",
-          "title": "Present Simple: nawyki i rozkłady",
-          "rule": "Present Simple opisuje nawyki, regularne czynności oraz rozkłady godzinowe, na przykład godziny otwarcia. W 3. osobie l.poj. dodajemy końcówkę -s: he commutes, it opens.",
+          "id": "present-simple-routines",
+          "title": "Present Simple – nawyki i rutyna",
+          "rule": "Present Simple opisuje regularne czynności i nawyki (every day, always, at six). W 3. osobie liczby pojedynczej (he, she, it) dodajemy -s na końcu czasownika: commutes, opens, takes.",
           "examples": [
             {
-              "en": "She takes the bus to work every day.",
+              "en": "My sister takes the bus to work every day.",
               "ok": true
             },
             {
-              "en": "The market opens at eight on Saturdays.",
-              "ok": true
-            },
-            {
-              "en": "She take the bus to work every day.",
+              "en": "My sister take the bus to work every day.",
               "ok": false
             }
           ],
           "source": "claude"
-        },
-        {
-          "id": "L01-g02",
-          "title": "Past Simple: zakończone wydarzenia",
-          "rule": "Past Simple opisuje zakończone czynności w przeszłości. Run jest nieregularny: run to ran, więc run out of w przeszłości to ran out of.",
-          "examples": [
-            {
-              "en": "We ran out of eggs yesterday.",
-              "ok": true
-            },
-            {
-              "en": "We run out of eggs yesterday.",
-              "ok": false
-            },
-            {
-              "en": "The shop closed early last week.",
-              "ok": true
-            }
-          ],
-          "source": "tutor"
         }
       ],
       "exercises": [
         {
           "id": "L01-e01",
-          "prompt": "Uzupełnij lukę właściwą formą czasownika.",
-          "explain": "W 3. osobie l.poj. w Present Simple dodajemy -s: commutes.",
+          "prompt": "Uzupełnij lukę właściwą formą czasownika 'commute' dla he, she lub it.",
+          "explain": "Przy he, she i it w Present Simple dodajemy -s: commutes.",
           "itemId": "L01-v01",
           "strictPunct": false,
           "type": "gap",
@@ -129,72 +99,26 @@
         },
         {
           "id": "L01-e02",
-          "prompt": "Uzupełnij lukę właściwą formą czasownika.",
-          "explain": "Rozkład godzin targu opisujemy w Present Simple, w 3. osobie l.poj.: opens.",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Podmiot 'The café' to 3. osoba liczby pojedynczej (it), więc w Present Simple potrzebne jest -s: opens.",
           "itemId": "L01-v02",
           "strictPunct": false,
-          "type": "gap",
-          "sentence": "The farm market ___ at eight every Saturday.",
-          "answer": "opens",
+          "type": "fix",
+          "sentence": "The café open at eight every morning.",
+          "answer": "The café opens at eight every morning.",
           "accept": [
-            "opens"
+            "The café opens at eight every morning."
           ],
           "alt": []
         },
         {
           "id": "L01-e03",
-          "prompt": "Wybierz poprawną formę: wyczerpały się zapasy.",
-          "explain": "Zdarzenie zakończone w przeszłości wymaga Past Simple: ran out of.",
-          "itemId": "L01-v03",
-          "strictPunct": false,
-          "type": "choice",
-          "sentence": "We ___ of eggs while baking the cake.",
-          "options": [
-            "ran out of",
-            "run out of",
-            "runs out of"
-          ],
-          "answer": "ran out of",
-          "accept": [
-            "ran out of"
-          ]
-        },
-        {
-          "id": "L01-e04",
-          "prompt": "Popraw błąd w zdaniu.",
-          "explain": "Rozkład godzinowy w Present Simple w 3. osobie wymaga końcówki -s: opens.",
-          "itemId": "L01-v02",
-          "strictPunct": false,
-          "type": "fix",
-          "sentence": "The restaurant open at noon on weekdays.",
-          "answer": "The restaurant opens at noon on weekdays.",
-          "accept": [
-            "The restaurant opens at noon on weekdays."
-          ],
-          "alt": []
-        },
-        {
-          "id": "L01-e05",
-          "prompt": "Popraw błąd w zdaniu.",
-          "explain": "W 3. osobie l.poj. w Present Simple dodajemy -s: he commutes.",
-          "itemId": "L01-v01",
-          "strictPunct": false,
-          "type": "fix",
-          "sentence": "He commute to work by bike every morning.",
-          "answer": "He commutes to work by bike every morning.",
-          "accept": [
-            "He commutes to work by bike every morning."
-          ],
-          "alt": []
-        },
-        {
-          "id": "L01-e06",
-          "prompt": "Uzupełnij lukę wyrażeniem z run out of.",
-          "explain": "Run out of znaczy skończyć się. W przeszłości używamy ran out of.",
+          "prompt": "Uzupełnij lukę wyrażeniem z 'run out of' w czasie przeszłym.",
+          "explain": "'Run out of' to czasownik złożony. W przeszłości mówimy 'ran out of', a po 'out of' stoi rzeczownik.",
           "itemId": "L01-v03",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "We ___ sugar halfway through the recipe.",
+          "sentence": "Halfway through the recipe we ___ eggs.",
           "answer": "ran out of",
           "accept": [
             "ran out of"
@@ -202,43 +126,17 @@
           "alt": []
         },
         {
-          "id": "L01-e07",
-          "prompt": "Przetłumacz zdanie na angielski.",
-          "explain": "Codzienny dojazd do pracy opisujemy Present Simple z commute. Przy I nie dodajemy -s.",
-          "itemId": "L01-v01",
-          "strictPunct": false,
-          "type": "translate",
-          "native": "Dojeżdżam do pracy pociągiem codziennie.",
-          "answer": "I commute to work by train every day.",
-          "accept": [
-            "I commute to work by train every day."
-          ]
-        },
-        {
-          "id": "L01-e08",
-          "prompt": "Przetłumacz zdanie na angielski.",
-          "explain": "Rozkład godzin piekarni to Present Simple, a w 3. osobie opens z końcówką -s.",
-          "itemId": "L01-v02",
-          "strictPunct": false,
-          "type": "translate",
-          "native": "Ta piekarnia otwiera się o szóstej rano.",
-          "answer": "This bakery opens at six in the morning.",
-          "accept": [
-            "This bakery opens at six in the morning."
-          ]
-        },
-        {
-          "id": "L01-e09",
+          "id": "L01-e04",
           "prompt": "Wybierz poprawną formę czasownika.",
-          "explain": "Rozkład godzinowy kawiarni to Present Simple, 3. osoba l.poj.: opens.",
+          "explain": "Godziny otwarcia opisujemy w Present Simple. 'The farmers market' to it, więc potrzebne jest -s: opens.",
           "itemId": "L01-v02",
           "strictPunct": false,
           "type": "choice",
-          "sentence": "The café ___ at nine on weekends.",
+          "sentence": "The farmers market ___ at seven on Saturdays.",
           "options": [
-            "opens",
             "open",
-            "opened"
+            "opens",
+            "opening"
           ],
           "answer": "opens",
           "accept": [
@@ -246,18 +144,48 @@
           ]
         },
         {
-          "id": "L01-e10",
-          "prompt": "Popraw błąd w zdaniu.",
-          "explain": "Zakończone wydarzenie wczoraj wymaga Past Simple: ran out of.",
+          "id": "L01-e05",
+          "prompt": "Wybierz czasownik opisujący codzienny dojazd.",
+          "explain": "Codzienny dojazd to nawyk, więc używamy Present Simple. 'My cousin' to he lub she, więc: commutes.",
+          "itemId": "L01-v01",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "My cousin ___ by train to the music school every day.",
+          "options": [
+            "commutes",
+            "commute",
+            "commuted"
+          ],
+          "answer": "commutes",
+          "accept": [
+            "commutes"
+          ]
+        },
+        {
+          "id": "L01-e06",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Godzinę otwarcia podajemy po 'opens at'. 'Sklep z płytami' to 'record shop'.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Sklep z płytami otwiera się o dziewiątej.",
+          "answer": "The record shop opens at nine.",
+          "accept": [
+            "The record shop opens at nine."
+          ]
+        },
+        {
+          "id": "L01-e07",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Wyrażenie 'run out of' w czasie przeszłym to 'ran out of', a po 'out of' stoi rzeczownik: flour.",
           "itemId": "L01-v03",
           "strictPunct": false,
-          "type": "fix",
-          "sentence": "Yesterday we run out of olive oil.",
-          "answer": "Yesterday we ran out of olive oil.",
+          "type": "translate",
+          "native": "Skończyła nam się mąka, więc nie upieczemy ciasta.",
+          "answer": "We ran out of flour, so we won't bake the cake.",
           "accept": [
-            "Yesterday we ran out of olive oil."
-          ],
-          "alt": []
+            "We ran out of flour, so we won't bake the cake."
+          ]
         }
       ]
     },
