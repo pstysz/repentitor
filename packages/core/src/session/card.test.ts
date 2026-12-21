@@ -146,6 +146,31 @@ describe('lessonCards', () => {
     });
   });
 
+  test('grades a dash on a cloze card with a zero answer in alt', () => {
+    const zeroCloze: Lesson = {
+      ...lesson,
+      items: [
+        {
+          id: 'L01-c08',
+          kind: 'correction',
+          native: 'NATIVE: I live in Berlin.',
+          cloze: 'I live in ___ Berlin.',
+          answer: 'the',
+          full: 'I live in Berlin.',
+          accept: ['the'],
+          alt: ['∅'],
+          note: 'No article before a city.',
+          tags: [],
+          source: 'tutor',
+        },
+      ],
+      exercises: [],
+    };
+    const [card] = lessonCards(zeroCloze);
+    expect(card?.type).toBe('cloze');
+    expect(gradeCard(card as SessionCard, '-')).toBe('alt');
+  });
+
   test('builds a fix card from a correction with wrong', () => {
     const [card] = lessonCards(inlineFix);
     expect(card).toMatchObject({ type: 'fix', prompt: 'He go home.', cue: 'NATIVE: He goes home.', category: 'corr' });

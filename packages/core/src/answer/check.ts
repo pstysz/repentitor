@@ -63,7 +63,7 @@ const ALTERNATIVES: Record<string, readonly string[]> = {
 };
 
 const base = (text: string): string =>
-  text.toLowerCase().replace(/[’‘`]/g, "'").replace(/[“”„]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
+  text.toLowerCase().replace(/[’‘`]/g, "'").replace(/[“”„]/g, '"').replace(/[–—∅]/g, '-').replace(/\s+/g, ' ').trim();
 
 const own = (table: Readonly<Record<string, string>>, word: string): string => (Object.hasOwn(table, word) ? (table[word] as string) : word);
 

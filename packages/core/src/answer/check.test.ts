@@ -48,6 +48,13 @@ const rows: Row[] = [
   ['typo after leading an', 'an aple', ['apple'], {}, 'typo'],
   ['strictSpelling turns typo off after leading to', 'to recive', ['receive'], { strictSpelling: true }, 'wrong'],
   ['short word after leading a', 'a cat', ['act'], {}, 'wrong'],
+  ['zero answer against alt', '-', ['the'], { alt: ['∅'] }, 'alt'],
+  ['zero answer against accept', '-', ['∅'], {}, 'correct'],
+  ['en dash as zero answer', '–', ['the'], { alt: ['∅'] }, 'alt'],
+  ['typed empty set', '∅', ['the'], { alt: ['∅'] }, 'alt'],
+  ['zero answer with strictPunct', '-', ['the'], { alt: ['∅'], strictPunct: true }, 'alt'],
+  ['zero answer without a zero entry', '-', ['the'], {}, 'wrong'],
+  ['word against a zero entry', 'the', ['a'], { alt: ['∅'] }, 'wrong'],
 ];
 
 const twoFullForms: Row[] = [
