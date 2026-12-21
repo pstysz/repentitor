@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { RatedOutcome } from '../srs/outcome.ts';
 import type { SessionCard } from './card.ts';
-import { answerRun, currentCard, dropModelCards, overrideRun, type Run, redoWrong, skipRun, startRun } from './run.ts';
+import { answerRun, currentCard, dropModelCards, overrideRun, type Run, redoWrong, removeAnswered, skipRun, startRun } from './run.ts';
 
 const card = (key: string): SessionCard => ({
   key,
@@ -104,6 +104,58 @@ describe('skipRun', () => {
     const run = play([A, B], ['wrong']);
     const before = structuredClone(run);
     skipRun(run);
+    expect(run).toEqual(before);
+  });
+});
+
+describe('removeAnswered', () => {
+  test('a wrong answer loses its relearn copy and keeps position, marks and tally', () => {
+    const run = play([A, B], ['wrong']);
+    const after = removeAnswered(run);
+    expect(keys(after)).toEqual(['L01:a', 'L01:b']);
+    expect(after.at).toBe(1);
+    expect(after.marks).toEqual(['again']);
+    expect(after.tally).toEqual(run.tally);
+    expect(after.skipped).toEqual(['L01:a']);
+    expect(currentCard(after)).toBe(B);
+  });
+
+  test('Redo wrong leaves the removed card out', () => {
+    expect(redoWrong(removeAnswered(play([A, B], ['wrong', 'wrong'])))).toEqual([A]);
+  });
+
+  test('a correct answer keeps the queue, marks and tally and records the key', () => {
+    const run = play([A, B], ['correct']);
+    const after = removeAnswered(run);
+    expect(after.queue).toEqual(run.queue);
+    expect(after.at).toBe(1);
+    expect(after.marks).toEqual(['pass']);
+    expect(after.tally).toEqual(run.tally);
+    expect(after.skipped).toEqual(['L01:a']);
+  });
+
+  test('the answered relearn copy leaves nothing to remove and records the key', () => {
+    const run = play([A], ['wrong', 'correct']);
+    const after = removeAnswered(run);
+    expect(keys(after)).toEqual(['L01:a', 'L01:a']);
+    expect(after.skipped).toEqual(['L01:a']);
+    expect(currentCard(after)).toBeNull();
+  });
+
+  test('copies of other cards stay', () => {
+    const run = play([A, B, C], ['wrong', 'wrong']);
+    expect(keys(removeAnswered(run))).toEqual(['L01:a', 'L01:b', 'L01:c', 'L01:a']);
+  });
+
+  test('a run with no answer yet is returned unchanged', () => {
+    const run = startRun([A, B]);
+    expect(removeAnswered(run)).toBe(run);
+  });
+
+  test('does not mutate its input', () => {
+    const run = play([A, B], ['wrong']);
+    const before = structuredClone(run);
+    removeAnswered(run);
     expect(run).toEqual(before);
   });
 });

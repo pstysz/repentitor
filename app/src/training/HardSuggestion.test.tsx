@@ -175,6 +175,15 @@ describe('Hard entry suggestion after 3 or more mistakes, with a decline', () =>
     expect(hardWrites(port)).toEqual([{ state: 'off', at: NOW, auto: false }]);
   });
 
+  test('Remove this task in More after a seen suggestion writes no decline', async () => {
+    const { port, user } = await startSession(reviewed(2));
+    await answerWrong(user);
+    expect(screen.getByText(LINE)).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove this task' }));
+    expect(hardWrites(port)).toEqual([]);
+  });
+
   test('Next writes nothing while the button sat past the viewport bottom above the row, and a later scroll into view makes Next decline', async () => {
     layout.buttonTop = window.innerHeight - BUTTON_HEIGHT / 2;
     layout.rowTop = window.innerHeight + BUTTON_HEIGHT;

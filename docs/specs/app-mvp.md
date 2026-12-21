@@ -218,6 +218,7 @@ The seed script stands in for sync until the [Automation stage](../roadmap.md#st
 - The outcome after a hint follows [Rating](../adr/0014-repetition-algorithm.md#rating).
 - Skip opens the skip dialog of `DESIGN.md`. "Skip in this session" calls `skipAnswer` and takes the card out of the session. The app writes no entry state.
 - "Remove this task" takes the card out of the session and sets a removal mark, per [ADR 0017](../adr/0017-removal-marks.md#decision). It writes no skip record.
+- After an answer, More holds "Remove this task". It sets the removal mark and keeps the recorded answer, its station mark and the tally. Later copies of the card leave the session, and Redo wrong does not bring it back. No skip follows an answer.
 - A skipped card gets no station mark. Redo wrong does not bring it back. The session summary shows no skip count.
 - The review view shows the interval histogram of [Stats](core-logic.md#stats) instead of the box distribution.
 

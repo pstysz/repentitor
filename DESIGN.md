@@ -554,7 +554,7 @@ The action row follows the answer directly. It never pins to the bottom edge, so
 
 - **Next**: the full-width primary button.
 - **Is my version OK too?**: an outlined secondary on a second row, per [Answer check](#answer-check).
-- **More**: a plain button, icon-only below 1024 px. It opens the popover with "Report an error" (flag icon) and "Mark as tricky" (star icon). On a hard entry the second item reads "Not tricky" with a struck-out star. "Mark as tricky" and "Not tricky" show only on an entry with at least one review.
+- **More**: a plain button, icon-only below 1024 px. It opens the popover with "Report an error" (flag icon), "Mark as tricky" (star icon) and "Remove this task" (ban icon), last. On a hard entry the second item reads "Not tricky" with a struck-out star. "Mark as tricky" and "Not tricky" show only on an entry with at least one review. "Remove this task" shows on every card the skip dialog offers it for. One tap removes the task and shows the next card.
 - **Count my answer**: after an accepted answer check it is the primary on the first row. Next becomes an outlined secondary on the second row and keeps the focus.
 
 ### Answer check

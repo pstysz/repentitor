@@ -8,7 +8,7 @@ import { Fragment, type JSX, type RefObject, useId, useLayoutEffect, useRef } fr
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { CapsText } from '../lessons/CapsText.tsx';
 import { capsOk } from '../lessons/task-row.css.ts';
-import { BadIcon, FlagIcon, MoreIcon, OfflineIcon, OkIcon, StarIcon, StarOffIcon } from '../nav/icons.tsx';
+import { BadIcon, BanIcon, FlagIcon, MoreIcon, OfflineIcon, OkIcon, StarIcon, StarOffIcon } from '../nav/icons.tsx';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { secondary, spinner } from '../theme/button.css.ts';
 import { type Unavailable, useAvailabilityNote } from './availability-note.ts';
@@ -174,12 +174,18 @@ export function VerdictBand({ card, outcome, hinted, check, state, suggestion }:
   );
 }
 
-type MoreMenuProps = { state: EntryState | undefined; reportable: boolean; onHard: (on: boolean) => void; onReport: () => void };
+type MoreMenuProps = {
+  state: EntryState | undefined;
+  reportable: boolean;
+  onHard: (on: boolean) => void;
+  onReport: () => void;
+  onRemove?: (() => void) | undefined;
+};
 
-export function MoreMenu({ state, reportable, onHard, onReport }: MoreMenuProps): JSX.Element | null {
+export function MoreMenu({ state, reportable, onHard, onReport, onRemove }: MoreMenuProps): JSX.Element | null {
   const t = useT();
   const markable = state !== undefined && !isNew(state);
-  if (!reportable && !markable) return null;
+  if (!reportable && !markable && onRemove === undefined) return null;
   const hard = state?.hard?.state === 'hard';
   return (
     <Menu.Root>
@@ -200,6 +206,12 @@ export function MoreMenu({ state, reportable, onHard, onReport }: MoreMenuProps)
               <Menu.Item className={styles.menuItem} onClick={() => onHard(!hard)}>
                 {hard ? <StarOffIcon /> : <StarIcon />}
                 {t(hard ? 'tricky.unmark' : 'tricky.mark')}
+              </Menu.Item>
+            )}
+            {onRemove !== undefined && (
+              <Menu.Item className={styles.menuItem} onClick={onRemove}>
+                <BanIcon />
+                {t('lesson.remove')}
               </Menu.Item>
             )}
           </Menu.Popup>

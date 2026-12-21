@@ -566,6 +566,46 @@ test('removing the last card shows the summary', async () => {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByText('0 cards in 1 min')));
 });
 
+const removeInMore = async (user: UserEvent): Promise<void> => {
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove this task' }));
+};
+
+test('Remove this task in More after an answer moves to the next card and writes the mark with no skip record', async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: twoVocabLesson }) });
+  const user = await startSession(port);
+  const first = screen.queryByText('wstawać') === null ? 'siadać' : 'wstawać';
+  const second = first === 'wstawać' ? 'siadać' : 'wstawać';
+  await user.type(field(), `${first === 'wstawać' ? 'get up' : 'sit down'}{Enter}`);
+  await removeInMore(user);
+  expect(screen.getByText(second)).toBeDefined();
+  expect(screen.queryByText(first)).toBeNull();
+  expect(screen.getByText('2 of 2')).toBeDefined();
+  expect(field().value).toBe('');
+  expect(screen.getAllByRole('listitem').map((station) => station.getAttribute('data-mark'))[0]).toBe('pass');
+  const ops = vi.mocked(port.write).mock.calls.flatMap(([each]) => each);
+  expect(ops.some((op) => op.path === removedPath('learner-1', 'L01'))).toBe(true);
+  expect(ops.some(isSkipRecord)).toBe(false);
+});
+
+test('a wrong answer removed in More does not come back and is left out of Redo wrong', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  await user.type(field(), 'sleeps{Enter}');
+  await removeInMore(user);
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(row('Passed').textContent).toBe('Passed0');
+  expect(row('Again').textContent).toBe('Again1');
+  expect(screen.queryByRole('button', { name: 'Redo wrong' })).toBeNull();
+});
+
+test('removing the last answered card in More shows the summary', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
+  await user.type(field(), 'get up{Enter}');
+  await removeInMore(user);
+  expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
+  expect(row('Passed').textContent).toBe('Passed1');
+});
+
 test('the skip dialog takes the line of the card', async () => {
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
   await user.click(screen.getByRole('button', { name: 'Skip' }));
