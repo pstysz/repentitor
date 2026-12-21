@@ -3,7 +3,7 @@ import l01 from '../../../../seed/L01.json' with { type: 'json' };
 import { checkAnswer } from '../answer/check.ts';
 import { exerciseKey, itemKey } from '../entry/key.ts';
 import type { Lesson } from '../lesson/schema.ts';
-import { gradeCard, lessonCards, type SessionCard } from './card.ts';
+import { gradeCard, lessonCards, type SessionCard, wordCount } from './card.ts';
 
 type Exercise = Lesson['exercises'][number];
 
@@ -220,5 +220,18 @@ describe('lessonCards', () => {
     const card = byKey('L01:L01-c01');
     expect(gradeCard(card, 'works')).toBe(checkAnswer('works', card.target));
     expect(gradeCard(card, '')).toBe('empty');
+  });
+});
+
+describe('wordCount', () => {
+  test.each([
+    ['works', 1],
+    ['have lived', 2],
+    ['run out of', 3],
+    ['Fine, thanks.', 2],
+    ['well-known', 1],
+    ['', 1],
+  ])('counts %j as %i', (text, count) => {
+    expect(wordCount(text)).toBe(count);
   });
 });

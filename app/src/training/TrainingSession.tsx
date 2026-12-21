@@ -39,7 +39,7 @@ import { type Answered, AnsweredActions, useAnswerCheck } from './AnswerCheck.ts
 import { canAsk } from './availability-note.ts';
 import { ChoiceOptions } from './ChoiceOptions.tsx';
 import { useCardLesson } from './card-lesson.ts';
-import { isGenerated, shownCue } from './cards.ts';
+import { gapWords, isGenerated, shownCue } from './cards.ts';
 import { type Description, HintButton, HintRows } from './HintRows.tsx';
 import { Prompt, promptLang } from './Prompt.tsx';
 import { SessionLine } from './SessionLine.tsx';
@@ -375,7 +375,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
           <div className={styles.promptBlock}>
             {isGenerated(card) && <p className={`${styles.hintRow} ${styles.hintLabel}`}>{t('session.generated')}</p>}
             <Cue card={card} native={native} />
-            <Prompt text={card.prompt} lang={promptLang(card, native)} />
+            <Prompt text={card.prompt} lang={promptLang(card, native)} words={gapWords(card)} />
           </div>
           {card.options === null ? (
             <TypedField

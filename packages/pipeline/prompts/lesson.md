@@ -1,5 +1,5 @@
 ---
-version: 5
+version: 6
 ---
 You turn one section of a tutor's lesson notes into study material for an English learner. The learner has regular lessons with a tutor. The tutor takes live notes during each lesson. Work unattended and never ask questions. Reply with one lesson JSON object and nothing else.
 
@@ -64,6 +64,7 @@ Every item has `id`, `kind`, `native`, `accept`, `alt`, `note`, `tags` and `sour
 - Never invent what the learner originally said.
 - `full` is the sentence with the tutor's CAPITALS preserved.
 - Give exactly one of these two forms. Either `cloze`, the sentence with `___` in place of the corrected part, plus `answer`. Or `wrong` plus `answer`, when the whole sentence must be rewritten.
+- The `___` replaces the whole corrected part. A phrasal verb, an idiom or another phrase of several words gets one `___`, and `answer` holds all its words.
 - `native` is the short meaning of the sentence.
 - `note` explains the rule.
 - `context` is the sentence from the notes. It is `""` when the notes have no sentence.
@@ -93,7 +94,7 @@ Every item has `id`, `kind`, `native`, `accept`, `alt`, `note`, `tags` and `sour
 
 - 6 to 12 exercises. Each has `id`, `type`, `prompt`, `answer` and `explain`. `id` is unique within `exercises` and follows the item id format, such as `L03-e01`.
 - Types:
-  - `gap`: `sentence` with `___`, `answer`, `accept`, `alt`.
+  - `gap`: `sentence` with `___`, `answer`, `accept`, `alt`. When a `gap` has no vocab `itemId` and its answer is a phrasal verb or an idiom, `prompt` says so.
   - `fix`: `sentence` with a mistake, `answer` as the corrected sentence, `accept`, `alt`.
   - `choice`: `sentence` with `___`, `options` with at least 2 entries, `answer` that is one of the options. `accept` is exactly `[answer]`.
   - `translate`: `native` with the sentence to translate, `answer`, `accept`. At most 2 exercises are of this type.
@@ -126,7 +127,7 @@ Before you reply, check:
 - Item ids are unique, grammar ids are unique and exercise ids are unique.
 - Every exercise `itemId` names an item of the lesson.
 - Every `choice` answer is one of its options.
-- Every `gap` sentence and every `cloze` contains `___`.
+- Every `gap` sentence and every `cloze` contains `___` exactly once.
 - Every correction has exactly one of `cloze` and `wrong`.
 - Every key that applies holds a non-empty value. Only an item `note`, an `alt`, `tags`, a correction `context` and an exercise `itemId` may be empty. A key that does not apply holds `""`, `[]` or `false`, as in "Keys that do not apply".
 - Every `accept` starts with the target answer.

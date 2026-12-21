@@ -2,7 +2,7 @@ import type { SessionCard } from '@repentitor/core/session/card';
 import type { Word } from '@repentitor/core/store/words';
 import { describe, expect, it } from 'vitest';
 import type { LearnerData } from '../learner/port.ts';
-import { cardsOf, generatedCards, isGenerated, newSentenceEntries, type SentenceItem, shownCue } from './cards.ts';
+import { cardsOf, gapWords, generatedCards, isGenerated, newSentenceEntries, type SentenceItem, shownCue } from './cards.ts';
 import { revealOf } from './reveal.ts';
 
 const word = (patch: Partial<Word> = {}): Word => ({ native: 'dom', en: 'house', example: '', note: '', accept: [], at: 1, ...patch });
@@ -145,6 +145,25 @@ describe('generatedCards', () => {
       { text: 'READS', caps: true },
       { text: ' the news.', caps: false },
     ]);
+  });
+});
+
+describe('gapWords', () => {
+  it('counts the words of a cloze answer', () => {
+    expect(gapWords(card('L01:i1', { type: 'cloze', answer: 'have lived' }))).toBe(2);
+  });
+
+  it('is 1 for a one-word gap', () => {
+    expect(gapWords(card('L01:ex:e1', { type: 'gap', answer: 'works' }))).toBe(1);
+  });
+
+  it('counts the words of a generated gap answer', () => {
+    const [built] = generatedCards([item('L01:i2', { answer: 'run out of' })], new Map([['L01:i2', card('L01:i2')]]));
+    expect(built && gapWords(built)).toBe(3);
+  });
+
+  it('is 1 for a choice card with a two-word answer', () => {
+    expect(gapWords(card('L01:ex:e1', { type: 'choice', answer: 'have lived' }))).toBe(1);
   });
 });
 

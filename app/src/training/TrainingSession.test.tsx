@@ -413,6 +413,26 @@ test('Next or a skip onto a choice card moves focus to its options group', async
   await waitFor(() => expect(document.activeElement).toBe(optionsGroup()));
 });
 
+const promptText = (): string | null => document.querySelector('p[lang="en"]')?.textContent ?? null;
+
+const livedCloze: Item = { ...worksCloze, id: 'c3', cloze: 'They ___ in London.', answer: 'have lived', accept: ['have lived'] };
+const livedClozeLesson = lessonOf('L01', 1, { items: [livedCloze] });
+
+test('a gap with a two-word answer shows two segments', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  expect(promptText()).toBe('They ___ ___ here for years.');
+});
+
+test('a gap with a one-word answer shows one segment', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
+  expect(promptText()).toBe('She ___ in an office.');
+});
+
+test('a correction cloze with a two-word answer shows two segments', async () => {
+  await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedClozeLesson }) }));
+  expect(promptText()).toBe('They ___ ___ in London.');
+});
+
 const livedPatterns = hintLadder('gap', 'have lived', exerciseKey('L01', 'e3')).map((step) => step.pattern);
 
 test('the hint ladder shows first letters, then one letter per tap, then ends', async () => {

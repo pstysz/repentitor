@@ -1,5 +1,5 @@
 import { ownKey, parseKey } from '@repentitor/core/entry/key';
-import { lessonCards, type SessionCard } from '@repentitor/core/session/card';
+import { lessonCards, type SessionCard, wordCount } from '@repentitor/core/session/card';
 import { withoutRemoved } from '@repentitor/core/session/removed';
 import { categoryOf } from '@repentitor/core/stats/day';
 import type { Word } from '@repentitor/core/store/words';
@@ -52,6 +52,8 @@ export const isGenerated = (card: SessionCard): card is GeneratedCard => 'genera
 const isLessonExercise = (card: SessionCard): boolean => !isGenerated(card) && parseKey(card.key).kind === 'exercise';
 
 export const shownCue = (card: SessionCard): string | null => (card.cue && (!isLessonExercise(card) || card.type === 'gap') ? card.cue : null);
+
+export const gapWords = (card: SessionCard): number => (card.type === 'cloze' || card.type === 'gap' ? wordCount(card.answer) : 1);
 
 export const newSentenceEntries = (marked: readonly string[], cards: readonly SessionCard[]): SentenceEntry[] => {
   const byKey = new Map(cards.map((card) => [card.key, card]));
