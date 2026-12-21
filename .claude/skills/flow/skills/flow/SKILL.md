@@ -35,16 +35,17 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | queue an issue | `flow queue add <N>` | on |
 | queue an issue before all others | `flow queue add <N> --first` | on |
 | take an issue out of the queue | `flow queue rm <N>` | on |
-| give an issue priority | `gh issue edit <N> --add-label <label>`. `<label>` is `labels.priority` of the `values` of `flow config show --json` | on |
+| give an issue priority | `gh issue edit -R <repo> <N> --add-label <label>`. `<label>` is `labels.priority` of the `values` of `flow config show --json` | on |
 | pause with a reason | `flow pause <reason>` | on |
 | end the pause | `flow unpause` | on |
 | let one issue start and merge during a pause | `flow allow <N>` | on |
 | return an issue to the pick after its owner steps | `flow unclaim <N>` | on |
-| put issues in one group | `gh issue edit <N> --parent <P>` for each issue `<N>`. The parent issue `<P>` names the group | on |
+| put issues in one group | `gh issue edit -R <repo> <N> --parent <P>` for each issue `<N>`. The parent issue `<P>` names the group | on |
 | work with no issue | a new issue, per [Work with no issue](#work-with-no-issue) | on |
 | show the config | `flow config show` | on |
 | set a user config key | `flow config set <key> <value> --user` | off |
 
+- `<repo>` is the [Repository](../start-issue/SKILL.md#repository) path of `flow:start-issue`.
 - The owner accepts a `proposal` line of `flow status` with the priority or queue row.
 - With the `print` runner, a row that opens a tab prints the start command. Reply with that command for the owner to run.
 - The resume row removes `STOP`. It opens the orchestrator tab, or reopens each orphan tab when the orchestrator runs. It refuses before it touches `STOP` when the session state is unknown.
@@ -67,6 +68,6 @@ The Sandbox column names `off` for a command that reads the session state, opens
 A request for work with no issue gets a new issue with no question:
 
 1. Write a body file with Write. In a main checkout session it goes in the scratchpad. In a worktree session it goes under the `planDir` that `flow config show --json` prints, inside the worktree, because the main-edit hook allows Write only there. The file holds the sections Context, Scope, Out of scope and Done when, from the owner's words. The Done when follows [Machine load](../start-issue/SKILL.md#machine-load) of `flow:start-issue`.
-2. Run `gh issue create --title "<title>" --body-file <file>` with no milestone.
+2. Run `gh issue create -R <repo> --title "<title>" --body-file <file>` with no milestone.
 3. Run `flow queue add <N>` for the new issue.
 4. Reply with one line: the issue link and the command output.

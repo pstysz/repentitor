@@ -108,7 +108,7 @@ A declined question gets no `flow answer`. The tick prints its `question` line a
 A `propose <n> free slots` line opens a free-slot spell: a slot is free and no issue is ready. An issue skipped in [Conflicts](#conflicts) counts as not ready. Each `skipped #<N> <reason>` part of the line names one. The owner gets one proposal per spell. Run these steps only for a `propose` line. The tick prints `propose` again `stallMinutes` after the last one until the spell logs `proposal` or `propose-refused`. Each such line runs these steps again.
 
 1. Run `flow status --json` with `dangerouslyDisableSandbox: true`. Read `owner` and `next.skipped`.
-2. Read the open issues with `gh issue list --state open --limit 500 --json number,title,milestone,labels,assignees`. Read each pick with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`.
+2. Read the open issues with `gh issue list -R <repo> --state open --limit 500 --json number,title,milestone,labels,assignees`. `<repo>` is the [Repository](../start-issue/SKILL.md#repository) path. Read each pick with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`.
 3. Value: up to 3 open issues that deliver the most. Order them by milestone, with the open milestones in natural title order, then by Scope.
 4. Unblock: up to 3 owner actions or approvals that let the most work run without the owner afterwards. They come from `owner` and `approvals` of the status output of step 1.
 5. Each entry is `{ "issue": <N>, "reason": "<one sentence>" }`. The reason holds no line break.
@@ -124,7 +124,7 @@ An `upkeep <count>` line runs these steps. Each `flow` command runs with `danger
 
 1. Run `flow upkeep`. Empty output ends the steps. Printed lines are the batch. `flow upkeep` records each issue of the batch with the key that the agent will see.
 2. Start one `general-purpose` agent with `model: haiku`. The Agent tool runs it in the background and returns at once. The agent is a subagent of the orchestrator. It holds no slot and is outside `slotCap`. Go on with the loop. Steps 6 to 9 run when its report arrives as a message.
-3. The brief holds the printed lines, the command of [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue` and the title index command `gh issue list --state open --limit 500 --json number,title`. The agent reads only the issues of the lines and the title index. It writes nothing and runs no other command.
+3. The brief holds the printed lines, the command of [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue` and the title index command `gh issue list -R <repo> --state open --limit 500 --json number,title`. The agent reads only the issues of the lines and the title index. It writes nothing and runs no other command.
 4. The brief holds the actions. The agent gives one verdict per issue, not per line:
    - `link`: the body names an open issue `<M>` that the issue needs first. `blocker` is `<M>`. The evidence is that sentence, copied from the body word for word.
    - `park`: the issue waits on work that has no issue yet, and it lacks the parked label of the config.
