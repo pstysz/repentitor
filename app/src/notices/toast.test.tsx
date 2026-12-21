@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { JSX } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SessionProvider, useSession } from '../session.tsx';
+import { TOAST_MS } from './durations.ts';
 import * as styles from './notice.css.ts';
 import { ToastProvider, ToastSlot, useToast } from './toast.tsx';
 
@@ -81,6 +82,47 @@ test('in a session a toast sits in the slot above the action row', () => {
   expect(row().contains(viewport())).toBe(true);
   expect(viewport().className).toBe(styles.toastViewportInSlot);
   expect(row().contains(screen.getByText('Report sent'))).toBe(true);
+});
+
+test('in a session a toast times out after a touch, a focus and a window blur', () => {
+  mount(true);
+  act(() => session?.setActive(true));
+  act(() => toast?.('Report sent'));
+  const message = screen.getByText('Report sent');
+  fireEvent.pointerDown(message, { pointerType: 'touch' });
+  fireEvent.pointerUp(message, { pointerType: 'touch' });
+  fireEvent.mouseEnter(viewport());
+  fireEvent.mouseMove(viewport());
+  fireEvent.focus(viewport());
+  fireEvent.click(viewport());
+  fireEvent.blur(window);
+  advance(TOAST_MS);
+  expect(screen.queryByText('Report sent')).toBeNull();
+});
+
+test('outside a session a hover still pauses the toast', () => {
+  mount(false);
+  act(() => toast?.('Report sent'));
+  fireEvent.mouseEnter(viewport());
+  advance(TOAST_MS);
+  expect(screen.queryByText('Report sent')).not.toBeNull();
+});
+
+test('the in-flow slot uses the in-flow style', () => {
+  const view = render(
+    <SessionProvider>
+      <ToastProvider>
+        <div data-testid="inflow">
+          <ToastSlot inFlow />
+        </div>
+        <div data-testid="plain">
+          <ToastSlot />
+        </div>
+      </ToastProvider>
+    </SessionProvider>,
+  );
+  expect((view.getByTestId('inflow').firstElementChild as Element).className).toBe(styles.toastSlotInFlow);
+  expect((view.getByTestId('plain').firstElementChild as Element).className).toBe(styles.toastSlot);
 });
 
 test('a toast still shows when the slot unmounts', () => {
