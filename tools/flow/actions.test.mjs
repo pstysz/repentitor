@@ -84,8 +84,10 @@ function flowRepo(answers = {}, write = undefined) {
   const table = {
     'git rev-parse --path-format=absolute --git-common-dir': commonDir,
     'claude agents --json': () => JSON.stringify(sessions),
-    'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
+    'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
     'git worktree list --porcelain': '',
+    'git remote': 'upstream\n',
+    'git remote get-url upstream': 'git@github-personal:o/r.git',
     ...answers,
   };
   /** @type {string[]} */
@@ -124,8 +126,8 @@ function flowRepo(answers = {}, write = undefined) {
  * @returns {string | undefined}
  */
 function fallback(key) {
-  if (/^gh issue view \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
-  if (/^gh issue view \d+ --json title,state,assignees,labels,url,projectItems,parent$/.test(key)) {
+  if (/^gh issue view -R o\/r \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
+  if (/^gh issue view -R o\/r \d+ --json title,state,assignees,labels,url,projectItems,parent$/.test(key)) {
     return JSON.stringify({ title: 'Task', state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
   }
   return undefined;
@@ -139,7 +141,7 @@ function fallback(key) {
  */
 function issueView(issue, state, labels) {
   return {
-    [`gh issue view ${issue} --json title,state,assignees,labels,url,projectItems,parent`]: JSON.stringify({
+    [`gh issue view -R o/r ${issue} --json title,state,assignees,labels,url,projectItems,parent`]: JSON.stringify({
       title: 'Task',
       state,
       assignees: [],
@@ -175,7 +177,7 @@ function deps({ commonDir, dir, read, sessions }, fields) {
     read,
     env: { CLAUDE_CODE_SESSION_ID: 'own' },
     runner: fakeRunner(),
-    tracker: createGithubTracker({ read, write: () => '' }, config.board),
+    tracker: createGithubTracker({ read, write: () => '' }, config.board, config.baseRef),
     sessions: { list: () => sessions, loginExpiresAt: () => undefined },
     now: Date.now(),
     dryRun: false,
@@ -224,7 +226,7 @@ describe('start', () => {
 
   it('passes the group of the issue to the runner', () => {
     const repo = flowRepo({
-      'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+      'gh issue view -R o/r 12 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
         title: 'Task',
         state: 'OPEN',
         assignees: [],
@@ -241,7 +243,7 @@ describe('start', () => {
 
   it('records the group of the issue on the slot and in groups.json', () => {
     const { flow, slot, stateRoot } = flowRepo({
-      'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+      'gh issue view -R o/r 12 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
         title: 'Task',
         state: 'OPEN',
         assignees: [],
@@ -270,7 +272,7 @@ describe('start', () => {
     function reservedStart() {
       const repo = flowRepo();
       const labels = prepare(repo.stateRoot);
-      repo.table['gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent'] = JSON.stringify({
+      repo.table['gh issue view -R o/r 12 --json title,state,assignees,labels,url,projectItems,parent'] = JSON.stringify({
         title: 'Task',
         state: 'OPEN',
         assignees: [],
@@ -301,7 +303,7 @@ describe('start', () => {
   it('reads no issue on a dry run', () => {
     const { flow, reads } = flowRepo();
     flow(['start', '12', 'feat/12-a-b', '--dry-run']);
-    expect(reads.filter((key) => key.startsWith('gh issue view 12 --json title'))).toEqual([]);
+    expect(reads.filter((key) => key.startsWith('gh issue view -R o/r 12 --json title'))).toEqual([]);
   });
 
   it('refuses a start while the slots are full', () => {
@@ -378,14 +380,14 @@ describe('start', () => {
       writes.push(command);
       return '';
     };
-    const tracker = createGithubTracker({ read: repo.read, write }, config.board);
+    const tracker = createGithubTracker({ read: repo.read, write }, config.board, config.baseRef);
     actions.start?.(['12', 'feat/12-a-b'], deps(repo, { tracker }));
     expect(repo.slot(7)).toBeUndefined();
     return writes;
   }
 
   it('removes the question label of a reaped closed issue', () => {
-    expect(startOverReaped('CLOSED')).toEqual([['gh', 'issue', 'edit', '7', '--remove-label', 'asks']]);
+    expect(startOverReaped('CLOSED')).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--remove-label', 'asks']]);
   });
 
   it('keeps the question label of a reaped open issue', () => {
@@ -394,7 +396,7 @@ describe('start', () => {
 
   it('starts although the label read of a reaped closed issue fails', () => {
     const repo = flowRepo({
-      'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
+      'gh issue view -R o/r 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
         throw new Error('gh down');
       },
     });
@@ -461,6 +463,7 @@ describe('ask', () => {
         },
       },
       config.board,
+      config.baseRef,
     );
     return { tracker, writes };
   }
@@ -472,7 +475,7 @@ describe('ask', () => {
     actions.ask?.(['7', questionFile(input)], deps(repo, { tracker }));
     expect(repo.slot(7)).toMatchObject({ question: JSON.stringify(input), questionAt: expect.any(String) });
     expect(repo.slot(7)).not.toHaveProperty('questionAskedAt');
-    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--add-label', 'asks']]);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--add-label', 'asks']]);
     expect(repo.log()).toMatchObject([{ action: 'question', issue: 7, reason: 'owner asked', evidence: 'Which one?' }]);
   });
 
@@ -490,7 +493,7 @@ describe('ask', () => {
     const repo = flowRepo();
     repo.hold(7);
     const tracker = {
-      ...createGithubTracker({ read: repo.read, write: () => '' }, config.board),
+      ...createGithubTracker({ read: repo.read, write: () => '' }, config.board, config.baseRef),
       label: () => {
         throw new Error('no network');
       },
@@ -517,7 +520,7 @@ describe('ask', () => {
     expect(repo.slot(7)).not.toHaveProperty('question');
     expect(repo.slot(7)).not.toHaveProperty('questionAt');
     expect(repo.slot(7)).not.toHaveProperty('questionAskedAt');
-    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--remove-label', 'asks']]);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--remove-label', 'asks']]);
     expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'owner answered', evidence: 'Which one? A' }]);
   });
 
@@ -641,6 +644,7 @@ describe('resume-claim', () => {
         },
       },
       config.board,
+      config.baseRef,
     );
     const start = vi.fn((/** @type {unknown} */ _options) => 't-12');
     const now = Date.now();
@@ -700,7 +704,7 @@ describe('resume-claim', () => {
     Object.assign(table, issueView(7, 'CLOSED', ['asks']));
     hold(7);
     run();
-    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--remove-label', 'asks']]);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--remove-label', 'asks']]);
   });
 
   it('keeps the question label of a reaped open issue', () => {
@@ -819,6 +823,7 @@ describe('ask of a resumed claim', () => {
         },
       },
       config.board,
+      config.baseRef,
     );
     const run = () => actions.ask?.(['7', file], deps(repo, { tracker, dryRun }));
     return { ...repo, writes, run };
@@ -830,7 +835,7 @@ describe('ask of a resumed claim', () => {
     hold(7, { resumedClaim: true });
     expect(run()?.split('\n')[0]).toBe(deferred);
     expect(slot(7)).toBeUndefined();
-    expect(writes).toEqual([['gh', 'issue', 'edit', '7', '--add-label', 'asks']]);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--add-label', 'asks']]);
     expect(log()).toMatchObject([{ action: 'ask-deferred', issue: 7, evidence: '#5' }]);
   });
 
@@ -886,15 +891,16 @@ describe('close-parent', () => {
         },
       },
       config.board,
+      config.baseRef,
     );
     actions['close-parent']?.(['4'], deps(repo, { tracker }));
-    expect(writes).toEqual([['gh', 'issue', 'close', '4', '--comment', 'All sub-issues are closed.']]);
+    expect(writes).toEqual([['gh', 'issue', 'close', '-R', 'o/r', '4', '--comment', 'All sub-issues are closed.']]);
     expect(repo.log().map((entry) => [entry.action, entry.issue])).toEqual([['close-parent', 4]]);
   });
 
   it('prints the close command on a dry run', () => {
     const { flow, log } = flowRepo();
-    expect(flow(['close-parent', '4', '--dry-run']).split('\n')[0]).toBe('would run: gh issue close 4 --comment All sub-issues are closed.');
+    expect(flow(['close-parent', '4', '--dry-run']).split('\n')[0]).toBe('would run: gh issue close -R o/r 4 --comment All sub-issues are closed.');
     expect(log()).toEqual([]);
   });
 });
@@ -918,8 +924,8 @@ describe('open-milestone', () => {
 
 describe('plan', () => {
   const planConfig = parseConfig(JSON.stringify({ ...fixture, labels: { ...fixture.labels, planning: 'plan-label' } }), 'fixture.json');
-  const openIssuesRead = 'gh issue list --state open --limit 500 --json number,title,labels,milestone';
-  const labelsRead = 'gh label list --limit 1000 --json name';
+  const openIssuesRead = 'gh issue list -R o/r --state open --limit 500 --json number,title,labels,milestone';
+  const labelsRead = 'gh label list -R o/r --limit 1000 --json name';
 
   /**
    * @param {{ title: string, labels?: string[], milestone?: string }[]} issues
@@ -950,6 +956,7 @@ describe('plan', () => {
         },
       },
       config.board,
+      config.baseRef,
     );
     return { ...repo, writes, tracker };
   }
@@ -971,6 +978,8 @@ describe('plan', () => {
         'gh',
         'issue',
         'create',
+        '-R',
+        'o/r',
         '--title',
         'Draft the spec of Stage 3: Lessons',
         '--body',
@@ -1021,14 +1030,14 @@ describe('plan', () => {
       ['gh', 'label', 'create'],
       ['gh', 'issue', 'create'],
     ]);
-    expect(repo.writes[0]).toEqual(['gh', 'label', 'create', 'plan-label', '--description', keyDescription('labels.planning')]);
+    expect(repo.writes[0]).toEqual(['gh', 'label', 'create', '-R', 'o/r', 'plan-label', '--description', keyDescription('labels.planning')]);
   });
 
   it('skips the issue create and the log on a dry run', () => {
     const repo = planRepo({ labels: [], created: '' });
     const line = actions.plan?.(['spec', 'Stage', '3:', 'Lessons'], deps(repo, { config: planConfig, tracker: repo.tracker, dryRun: true }));
     expect(line).toMatch(/^would log: .* plan - spec Stage 3: Lessons$/);
-    expect(repo.writes).toEqual([['gh', 'label', 'create', 'plan-label', '--description', keyDescription('labels.planning')]]);
+    expect(repo.writes).toEqual([['gh', 'label', 'create', '-R', 'o/r', 'plan-label', '--description', keyDescription('labels.planning')]]);
     expect(repo.log()).toEqual([]);
   });
 
@@ -1173,9 +1182,8 @@ describe('orchestrate', () => {
     const { repo, commonDir, flow } = flowRepo({
       'claude auth status --json': JSON.stringify({}),
       'make order --json': JSON.stringify({ issues: [], closable: [] }),
-      'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
-      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
-      'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
+      'gh issue list -R o/r --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
+      'gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
       'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv': '',
       'git branch --format=%(refname:short)': '',
       'git branch -r --format=%(refname:short)': '',
@@ -1197,10 +1205,9 @@ describe('a tick from no running session', () => {
     const { repo, flow, hold, slot } = flowRepo({
       'claude auth status --json': JSON.stringify({}),
       'make order --json': JSON.stringify({ issues: queue, closable: [] }),
-      'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
-      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
+      'gh issue list -R o/r --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
+      'gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
       'git worktree list --porcelain': ['branch refs/heads/chore/3-x', 'branch refs/heads/chore/4-x'].join('\n'),
-      'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
       'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv': '',
       'git branch --format=%(refname:short)': '',
       'git branch -r --format=%(refname:short)': '',

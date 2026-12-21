@@ -318,7 +318,8 @@ describe('start', () => {
     /** @type {Record<string, string>} */
     const answers = {
       'git rev-parse --path-format=absolute --git-common-dir': gitDir,
-      'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
+      'git remote': 'origin\n',
+      'git remote get-url origin': 'git@github-personal:o/r.git',
       'gh api user --jq .login': 'me',
       'gh api repos/o/r/issues/12/dependencies/blocked_by?per_page=100': '[]',
       [`gh api graphql -f query=${PROJECT_ITEM_QUERY} -f owner=o -f name=r -F number=12 -f field=Stage`]: JSON.stringify({
@@ -337,7 +338,7 @@ describe('start', () => {
     };
     /** @type {Record<string, () => string>} */
     const live = {
-      'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent': () =>
+      'gh issue view -R o/r 12 --json title,state,assignees,labels,url,projectItems,parent': () =>
         JSON.stringify({
           state: 'OPEN',
           assignees: [],
@@ -359,7 +360,7 @@ describe('start', () => {
     const io = {
       read: (/** @type {string[]} */ command) => {
         const key = command.join(' ');
-        if (/^gh issue view \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
+        if (/^gh issue view -R o\/r \d+ --json state --jq \.state$/.test(key)) return 'OPEN';
         const current = live[key];
         if (current) return current();
         const answer = answers[key];
@@ -473,7 +474,7 @@ describe('start', () => {
   it('assigns the issue and sets the configured board status', () => {
     const { io, writes } = fake();
     start(['--config', configPath, 'chore/12-x'], io, {});
-    expect(writes).toContainEqual(['gh', 'issue', 'edit', '12', '--add-assignee', '@me']);
+    expect(writes).toContainEqual(['gh', 'issue', 'edit', '-R', 'o/r', '12', '--add-assignee', '@me']);
     expect(writes).toContainEqual([
       'gh',
       'project',
@@ -654,7 +655,7 @@ describe('start', () => {
       endStart(found.dir, 99);
       const read = found.io.read;
       found.io.read = (command) => {
-        if (command.join(' ') !== 'gh issue view 99 --json title,state,assignees,labels,url,projectItems,parent') return read(command);
+        if (command.join(' ') !== 'gh issue view -R o/r 99 --json title,state,assignees,labels,url,projectItems,parent') return read(command);
         if (failRead) throw new Error('gh down');
         return JSON.stringify({
           title: 'Old',
@@ -673,7 +674,9 @@ describe('start', () => {
       const found = withReaped('CLOSED', ['asks']);
       start(['--config', configPath, 'chore/12-x'], found.io, {});
       expect(listSlots(found.dir).map((slot) => slot.issue)).toEqual([12]);
-      expect(found.writes.filter((command) => command.includes('99'))).toEqual([['gh', 'issue', 'edit', '99', '--remove-label', 'asks']]);
+      expect(found.writes.filter((command) => command.includes('99'))).toEqual([
+        ['gh', 'issue', 'edit', '-R', 'o/r', '99', '--remove-label', 'asks'],
+      ]);
     });
 
     it('keeps the question label of an open issue', () => {
@@ -851,7 +854,7 @@ describe('start', () => {
       expect(stderr.split('\n')).toContain('continued');
       expect(found.writes.some((command) => command.join(' ').startsWith('git worktree add'))).toBe(false);
       expect(found.writes).toContainEqual(['env', 'FLOW_SLOT=1', 'sh', '-c', 'pnpm install']);
-      expect(found.writes).toContainEqual(['gh', 'issue', 'edit', '12', '--add-assignee', '@me']);
+      expect(found.writes).toContainEqual(['gh', 'issue', 'edit', '-R', 'o/r', '12', '--add-assignee', '@me']);
       expect(listSlots(found.dir)).toMatchObject([{ issue: 12, branch: 'chore/12-x', ready: true, pid: process.pid, phase: 'started' }]);
     });
 

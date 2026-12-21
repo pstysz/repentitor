@@ -78,7 +78,7 @@ const fixture = {
   stateDir: 'state',
   labels: { parked: 'paused', question: 'asks', priority: 'urgent' },
   board: { statusField: 'Phase', inProgress: 'Doing' },
-  baseRef: 'trunk',
+  baseRef: 'origin/trunk',
   worktreeSetup: 'make setup',
   orderCommand: 'make order',
   milestoneCommand: 'make milestone',
@@ -1186,6 +1186,8 @@ describe('cli', () => {
       /** @type {Record<string, string | (() => string)>} */
       const table = {
         'git rev-parse --path-format=absolute --git-common-dir': commonDir,
+        'git remote': 'origin\n',
+        'git remote get-url origin': 'git@github-personal:acme/widgets.git',
         [`git -C ${worktree} log -1 --format=%h %ct`]: `abc1234 ${Math.floor((Date.now() - 12.5 * minute) / 1000)}`,
         'claude agents --json': JSON.stringify([
           { pid: 11, cwd: worktree, sessionId: 's7', status: 'busy' },
@@ -1349,7 +1351,7 @@ describe('cli', () => {
       ]);
     });
 
-    const repoView = { 'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }) };
+    const repoView = { 'git remote': 'origin\n', 'git remote get-url origin': 'git@github-personal:acme/widgets.git' };
     const rolesKey =
       'gh api --paginate repos/acme/widgets/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv';
     const noBranches = { 'git branch --format=%(refname:short)': '', 'git branch -r --format=%(refname:short)': '' };
@@ -1371,22 +1373,23 @@ describe('cli', () => {
           duringTick();
           return JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] });
         },
-        'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': issueView,
-        'gh issue view 8 --json title,state,assignees,labels,url,projectItems,parent': issueView,
-        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
-        'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': JSON.stringify([
-          {
-            number: 9,
-            title: 'Nine',
-            body: '',
-            comments: [],
-            assignees: [],
-            labels: [],
-            parent: { number: 60, title: 'Feature' },
-            blockedBy: { nodes: [] },
-          },
-        ]),
-        'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
+        'gh issue view -R acme/widgets 7 --json title,state,assignees,labels,url,projectItems,parent': issueView,
+        'gh issue view -R acme/widgets 8 --json title,state,assignees,labels,url,projectItems,parent': issueView,
+        'gh issue list -R acme/widgets --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
+        'gh issue list -R acme/widgets --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems':
+          JSON.stringify([
+            {
+              number: 9,
+              title: 'Nine',
+              body: '',
+              comments: [],
+              assignees: [],
+              labels: [],
+              parent: { number: 60, title: 'Feature' },
+              blockedBy: { nodes: [] },
+            },
+          ]),
+        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1469,7 +1472,7 @@ describe('cli', () => {
     function factsAnswers({ order = [], scopes = [], parents = [], skipped, roles = {} }) {
       const scopeOf = (/** @type {number} */ number) => scopes.find((issue) => issue.number === number);
       const view = (/** @type {number} */ number) => [
-        `gh issue view ${number} --json title,state,assignees,labels,url,projectItems,parent`,
+        `gh issue view -R acme/widgets ${number} --json title,state,assignees,labels,url,projectItems,parent`,
         JSON.stringify({
           title: scopeOf(number)?.title ?? `Issue ${number}`,
           state: 'OPEN',
@@ -1503,21 +1506,22 @@ describe('cli', () => {
           ...(skipped && { skipped }),
         }),
         ...Object.fromEntries([7, 8, 11, 12, ...scopes.map((issue) => issue.number)].map(view)),
-        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(parents),
-        'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': JSON.stringify(
-          scopes.map((issue) => ({
-            number: issue.number,
-            title: issue.title,
-            body: issue.body ?? '',
-            comments: issue.comments ?? [],
-            assignees: (issue.assignees ?? []).map((login) => ({ login })),
-            labels: (issue.labels ?? []).map((name) => ({ name })),
-            parent: issue.parent ?? null,
-            blockedBy: { nodes: (issue.blockedBy ?? []).map((number) => ({ number, state: issue.blockerState ?? 'OPEN' })) },
-            projectItems: issue.projectItems ?? [],
-          })),
-        ),
-        'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
+        'gh issue list -R acme/widgets --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(parents),
+        'gh issue list -R acme/widgets --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems':
+          JSON.stringify(
+            scopes.map((issue) => ({
+              number: issue.number,
+              title: issue.title,
+              body: issue.body ?? '',
+              comments: issue.comments ?? [],
+              assignees: (issue.assignees ?? []).map((login) => ({ login })),
+              labels: (issue.labels ?? []).map((name) => ({ name })),
+              parent: issue.parent ?? null,
+              blockedBy: { nodes: (issue.blockedBy ?? []).map((number) => ({ number, state: issue.blockerState ?? 'OPEN' })) },
+              projectItems: issue.projectItems ?? [],
+            })),
+          ),
+        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1750,9 +1754,10 @@ describe('cli', () => {
 
     describe('owner queue', () => {
       const hour = 60 * 60 * 1000;
-      const runsKey = 'gh run list --workflow ship-flow --branch trunk --limit 20 --json databaseId,attempt,status,createdAt,workflowName';
-      const pullsKey = 'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt';
-      const viewKey = (/** @type {number} */ id) => `gh run view ${id} --json attempt,jobs`;
+      const runsKey =
+        'gh run list -R acme/widgets --workflow ship-flow --branch trunk --limit 20 --json databaseId,attempt,status,createdAt,workflowName';
+      const pullsKey = 'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt';
+      const viewKey = (/** @type {number} */ id) => `gh run view -R acme/widgets ${id} --json attempt,jobs`;
       const view = (/** @type {Record<string, string>} */ jobs, attempt = 1) =>
         JSON.stringify({ attempt, jobs: Object.entries(jobs).map(([name, conclusion]) => ({ name, conclusion })) });
       const run = (/** @type {number} */ id, /** @type {number} */ hoursAgo, status = 'completed') => ({
@@ -2052,7 +2057,8 @@ describe('cli', () => {
 
     const parkedScope = { number: 15, title: 'Fifteen', labels: ['paused', 'by-hand'] };
     const parkedScopes = [parkedScope, { number: 16, title: 'Sixteen', labels: ['by-hand'] }];
-    const issueListKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
+    const issueListKey =
+      'gh issue list -R acme/widgets --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
     const parkedLine = /^parked #/;
 
     it('status prints a parked owner steps issue in the parked lines and not in the owner list', () => {
@@ -2117,9 +2123,10 @@ describe('cli', () => {
     });
 
     describe('upkeep', () => {
-      const scopesKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
-      const link = 'gh issue edit 9 --add-blocked-by 10';
-      const comment = 'gh issue comment 9 --body Upkeep: link. Depends on #10 has no native link.';
+      const scopesKey =
+        'gh issue list -R acme/widgets --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
+      const link = 'gh issue edit -R acme/widgets 9 --add-blocked-by 10';
+      const comment = 'gh issue comment -R acme/widgets 9 --body Upkeep: link. Depends on #10 has no native link.';
       /** @type {ScopeFixture[]} */
       const fixable = [
         { number: 9, title: 'Nine', body: '### Depends on\n- #10' },
@@ -2130,7 +2137,7 @@ describe('cli', () => {
        * @param {{ number: number, labels: string[], blockedBy: number[], comments: CommentFixture[] }[]} current
        * @param {string[]} command
        */
-      function applyWrite(current, [, , action, number, flag, value = '']) {
+      function applyWrite(current, [, , action, , , number, flag, value = '']) {
         const issue = current.find((entry) => entry.number === Number(number));
         if (flag === '--add-blocked-by') issue?.blockedBy.push(Number(value));
         if (issue) relabel(issue, flag, value);
@@ -2186,7 +2193,7 @@ describe('cli', () => {
         const fixTick = reads.slice(start);
         flow(['tick']);
         const plainTick = reads.slice(start + fixTick.length);
-        const own = ['gh api repos/acme/widgets/issues/9 --jq .author_association'];
+        const own = ['gh api repos/acme/widgets/issues/9 --jq .author_association', 'git remote', 'git remote get-url origin'];
         expect([...fixTick].sort()).toEqual([...plainTick, ...own].sort());
         expect(writes).toEqual([link, comment]);
         expect(upkeepLog(stateRoot)).toEqual([{ time: expect.any(String), action: 'upkeep', issue: 9, reason: 'link', evidence: 'blocked by #10' }]);
@@ -2327,13 +2334,16 @@ describe('cli', () => {
         );
         writeHold(holdPath(commonDir, stateDir), [5]);
         writeFileSync(join(stateRoot, 'notices.json'), JSON.stringify({ hold: { at: turnAt, pushed: [5] } }));
-        const second = ['gh issue edit 9 --add-blocked-by 11', 'gh issue comment 9 --body Upkeep: link. Depends on #11 has no native link.'];
+        const second = [
+          'gh issue edit -R acme/widgets 9 --add-blocked-by 11',
+          'gh issue comment -R acme/widgets 9 --body Upkeep: link. Depends on #11 has no native link.',
+        ];
         const files = ['groups.json', 'notices.json', 'pick.json', 'upkeep.json', 'HOLD'].map((name) => join(stateRoot, name));
         const snapshot = () => files.map((path) => (existsSync(path) ? readFileSync(path, 'utf8') : null));
         const before = snapshot();
         const start = reads.length;
-        control.fail = 'gh issue edit 9 --add-blocked-by 11';
-        expect(() => flow(['tick'])).toThrow('gh failed: gh issue edit 9 --add-blocked-by 11');
+        control.fail = 'gh issue edit -R acme/widgets 9 --add-blocked-by 11';
+        expect(() => flow(['tick'])).toThrow('gh failed: gh issue edit -R acme/widgets 9 --add-blocked-by 11');
         expect(writes).toEqual([link, comment]);
         expect(reads.slice(start).filter((key) => key === 'gh api repos/acme/widgets/issues/9 --jq .author_association')).toHaveLength(1);
         const entry = (/** @type {number} */ blocker) => ({
@@ -2367,7 +2377,7 @@ describe('cli', () => {
 
       it('a cli tick with an injected read and no write throws read-only on a fix and runs no command', () => {
         const { commonDir, flow } = statusRepo(factsAnswers({ scopes: fixable }));
-        expect(() => flow(['tick'])).toThrow('read-only: gh issue edit 9 --add-blocked-by 10');
+        expect(() => flow(['tick'])).toThrow('read-only: gh issue edit -R acme/widgets 9 --add-blocked-by 10');
         expect(readLog(join(commonDir, stateDir))).toEqual([]);
         expect(existsSync(join(commonDir, stateDir, 'upkeep.json'))).toBe(false);
       });
@@ -2398,7 +2408,10 @@ describe('cli', () => {
         const logged = [];
         control.during = () => logged.push(readLog(stateRoot).length);
         expect(flow(['upkeep', 'link', '9', '10', 'Needs the API.'])).toBe('#9 blocked by #10');
-        expect(writes).toEqual(['gh issue edit 9 --add-blocked-by 10', 'gh issue comment 9 --body Upkeep: link. Blocked by #10. Needs the API.']);
+        expect(writes).toEqual([
+          'gh issue edit -R acme/widgets 9 --add-blocked-by 10',
+          'gh issue comment -R acme/widgets 9 --body Upkeep: link. Blocked by #10. Needs the API.',
+        ]);
         expect(logged).toEqual([0, 0]);
         expect(readLog(stateRoot)).toEqual([
           { time: expect.any(String), action: 'upkeep', issue: 9, reason: 'link', evidence: 'Blocked by #10. Needs the API.' },
@@ -2439,7 +2452,7 @@ describe('cli', () => {
 
       it.each([
         ['link', 'gh issue edit', []],
-        ['comment', 'gh issue comment', ['gh issue edit 9 --add-blocked-by 10']],
+        ['comment', 'gh issue comment', ['gh issue edit -R acme/widgets 9 --add-blocked-by 10']],
       ])('flow upkeep link with a failed %s throws and logs nothing', (_write, failing, written) => {
         const { stateRoot, control, writes, flow } = upkeepRepo(pair);
         control.fail = failing;
@@ -2519,10 +2532,10 @@ describe('cli', () => {
         const { stateRoot, writes, apply } = applyRepo(flagged);
         expect(apply(batch)).toBe(['#9 blocked by #10', '#11 unpark', '#12 keep'].join('\n'));
         expect(writes).toEqual([
-          'gh issue edit 9 --add-blocked-by 10',
-          `gh issue comment 9 --body Upkeep: link. Blocked by #10. "${quote}"`,
-          'gh issue edit 11 --remove-label paused',
-          'gh issue comment 11 --body Upkeep: unpark. No blocker is open.',
+          'gh issue edit -R acme/widgets 9 --add-blocked-by 10',
+          `gh issue comment -R acme/widgets 9 --body Upkeep: link. Blocked by #10. "${quote}"`,
+          'gh issue edit -R acme/widgets 11 --remove-label paused',
+          'gh issue comment -R acme/widgets 11 --body Upkeep: unpark. No blocker is open.',
         ]);
         const entry = (/** @type {number} */ issue, /** @type {string} */ reason, /** @type {string} */ evidence) => ({
           time: expect.any(String),
@@ -2572,7 +2585,10 @@ describe('cli', () => {
         expect(apply({ verdicts: [{ issue: 12, action: 'park', evidence: 'The owner holds it.' }] })).toBe(
           ['#12 park', ...noVerdict(9, 11)].join('\n'),
         );
-        expect(writes).toEqual(['gh issue edit 12 --add-label paused', 'gh issue comment 12 --body Upkeep: park. The owner holds it.']);
+        expect(writes).toEqual([
+          'gh issue edit -R acme/widgets 12 --add-label paused',
+          'gh issue comment -R acme/widgets 12 --body Upkeep: park. The owner holds it.',
+        ]);
         expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
         expect(entries()['12']?.key).not.toBe(before);
         expect(flow(['upkeep'])).not.toContain('#12');
@@ -2697,7 +2713,10 @@ describe('cli', () => {
           ],
         };
         expect(apply(verdicts)).toBe('#9 blocked by #12\n#12 refused cycle #9 #12');
-        expect(writes).toEqual(['gh issue edit 9 --add-blocked-by 12', 'gh issue comment 9 --body Upkeep: link. Blocked by #12. "Needs #12 first."']);
+        expect(writes).toEqual([
+          'gh issue edit -R acme/widgets 9 --add-blocked-by 12',
+          'gh issue comment -R acme/widgets 9 --body Upkeep: link. Blocked by #12. "Needs #12 first."',
+        ]);
       });
 
       it('a slotted issue and an issue of a non-collaborator author are refused, and a keep skips the author check', () => {
@@ -2833,7 +2852,7 @@ describe('cli', () => {
         /** @type {string[]} */
         const ticks = [];
         control.during = (line) => {
-          if (line === 'gh issue edit 9 --add-blocked-by 10' && ticks.length === 0) ticks.push(flow(['tick']));
+          if (line === 'gh issue edit -R acme/widgets 9 --add-blocked-by 10' && ticks.length === 0) ticks.push(flow(['tick']));
         };
         expect(apply(batch)).toBe(['#9 blocked by #10', '#11 unpark', '#12 keep'].join('\n'));
         expect(ticks.map((text) => text.split('\n').at(-1))).toEqual(['upkeep 1']);
@@ -2855,7 +2874,7 @@ describe('cli', () => {
         const judged = stored.issues['9'].key;
         current.push({ number: 11, title: 'Eleven', body: '### Depends on\n- #10', labels: [], blockedBy: [], comments: [] });
         control.during = (line) => {
-          if (line === 'gh issue edit 11 --add-blocked-by 10') {
+          if (line === 'gh issue edit -R acme/widgets 11 --add-blocked-by 10') {
             writeFileSync(upkeepFile, JSON.stringify({ ...stored, issues: { ...stored.issues, 9: { ...stored.issues['9'], judged } } }));
           }
         };
@@ -2880,7 +2899,7 @@ describe('cli', () => {
         current[0]?.blockedBy.push(10);
         current.push({ number: 11, title: 'Eleven', body: '### Depends on\n- #10', labels: [], blockedBy: [], comments: [] });
         control.during = (line) => {
-          if (line === 'gh issue edit 11 --add-blocked-by 10') {
+          if (line === 'gh issue edit -R acme/widgets 11 --add-blocked-by 10') {
             writeFileSync(upkeepFile, JSON.stringify({ ...stored, issues: { ...stored.issues, 9: { ...stored.issues['9'], judged } } }));
           }
         };
@@ -3532,8 +3551,8 @@ describe('cli', () => {
     it('allow lets one issue start and merge', () => {
       const { dir, flow } = statusRepo({
         'git worktree list --porcelain': 'worktree /a\nbranch refs/heads/chore/7-x\n\nworktree /b\nbranch refs/heads/chore/8-x',
-        'gh issue view 7 --json state --jq .state': 'OPEN',
-        'gh issue view 8 --json state --jq .state': 'OPEN',
+        'gh issue view -R acme/widgets 7 --json state --jq .state': 'OPEN',
+        'gh issue view -R acme/widgets 8 --json state --jq .state': 'OPEN',
       });
       expect(() => flow(['allow', '9'])).toThrow('not paused');
       const line = flow(['pause', 'main red']);
@@ -3787,7 +3806,7 @@ describe('cli', () => {
     });
 
     const releaseView = (/** @type {number} */ number, /** @type {string[]} */ labels = [], state = 'OPEN') => ({
-      [`gh issue view ${number} --json title,state,assignees,labels,url,projectItems,parent`]: JSON.stringify({
+      [`gh issue view -R acme/widgets ${number} --json title,state,assignees,labels,url,projectItems,parent`]: JSON.stringify({
         title: 'Slot',
         state,
         assignees: [],
@@ -3823,7 +3842,7 @@ describe('cli', () => {
         return '';
       });
       expect(flow(['release', '8'])).toBe('released');
-      expect(writes).toEqual(['gh issue edit 8 --remove-label asks']);
+      expect(writes).toEqual(['gh issue edit -R acme/widgets 8 --remove-label asks']);
       expect(readLog(join(commonDir, stateDir))).toMatchObject([{ action: 'release', issue: 8, evidence: 'phase -' }]);
     });
 
@@ -3858,7 +3877,7 @@ describe('cli', () => {
         return '';
       });
       expect(flow(['release', '7'])).toBe('released');
-      expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
+      expect(writes).toEqual(['gh issue edit -R acme/widgets 7 --remove-label asks']);
     });
 
     it('release keeps the question label of an open issue whose resumed claim stores no question yet', () => {
@@ -3881,7 +3900,7 @@ describe('cli', () => {
         return '';
       });
       expect(flow(['release', '7'])).toBe('released');
-      expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
+      expect(writes).toEqual(['gh issue edit -R acme/widgets 7 --remove-label asks']);
     });
 
     it('release removes the question label of a closed issue whose resumed claim stores no question', () => {
@@ -3896,7 +3915,7 @@ describe('cli', () => {
         JSON.stringify({ issue: 7, branch: 'chore/7-x', claimedAt: new Date().toISOString(), ready: true, resumedClaim: true }),
       );
       expect(flow(['release', '7'])).toBe('released');
-      expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
+      expect(writes).toEqual(['gh issue edit -R acme/widgets 7 --remove-label asks']);
     });
 
     it('release of an issue without the question label writes nothing', () => {
@@ -3912,7 +3931,7 @@ describe('cli', () => {
 
     it('release with a failing label read still releases and logs the failure', () => {
       const { commonDir, dir, flow } = statusRepo({
-        'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
+        'gh issue view -R acme/widgets 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
           throw new Error('gh down');
         },
       });
@@ -3960,7 +3979,7 @@ describe('cli', () => {
         };
         const repo = statusRepo(
           {
-            [`gh issue view ${number} --json title,state,assignees,labels,url,projectItems,parent`]: () => JSON.stringify(issue),
+            [`gh issue view -R acme/widgets ${number} --json title,state,assignees,labels,url,projectItems,parent`]: () => JSON.stringify(issue),
             'gh api user --jq .login': 'me',
             'git worktree list --porcelain': refs.worktrees,
             'git branch --format=%(refname:short)': refs.local,
@@ -4000,7 +4019,7 @@ describe('cli', () => {
         expect(flow(['unclaim', '9'])).toBe('unclaimed #9');
         expect(writes).toEqual([
           'gh project item-edit --id I_1 --project-id PVT_1 --field-id F_phase --clear',
-          'gh issue edit 9 --remove-assignee @me',
+          'gh issue edit -R acme/widgets 9 --remove-assignee @me',
         ]);
         expect(readLog(join(commonDir, stateDir)).filter(({ action }) => action === 'unclaim')).toEqual([
           {
@@ -4028,7 +4047,7 @@ describe('cli', () => {
         expect(flow(['unclaim', '9'])).toBe('unclaimed #9');
         expect(writes).toEqual([
           'gh project item-edit --id I_2 --project-id PVT_2 --field-id F_phase --clear',
-          'gh issue edit 9 --remove-assignee @me',
+          'gh issue edit -R acme/widgets 9 --remove-assignee @me',
         ]);
       });
 
@@ -4159,7 +4178,7 @@ describe('cli', () => {
         const { dir, writes, result } = reapingClaim({ ...releaseView(7, ['asks'], 'CLOSED'), ...releaseView(8) });
         expect(result).toBe('claimed');
         expect(findSlot(dir, 7)).toBeUndefined();
-        expect(writes).toEqual(['gh issue edit 7 --remove-label asks']);
+        expect(writes).toEqual(['gh issue edit -R acme/widgets 7 --remove-label asks']);
       });
 
       it('writes nothing for a closed issue without the label', () => {
@@ -4177,7 +4196,7 @@ describe('cli', () => {
 
       it('returns the claim result when the label read fails', () => {
         const { dir, result } = reapingClaim({
-          'gh issue view 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
+          'gh issue view -R acme/widgets 7 --json title,state,assignees,labels,url,projectItems,parent': () => {
             throw new Error('gh down');
           },
           ...releaseView(8),
@@ -4211,9 +4230,9 @@ describe('cli', () => {
     describe('full cap', () => {
       const claimAnswers = {
         'git worktree list --porcelain': 'worktree /a\nbranch refs/heads/chore/7-x\n\nworktree /b\nbranch refs/heads/chore/8-x',
-        'gh issue view 7 --json state --jq .state': 'OPEN',
-        'gh issue view 8 --json state --jq .state': 'OPEN',
-        'gh issue view 9 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+        'gh issue view -R acme/widgets 7 --json state --jq .state': 'OPEN',
+        'gh issue view -R acme/widgets 8 --json state --jq .state': 'OPEN',
+        'gh issue view -R acme/widgets 9 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
           title: 'Task',
           state: 'OPEN',
           assignees: [],
@@ -4261,8 +4280,8 @@ describe('cli', () => {
 
     it('prints the stored JSON question of next on one line and refuses the removed question command', () => {
       const { dir, flow } = statusRepo({
-        'gh pr list --head chore/7-x --state all --json state --limit 1': '[]',
-        'gh pr list --head chore/8-x --state all --json state --limit 1': '[]',
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]',
+        'gh pr list -R acme/widgets --head chore/8-x --state all --json state --limit 1': '[]',
       });
       const stored = JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [], multiSelect: false }] });
       writeFileSync(join(dir, '7.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(dir, '7.json'), 'utf8')), question: stored }));
@@ -4276,25 +4295,25 @@ describe('cli', () => {
     });
 
     it('prints the next step, the worktree, the branch, the pull request and the question', () => {
-      const { worktree, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[]' });
+      const { worktree, flow } = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
       expect(flow(['next', '7']).split('\n')).toEqual(['step review', `worktree ${worktree}`, 'branch chore/7-x', 'pr none', 'question Which name?']);
     });
 
     it('prints implement for a ready slot without a phase whose branch has commits beyond the base', () => {
       const { dir, worktree, reads, flow } = statusRepo({
-        'gh pr list --head chore/7-x --state all --json state --limit 1': '[]',
-        'git -C <worktree> rev-list --count trunk..HEAD': '3',
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]',
+        'git -C <worktree> rev-list --count origin/trunk..HEAD': '3',
       });
       const { phase: _phase, ...withoutPhase } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
       writeFileSync(join(dir, '7.json'), JSON.stringify(withoutPhase));
       expect(flow(['next', '7']).split('\n')[0]).toBe('step implement');
-      expect(reads).toContain(`git -C ${worktree} rev-list --count trunk..HEAD`);
+      expect(reads).toContain(`git -C ${worktree} rev-list --count origin/trunk..HEAD`);
     });
 
     it('prints plan for a ready slot without a phase whose branch has no commit beyond the base', () => {
       const { dir, flow } = statusRepo({
-        'gh pr list --head chore/7-x --state all --json state --limit 1': '[]',
-        'git -C <worktree> rev-list --count trunk..HEAD': '0',
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]',
+        'git -C <worktree> rev-list --count origin/trunk..HEAD': '0',
       });
       const { phase: _phase, ...withoutPhase } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
       writeFileSync(join(dir, '7.json'), JSON.stringify(withoutPhase));
@@ -4302,18 +4321,20 @@ describe('cli', () => {
     });
 
     it('reads no commit count for a slot with a phase', () => {
-      const { reads, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[]' });
+      const { reads, flow } = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
       flow(['next', '7']);
       expect(reads.some((read) => read.includes('rev-list'))).toBe(false);
     });
 
     it('prints owner and no worktree for a ready slot without one', () => {
-      const { flow } = statusRepo({ 'gh pr list --head chore/8-x --state all --json state --limit 1': '[]' });
+      const { flow } = statusRepo({ 'gh pr list -R acme/widgets --head chore/8-x --state all --json state --limit 1': '[]' });
       expect(flow(['next', '8']).split('\n')).toEqual(['step owner', 'worktree -', 'branch chore/8-x', 'pr none']);
     });
 
     it('follows a merged pull request', () => {
-      const { worktree, flow } = statusRepo({ 'gh pr list --head chore/7-x --state all --json state --limit 1': '[{"state":"MERGED"}]' });
+      const { worktree, flow } = statusRepo({
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[{"state":"MERGED"}]',
+      });
       expect(flow(['next', '7']).split('\n').slice(0, 4)).toEqual(['step cleanup', `worktree ${worktree}`, 'branch chore/7-x', 'pr MERGED']);
     });
 
@@ -4328,15 +4349,15 @@ describe('cli', () => {
       const since = '2026-12-01T09:00:00Z';
       const { flow } = statusRepo(
         {
-          'gh issue view 7 --json createdAt,milestone,labels,body,comments': JSON.stringify({
+          'gh issue view -R acme/widgets 7 --json createdAt,milestone,labels,body,comments': JSON.stringify({
             createdAt: since,
             milestone: { title: 'M1' },
             labels: [],
             body: '### Scope\n- `src/a.mjs:3`\n',
             comments: [],
           }),
-          [`git log --format=%h %s --since=${since} trunk -- src/a.mjs`]: 'abc1234 fix: change a',
-          [`gh issue list --state all --limit 500 --milestone M1 --search created:>${since} --json number,title,state,labels`]: '[]',
+          [`git log --format=%h %s --since=${since} origin/trunk -- src/a.mjs`]: 'abc1234 fix: change a',
+          [`gh issue list -R acme/widgets --state all --limit 500 --milestone M1 --search created:>${since} --json number,title,state,labels`]: '[]',
         },
         (command) => {
           writes.push(command);

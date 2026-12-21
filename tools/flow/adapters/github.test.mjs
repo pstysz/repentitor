@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { UPKEEP_PREFIX } from '../upkeep.mjs';
-import { createGithubTracker, findBoardItem, findStatusOption } from './github.mjs';
+import { createGithubTracker, findBoardItem, findStatusOption, repositoryOf } from './github.mjs';
 
 const board = { statusField: 'Stage', inProgress: 'Doing' };
 
@@ -46,36 +46,165 @@ describe('board lookups', () => {
   });
 });
 
+describe('repositoryOf', () => {
+  it.each([
+    ['git@github-personal:acme/widgets.git'],
+    ['git@github.com:acme/widgets'],
+    ['ssh://git@github.com/acme/widgets.git'],
+    ['ssh://git@github.com:22/acme/widgets.git'],
+    ['https://github.com/acme/widgets.git'],
+    ['https://github.com/acme/widgets'],
+    ['https://github.com/acme/widgets/'],
+  ])('reads the owner and the name of %s', (url) => {
+    expect(repositoryOf(url)).toEqual({ nameWithOwner: 'acme/widgets', owner: 'acme' });
+  });
+
+  it.each([[''], ['widgets'], ['acme/widgets'], ['git@github.com:widgets.git']])('throws on the unparsable url %j', (url) => {
+    expect(() => repositoryOf(url)).toThrow(`cannot read the repository from the remote url ${url}`);
+  });
+});
+
 describe('createGithubTracker', () => {
-  /** @param {Record<string, string>} answers */
-  function fake(answers) {
+  const remotes = /** @type {Record<string, string>} */ ({
+    'git remote': 'origin\nfork\n',
+    'git remote get-url origin': 'git@github-personal:acme/widgets.git\n',
+  });
+
+  /**
+   * @param {(command: string[]) => string | undefined} answer
+   * @param {string} [output]
+   */
+  function recorder(answer, output = '') {
     /** @type {string[][]} */
     const reads = [];
     /** @type {string[][]} */
     const writes = [];
+    /** @type {string[][]} */
+    const git = [];
     const exec = {
       read: (/** @type {string[]} */ command) => {
-        reads.push(command);
-        const answer = answers[command.join(' ')];
-        if (answer === undefined) throw new Error(`unexpected read: ${command.join(' ')}`);
-        return answer;
+        const isGit = command[0] === 'git';
+        (isGit ? git : reads).push(command);
+        const text = isGit ? remotes[command.join(' ')] : answer(command);
+        if (text === undefined) throw new Error(`unexpected read: ${command.join(' ')}`);
+        return text;
       },
       write: (/** @type {string[]} */ command) => {
         writes.push(command);
-        return '';
+        return output;
       },
     };
-    return { tracker: createGithubTracker(exec, board), reads, writes };
+    return { exec, reads, writes, git };
   }
 
-  const repository = { 'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' } }) };
+  /** @param {Record<string, string>} answers */
+  function fake(answers) {
+    const { exec, reads, writes, git } = recorder((command) => answers[command.join(' ')]);
+    return { tracker: createGithubTracker(exec, board, 'origin/trunk'), reads, writes, git };
+  }
 
-  it('reads the repository with the owner login', () => {
-    expect(fake(repository).tracker.repository()).toEqual({ nameWithOwner: 'acme/widgets', owner: 'acme' });
+  it('reads the repository from the remote of baseRef', () => {
+    const { tracker, git } = fake({});
+    expect(tracker.repository()).toEqual({ nameWithOwner: 'acme/widgets', owner: 'acme' });
+    expect(tracker.repository()).toEqual({ nameWithOwner: 'acme/widgets', owner: 'acme' });
+    expect(git).toEqual([
+      ['git', 'remote'],
+      ['git', 'remote', 'get-url', 'origin'],
+    ]);
+  });
+
+  it('runs no gh command to read the repository', () => {
+    const { tracker, reads } = fake({});
+    tracker.repository();
+    expect(reads).toEqual([]);
+  });
+
+  it('throws when no remote prefixes baseRef', () => {
+    const exec = { read: () => 'fork\n', write: () => '' };
+    expect(() => createGithubTracker(exec, board, 'origin/trunk').repository()).toThrow('no git remote matches baseRef origin/trunk');
+  });
+
+  describe('repository argument', () => {
+    const view = JSON.stringify({
+      title: 'T',
+      createdAt: '2026-12-01T09:00:00Z',
+      milestone: null,
+      labels: [],
+      body: '',
+      comments: [],
+      parent: null,
+      attempt: 1,
+      jobs: [],
+    });
+    const repoView = JSON.stringify({
+      nameWithOwner: 'acme/widgets',
+      owner: { login: 'acme' },
+      projectsV2: { Nodes: [{ number: 1, closed: false }] },
+    });
+
+    /** @param {string[]} command */
+    function apiAnswer(command) {
+      if (command[2] === 'user') return 'me';
+      return command.includes('--jq') || command.includes('--paginate') ? '' : '[]';
+    }
+
+    /** @param {string[]} command */
+    function answer(command) {
+      if (command[1] === 'repo') return repoView;
+      if (command[1] === 'project') return JSON.stringify({ fields: [] });
+      if (command[1] === 'api') return apiAnswer(command);
+      return command[2] === 'view' ? view : '[]';
+    }
+
+    /** @param {string[]} command */
+    function namesRepository(command) {
+      if (command[3] === '-R') return command[4] === 'acme/widgets';
+      if (command[1] === 'repo' && command[2] === 'view') return command[3] === 'acme/widgets';
+      const free = [['api', 'user'], ['api', 'graphql'], ['project']];
+      const hasPath = command.some((word) => word.startsWith('repos/acme/widgets/'));
+      return hasPath || free.some((prefix) => prefix.every((word, index) => command[index + 1] === word));
+    }
+
+    it('puts -R right after the subcommand, or names the repository in another form', () => {
+      const { exec, reads, writes } = recorder(answer, 'https://github.com/acme/widgets/issues/1');
+      const wide = createGithubTracker(exec, board, 'origin/trunk');
+      const calls = [
+        () => wide.issue(1),
+        () => wide.history(1),
+        () => wide.laterIssues('M1', 't'),
+        () => wide.laterIssues(null, 't'),
+        () => wide.authorRole(1),
+        () => wide.authorRoles(),
+        () => wide.issueState(1),
+        () => wide.login(),
+        () => wide.pullRequestState('b'),
+        () => wide.openPullRequests(),
+        () => wide.workflowRuns('w.yml', 'b'),
+        () => wide.runJobs(1),
+        () => wide.blockers(1),
+        () => wide.assign(1),
+        () => wide.unassign(1),
+        () => wide.label(1, 'x', true),
+        () => wide.addBlocker(1, 2),
+        () => wide.comment(1, 'x'),
+        () => wide.labels(),
+        () => wide.createLabel('x', 'd'),
+        () => wide.boardGaps(),
+        () => wide.closeIssue(1, 'x'),
+        () => wide.createIssue({ title: 't', body: 'b', milestone: 'm', labels: [] }),
+        () => wide.openParents(),
+        () => wide.openIssues(),
+        () => wide.scopes(),
+      ];
+      for (const call of calls) call();
+      const commands = [...reads, ...writes];
+      expect(commands.length).toBeGreaterThanOrEqual(calls.length);
+      for (const command of commands) expect(namesRepository(command), command.join(' ')).toBe(true);
+    });
   });
 
   it('reads the issue with its assignees, labels, url, board items and group', () => {
-    const command = 'gh issue view 12 --json title,state,assignees,labels,url,projectItems,parent';
+    const command = 'gh issue view -R acme/widgets 12 --json title,state,assignees,labels,url,projectItems,parent';
     const issue = { state: 'OPEN', assignees: [], labels: [{ name: 'tools' }], url: 'https://example.test/12', projectItems: [] };
     const parent = { number: 9, title: 'Parent', state: 'OPEN', url: 'https://example.test/9' };
     const sub = fake({ [command]: JSON.stringify({ ...issue, title: 'Twelve', parent }) });
@@ -86,19 +215,19 @@ describe('createGithubTracker', () => {
   });
 
   it('reads the state and the login', () => {
-    const { tracker } = fake({ 'gh issue view 12 --json state --jq .state': 'CLOSED', 'gh api user --jq .login': 'me' });
+    const { tracker } = fake({ 'gh issue view -R acme/widgets 12 --json state --jq .state': 'CLOSED', 'gh api user --jq .login': 'me' });
     expect(tracker.issueState(12)).toBe('CLOSED');
     expect(tracker.login()).toBe('me');
   });
 
   it('reads the blockers of the issue in the repository', () => {
     const blockers = [{ number: 5, state: 'open', html_url: 'https://example.test/5' }];
-    const { tracker } = fake({ ...repository, 'gh api repos/acme/widgets/issues/12/dependencies/blocked_by?per_page=100': JSON.stringify(blockers) });
+    const { tracker } = fake({ 'gh api repos/acme/widgets/issues/12/dependencies/blocked_by?per_page=100': JSON.stringify(blockers) });
     expect(tracker.blockers(12)).toEqual(blockers);
   });
 
   it('reads the author role of the issue in the repository', () => {
-    const { tracker } = fake({ ...repository, 'gh api repos/acme/widgets/issues/12 --jq .author_association': 'NONE' });
+    const { tracker } = fake({ 'gh api repos/acme/widgets/issues/12 --jq .author_association': 'NONE' });
     expect(tracker.authorRole(12)).toBe('NONE');
   });
 
@@ -107,35 +236,36 @@ describe('createGithubTracker', () => {
       'gh api --paginate repos/acme/widgets/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv';
 
     it('maps each open issue number to its author role', () => {
-      const { tracker, reads } = fake({ ...repository, [command]: '12\tOWNER\tfalse\n13\tNONE\tfalse\n' });
+      const { tracker, reads } = fake({ [command]: '12\tOWNER\tfalse\n13\tNONE\tfalse\n' });
       expect(tracker.authorRoles()).toEqual({ 12: 'OWNER', 13: 'NONE' });
       expect(reads.filter((read) => read[0] === 'gh' && read[1] === 'api')).toHaveLength(1);
     });
 
     it('ignores a pull request line and a line without a role', () => {
-      const { tracker } = fake({ ...repository, [command]: '12\tOWNER\tfalse\n14\tOWNER\ttrue\n15\t\tfalse\n' });
+      const { tracker } = fake({ [command]: '12\tOWNER\tfalse\n14\tOWNER\ttrue\n15\t\tfalse\n' });
       expect(tracker.authorRoles()).toEqual({ 12: 'OWNER' });
     });
 
     it('returns an empty record when no issue is open', () => {
-      expect(fake({ ...repository, [command]: '' }).tracker.authorRoles()).toEqual({});
+      expect(fake({ [command]: '' }).tracker.authorRoles()).toEqual({});
     });
   });
 
   it('reads the state of the newest pull request of the branch', () => {
-    const command = 'gh pr list --head chore/7-x --state all --json state --limit 1';
+    const command = 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1';
     expect(fake({ [command]: '[]' }).tracker.pullRequestState('chore/7-x')).toBe('none');
     expect(fake({ [command]: '[{"state":"MERGED"}]' }).tracker.pullRequestState('chore/7-x')).toBe('MERGED');
   });
 
   it('lists the open pull requests with their head branch and creation time', () => {
-    const command = 'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt';
+    const command = 'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt';
     const answer = [{ number: 9, title: 'Ship it', headRefName: 'chore/9-x', createdAt: '2026-12-08T07:03:12Z' }];
     expect(fake({ [command]: JSON.stringify(answer) }).tracker.openPullRequests()).toEqual(answer);
   });
 
   it('lists the newest runs of a workflow on a branch', () => {
-    const command = 'gh run list --workflow ship.yml --branch trunk --limit 20 --json databaseId,attempt,status,createdAt,workflowName';
+    const command =
+      'gh run list -R acme/widgets --workflow ship.yml --branch trunk --limit 20 --json databaseId,attempt,status,createdAt,workflowName';
     const answer = [
       { databaseId: 41, attempt: 2, status: 'completed', createdAt: '2026-12-08T06:59:33Z', workflowName: 'Ship' },
       { databaseId: 42, attempt: 1, status: 'in_progress', createdAt: '2026-12-08T07:02:00Z', workflowName: 'Ship' },
@@ -147,7 +277,7 @@ describe('createGithubTracker', () => {
   });
 
   it('reads the attempt and the job conclusions of a run', () => {
-    const command = 'gh run view 41 --json attempt,jobs';
+    const command = 'gh run view -R acme/widgets 41 --json attempt,jobs';
     const answer = {
       attempt: 2,
       jobs: [
@@ -167,7 +297,7 @@ describe('createGithubTracker', () => {
   it('assigns the issue to the current login', () => {
     const { tracker, writes } = fake({});
     tracker.assign(12);
-    expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--add-assignee', '@me']]);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'acme/widgets', '12', '--add-assignee', '@me']]);
   });
 
   it('adds and removes a label', () => {
@@ -175,36 +305,30 @@ describe('createGithubTracker', () => {
     tracker.label(7, 'asks', true);
     tracker.label(7, 'asks', false);
     expect(writes).toEqual([
-      ['gh', 'issue', 'edit', '7', '--add-label', 'asks'],
-      ['gh', 'issue', 'edit', '7', '--remove-label', 'asks'],
+      ['gh', 'issue', 'edit', '-R', 'acme/widgets', '7', '--add-label', 'asks'],
+      ['gh', 'issue', 'edit', '-R', 'acme/widgets', '7', '--remove-label', 'asks'],
     ]);
   });
 
   it('closes the issue with a comment', () => {
     const { tracker, writes } = fake({});
     tracker.closeIssue(7, 'x');
-    expect(writes).toEqual([['gh', 'issue', 'close', '7', '--comment', 'x']]);
+    expect(writes).toEqual([['gh', 'issue', 'close', '-R', 'acme/widgets', '7', '--comment', 'x']]);
   });
 
   describe('createIssue', () => {
     /** @param {string} output */
     function creating(output) {
-      /** @type {string[][]} */
-      const writes = [];
-      const exec = {
-        read: () => '',
-        write: (/** @type {string[]} */ command) => {
-          writes.push(command);
-          return output;
-        },
-      };
-      return { tracker: createGithubTracker(exec, board), writes };
+      const { exec, writes } = recorder(() => '', output);
+      return { tracker: createGithubTracker(exec, board, 'origin/trunk'), writes };
     }
 
     it('creates the issue with its milestone and one flag per label and returns its number', () => {
       const { tracker, writes } = creating('https://github.com/acme/widgets/issues/57\n');
       expect(tracker.createIssue({ title: 'T', body: 'B', milestone: 'Stage 1', labels: ['a', 'b'] })).toBe(57);
-      expect(writes).toEqual([['gh', 'issue', 'create', '--title', 'T', '--body', 'B', '--milestone', 'Stage 1', '--label', 'a', '--label', 'b']]);
+      expect(writes).toEqual([
+        ['gh', 'issue', 'create', '-R', 'acme/widgets', '--title', 'T', '--body', 'B', '--milestone', 'Stage 1', '--label', 'a', '--label', 'b'],
+      ]);
     });
 
     it('throws when the output holds no issue url', () => {
@@ -220,7 +344,9 @@ describe('createGithubTracker', () => {
       { number: 7, title: 'planned', labels: [{ name: 'draft' }, { name: 'tools' }], milestone: { number: 13, title: 'Stage 11: Public launch' } },
       { number: 8, title: 'bare', labels: [], milestone: null },
     ];
-    const { tracker, reads } = fake({ 'gh issue list --state open --limit 500 --json number,title,labels,milestone': JSON.stringify(list) });
+    const { tracker, reads } = fake({
+      'gh issue list -R acme/widgets --state open --limit 500 --json number,title,labels,milestone': JSON.stringify(list),
+    });
     expect(tracker.openIssues()).toEqual([
       { number: 7, title: 'planned', labels: ['draft', 'tools'], milestone: 'Stage 11: Public launch' },
       { number: 8, title: 'bare', labels: [], milestone: null },
@@ -243,7 +369,9 @@ describe('createGithubTracker', () => {
       { number: 2, title: 'none', subIssuesSummary: { total: 0, completed: 0, percentCompleted: 0 }, subIssues: { nodes: [], totalCount: 0 } },
       { number: 3, title: 'bare' },
     ];
-    const { tracker } = fake({ 'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(list) });
+    const { tracker } = fake({
+      'gh issue list -R acme/widgets --state open --limit 500 --json number,title,subIssuesSummary,subIssues': JSON.stringify(list),
+    });
     expect(tracker.openParents()).toEqual([
       {
         number: 1,
@@ -259,7 +387,8 @@ describe('createGithubTracker', () => {
   });
 
   it('hashes the body and comments of open issues', () => {
-    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
+    const command =
+      'gh issue list -R acme/widgets --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
     const sha256 = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
     const list = (/** @type {string} */ comment) => [
       {
@@ -326,7 +455,8 @@ describe('createGithubTracker', () => {
   });
 
   describe('scope hash of comments', () => {
-    const command = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
+    const command =
+      'gh issue list -R acme/widgets --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
     const sha256 = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
     const scopeOf = (/** @type {{ body: string, authorAssociation?: string }[]} */ comments) => {
       const list = [{ number: 1, title: 'First', body: 'a', comments, assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } }];
@@ -354,7 +484,7 @@ describe('createGithubTracker', () => {
   });
 
   it('reads the history of the issue with the comments of collaborators', () => {
-    const command = 'gh issue view 12 --json createdAt,milestone,labels,body,comments';
+    const command = 'gh issue view -R acme/widgets 12 --json createdAt,milestone,labels,body,comments';
     const update = `${UPKEEP_PREFIX}update. Scope rewritten.`;
     const view = {
       createdAt: '2026-12-01T09:00:00Z',
@@ -379,7 +509,7 @@ describe('createGithubTracker', () => {
         { body: update, createdAt: '2026-12-03T09:00:00Z' },
       ],
     });
-    expect(reads).toEqual([['gh', 'issue', 'view', '12', '--json', 'createdAt,milestone,labels,body,comments']]);
+    expect(reads).toEqual([['gh', 'issue', 'view', '-R', 'acme/widgets', '12', '--json', 'createdAt,milestone,labels,body,comments']]);
     const bare = fake({ [command]: JSON.stringify({ ...view, milestone: null, comments: [] }) });
     expect(bare.tracker.history(12)).toMatchObject({ milestone: null, comments: [] });
   });
@@ -390,7 +520,7 @@ describe('createGithubTracker', () => {
     const mapped = [{ number: 20, title: 'Later', state: 'CLOSED', labels: ['area'] }];
 
     it('lists the issues of the milestone created after the time', () => {
-      const command = `gh issue list --state all --limit 500 --milestone M1 --search created:>${time} --json number,title,state,labels`;
+      const command = `gh issue list -R acme/widgets --state all --limit 500 --milestone M1 --search created:>${time} --json number,title,state,labels`;
       const { tracker, reads } = fake({ [command]: list });
       expect(tracker.laterIssues('M1', time)).toEqual(mapped);
       expect(reads).toEqual([
@@ -398,6 +528,8 @@ describe('createGithubTracker', () => {
           'gh',
           'issue',
           'list',
+          '-R',
+          'acme/widgets',
           '--state',
           'all',
           '--limit',
@@ -413,7 +545,7 @@ describe('createGithubTracker', () => {
     });
 
     it('lists the issues without a milestone created after the time', () => {
-      const command = `gh issue list --state all --limit 500 --search created:>${time} no:milestone --json number,title,state,labels`;
+      const command = `gh issue list -R acme/widgets --state all --limit 500 --search created:>${time} no:milestone --json number,title,state,labels`;
       const { tracker, reads } = fake({ [command]: list });
       expect(tracker.laterIssues(null, time)).toEqual(mapped);
       expect(reads).toEqual([
@@ -421,6 +553,8 @@ describe('createGithubTracker', () => {
           'gh',
           'issue',
           'list',
+          '-R',
+          'acme/widgets',
           '--state',
           'all',
           '--limit',
@@ -437,17 +571,19 @@ describe('createGithubTracker', () => {
   it('adds a blocker link', () => {
     const { tracker, writes } = fake({});
     tracker.addBlocker(12, 5);
-    expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--add-blocked-by', '5']]);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'acme/widgets', '12', '--add-blocked-by', '5']]);
   });
 
   it('comments on the issue', () => {
     const { tracker, writes } = fake({});
     tracker.comment(12, 'text');
-    expect(writes).toEqual([['gh', 'issue', 'comment', '12', '--body', 'text']]);
+    expect(writes).toEqual([['gh', 'issue', 'comment', '-R', 'acme/widgets', '12', '--body', 'text']]);
   });
 
   it('lists the label names', () => {
-    const { tracker, reads } = fake({ 'gh label list --limit 1000 --json name': JSON.stringify([{ name: 'asks' }, { name: 'tools' }]) });
+    const { tracker, reads } = fake({
+      'gh label list -R acme/widgets --limit 1000 --json name': JSON.stringify([{ name: 'asks' }, { name: 'tools' }]),
+    });
     expect(tracker.labels()).toEqual(['asks', 'tools']);
     expect(reads).toHaveLength(1);
   });
@@ -455,13 +591,13 @@ describe('createGithubTracker', () => {
   it('creates a label', () => {
     const { tracker, writes } = fake({});
     tracker.createLabel('asks', 'd');
-    expect(writes).toEqual([['gh', 'label', 'create', 'asks', '--description', 'd']]);
+    expect(writes).toEqual([['gh', 'label', 'create', '-R', 'acme/widgets', 'asks', '--description', 'd']]);
   });
 
   describe('boardGaps', () => {
     /** @param {{ number: number, closed: boolean }[]} nodes */
     const linked = (nodes) => ({
-      'gh repo view --json nameWithOwner,owner,projectsV2': JSON.stringify({
+      'gh repo view acme/widgets --json nameWithOwner,owner,projectsV2': JSON.stringify({
         nameWithOwner: 'acme/widgets',
         owner: { login: 'acme' },
         projectsV2: { Nodes: nodes },
@@ -550,7 +686,7 @@ describe('createGithubTracker', () => {
           return '';
         },
       };
-      return { tracker: createGithubTracker(exec, named), reads, writes };
+      return { tracker: createGithubTracker(exec, named, 'origin/trunk'), reads, writes };
     }
 
     it('creates the missing field with the in-progress option', () => {
@@ -632,7 +768,7 @@ describe('createGithubTracker', () => {
   it('unassigns the current login', () => {
     const { tracker, writes } = fake({});
     tracker.unassign(12);
-    expect(writes).toEqual([['gh', 'issue', 'edit', '12', '--remove-assignee', '@me']]);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'acme/widgets', '12', '--remove-assignee', '@me']]);
   });
 
   describe('board status', () => {
@@ -654,7 +790,6 @@ describe('createGithubTracker', () => {
 
     /** @param {FieldNode} field */
     const boardAnswers = (field) => ({
-      ...repository,
       [itemRead.join(' ')]: itemAnswer([
         { id: 'I_other', project: { id: 'PVT_2', title: 'Other', field: stage } },
         { id: 'I_12', project: { id: 'PVT_1', title: 'Roadmap', field } },
@@ -664,7 +799,7 @@ describe('createGithubTracker', () => {
     it('sets the issue in progress on the named board with one item query', () => {
       const { tracker, reads, writes } = fake(boardAnswers(stage));
       tracker.setInProgress(12, 'Roadmap');
-      expect(reads).toEqual([['gh', 'repo', 'view', '--json', 'nameWithOwner,owner'], itemRead]);
+      expect(reads).toEqual([itemRead]);
       expect(writes).toEqual([
         ['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--single-select-option-id', 'o_doing'],
       ]);
@@ -673,7 +808,7 @@ describe('createGithubTracker', () => {
     it('clears the status of the issue on the named board with one item query', () => {
       const { tracker, reads, writes } = fake(boardAnswers(stage));
       tracker.clearStatus(12, 'Roadmap');
-      expect(reads).toEqual([['gh', 'repo', 'view', '--json', 'nameWithOwner,owner'], itemRead]);
+      expect(reads).toEqual([itemRead]);
       expect(writes).toEqual([['gh', 'project', 'item-edit', '--id', 'I_12', '--project-id', 'PVT_1', '--field-id', 'F_stage', '--clear']]);
     });
 

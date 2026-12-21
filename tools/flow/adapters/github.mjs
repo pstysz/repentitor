@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { baseRemote } from '../config-command.mjs';
 import { UPKEEP_PREFIX } from '../upkeep.mjs';
 
 export const collaboratorRoles = ['OWNER', 'COLLABORATOR'];
@@ -55,22 +56,40 @@ function groupOf({ number, title, parent }) {
 }
 
 /**
+ * @param {string} url
+ * @returns {{ nameWithOwner: string, owner: string }}
+ */
+export function repositoryOf(url) {
+  const parts = url
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\.git$/, '')
+    .split(/[/:]/);
+  const [owner, name] = parts.slice(-2);
+  if (parts.length < 3 || !owner || !name) throw new Error(`cannot read the repository from the remote url ${url}`);
+  return { nameWithOwner: `${owner}/${name}`, owner };
+}
+
+/**
  * @param {import('./index.mjs').Exec} exec
  * @param {import('../config.mjs').FlowConfig['board']} board
+ * @param {string} baseRef
  * @returns {import('./index.mjs').Tracker}
  */
-export function createGithubTracker(exec, board) {
+export function createGithubTracker(exec, board, baseRef) {
   /** @param {string[]} command */
   const readJson = (command) => JSON.parse(exec.read(command));
   /** @type {{ nameWithOwner: string, owner: string } | undefined} */
   let cached;
   const repository = () => {
     if (!cached) {
-      const { nameWithOwner, owner } = readJson(['gh', 'repo', 'view', '--json', 'nameWithOwner,owner']);
-      cached = { nameWithOwner, owner: owner.login };
+      const remote = baseRemote(exec.read, baseRef);
+      if (remote === undefined) throw new Error(`no git remote matches baseRef ${baseRef}`);
+      cached = repositoryOf(exec.read(['git', 'remote', 'get-url', remote]));
     }
     return cached;
   };
+  const repo = () => repository().nameWithOwner;
   /**
    * @param {number} number
    * @param {string} projectTitle
@@ -101,6 +120,8 @@ export function createGithubTracker(exec, board) {
         'gh',
         'issue',
         'view',
+        '-R',
+        repo(),
         String(number),
         '--json',
         'title,state,assignees,labels,url,projectItems,parent',
@@ -112,6 +133,8 @@ export function createGithubTracker(exec, board) {
         'gh',
         'issue',
         'view',
+        '-R',
+        repo(),
         String(number),
         '--json',
         'createdAt,milestone,labels,body,comments',
@@ -134,6 +157,8 @@ export function createGithubTracker(exec, board) {
         'gh',
         'issue',
         'list',
+        '-R',
+        repo(),
         '--state',
         'all',
         '--limit',
@@ -165,16 +190,19 @@ export function createGithubTracker(exec, board) {
       }
       return roles;
     },
-    issueState: (number) => exec.read(['gh', 'issue', 'view', String(number), '--json', 'state', '--jq', '.state']),
+    issueState: (number) => exec.read(['gh', 'issue', 'view', '-R', repo(), String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
     pullRequestState: (branch) =>
-      readJson(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'state', '--limit', '1'])[0]?.state ?? 'none',
-    openPullRequests: () => readJson(['gh', 'pr', 'list', '--state', 'open', '--limit', '100', '--json', 'number,title,headRefName,createdAt']),
+      readJson(['gh', 'pr', 'list', '-R', repo(), '--head', branch, '--state', 'all', '--json', 'state', '--limit', '1'])[0]?.state ?? 'none',
+    openPullRequests: () =>
+      readJson(['gh', 'pr', 'list', '-R', repo(), '--state', 'open', '--limit', '100', '--json', 'number,title,headRefName,createdAt']),
     workflowRuns: (workflow, branch) =>
       readJson([
         'gh',
         'run',
         'list',
+        '-R',
+        repo(),
         '--workflow',
         workflow,
         '--branch',
@@ -191,22 +219,23 @@ export function createGithubTracker(exec, board) {
         workflowName: run.workflowName,
       })),
     runJobs: (id) => {
-      const { attempt, jobs } = readJson(['gh', 'run', 'view', String(id), '--json', 'attempt,jobs']);
+      const { attempt, jobs } = readJson(['gh', 'run', 'view', '-R', repo(), String(id), '--json', 'attempt,jobs']);
       return {
         attempt,
         jobs: jobs.map((/** @type {{ name: string, conclusion: string }} */ job) => ({ name: job.name, conclusion: job.conclusion })),
       };
     },
     blockers: (number) => readJson(['gh', 'api', `repos/${repository().nameWithOwner}/issues/${number}/dependencies/blocked_by?per_page=100`]),
-    assign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--add-assignee', '@me']),
-    unassign: (number) => exec.write(['gh', 'issue', 'edit', String(number), '--remove-assignee', '@me']),
-    label: (number, name, add) => exec.write(['gh', 'issue', 'edit', String(number), add ? '--add-label' : '--remove-label', name]),
-    addBlocker: (number, blocker) => exec.write(['gh', 'issue', 'edit', String(number), '--add-blocked-by', String(blocker)]),
-    comment: (number, body) => exec.write(['gh', 'issue', 'comment', String(number), '--body', body]),
-    labels: () => readJson(['gh', 'label', 'list', '--limit', '1000', '--json', 'name']).map((/** @type {{ name: string }} */ label) => label.name),
-    createLabel: (name, description) => exec.write(['gh', 'label', 'create', name, '--description', description]),
+    assign: (number) => exec.write(['gh', 'issue', 'edit', '-R', repo(), String(number), '--add-assignee', '@me']),
+    unassign: (number) => exec.write(['gh', 'issue', 'edit', '-R', repo(), String(number), '--remove-assignee', '@me']),
+    label: (number, name, add) => exec.write(['gh', 'issue', 'edit', '-R', repo(), String(number), add ? '--add-label' : '--remove-label', name]),
+    addBlocker: (number, blocker) => exec.write(['gh', 'issue', 'edit', '-R', repo(), String(number), '--add-blocked-by', String(blocker)]),
+    comment: (number, body) => exec.write(['gh', 'issue', 'comment', '-R', repo(), String(number), '--body', body]),
+    labels: () =>
+      readJson(['gh', 'label', 'list', '-R', repo(), '--limit', '1000', '--json', 'name']).map((/** @type {{ name: string }} */ label) => label.name),
+    createLabel: (name, description) => exec.write(['gh', 'label', 'create', '-R', repo(), name, '--description', description]),
     boardGaps() {
-      const { nameWithOwner, owner, projectsV2 } = readJson(['gh', 'repo', 'view', '--json', 'nameWithOwner,owner,projectsV2']);
+      const { nameWithOwner, owner, projectsV2 } = readJson(['gh', 'repo', 'view', repo(), '--json', 'nameWithOwner,owner,projectsV2']);
       const open = projectsV2.Nodes.filter((/** @type {{ closed: boolean }} */ project) => !project.closed);
       if (open.length === 0) throw new Error(`no open project linked to ${nameWithOwner}`);
       return open.flatMap((/** @type {{ number: number }} */ { number }) => {
@@ -243,12 +272,14 @@ export function createGithubTracker(exec, board) {
       const mutation = `mutation { updateProjectV2Field(input: { fieldId: ${JSON.stringify(field.id)}, singleSelectOptions: [${options.map(optionInput).join(', ')}] }) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }`;
       exec.write(['gh', 'api', 'graphql', '-f', `query=${mutation}`]);
     },
-    closeIssue: (number, comment) => exec.write(['gh', 'issue', 'close', String(number), '--comment', comment]),
+    closeIssue: (number, comment) => exec.write(['gh', 'issue', 'close', '-R', repo(), String(number), '--comment', comment]),
     createIssue({ title, body, milestone, labels }) {
       const output = exec.write([
         'gh',
         'issue',
         'create',
+        '-R',
+        repo(),
         '--title',
         title,
         '--body',
@@ -262,7 +293,7 @@ export function createGithubTracker(exec, board) {
       return Number(match[1]);
     },
     openParents: () =>
-      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,subIssuesSummary,subIssues'])
+      readJson(['gh', 'issue', 'list', '-R', repo(), '--state', 'open', '--limit', '500', '--json', 'number,title,subIssuesSummary,subIssues'])
         .filter((/** @type {{ subIssuesSummary?: { total: number } }} */ issue) => (issue.subIssuesSummary?.total ?? 0) > 0)
         .map(
           (
@@ -276,7 +307,7 @@ export function createGithubTracker(exec, board) {
           }),
         ),
     openIssues: () =>
-      readJson(['gh', 'issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,labels,milestone']).map(
+      readJson(['gh', 'issue', 'list', '-R', repo(), '--state', 'open', '--limit', '500', '--json', 'number,title,labels,milestone']).map(
         (/** @type {{ number: number, title: string, labels: { name: string }[], milestone: { title: string } | null }} */ issue) => ({
           number: issue.number,
           title: issue.title,
@@ -289,6 +320,8 @@ export function createGithubTracker(exec, board) {
         'gh',
         'issue',
         'list',
+        '-R',
+        repo(),
         '--state',
         'open',
         '--limit',
