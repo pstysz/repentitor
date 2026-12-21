@@ -2108,15 +2108,15 @@ describe('planTick', () => {
         queue: [issue(8)],
       };
       const first = tick(held);
-      expect(starting(first.lines, 'push')).toEqual([
+      expect(starting(first.lines, 'push held')).toEqual([
         'push held #5 cannot start: label paused',
         'push held #6 cannot start: label asks',
         'push held #7 cannot start: blocked',
         'push held #11 cannot start: not in the queue',
       ]);
-      expect(first.notices.hold).toEqual({ at, pushed: [5, 6, 7, 11] });
+      expect(first.notices.hold).toEqual({ at, pushed: [5, 6, 7, 11], idleAt: new Date(now).toISOString() });
       expect(starting(tick({ ...held, notices: first.notices }).lines, 'push')).toEqual([]);
-      expect(starting(tick({ ...held, hold: { ...held.hold, at: ago(2) }, notices: first.notices }).lines, 'push')).toHaveLength(4);
+      expect(starting(tick({ ...held, hold: { ...held.hold, at: ago(2) }, notices: first.notices }).lines, 'push held')).toHaveLength(4);
     });
 
     it('pushes the queue problem of a held queued issue as its cause', () => {
@@ -2127,7 +2127,7 @@ describe('planTick', () => {
         scopes: open([8, 30]),
         queueProblems: { 30: 'has sub-issues' },
       });
-      expect(starting(lines, 'push')).toEqual(['push held #30 cannot start: has sub-issues']);
+      expect(starting(lines, 'push held')).toEqual(['push held #30 cannot start: has sub-issues']);
       expect(starting(lines, 'queued')).toEqual(['queued 30 has sub-issues']);
     });
 
@@ -2135,6 +2135,61 @@ describe('planTick', () => {
       const { lines } = tick({ ...busySlots(5), hold: { at, issues: [9] }, queue: [issue(9)], scopes: open([9]) });
       expect(starting(lines, 'push')).toEqual([]);
       expect(starting(lines, 'wait')).toEqual(['wait hold 9', 'wait full 5 of 5']);
+    });
+
+    describe('idle line', () => {
+      const idle = { hold: { at, issues: [5, 6] }, scopes: open([5, 6], { 5: ['paused'] }), queue: [issue(8)] };
+      /** @param {string[]} lines */
+      const idleLines = (lines) => starting(lines, 'push hold since');
+
+      it('pushes one line with the hold time and the waiting issues when no slot is busy and no held issue can start', () => {
+        const plan = tick(idle);
+        expect(idleLines(plan.lines)).toEqual([`push hold since ${at} leaves every slot free, waiting for #5 #6`]);
+        expect(plan.notices.hold).toEqual({ at, pushed: [5, 6], idleAt: new Date(now).toISOString() });
+        expect(plan.log.filter((entry) => entry.action === 'push' && entry.issue === null)).toHaveLength(1);
+      });
+
+      it('keeps the per-issue pushes beside the idle line', () => {
+        expect(starting(tick(idle).lines, 'push held')).toEqual([
+          'push held #5 cannot start: label paused',
+          'push held #6 cannot start: not in the queue',
+        ]);
+      });
+
+      it('names only the held issues that are not closed', () => {
+        const { lines } = tick({ ...idle, hold: { at, issues: [5, 6, 7] } });
+        expect(idleLines(lines)).toEqual([`push hold since ${at} leaves every slot free, waiting for #5 #6`]);
+      });
+
+      it('pushes nothing again within stallMinutes', () => {
+        const idleAt = ago(config.stallMinutes - 1);
+        const plan = tick({ ...idle, notices: { hold: { at, pushed: [5, 6], idleAt } } });
+        expect(idleLines(plan.lines)).toEqual([]);
+        expect(plan.notices.hold).toEqual({ at, pushed: [5, 6], idleAt });
+      });
+
+      it('repeats the line after stallMinutes while the state lasts', () => {
+        const plan = tick({ ...idle, notices: { hold: { at, pushed: [5, 6], idleAt: ago(config.stallMinutes + 1) } } });
+        expect(idleLines(plan.lines)).toHaveLength(1);
+        expect(plan.notices.hold?.idleAt).toBe(new Date(now).toISOString());
+      });
+
+      it('pushes again for a hold with a new time', () => {
+        const stored = { hold: { at, pushed: [5, 6], idleAt: ago(1) } };
+        expect(idleLines(tick({ ...idle, hold: { at: ago(2), issues: [5, 6] }, notices: stored }).lines)).toHaveLength(1);
+      });
+
+      it('pushes nothing while a slot is busy and forgets the time', () => {
+        const plan = tick({ ...idle, ...busySlots(1), notices: { hold: { at, pushed: [5, 6], idleAt: ago(config.stallMinutes + 1) } } });
+        expect(idleLines(plan.lines)).toEqual([]);
+        expect(plan.notices.hold).toEqual({ at, pushed: [5, 6] });
+      });
+
+      it('pushes nothing while a held issue can start', () => {
+        const { lines, notices } = tick({ ...idle, queue: [issue(6), issue(8)], scopes: open([5, 6, 8], { 5: ['paused'] }) });
+        expect(idleLines(lines)).toEqual([]);
+        expect(notices.hold?.idleAt).toBeUndefined();
+      });
     });
 
     it('does not lift on an unknown tick or a block with every held issue closed', () => {
