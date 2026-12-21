@@ -55,7 +55,10 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   askedFor?: string | undefined,
  *   queued?: boolean,
  *   resumedClaim?: boolean,
+ *   answer?: string,
+ *   answerAt?: string,
  * }} Slot
+ * @typedef {Slot & { releasedAt: string }} WaitRecord
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
@@ -406,6 +409,106 @@ function recordTab(dir, { branch, issue, terminal, sessionId }) {
     branch,
     issue,
     at: new Date().toISOString(),
+  });
+}
+
+/**
+ * @param {string} dir
+ * @returns {string}
+ */
+function waitsDir(dir) {
+  return join(dirname(dir), 'waits');
+}
+
+/**
+ * @param {string} dir
+ * @returns {WaitRecord[]}
+ */
+export function listWaits(dir) {
+  const folder = waitsDir(dir);
+  /** @type {string[]} */
+  let names;
+  try {
+    names = readdirSync(folder);
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return [];
+    throw error;
+  }
+  return names
+    .filter((name) => /^\d+\.json$/.test(name))
+    .map((name) => readJson(join(folder, name)))
+    .filter((wait) => wait !== undefined)
+    .sort((a, b) => a.issue - b.issue);
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {WaitRecord | undefined}
+ */
+export function findWait(dir, issue) {
+  return readJson(slotPath(waitsDir(dir), issue));
+}
+
+/**
+ * @param {string} dir
+ * @param {WaitRecord} wait
+ */
+function putWait(dir, wait) {
+  const folder = waitsDir(dir);
+  mkdirSync(folder, { recursive: true });
+  const tmp = tempPath(folder, String(wait.issue));
+  writeFileSync(tmp, JSON.stringify(wait));
+  renameSync(tmp, slotPath(folder, wait.issue));
+}
+
+/**
+ * @param {string} dir
+ * @param {WaitRecord} wait
+ */
+export function writeWait(dir, wait) {
+  withLock(dir, () => putWait(dir, wait));
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {(wait: WaitRecord) => WaitRecord | undefined} change
+ * @returns {WaitRecord | undefined}
+ */
+export function changeWait(dir, issue, change) {
+  return withLock(dir, () => {
+    const wait = findWait(dir, issue);
+    const changed = wait && change(wait);
+    if (changed) putWait(dir, changed);
+    return changed;
+  });
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {boolean}
+ */
+export function removeWait(dir, issue) {
+  return withLock(dir, () => remove(slotPath(waitsDir(dir), issue)));
+}
+
+/**
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} questionAt
+ * @returns {boolean}
+ */
+export function releaseWaiting(dir, issue, questionAt) {
+  return withLock(dir, () => {
+    const slot = findSlot(dir, issue);
+    if (!slot?.question || slot.questionAt !== questionAt) return false;
+    recordTab(dir, slot);
+    putWait(dir, { ...slot, releasedAt: new Date().toISOString() });
+    remove(slotPath(dir, issue));
+    if (slot.group !== undefined) startWait(dir, slot.group);
+    return true;
   });
 }
 
@@ -1382,7 +1485,7 @@ function firstQuestion(question) {
  * @returns {string}
  */
 function next({ commonDir, dir, read, adapters, config }, issue) {
-  const slot = findSlot(dir, issue);
+  const slot = findSlot(dir, issue) ?? findWait(dir, issue);
   if (!slot) throw new Error(`slot of issue ${issue} is not held`);
   const worktree = worktreePath(dirname(commonDir), slot.branch);
   const facts = collectFacts(slot, worktree, read, adapters().tracker);
@@ -1392,7 +1495,7 @@ function next({ commonDir, dir, read, adapters, config }, issue) {
     `worktree ${facts.worktree ? worktree : '-'}`,
     `branch ${slot.branch}`,
     `pr ${facts.pr}`,
-    ...(slot.question ? [`question ${slot.question}`] : []),
+    ...(slot.answer ? [`answer ${slot.answer}`] : slot.question ? [`question ${slot.question}`] : []),
   ].join('\n');
 }
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, labelCaps?: Record<string, number>, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, workerModel?: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string }, ownerQueue: { pullRequestHours: number, digestHour: number, deployWorkflow?: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, ownerWaitMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, labelCaps?: Record<string, number>, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, workerModel?: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string }, ownerQueue: { pullRequestHours: number, digestHour: number, deployWorkflow?: string } }} FlowConfig */
 /** @typedef {'integer' | 'string' | 'relativePath' | 'timeZone' | 'labelMap' | string[]} KeyType */
 /** @typedef {{ key: string, type: KeyType, default?: number | string, defaultFrom?: string, optional?: boolean, min?: number, max?: number, scope: 'project' | 'user', description: string }} SchemaEntry */
 /** @typedef {'project' | 'user' | 'local'} LayerName */
@@ -20,6 +20,14 @@ export const SCHEMA = [
     min: 1,
     scope: 'user',
     description: 'Minutes without a heartbeat before a worker counts as stalled',
+  },
+  {
+    key: 'ownerWaitMinutes',
+    type: 'integer',
+    default: 20,
+    min: 1,
+    scope: 'user',
+    description: 'Minutes a worker waits on the owner before it gives its slot back',
   },
   {
     key: 'idleWakeMinutes',

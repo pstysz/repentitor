@@ -21,6 +21,7 @@ import { parseConfig } from './config.mjs';
 import {
   appendLog,
   chainOrder,
+  changeWait,
   claim,
   claimGroup,
   clearHold,
@@ -31,12 +32,14 @@ import {
   costVerdict,
   daySpend,
   findSlot,
+  findWait,
   holdPath,
   isRunning,
   issueWorktrees,
   listNamedLocks,
   listSlots,
   listTabs,
+  listWaits,
   markReady,
   orphanLines,
   ownerWatchCommand,
@@ -53,7 +56,9 @@ import {
   readQueue,
   readStop,
   release,
+  releaseWaiting,
   removeTab,
+  removeWait,
   renderOwner,
   slotsDir,
   staleLookup,
@@ -68,6 +73,7 @@ import {
   writeStop,
   writeTab,
   writeTurns,
+  writeWait,
 } from './flow.mjs';
 import { boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
 import { VERDICT_SHAPE } from './upkeep.mjs';
@@ -980,6 +986,90 @@ describe('release', () => {
     claim(dir, 3, 'chore/3-x', (slot) => slot.issue === 1, slotCap);
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([2, 3]);
     expect(readGroups(dir).a).not.toHaveProperty('waitAt');
+  });
+});
+
+describe('wait records', () => {
+  const questionAt = '2026-12-21T10:00:00.000Z';
+
+  /**
+   * @param {string} dir
+   * @param {number} issue
+   * @param {Partial<import('./flow.mjs').Slot>} [fields]
+   */
+  function claimAsking(dir, issue, fields = {}) {
+    claim(dir, issue, `chore/${issue}-x`, () => false, slotCap, false, `s${issue}`);
+    updateSlot(dir, issue, { phase: 'planned', passed: ['plan'], question: 'Which name?', questionAt, ...fields });
+  }
+
+  it('moves the whole slot record to a wait record with releasedAt and writes the tab record', () => {
+    const dir = freshDir();
+    claimAsking(dir, 12, { terminal: 't1' });
+    const slot = findSlot(dir, 12);
+    const before = Date.now();
+    expect(releaseWaiting(dir, 12, questionAt)).toBe(true);
+    expect(findSlot(dir, 12)).toBeUndefined();
+    const wait = findWait(dir, 12);
+    expect(wait).toMatchObject({ ...slot, sessionId: 's12', phase: 'planned', passed: ['plan'], question: 'Which name?', questionAt });
+    expect(Date.parse(wait?.releasedAt ?? '')).toBeGreaterThanOrEqual(before);
+    expect(listTabs(join(dirname(dir), 'tabs'))).toMatchObject([{ name: '12-x', issue: 12, branch: 'chore/12-x', terminal: 't1', sessionId: 's12' }]);
+  });
+
+  it('keeps no slot of the group and starts the group wait like a release', () => {
+    const dir = freshDir();
+    writeGroups(dir, { a: { turnAt } });
+    claimGrouped(dir, 1, 'a');
+    updateSlot(dir, 1, { question: 'Which name?', questionAt });
+    expect(releaseWaiting(dir, 1, questionAt)).toBe(true);
+    expect(readGroups(dir).a).toHaveProperty('waitAt');
+    expect(findWait(dir, 1)?.group).toBe('a');
+  });
+
+  it('moves nothing for another questionAt', () => {
+    const dir = freshDir();
+    claimAsking(dir, 12);
+    expect(releaseWaiting(dir, 12, '2026-12-21T09:00:00.000Z')).toBe(false);
+    expect(findSlot(dir, 12)?.question).toBe('Which name?');
+    expect(findWait(dir, 12)).toBeUndefined();
+    expect(listTabs(join(dirname(dir), 'tabs'))).toEqual([]);
+  });
+
+  it('moves nothing for a slot record without a question or without a slot record', () => {
+    const dir = freshDir();
+    claim(dir, 12, 'chore/12-x', () => false, slotCap, false, 's12');
+    expect(releaseWaiting(dir, 12, questionAt)).toBe(false);
+    expect(releaseWaiting(dir, 13, questionAt)).toBe(false);
+    expect(findSlot(dir, 12)).toBeDefined();
+    expect(listWaits(dir)).toEqual([]);
+  });
+
+  it('lists wait records by issue number and reads none from a missing folder', () => {
+    const dir = freshDir();
+    expect(listWaits(dir)).toEqual([]);
+    for (const issue of [10, 9, 100]) {
+      claimAsking(dir, issue);
+      releaseWaiting(dir, issue, questionAt);
+    }
+    expect(listWaits(dir).map((wait) => wait.issue)).toEqual([9, 10, 100]);
+  });
+
+  it('changes a wait record, skips a missing one and removes it', () => {
+    const dir = freshDir();
+    claimAsking(dir, 12);
+    releaseWaiting(dir, 12, questionAt);
+    expect(changeWait(dir, 12, (wait) => ({ ...wait, answer: 'Rename it', answerAt: questionAt }))).toMatchObject({ answer: 'Rename it' });
+    expect(findWait(dir, 12)).toMatchObject({ answer: 'Rename it', answerAt: questionAt, question: 'Which name?' });
+    expect(changeWait(dir, 13, (wait) => wait)).toBeUndefined();
+    expect(removeWait(dir, 12)).toBe(true);
+    expect(removeWait(dir, 12)).toBe(false);
+    expect(findWait(dir, 12)).toBeUndefined();
+  });
+
+  it('writes a wait record under the lock into a new folder', () => {
+    const dir = freshDir();
+    writeWait(dir, { issue: 5, branch: 'chore/5-x', claimedAt: questionAt, ready: true, pid: 1, releasedAt: questionAt });
+    expect(findWait(dir, 5)).toMatchObject({ issue: 5, releasedAt: questionAt });
+    expect(listSlots(dir)).toEqual([]);
   });
 });
 
@@ -4370,6 +4460,59 @@ describe('cli', () => {
     it('fails for an issue without a slot', () => {
       const { flow } = statusRepo();
       expect(() => flow(['next', '9'])).toThrow('slot of issue 9 is not held');
+    });
+
+    describe('wait record', () => {
+      /**
+       * @param {ReturnType<typeof statusRepo>} repo
+       * @param {Partial<import('./flow.mjs').WaitRecord>} fields
+       */
+      function moveToWait({ dir }, fields = {}) {
+        const questionAt = '2026-12-21T10:00:00.000Z';
+        updateSlot(dir, 7, { questionAt });
+        expect(releaseWaiting(dir, 7, questionAt)).toBe(true);
+        if (Object.keys(fields).length > 0) changeWait(dir, 7, (wait) => ({ ...wait, ...fields }));
+      }
+
+      it('prints the step of its phase and the question', () => {
+        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
+        moveToWait(repo);
+        expect(findSlot(repo.dir, 7)).toBeUndefined();
+        expect(repo.flow(['next', '7']).split('\n')).toEqual([
+          'step review',
+          `worktree ${repo.worktree}`,
+          'branch chore/7-x',
+          'pr none',
+          'question Which name?',
+        ]);
+      });
+
+      it('prints the answer and no question line once an answer is stored', () => {
+        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
+        moveToWait(repo, { answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' });
+        expect(repo.flow(['next', '7']).split('\n')).toEqual([
+          'step review',
+          `worktree ${repo.worktree}`,
+          'branch chore/7-x',
+          'pr none',
+          'answer Call it Rename',
+        ]);
+      });
+
+      it('prints the answer of a slot record that stores one', () => {
+        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
+        updateSlot(repo.dir, 7, { answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' });
+        const lines = repo.flow(['next', '7']).split('\n');
+        expect(lines).toContain('answer Call it Rename');
+        expect(lines.some((line) => line.startsWith('question '))).toBe(false);
+      });
+
+      it('fails with neither a slot record nor a wait record', () => {
+        const repo = statusRepo();
+        moveToWait(repo);
+        removeWait(repo.dir, 7);
+        expect(() => repo.flow(['next', '7'])).toThrow('slot of issue 7 is not held');
+      });
     });
 
     it('prints the freshness lines of the issue and writes nothing', () => {

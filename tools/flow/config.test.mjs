@@ -100,6 +100,7 @@ describe('SCHEMA', () => {
       'slotCap',
       'activeGroups',
       'stallMinutes',
+      'ownerWaitMinutes',
       'idleWakeMinutes',
       'orchestratorWindow',
       'loginWarnHours',
@@ -166,6 +167,7 @@ describe('SCHEMA', () => {
       'slotCap',
       'activeGroups',
       'stallMinutes',
+      'ownerWaitMinutes',
       'idleWakeMinutes',
       'orchestratorWindow',
       'loginWarnHours',
@@ -186,6 +188,7 @@ describe('defaultValues', () => {
       slotCap: 5,
       activeGroups: 5,
       stallMinutes: 30,
+      ownerWaitMinutes: 20,
       idleWakeMinutes: 8,
       orchestratorWindow: 150000,
       loginWarnHours: 24,
@@ -211,6 +214,13 @@ describe('resolveConfig', () => {
     );
     expect(config).toMatchObject({ slotCap: 2, stallMinutes: 50, loginWarnHours: 12, idleWakeMinutes: 8 });
     expect(sources).toMatchObject({ slotCap: 'local', stallMinutes: 'user', loginWarnHours: 'project', idleWakeMinutes: 'defaults' });
+  });
+
+  it('lets a user file value of ownerWaitMinutes win over the default', () => {
+    expect(resolveConfig(layers({})).config.ownerWaitMinutes).toBe(20);
+    const { config, sources } = resolveConfig(layers({ user: { ownerWaitMinutes: 45 } }));
+    expect(config.ownerWaitMinutes).toBe(45);
+    expect(sources.ownerWaitMinutes).toBe('user');
   });
 
   it('merges a group per leaf across layers', () => {
@@ -600,6 +610,7 @@ describe('parseConfig', () => {
     ['slotCap', 0],
     ['slotCap', 2.5],
     ['stallMinutes', -1],
+    ['ownerWaitMinutes', 0],
     ['idleWakeMinutes', 0],
     ['maxTurns', 1.5],
   ])('rejects %s of %s', (key, value) => {
