@@ -4,14 +4,17 @@ import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileS
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
+import { repositoryOf } from './adapters/github.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { formsOf, GLOBAL_FLAGS, helpText, usageText } from './commands.mjs';
 import { cliOptions, inspectConfig, layerPaths, loadLayers, readLayers } from './config.mjs';
-import { configCommand } from './config-command.mjs';
+import { baseRemote, configCommand } from './config-command.mjs';
 import { doctor } from './doctor.mjs';
 import { freshness } from './fresh.mjs';
 import { init } from './init.mjs';
+import { judgeCall } from './judge.mjs';
+import { addLine, addOnce, endSpell, flushOutbox, judgeCandidates, judgeProposal, judgeUpkeep, loopWake, readOutbox, withConfig } from './loop.mjs';
 import { ownerWatch } from './owner.mjs';
 import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
@@ -1068,6 +1071,7 @@ function recordPhase(dir, issue, phase, read, env, terminal) {
  * @typedef {{
  *   config: import('./config.mjs').FlowConfig,
  *   root: string,
+ *   configPath: string | undefined,
  *   dryRun: boolean,
  *   wait: boolean,
  *   first: boolean,
@@ -1525,7 +1529,7 @@ export function readLog(stateRoot) {
  * @param {string} name
  * @param {unknown} value
  */
-function writeState(stateRoot, name, value) {
+export function writeState(stateRoot, name, value) {
   mkdirSync(stateRoot, { recursive: true });
   const tmp = tempPath(stateRoot, name);
   writeFileSync(tmp, JSON.stringify(value));
@@ -1539,6 +1543,9 @@ const UPKEEP = 'upkeep';
 const UPKEEP_BATCH = 'upkeep-batch';
 const WATCH = 'watch';
 export const OWNER_WATCH = 'owner-watch';
+export const LOOP = 'loop';
+export const CHANNEL = 'orchestrator';
+const OUTBOX = 'outbox';
 const WATCH_LOCK = { issue: null, branch: WATCH };
 const PROPOSAL_LISTS = 'proposal needs value and unblock lists with at most 3 entries each and at least 1 entry in total';
 const PROPOSAL_ENTRY = 'proposal entry needs a positive integer issue and a one-line reason';
@@ -2259,6 +2266,146 @@ export function ownerWatchCommand({ config, commonDir, env, pollMs, writeRunner 
 }
 
 /**
+ * @typedef {{
+ *   run: (argv: string[]) => import('./loop.mjs').RunResult,
+ *   ask: import('./loop.mjs').Judging['ask'],
+ *   sleep: (ms: number) => void,
+ * }} LoopIo
+ */
+
+const SH_BUFFER = 256 * 1024 * 1024;
+const FAILURE_TEXT = 300;
+
+/**
+ * @param {Pick<Context, 'config' | 'commonDir' | 'root'>} context
+ * @returns {LoopIo}
+ */
+function loopIo({ config, commonDir, root }) {
+  return {
+    run: (argv) => {
+      const { status, stdout, stderr } = spawnSync(process.execPath, [flowPath, ...argv], { cwd: root, encoding: 'utf8', maxBuffer: SH_BUFFER });
+      return { status: status ?? 1, stdout: status === 0 ? stdout : `${stdout}${stderr}` };
+    },
+    ask: (kind, input, schema, model) =>
+      judgeCall({
+        exec: (command, args, options) => spawnSync(command, args, options),
+        kind,
+        model,
+        input,
+        schema,
+        timeoutMs: config.stallMinutes * 60000,
+        mainRoot: dirname(commonDir),
+      }),
+    sleep,
+  };
+}
+
+/**
+ * @param {Pick<Context, 'config' | 'commonDir' | 'configPath' | 'read' | 'adapters' | 'writeRunner'>} context
+ * @param {LoopIo} io
+ * @returns {never}
+ */
+export function loopCommand({ config, commonDir, configPath, read, adapters, writeRunner }, { run, ask, sleep: wait }) {
+  const stateRoot = join(commonDir, config.stateDir);
+  const running = readJson(join(stateRoot, `${LOOP}.json`));
+  if (running && isRunning(running.pid)) throw new Error(`loop already runs ${running.pid}`);
+  writeState(stateRoot, LOOP, { pid: process.pid, at: new Date().toISOString() });
+  const file = configPath === undefined ? undefined : resolve(configPath);
+  const call = withConfig(run, file);
+  const { sh, write, repo } = loopTools(read, config, stateRoot);
+  let box = readOutbox(readText(join(stateRoot, `${OUTBOX}.json`)));
+  let unknown = false;
+  const forward = (/** @type {string} */ line) => {
+    if (line === 'unknown') unknown = true;
+    box = line === 'unknown' ? addOnce(box, line) : addLine(box, line);
+  };
+  const judge = (/** @type {'candidate' | 'upkeep' | 'propose'} */ kind, /** @type {string[]} */ lines, /** @type {string[]} */ all) => {
+    const deps = { call, sh, ask, write, forward, config: { slotCap: config.slotCap, baseRef: config.baseRef, repo: repo() } };
+    if (kind === 'candidate') judgeCandidates(deps, lines, all);
+    else if (kind === 'upkeep') judgeUpkeep(deps);
+    else judgeProposal(deps, lines[0] ?? '');
+  };
+  let first = true;
+  for (;;) {
+    unknown = false;
+    const failure = attempt(() => loopWake({ run, judge, forward, config: { file }, first }));
+    if (failure !== undefined) {
+      call(['note', 'flow-failed', '-', failure.command, failure.output]);
+      box = addOnce(box, `flow-failed ${failure.command} ${failure.output.replace(/\s+/g, ' ').slice(0, FAILURE_TEXT)}`);
+    } else if (!unknown) box = endSpell(box);
+    box = deliverOutbox(box, {
+      stateRoot,
+      sessions: () => readSessions(adapters().sessions),
+      send: (target, text) => writeRunner().send(target, text),
+    });
+    first = unknown || failure !== undefined;
+    if (first) wait(config.idleWakeMinutes * 60000);
+  }
+}
+
+/**
+ * @param {() => ReturnType<typeof loopWake>} wake
+ * @returns {{ command: string, output: string } | undefined}
+ */
+function attempt(wake) {
+  try {
+    const result = wake();
+    return result.ok ? undefined : { command: result.command, output: result.output.trim() };
+  } catch (error) {
+    return { command: 'loop', output: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * @param {(command: string[], maxBuffer?: number) => string} read
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {string} stateRoot
+ */
+function loopTools(read, config, stateRoot) {
+  return {
+    sh: (/** @type {string} */ command, /** @type {string[]} */ args) => {
+      try {
+        return { status: 0, stdout: read([command, ...args], SH_BUFFER) };
+      } catch {
+        return { status: 1, stdout: '' };
+      }
+    },
+    write: (/** @type {string} */ name, /** @type {string} */ text) => {
+      const dir = join(stateRoot, 'judge');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, name), text);
+      return join(dir, name);
+    },
+    repo: () => {
+      const remote = baseRemote(read, config.baseRef);
+      if (remote === undefined) throw new Error(`no git remote matches baseRef ${config.baseRef}`);
+      return repositoryOf(read(['git', 'remote', 'get-url', remote])).nameWithOwner;
+    },
+  };
+}
+
+/**
+ * @param {import('./loop.mjs').Outbox} box
+ * @param {{ stateRoot: string, sessions: () => ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined, send: (terminal: string, text: string) => void }} channel
+ * @returns {import('./loop.mjs').Outbox}
+ */
+function deliverOutbox(box, { stateRoot, sessions, send }) {
+  const log = (/** @type {string} */ action, /** @type {string} */ reason) =>
+    appendLog(stateRoot, { time: new Date().toISOString(), action, issue: null, reason, evidence: '' });
+  let next = box;
+  try {
+    const terminal = readJson(join(stateRoot, `${CHANNEL}.json`))?.terminal;
+    const sent = flushOutbox(box, { sessions: sessions(), terminal, send });
+    next = sent.box;
+    if (sent.message !== undefined) log('forward', sent.message);
+  } catch (error) {
+    log('forward-failed', error instanceof Error ? error.message : String(error));
+  }
+  writeState(stateRoot, OUTBOX, next);
+  return next;
+}
+
+/**
  * @param {Context} context
  * @returns {string}
  */
@@ -2685,6 +2832,7 @@ function issueless(command, context) {
   if (command === 'tick') return tick(context);
   if (command === 'status') return status(context);
   if (command === 'owner') return ownerWatchCommand(context, { print: console.log, warn: console.error, sleep });
+  if (command === 'loop') return loopCommand(context, loopIo(context));
   if (command === 'unlock') {
     const slots = unlock(context.dir);
     const named = unlock(namedLocksDir(join(context.commonDir, context.config.stateDir)));
@@ -2974,6 +3122,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined, 
   const context = {
     config,
     root,
+    configPath,
     dryRun,
     wait,
     first,

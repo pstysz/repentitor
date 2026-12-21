@@ -133,6 +133,14 @@ export const COMMANDS = [
     example: 'flow watch moved',
   },
   {
+    command: 'loop',
+    args: '',
+    flags: [],
+    audience: ['orchestrator'],
+    does: 'Run the wake loop: tick, watch and the line actions.',
+    example: 'flow loop',
+  },
+  {
     command: 'upkeep',
     args: '',
     flags: [],

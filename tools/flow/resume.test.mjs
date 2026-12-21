@@ -576,7 +576,7 @@ describe('cli orchestrate with a running orchestrator', () => {
 
   it('prints the plan on a dry run, keeps STOP and logs nothing', () => {
     const { repo, stopFile, flow, logged } = cliRepo();
-    expect(flow(['orchestrate', '--dry-run'])).toBe(`would open #7 ${repo}`);
+    expect(flow(['orchestrate', '--dry-run']).split('\n').at(-1)).toBe(`would open #7 ${repo}`);
     expect(existsSync(stopFile)).toBe(true);
     expect(logged()).toEqual([]);
   });
@@ -585,14 +585,17 @@ describe('cli orchestrate with a running orchestrator', () => {
     const { repo, dir, stopFile, flow, logged } = cliRepo();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      expect(flow(['orchestrate'])).toBe('resumed, tabs opened: 1');
-      expect(log.mock.calls.map(([line]) => String(line).startsWith(`cd ${repo} && sh -c `))).toEqual([true]);
+      expect(flow(['orchestrate']).split('\n').at(-1)).toBe('resumed, tabs opened: 1');
+      expect(log.mock.calls.map(([line]) => String(line).startsWith(`cd ${repo} && sh -c `))).toEqual([false, true]);
     } finally {
       log.mockRestore();
     }
     expect(existsSync(stopFile)).toBe(false);
     expect(listSlots(dir)[0]?.resumedAt).toBeDefined();
-    expect(logged()).toEqual([['resume', null, 'tabs opened: 1', '']]);
+    expect(logged()).toEqual([
+      ['loop-tab', null, 'opened', '-'],
+      ['resume', null, 'tabs opened: 1', ''],
+    ]);
   });
 
   it('starts the tab with the model of workerModel', () => {
@@ -601,7 +604,7 @@ describe('cli orchestrate with a running orchestrator', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       flow(['orchestrate']);
-      expect(log.mock.calls.map(([line]) => String(line).includes(' sh s7 --model m-1 -n 7-x --settings '))).toEqual([true]);
+      expect(log.mock.calls.map(([line]) => String(line).includes(' sh s7 --model m-1 -n 7-x --settings '))).toEqual([false, true]);
     } finally {
       log.mockRestore();
     }
@@ -613,7 +616,10 @@ describe('cli orchestrate with a running orchestrator', () => {
     expect(() => flow(['orchestrate'])).toThrow('failed #7: herdr runner: HC_TERMINAL_ID is not set\ntabs failed: 1, tabs opened: 0');
     expect(listSlots(dir)[0]).not.toHaveProperty('resumedAt');
     expect(existsSync(stopFile)).toBe(false);
-    expect(logged()).toEqual([['resume', null, 'tabs failed: 1, tabs opened: 0', '']]);
+    expect(logged()).toEqual([
+      ['loop-tab', null, 'failed herdr runner: HC_TERMINAL_ID is not set', '-'],
+      ['resume', null, 'tabs failed: 1, tabs opened: 0', ''],
+    ]);
   });
 
   it('refuses the removed resume command with the usage', () => {
