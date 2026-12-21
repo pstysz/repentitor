@@ -586,6 +586,7 @@ test('Remove this task in More after an answer moves to the next card and writes
   const ops = vi.mocked(port.write).mock.calls.flatMap(([each]) => each);
   expect(ops.some((op) => op.path === removedPath('learner-1', 'L01'))).toBe(true);
   expect(ops.some(isSkipRecord)).toBe(false);
+  expect(screen.getByText('Task removed. You can restore it in Profile.')).toBeDefined();
 });
 
 test('a wrong answer removed in More does not come back and is left out of Redo wrong', async () => {
@@ -604,6 +605,7 @@ test('removing the last answered card in More shows the summary', async () => {
   await removeInMore(user);
   expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
   expect(row('Passed').textContent).toBe('Passed1');
+  expect(screen.getByText('Task removed. You can restore it in Profile.')).toBeDefined();
 });
 
 test('the skip dialog takes the line of the card', async () => {

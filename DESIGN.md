@@ -622,6 +622,7 @@ The toast is a notice with an info icon and one message, set as the notice title
 - **Outside a session**: it sits 16 px above the tab bar. From 1024 px it sits 16 px above the bottom edge or the bottom inset, beside the rail.
 - **In a session**: it takes its own space directly above the action row. It never covers the feedback panel, the answer field or the action row. Next stays visible and tappable. It closes after its display time, even after a tap or a dialog.
 - **Auto-removal**: the toast names the task, as in `"{task title}" is no longer tricky.`
+- **Remove after an answer**: Remove this task in More shows `Task removed. You can restore it in Profile.` It also shows on the summary when the removed card was the last.
 
 ### Dialogs and popover
 

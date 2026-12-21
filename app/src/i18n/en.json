@@ -847,6 +847,7 @@
   "session.skipDialog.remove": "Remove this task",
   "session.skipDialog.removeNote": "It never comes back. You can restore it in Profile.",
   "session.skipDialog.cancel": "Cancel",
+  "session.removed": "Task removed. You can restore it in Profile.",
   "session.summary.title": "Session done",
   "session.summary.head": "{count, plural, one {# card} other {# cards}} in {minutes} min",
   "session.summary.passed": "Passed",

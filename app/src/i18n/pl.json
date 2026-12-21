@@ -847,6 +847,7 @@
   "session.skipDialog.remove": "Usuń to zadanie",
   "session.skipDialog.removeNote": "Już nie wróci. Możesz je przywrócić w Profilu.",
   "session.skipDialog.cancel": "Anuluj",
+  "session.removed": "Zadanie usunięte. Możesz je przywrócić w Profilu.",
   "session.summary.title": "Sesja zakończona",
   "session.summary.head": "{count, plural, one {# karta} few {# karty} many {# kart} other {# karty}} w {minutes} min",
   "session.summary.passed": "Zaliczone",

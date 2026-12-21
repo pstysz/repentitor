@@ -202,6 +202,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
   const t = useT();
   const native = useProfile().data.nativeLanguage;
   const trainer = useTraining();
+  const toast = useToast();
   const answerCard = useAnswer();
   const model = useModel('hint');
   const noteId = useId();
@@ -355,6 +356,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
 
   const removeAnswer = (): void => {
     trainer?.remove(card.key);
+    toast(t('session.removed'));
     advance(removeAnswered(run));
   };
 
