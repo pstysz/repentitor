@@ -27,7 +27,7 @@ import {
 } from './flow.mjs';
 import { liveSession, sessionsKnown } from './resume.mjs';
 
-/** @typedef {{ read: (command: string[]) => string, write:(command: string[], cwd?: string) => string, exists: (path: string) => boolean }} Io */
+/** @typedef {{ read: (command: string[]) => string, write:(command: string[], cwd?: string) => string, capture: (command: string[], cwd?: string) => string, exists: (path: string) => boolean }} Io */
 
 /**
  * @param {string} branch
@@ -150,6 +150,7 @@ export function rootIo(root) {
       execFileSync(file, args, { cwd, stdio: ['ignore', 2, 'inherit'] });
       return '';
     },
+    capture: (command, cwd = root) => readCommand(command, cwd),
     exists: existsSync,
   };
 }
@@ -159,14 +160,15 @@ export function rootIo(root) {
  * @param {boolean} dryRun
  * @param {string[]} command
  * @param {string} [cwd]
+ * @param {boolean} [capture]
  * @returns {string}
  */
-function write(io, dryRun, command, cwd) {
+function write(io, dryRun, command, cwd, capture = false) {
   if (dryRun) {
     console.error(`would run: ${command.join(' ')}${cwd ? ` (in ${cwd})` : ''}`);
     return '';
   }
-  return io.write(command, cwd);
+  return capture ? io.capture(command, cwd) : io.write(command, cwd);
 }
 
 /**
@@ -305,7 +307,11 @@ export function start(argv, io, env = process.env) {
   const commonDir = gitCommonDir(io.read);
   const config = loadLayers(layerPaths({ configPath, commonDir, env }));
   const { slotCap, stateDir, baseRef, worktreeSetup } = config;
-  const { tracker, runner, sessions } = createAdapters(config, { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd) }, env);
+  const { tracker, runner, sessions } = createAdapters(
+    config,
+    { read: io.read, write: (command, cwd) => write(io, dryRun, command, cwd, true) },
+    env,
+  );
   const { issue, path } = parseBranch(branch, dirname(commonDir));
   const state = readIssue(tracker, issue, config.labels.parked);
   const dir = slotsDir(commonDir, stateDir);
@@ -339,6 +345,7 @@ export function start(argv, io, env = process.env) {
   write(io, dryRun, ['env', `FLOW_SLOT=${number}`, 'sh', '-c', worktreeSetup], path);
   markStarted(tracker, state.projectItems, dryRun, dir, issue, terminal);
   if (status === 'continued') console.error(dryRun ? 'would continue' : 'continued');
+  if (!dryRun) console.error(`This session is the worker of #${issue}. It continues in ${path}.`);
   return path;
 }
 
