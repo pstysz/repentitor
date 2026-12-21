@@ -3,7 +3,7 @@
 Status: Approved. It holds the mechanisms of stage "Claude integration" in [roadmap.md](../roadmap.md#stage-7-claude-integration).
 
 [ADR 0008](../adr/0008-claude-api-cost-guards.md), [ADR 0009](../adr/0009-google-doc-access.md), [ADR 0011](../adr/0011-privacy-and-data-rights.md) and [ADR 0024](../adr/0024-learner-grant-for-doc-reads.md) hold the decisions, the invariants and the bounds.
-The roadmap holds the scope and the exit criteria.
+The roadmap holds the outcome of the stage.
 This file holds the mechanisms of the stage and the tests that prove them.
 Prices, limits and measured sizes are in [parameters.md](../parameters.md).
 Vendor facts without a source here come from the sources of those ADRs.
@@ -317,7 +317,7 @@ The golden tests of [Golden tests](#golden-tests) pass for each allowlisted mode
 
 ## Exit checks
 
-Each [exit criterion](../roadmap.md#stage-7-claude-integration) has one check.
+The [Claude integration stage](../roadmap.md#stage-7-claude-integration) closed with one check per exit criterion.
 
 | Criterion | Check |
 |---|---|

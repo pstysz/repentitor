@@ -131,22 +131,16 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 7: Claude integration
 
-- Goal: the Doc link and the interactive model features run in the app within the cost guards.
-- Scope:
-  - The Doc link flow of ADR 0009, with the steps in the [Claude integration stage spec](specs/claude-integration.md#doc-link).
-  - The Doc link proof of the [ADR 0009 follow-up](adr/0009-google-doc-access.md#consequences), also on a Doc whose editors cannot share.
-  - Interactive features: level 2 hints, "ask Claude", sentence grading, word suggestions, "Explain differently" and new sentences with hard entries.
-    Each has a zod schema and golden tests, as in the "Lesson pipeline" stage.
-  - Thinking tokens and an effort setting per interactive feature, measured as in the [Pipeline spike stage spec](specs/pipeline-spike.md#model-calls).
-  - The level suggestion.
-  - Per-learner and global cost guards, the burst limit and model call logs, per the [Claude integration stage spec](specs/claude-integration.md#cost-guard).
-- Exit criteria: golden tests pass for each allowlisted model.
-  The Doc link proof passes, or the [fallback of ADR 0009](adr/0009-google-doc-access.md#fallback) passes an emulator test.
-  Each interactive feature returns a schema-valid answer in an emulator test.
+- Done: a learner links a Doc in the sync view after the Picker check of [ADR 0009](adr/0009-google-doc-access.md), which is Accepted.
+  The link needs no share with the `doc-sync` account, per [ADR 0024](adr/0024-learner-grant-for-doc-reads.md).
+  Six task classes run through one guarded call path: the level 2 hint, the answer check, "Explain differently", the word suggestion, new sentences with hard entries and the level suggestion.
+  Each learner call passes the limits of the Firestore cost guard and the burst limit.
+  Every call writes a call log.
+  Golden tests replay each task class for each allowlisted model.
   The level suggestion never overwrites the learner's level.
-  A request over a limit is rejected and logged.
-- Dependencies: the "Lesson pipeline" and "App MVP" stages.
-  The buttons of three features also wait for the hard entries view and the own word form of the "App complete" stage, per the [Claude integration stage spec](specs/claude-integration.md#order-of-work).
+- Recorded results: the mechanisms and exit checks in the [Claude integration stage spec](specs/claude-integration.md).
+  The Doc link proof is in the [ADR 0009 amendment](adr/0009-google-doc-access.md#amendments) of 2026-12-09 and the exit checks are in #427.
+  The issues of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/19?closed=1).
 
 ## Stage 8: Automation
 
