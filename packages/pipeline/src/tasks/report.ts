@@ -50,6 +50,10 @@ export const patchEntryCap = (markdown: string): number => readRow(markdown, ent
 
 export const reportFailureLimit = (markdown: string): number => readRow(markdown, failureLimitRow, /^(\d+) paid failed/);
 
+export const reportIssueCap = (markdown: string): number => readRow(markdown, 'Report issues per day', /^at most (\d+) new issues/);
+
+export const reportIssueWindowDays = (markdown: string): number => readRow(markdown, 'Report issue link window', /^(\d+) days/);
+
 const retryTimeRow = 'Report retry time';
 
 export const reportRetrySchedule = (markdown: string): string => {

@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { epochMs } from './ids.ts';
+import { epochMs, isCalendarDate } from './ids.ts';
 
 export const platformHealthSchema = z.looseObject({
+  reportIssues: z.strictObject({ day: z.string().refine(isCalendarDate, 'must be a calendar date'), count: z.int().nonnegative() }).exactOptional(),
   dailySumAt: epochMs.exactOptional(),
   imports: z.object({ oldestDeferredAt: epochMs.exactOptional() }).exactOptional(),
   budget: z.object({ ratio: z.number(), at: epochMs, costIntervalStart: epochMs }).exactOptional(),

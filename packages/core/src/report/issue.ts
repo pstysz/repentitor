@@ -20,6 +20,24 @@ const entryKind = (lesson: unknown, entry: { kind: 'item' | 'exercise'; id: stri
   return typeof value === 'string' && allowed.includes(value) ? value : undefined;
 };
 
+export const issueKeyOf = (report: Pick<Report, 'key' | 'reason'>): { key: string; reason: string } => ({
+  key: report.key,
+  reason: reasonOf(report.reason),
+});
+
+export type IssueState = { state: string; stateReason?: string | null; closedAt?: number | null };
+
+export const linkable = (issue: IssueState, now: number, windowMs: number): boolean =>
+  issue.state === 'open' ||
+  (issue.state === 'closed' && issue.stateReason === 'completed' && typeof issue.closedAt === 'number' && now - issue.closedAt <= windowMs);
+
+export type IssueSlots = { day: string; count: number };
+
+export const takeIssueSlot = (counter: IssueSlots | undefined, day: string, cap: number): IssueSlots | undefined => {
+  const count = counter?.day === day ? counter.count : 0;
+  return count < cap ? { day, count: count + 1 } : undefined;
+};
+
 export function issueText(report: Pick<Report, 'key' | 'reason'>, lesson: unknown): { title: string; body: string } {
   const reason = reasonOf(report.reason);
   const entry = parseKey(report.key);
@@ -42,7 +60,7 @@ export function issueText(report: Pick<Report, 'key' | 'reason'>, lesson: unknow
     'The entry works as the lesson intends.',
     '',
     '## Actual behaviour',
-    `A learner reported it with reason \`${reason}\`. The report is in the admin queue for a code fix.`,
+    `A learner reported it with reason \`${reason}\`.`,
     '',
     '## Acceptance criteria',
     '- [ ] The steps above no longer reproduce the bug.',
