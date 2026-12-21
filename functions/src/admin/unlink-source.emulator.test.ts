@@ -10,25 +10,6 @@ import type { AdminRequest } from './action.ts';
 import { createAdminHandler } from './action.ts';
 import { unlinkSourceDefinition } from './unlink-source.ts';
 
-const hook = vi.hoisted(() => ({ afterSettle: undefined as (() => Promise<void>) | undefined }));
-
-vi.mock('../model/guard.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../model/guard.ts')>();
-  return {
-    ...actual,
-    firestoreGuard: (deps: Parameters<typeof actual.firestoreGuard>[0]) => {
-      const guard = actual.firestoreGuard(deps);
-      return {
-        ...guard,
-        settle: async (call: Parameters<typeof guard.settle>[0]) => {
-          await guard.settle(call);
-          await hook.afterSettle?.();
-        },
-      };
-    },
-  };
-});
-
 const LIMITS: Limits = {
   dailyRequests: 200,
   monthCost: 4,
@@ -94,7 +75,6 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
-  hook.afterSettle = undefined;
   await clean();
 });
 
@@ -196,18 +176,33 @@ describe('unlinkSource', () => {
     await expect(unlink()).rejects.toMatchObject({ code: 'not-found' });
   });
 
-  test('refuses with aborted a source that gains a new batch after the release', async () => {
+  test('keeps the batch reservation open when the entry is missing', async () => {
+    await db.doc(platformConfigPath()).set(SETTINGS);
+    await db.doc(sourcePath(UID, KEY_A)).set({ docId: 'doc-aaaa', sections: {}, batch: batchOf('run-1') });
+    await reserveBatch();
+
+    await expect(unlink()).rejects.toMatchObject({ code: 'not-found' });
+
+    expect(Object.keys((await db.doc(usagePath(UID)).get()).get('current.reservations'))).toStrictEqual(['run-1-s1']);
+    expect(Object.keys((await db.doc(platformUsagePath()).get()).get('current.reservations'))).toHaveLength(1);
+    expect(await entries()).toMatchObject([{ result: { failed: 'not-found' } }]);
+  });
+
+  test('refuses with aborted a source that gains a new batch before the transaction and keeps the reservation open', async () => {
     await db.doc(platformConfigPath()).set(SETTINGS);
     await seedLink(KEY_A, { batch: batchOf('run-1') });
     await reserveBatch();
-    hook.afterSettle = async () => {
+    const real = db.runTransaction.bind(db);
+    vi.spyOn(db, 'runTransaction').mockImplementationOnce((async (update: Parameters<typeof real>[0]) => {
       await db.doc(sourcePath(UID, KEY_A)).update({ batch: batchOf('run-2') });
-    };
+      return real(update);
+    }) as typeof real);
 
     await expect(unlink()).rejects.toMatchObject({ code: 'aborted' });
 
     expect(await exists(`docLinks/${KEY_A}`)).toBe(true);
     expect((await db.doc(sourcePath(UID, KEY_A)).get()).get('batch.runId')).toBe('run-2');
+    expect(Object.keys((await db.doc(usagePath(UID)).get()).get('current.reservations'))).toStrictEqual(['run-1-s1']);
     expect(await entries()).toMatchObject([{ result: { failed: 'aborted' } }]);
   });
 });
