@@ -1,10 +1,13 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 const maxWorkers = 3;
-const userConfigHome = mkdtempSync(join(tmpdir(), 'flow-user-config-'));
+const runTemp = mkdtempSync(join(tmpdir(), 'vitest-run-'));
+process.env.TMPDIR = runTemp;
+process.once('exit', () => rmSync(runTemp, { recursive: true, force: true }));
+const userConfigHome = mkdtempSync(join(runTemp, 'flow-user-config-'));
 const noLimits = { testTimeout: 0, hookTimeout: 0 };
 
 export default defineConfig({
