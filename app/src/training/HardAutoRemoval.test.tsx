@@ -8,6 +8,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { LearnerData, LearnerState } from '../learner/port.ts';
+import { TOAST_MS } from '../notices/durations.ts';
 import { signedIn } from '../test-auth.ts';
 import { liveLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
@@ -173,7 +174,6 @@ describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 
 });
 
 describe('the toast times out after the skip dialog', () => {
-  const TOAST_MS = 6000;
   const click = (name: string): Promise<void> => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
   const touch = (target: Element): void => {
     fireEvent.pointerDown(target, { pointerType: 'touch' });

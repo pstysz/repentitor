@@ -100,7 +100,7 @@ export const toastRoot = style({ pointerEvents: 'auto' });
 
 export const toastSlotInFlow = style({
   selectors: {
-    [`&:not(:has(${toastRoot}))`]: { display: 'none' },
+    [`&:not(:has(${toastRoot}))`]: { position: 'absolute' },
   },
 });
 

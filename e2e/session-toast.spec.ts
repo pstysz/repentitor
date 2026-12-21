@@ -111,6 +111,8 @@ test('the session toast stays clear of the feedback, the field and the row, and 
   expectApart(toastAnswered, await boxOf(answered.verdict), 'correct region');
   expectApart(toastAnswered, await boxOf(answered.row), 'action row');
   expect(toastAnswered.y + toastAnswered.height, 'toast bottom against row top').toBeLessThanOrEqual((await boxOf(answered.row)).y);
+  const rowAnswered = await boxOf(answered.row);
+  expect(rowAnswered.y + rowAnswered.height, `action row ${JSON.stringify(rowAnswered)} in view`).toBeLessThanOrEqual(height);
 
   await nextCard(page);
   await page.getByRole('button', { name: en['session.skip'] }).click();
