@@ -82,6 +82,26 @@ describe('grantToken', () => {
     await expect(grantToken({ db, kms, oauth: oauthWith(async () => ACCESS) }, UID)).resolves.toBe('none');
   });
 
+  test('keeps a grant stored while Google refused the old one', async () => {
+    await writeGrant(db, kms, UID, REFRESH);
+    const oauth = oauthWith(async () => {
+      await writeGrant(db, kms, UID, OTHER_REFRESH);
+      return 'refused';
+    });
+    await expect(grantToken({ db, kms, oauth }, UID)).resolves.toBe('refused');
+    expect((await dataOf())?.token).toBe(await kms.encrypt(OTHER_REFRESH));
+  });
+
+  test('returns refused when the grant is gone before the delete', async () => {
+    await writeGrant(db, kms, UID, REFRESH);
+    const oauth = oauthWith(async () => {
+      await db.doc(grantPath(UID)).delete();
+      return 'refused';
+    });
+    await expect(grantToken({ db, kms, oauth }, UID)).resolves.toBe('refused');
+    expect(await dataOf()).toBeUndefined();
+  });
+
   test('keeps the grant when the refresh fails for another reason', async () => {
     await writeGrant(db, kms, UID, REFRESH);
     const oauth = oauthWith(async () => {

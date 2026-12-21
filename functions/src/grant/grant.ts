@@ -12,9 +12,15 @@ export const grantToken = async (
   uid: string,
 ): Promise<string | 'none' | 'refused'> => {
   const ref = db.doc(grantPath(uid));
-  const stored = (await ref.get()).get('token');
-  if (typeof stored !== 'string') return 'none';
+  const snapshot = await ref.get();
+  const stored = snapshot.get('token');
+  if (typeof stored !== 'string' || snapshot.updateTime === undefined) return 'none';
   const access = await oauth.refresh(await kms.decrypt(stored));
-  if (access === 'refused') await ref.delete();
+  if (access === 'refused') {
+    await ref.delete({ lastUpdateTime: snapshot.updateTime }).catch((error: unknown) => {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code !== 5 && code !== 9) throw error;
+    });
+  }
   return access;
 };
