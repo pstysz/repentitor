@@ -26,10 +26,8 @@ export const unlinkSourceDefinition: AdminActionDefinition<UnlinkSourceInput, vo
     const settle = await audit.pending({ subjectUid: uid, details: { sourceId } });
     const stored = (await db.doc(sourcePath(uid, sourceId)).get()).data();
     const batch = isRecord(stored?.batch) ? (stored.batch as BatchRecord) : undefined;
-    if (batch !== undefined) {
-      const { limits } = modelSettingsOf((await db.doc(platformConfigPath()).get()).data());
-      await releaseBatch({ sections: {}, batch }, firestoreGuard({ db, limits }), uid);
-    }
+    const guard =
+      batch === undefined ? undefined : firestoreGuard({ db, limits: modelSettingsOf((await db.doc(platformConfigPath()).get()).data()).limits });
     await db.runTransaction(async (tx) => {
       const linkRef = db.doc(docLinkPath(sourceId));
       const sourceRef = db.doc(sourcePath(uid, sourceId));
@@ -46,6 +44,7 @@ export const unlinkSourceDefinition: AdminActionDefinition<UnlinkSourceInput, vo
         tx.update(db.doc(platformUsagePath()), 'current.importPool.waiting', FieldValue.increment(-1));
       }
     });
+    if (batch !== undefined && guard !== undefined) await releaseBatch({ sections: {}, batch }, guard, uid);
     await settle('ok');
   },
 };
