@@ -320,7 +320,7 @@ The production checks run on a test learner, per the owner's decision on #438.
 
 1. The operator's second Google account of the [Doc link proof](claude-integration.md#doc-link-proof) is the test learner.
 2. `node tools/registration.ts open --project <id>`. The test learner signs up and onboards. `node tools/registration.ts closed --project <id>` follows within minutes.
-3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. Each section holds at least the [short section threshold](../parameters.md#project-limits) of text, also after the edit of the exit check. The account links it from Profile.
+3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. Each section holds at least the [short section threshold](../parameters.md#project-limits) of text, also after the edit of the exit check. The account links it from `/sync`, which the Linked Docs row of Profile opens.
 4. The test learner trains a few cards on the first day.
 
 - While registration is open, any Google account can sign up. The daily account cap arrives in Stage 9.
@@ -392,9 +392,9 @@ Each [exit criterion](../roadmap.md#stage-8-automation) has one check. The produ
 | Criterion | Check |
 |---|---|
 | A source edit reaches the app after the next scheduled run | The operator edits one section of the synthetic Doc. After the next scheduled check, the app shows the changed lesson. The check records which run wrote it. A batch that outlasts its run lands at the following check, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#consequences). |
-| A test raises the silent failure alert for each case | The unit test of [Tests](#tests) passes. Then the operator runs these steps, each case at least 10 minutes after the one before. 1. Remove the app's access in the Google account settings of the test learner and press "Refresh". 2. Link the Doc again, empty its text and press "Refresh". 3. Put back text without any section heading and press "Refresh". Each case sends one alert email with its case. 4. Restore the original text and press "Refresh". |
+| A test raises the silent failure alert for each case | The unit test of [Tests](#tests) passes. Then the operator runs these steps, each case at least 10 minutes after the one before. 1. Remove the app's access in the Google account settings of the test learner and press "Refresh". 2. Empty the text of the Doc, then link it again. The link run is the empty body case. 3. Put back text without any section heading and press "Refresh". Each case sends one alert email with its case. 4. Restore the original text and press "Refresh". |
 | The revoked grant response is recorded and raises the alert | The `readError` line of the revoked grant holds the HTTP status. It goes into [Open checks](#open-checks) as the result, and its email arrived in the row above. |
-| A source at the failure limit enters the dead-letter list and leaves the schedule | The emulator test of the 3 failed runs passes. The live row above also pauses the source. |
+| A source at the failure limit enters the dead-letter list and leaves the schedule | The emulator test of the 3 failed runs passes. The live row above also pauses the source. Its third case is the third failed run in a row, before step 4 returns the source to the schedule. |
 | A restore test rebuilds progress from one scheduled backup | The test learner trains on day 1. After the next backup, the operator deletes one progress document of that account in the console. The steps of [Restore tool](#restore-tool) bring it back. The entries show their earlier due dates. |
 | An injected function error sends an alert email | `gcloud functions call syncSource --region=europe-west1 --data='{"data":{}}'` sends an invalid task payload. The function writes a `syncError` line, and the Function errors email arrives. |
 | Logs follow the logging rule | The log field unit test passes. The operator reads the `sync` lines of the check day in Logs Explorer and finds no title or text. |
