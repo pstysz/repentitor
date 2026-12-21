@@ -64,10 +64,11 @@ function writeSkill(folder) {
 }
 
 /**
- * @param {{ projectFile?: Record<string, unknown>, labels?: string[], answers?: Record<string, string>, sessionId?: string, repositoryError?: string, gaps?: import('./adapters/index.mjs').BoardGap[], gapsError?: string, trackerOf?: () => import('./adapters/index.mjs').Tracker }} [options]
+ * @param {{ projectFile?: Record<string, unknown>, labels?: string[], answers?: Record<string, string>, sessionId?: string, home?: string, repositoryError?: string, gaps?: import('./adapters/index.mjs').BoardGap[], gapsError?: string, trackerOf?: () => import('./adapters/index.mjs').Tracker }} [options]
  */
 function setup({
   projectFile = project,
+  home,
   labels = ['paused', 'asks', 'urgent'],
   answers: given = answers,
   sessionId = 'own-1',
@@ -104,7 +105,7 @@ function setup({
   writeSkill(join(root, '.claude', 'skills', 'plugdir', 'skills', 'one'));
   writeSkill(join(root, '.claude', 'skills', 'plugdir', 'skills', 'wrap'));
   const configHome = realpathSync(mkdtempSync(join(tmpdir(), 'flow-doctor-home-')));
-  const env = { XDG_CONFIG_HOME: configHome, CLAUDE_CODE_SESSION_ID: sessionId === '' ? undefined : sessionId };
+  const env = { XDG_CONFIG_HOME: configHome, CLAUDE_CODE_SESSION_ID: sessionId === '' ? undefined : sessionId, HOME: home };
   /** @type {string[]} */
   const reads = [];
   /** @type {string[]} */
@@ -552,6 +553,17 @@ describe('doctor commands', () => {
 describe('doctor skills', () => {
   it('passes a project skill and a plugin skill', () => {
     expect(setup({ projectFile: { ...project, startCommand: '/plug:wrap', questionSkill: '/ask now' } }).run(undefined).lines).toContain('ok skills');
+  });
+
+  it('passes a skill that exists only in the user skills folder', () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'flow-doctor-user-')));
+    writeSkill(join(home, '.claude', 'skills', 'only-user'));
+    expect(setup({ projectFile: { ...project, questionSkill: 'only-user' }, home }).run(undefined).lines).toContain('ok skills');
+  });
+
+  it('fails a user skill when no home folder is set', () => {
+    const { lines } = setup({ projectFile: { ...project, questionSkill: 'only-user' } }).run(undefined);
+    expect(starting(lines, 'fail skills ')).toEqual([expect.stringContaining('questionSkill')]);
   });
 
   it('fails a missing skill with its key', () => {

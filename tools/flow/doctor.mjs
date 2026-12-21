@@ -230,16 +230,21 @@ function plugins(skillsDir) {
  * @param {string} skillsDir
  * @param {Map<string, string>} pluginDirs
  * @param {string} name
+ * @param {string | undefined} home
  * @returns {boolean}
  */
-function hasSkill(skillsDir, pluginDirs, name) {
+function hasSkill(skillsDir, pluginDirs, name, home) {
   const inPlugin = (/** @type {string} */ dir, /** @type {string} */ skill) => existsSync(join(dir, 'skills', skill, 'SKILL.md'));
   const colon = name.indexOf(':');
   if (colon !== -1) {
     const dir = pluginDirs.get(name.slice(0, colon));
     return dir !== undefined && inPlugin(dir, name.slice(colon + 1));
   }
-  return existsSync(join(skillsDir, name, 'SKILL.md')) || [...pluginDirs.values()].some((dir) => inPlugin(dir, name));
+  return (
+    existsSync(join(skillsDir, name, 'SKILL.md')) ||
+    (home !== undefined && home !== '' && existsSync(join(home, '.claude', 'skills', name, 'SKILL.md'))) ||
+    [...pluginDirs.values()].some((dir) => inPlugin(dir, name))
+  );
 }
 
 /**
@@ -253,7 +258,7 @@ function checkSkills(context) {
     const value = configValue(context, key);
     if (value === undefined) return [`${key} has no valid value`];
     const name = String(value).replace(/^\//, '').split(/\s+/)[0] ?? '';
-    return name !== '' && hasSkill(skillsDir, pluginDirs, name) ? [] : [`${key} ${value} names no skill`];
+    return name !== '' && hasSkill(skillsDir, pluginDirs, name, context.env.HOME) ? [] : [`${key} ${value} names no skill`];
   });
   return { causes };
 }

@@ -841,7 +841,7 @@ A key that names a command, a skill, an agent, a model, a tracker label, a board
 | `baseRef` | `git rev-parse --verify <baseRef>` exits 0 | `git fetch` of the remote that `baseRef` names |
 | `lockfile` | the `lockfile` exists in the root | none |
 | `commands` | `sh -n -c` accepts each of `worktreeSetup`, `orderCommand`, `gateCommand`, `installCommand` and `mainCheckCommand`. Each `<pm> run <script>` in them names a script of `package.json`. `-w <dir>`, `--workspace <dir>` and `--workspace=<dir>` select `<root>/<dir>/package.json`. A workspace given by name fails and names the missing file | none |
-| `skills` | `startCommand`, `milestoneCommand`, `questionSkill` and `commitSkill` each name a skill of the project or of the flow plugin | none |
+| `skills` | `startCommand`, `milestoneCommand`, `questionSkill` and `commitSkill` each name a skill of the project, of the flow plugin or of the user skills folder `~/.claude/skills` | none |
 | `runner` | `herdr`: `hc --version` and `herdr-app --version` exit 0. `tmux`: `tmux -V` exits 0. `print`: always | none |
 | `tracker` | the tracker adapter reads the repository | none |
 | `sessions` | `claude agents --json` lists the caller's own session | none. It runs outside the sandbox |

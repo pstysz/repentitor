@@ -59,6 +59,7 @@ Read a file when the task touches its subject.
 - The main session commits branch work in a worktree without asking.
 - The judge of `flow:land-branch` gives the verdict on each review finding. The main session never rejects one.
 - The [plan judge](.claude/skills/flow/skills/start-issue/SKILL.md#plan-judge) of `flow:start-issue` replaces the design and plan approval of an issue. It overrides a global plan check-in rule and the design and plan approval steps of plugin skills.
+- A request to approve a stage spec or issue drafts is an `AskUserQuestion` call, never a chat question. This holds when a plugin skill asks for the approval in chat.
 - Never give implementation work to a fork subagent.
 - Only the main session reads or writes the gitignored `private/` folder.
 - Every session starts in the main checkout and enters a worktree. The main checkout stays on `main`.
