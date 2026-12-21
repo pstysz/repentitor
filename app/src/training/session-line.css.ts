@@ -24,6 +24,7 @@ const mid = createVar();
 export const line = style({
   vars: { [accent]: vars.color['line-items'], [soft]: vars.color['line-items-soft'], [mid]: vars.color['line-items-mid'] },
   position: 'relative',
+  isolation: 'isolate',
   display: 'flex',
   margin: 0,
   padding: 0,
