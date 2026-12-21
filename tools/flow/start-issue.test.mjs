@@ -272,6 +272,22 @@ describe('rootIo', () => {
     expect(io.exists(join(root, 'in-root'))).toBe(true);
     expect(io.exists(join(other, 'in-other'))).toBe(true);
   });
+
+  const record = '{"address":"t1"}';
+  const emit = ['node', '-e', `process.stdout.write('${record}')`];
+
+  it('captures the output of a command', () => {
+    expect(rootIo(tmpdir()).capture(emit)).toBe(record);
+  });
+
+  it('keeps the captured output off stderr', () => {
+    const script = `import { rootIo } from ${JSON.stringify(new URL('./start-issue.mjs', import.meta.url).href)};\nrootIo(process.cwd()).capture(${JSON.stringify(emit)});`;
+    const captured = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+    expect(captured.status).toBe(0);
+    expect(captured.stderr).toBe('');
+    const streamed = spawnSync(process.execPath, ['--input-type=module', '-e', script.replace('.capture(', '.write(')], { encoding: 'utf8' });
+    expect(streamed.stderr).toContain(record);
+  });
 });
 
 describe('start', () => {
@@ -292,6 +308,8 @@ describe('start', () => {
       exists: false,
       /** @type {number[] | null} */
       heldAtCheck: null,
+      /** @type {Record<string, string>} */
+      captured: {},
     };
     /** @type {string[][]} */
     const writes = [];
@@ -354,6 +372,11 @@ describe('start', () => {
         writes.push(command);
         if (command[0] === 'env' && cwd !== undefined) setupCwds.push(cwd);
         return '';
+      },
+      capture: (/** @type {string[]} */ command) => {
+        if (env.failHc && command[0] === 'hc') throw new Error('hc failed');
+        writes.push(command);
+        return env.captured[command.join(' ')] ?? '';
       },
       exists: () => env.exists,
     };
@@ -832,6 +855,13 @@ describe('start', () => {
       expect(listSlots(found.dir)).toMatchObject([{ issue: 12, branch: 'chore/12-x', ready: true, pid: process.pid, phase: 'started' }]);
     });
 
+    it('prints continued and then the worker line', () => {
+      const found = fake();
+      withWorktree(found);
+      const lines = run(found, {}).stderr.split('\n');
+      expect(lines[lines.indexOf('continued') + 1]).toBe(`This session is the worker of #12. It continues in ${found.path}.`);
+    });
+
     it('continues a reserved slot and clears the reservation', () => {
       const found = fake();
       withWorktree(found);
@@ -1059,6 +1089,31 @@ describe('start', () => {
       try {
         start(['--config', herdrConfig, 'chore/12-x', '--dry-run'], io, { HC_TERMINAL_ID: 't1' });
         expect(error.mock.calls.some((call) => String(call[0]).includes('hc label'))).toBe(false);
+      } finally {
+        error.mockRestore();
+      }
+    });
+
+    it('names the calling session as the worker and hides the tab record', () => {
+      const { io, env, path } = fake();
+      env.captured['hc label t1 revive.auto=off'] = JSON.stringify({ address: 't1', labels: ['revive.auto=off'] });
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        expect(start(['--config', herdrConfig, 'chore/12-x'], io, { HC_TERMINAL_ID: 't1' })).toBe(path);
+        const lines = error.mock.calls.map((call) => String(call[0]));
+        expect(lines).toContain(`This session is the worker of #12. It continues in ${path}.`);
+        expect(lines.some((line) => line.includes('"address"'))).toBe(false);
+      } finally {
+        error.mockRestore();
+      }
+    });
+
+    it('prints no worker line on dry run', () => {
+      const { io } = fake();
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        start(['--config', herdrConfig, 'chore/12-x', '--dry-run'], io, { HC_TERMINAL_ID: 't1' });
+        expect(error.mock.calls.some((call) => String(call[0]).includes('This session is the worker'))).toBe(false);
       } finally {
         error.mockRestore();
       }
