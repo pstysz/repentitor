@@ -2442,7 +2442,7 @@ function tick(context) {
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
   const plan = planTick({ slots, waits, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log, ownId, mainRoot, pick }, config, now);
-  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader: adapters.tracker });
+  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots: [...slots, ...waits], now, reader: adapters.tracker });
   const lifted = plan.lift && hold !== undefined && withLock(dir, () => clearHold(holdFile, hold));
   if (plan.lift && !lifted) return '';
   applyMarks(dir, stateRoot, plan, slots, time);

@@ -11,6 +11,7 @@ import { keyDescription, parseConfig } from './config.mjs';
 import {
   claim,
   cli,
+  findWait,
   flowPath,
   listSlots,
   listTabs,
@@ -22,6 +23,7 @@ import {
   writePause,
   writeStop,
   writeTab,
+  writeWait,
 } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
@@ -567,6 +569,83 @@ describe('ask', () => {
     const repo = flowRepo();
     expect(() => actions.answered?.(['7'], deps(repo, {}))).toThrow('slot of issue 7 is not held');
   });
+
+  describe('owner wait', () => {
+    const now = Date.parse('2026-12-02T13:00:00+01:00');
+
+    /** @param {ReturnType<typeof flowRepo>} repo */
+    function waiting({ dir }) {
+      writeWait(dir, {
+        issue: 7,
+        branch: 'chore/7-x',
+        claimedAt: '2026-12-02T09:00:00.000Z',
+        ready: true,
+        pid: deadPid(),
+        sessionId: 's-7',
+        question: JSON.stringify(input),
+        questionAt: '2026-12-02T11:00:00.000Z',
+        questionAskedAt: '2026-12-02T11:01:00.000Z',
+        releasedAt: '2026-12-02T11:30:00.000Z',
+      });
+    }
+
+    it('answer of a wait record stores the one-line text and answerAt, sends nothing, removes the label and logs the answer', () => {
+      const repo = flowRepo();
+      waiting(repo);
+      const { tracker, writes } = recordingTracker(repo);
+      const send = vi.fn();
+      actions.answer?.(['7', answerFile('Which one?\nA')], deps(repo, { tracker, runner: fakeRunner({ send }), now }));
+      expect(send).not.toHaveBeenCalled();
+      expect(findWait(repo.dir, 7)).toMatchObject({ answer: 'Which one? A', answerAt: new Date(now).toISOString(), sessionId: 's-7' });
+      expect(repo.slot(7)).toBeUndefined();
+      expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--remove-label', 'asks']]);
+      expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'owner answered', evidence: 'Which one? A' }]);
+    });
+
+    it('answer of a wait record on a dry run writes nothing', () => {
+      const repo = flowRepo();
+      waiting(repo);
+      const { tracker } = recordingTracker(repo);
+      actions.answer?.(['7', answerFile('A')], deps(repo, { tracker, now, dryRun: true }));
+      expect(findWait(repo.dir, 7)).not.toHaveProperty('answer');
+      expect(repo.log()).toEqual([]);
+    });
+
+    it('answer fails with neither a slot record nor a wait record', () => {
+      const repo = flowRepo();
+      expect(() => actions.answer?.(['7', answerFile('A')], deps(repo, {}))).toThrow('slot of issue 7 is not held');
+    });
+
+    it('answered clears a stored answer with no tracker write and logs it as taken after a resume', () => {
+      const repo = flowRepo();
+      repo.hold(7, { answer: 'A', answerAt: '2026-12-02T11:40:00.000Z' });
+      const { tracker, writes } = recordingTracker(repo);
+      actions.answered?.(['7'], deps(repo, { tracker }));
+      expect(repo.slot(7)).not.toHaveProperty('answer');
+      expect(repo.slot(7)).not.toHaveProperty('answerAt');
+      expect(writes).toEqual([]);
+      expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'taken after a resume', evidence: '-' }]);
+    });
+
+    it('answered of a stored question clears a stored answer too', () => {
+      const repo = flowRepo();
+      repo.hold(7, { question: JSON.stringify(input), questionAt: '2026-12-02T11:00:00.000Z', answer: 'A', answerAt: '2026-12-02T10:40:00.000Z' });
+      actions.answered?.(['7'], deps(repo, { tracker: recordingTracker(repo).tracker }));
+      expect(repo.slot(7)).not.toHaveProperty('question');
+      expect(repo.slot(7)).not.toHaveProperty('answer');
+      expect(repo.slot(7)).not.toHaveProperty('answerAt');
+      expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'answered in the worker tab' }]);
+    });
+
+    it('ask drops a stale answer when it stores a question', () => {
+      const repo = flowRepo();
+      repo.hold(7, { answer: 'A', answerAt: '2026-12-02T11:40:00.000Z' });
+      actions.ask?.(['7', questionFile(input)], deps(repo, { tracker: recordingTracker(repo).tracker }));
+      expect(repo.slot(7)).toMatchObject({ question: JSON.stringify(input) });
+      expect(repo.slot(7)).not.toHaveProperty('answer');
+      expect(repo.slot(7)).not.toHaveProperty('answerAt');
+    });
+  });
 });
 
 describe('close-tab', () => {
@@ -634,6 +713,14 @@ describe('respawn', () => {
     repo.hold(7, { terminal: 't-old' });
     actions.respawn?.(['7'], deps(repo, { config: modelConfig, runner: createPrintRunner(console.log) }));
     expect(lines()).toEqual([`cd ${repo.repo} && claude --model m-1 -n 7-x --settings '{"remoteControlAtStartup":false}' '/flow:flow-resume 7'`]);
+  });
+
+  it('a respawn of a slot with a stored answer sends the answer in the start prompt', () => {
+    const repo = flowRepo();
+    repo.hold(7, { terminal: 't-old', sessionId: 's-7', answer: 'Take A', answerAt: '2026-12-02T11:40:00.000Z' });
+    const start = vi.fn((/** @type {unknown} */ _options) => 't-new');
+    actions.respawn?.(['7'], deps(repo, { runner: fakeRunner({ start }) }));
+    expect(start.mock.calls[0]?.[0]).toMatchObject({ resume: 's-7', prompt: '/flow:flow-resume 7 Owner answer to the stored question: Take A' });
   });
 
   it('a respawn keeps the number', () => {
@@ -836,6 +923,109 @@ describe('resume-claim', () => {
     expect(listTabs(tabsDir(repo.commonDir, fixture.stateDir))).toEqual([]);
     expect(repo.log()).toEqual([]);
     expect(repo.writes).toEqual([]);
+  });
+
+  describe('of a wait record', () => {
+    /** @type {import('./flow.mjs').WaitRecord} */
+    const wait = {
+      issue: 12,
+      number: 3,
+      group: 'parent:5',
+      branch: 'feat/12-a-b',
+      claimedAt: '2026-12-02T09:00:00.000Z',
+      ready: true,
+      pid: 1,
+      sessionId: 's-12',
+      phase: 'implemented',
+      passed: ['plan', 'implement'],
+      head: 'abc1234',
+      phaseAt: '2026-12-02T10:00:00.000Z',
+      turns: 2,
+      queued: true,
+      terminal: 't-old',
+      resumes: 1,
+      nudges: 1,
+      question: '{"questions":[]}',
+      questionAt: '2026-12-02T11:00:00.000Z',
+      questionAskedAt: '2026-12-02T11:01:00.000Z',
+      releasedAt: '2026-12-02T11:30:00.000Z',
+    };
+    const answered = { ...wait, answer: 'Take A', answerAt: '2026-12-02T11:40:00.000Z' };
+
+    it('refuses an unanswered wait record and keeps it', () => {
+      const { dir, slot, start, run } = lostClaim();
+      writeWait(dir, wait);
+      expect(run).toThrow('issue 12 waits for the owner answer');
+      expect(start).not.toHaveBeenCalled();
+      expect(slot(12)).toBeUndefined();
+      expect(findWait(dir, 12)).toEqual(wait);
+    });
+
+    it('resumes the recorded session with the answer in the start prompt', () => {
+      const { repo, dir, start, run } = lostClaim();
+      writeWait(dir, answered);
+      run();
+      expect(start.mock.calls).toEqual([
+        [{ name: '12-a-b', folder: repo, prompt: '/flow:flow-resume 12 Owner answer to the stored question: Take A', args: [], resume: 's-12' }],
+      ]);
+    });
+
+    it('writes a ready slot record with the restored fields and no group, and removes the wait record', () => {
+      const { dir, slot, log, writes, run } = lostClaim();
+      writeWait(dir, answered);
+      run();
+      expect(slot(12)).toMatchObject({
+        issue: 12,
+        branch: 'feat/12-a-b',
+        ready: true,
+        sessionId: 's-12',
+        phase: 'implemented',
+        passed: ['plan', 'implement'],
+        head: 'abc1234',
+        phaseAt: '2026-12-02T10:00:00.000Z',
+        turns: 2,
+        queued: true,
+        answer: 'Take A',
+        answerAt: '2026-12-02T11:40:00.000Z',
+        terminal: 't-12',
+      });
+      for (const key of ['group', 'resumedClaim', 'question', 'questionAt', 'questionAskedAt', 'releasedAt', 'resumes', 'nudges'])
+        expect(slot(12)).not.toHaveProperty(key);
+      expect(slot(12)?.number).not.toBe(3);
+      expect(findWait(dir, 12)).toBeUndefined();
+      expect(log()).toMatchObject([{ action: 'resume-claim', issue: 12, reason: 'feat/12-a-b', evidence: 't-12' }]);
+      expect(writes).toEqual([]);
+    });
+
+    it('restores the resumedClaim mark of the wait record', () => {
+      const { dir, slot, run } = lostClaim();
+      writeWait(dir, { ...answered, resumedClaim: true });
+      run();
+      expect(slot(12)).toMatchObject({ resumedClaim: true });
+    });
+
+    it('refuses a live session of the recorded session id', () => {
+      const { dir, sessions, slot, start, run } = lostClaim();
+      writeWait(dir, answered);
+      sessions.push({ pid: 107, cwd: '/elsewhere', sessionId: 's-12', status: 'idle' });
+      expect(run).toThrow('issue 12 has a live session in');
+      expect(start).not.toHaveBeenCalled();
+      expect(slot(12)).toBeUndefined();
+    });
+
+    it('leaves no slot record and keeps the wait record with its answer when the runner fails', () => {
+      const repo = lostClaim();
+      writeWait(repo.dir, answered);
+      const runner = fakeRunner({
+        start: () => {
+          throw new Error('no tab');
+        },
+      });
+      expect(() => actions['resume-claim']?.(['12'], deps(repo, { tracker: repo.tracker, runner }))).toThrow('no tab');
+      expect(repo.slot(12)).toBeUndefined();
+      expect(findWait(repo.dir, 12)).toEqual(answered);
+      expect(repo.log()).toEqual([]);
+    });
   });
 });
 

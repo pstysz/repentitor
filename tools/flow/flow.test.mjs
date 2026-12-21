@@ -2402,6 +2402,26 @@ describe('cli', () => {
         expect(Object.keys(JSON.parse(readFileSync(upkeepFile, 'utf8')).issues)).toEqual(['10']);
       });
 
+      it('an issue with a wait record and a missing link gets no write and no entry', () => {
+        const { dir, upkeepFile, writes, flow } = upkeepRepo([
+          { number: 9, title: 'Nine', body: '## Depends on\n- #10' },
+          { number: 10, title: 'Ten' },
+        ]);
+        writeWait(dir, {
+          issue: 9,
+          branch: 'chore/9-x',
+          claimedAt: new Date().toISOString(),
+          ready: true,
+          pid: 1,
+          question: 'Which name?',
+          questionAt: new Date().toISOString(),
+          releasedAt: new Date().toISOString(),
+        });
+        flow(['tick']);
+        expect(writes).toEqual([]);
+        expect(Object.keys(JSON.parse(readFileSync(upkeepFile, 'utf8')).issues)).toEqual(['10']);
+      });
+
       it('a seeded issue whose label changes prints upkeep 1 with no finding', () => {
         const { current, flow } = upkeepRepo([{ number: 9, title: 'Nine' }]);
         expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');

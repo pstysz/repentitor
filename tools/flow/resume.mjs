@@ -169,7 +169,7 @@ export function openTab({ dir, mainRoot, runner, now, args }, slot) {
     terminal = runner.start({
       name,
       folder: mainRoot,
-      prompt: `/flow:flow-resume ${slot.issue}`,
+      prompt: `/flow:flow-resume ${slot.issue}${slot.answer === undefined ? '' : ` Owner answer to the stored question: ${slot.answer}`}`,
       ...(args && { args }),
       ...(slot.sessionId && { resume: slot.sessionId }),
       ...(slot.group && { group: { key: slot.group, name: readGroups(dir)[slot.group]?.name ?? slot.group } }),
