@@ -384,7 +384,7 @@ Each tick checks the open issues for drift. Only a tick with a fix makes gh read
 - Skip: an issue that holds a slot gets no fix and no entry. The entry of a closed issue is dropped. A tick with an unknown session state or under an open block runs no upkeep. `STOP` and a pause do not stop it.
 - An unchanged key keeps its entry. No fix runs and no finding is recomputed.
 - A new or changed key recomputes the findings and the fixes. An issue with no entry gets no `scope` finding. A first run, with no `upkeep.json`, seeds every issue with no `new` finding.
-- Fix: for each item with no native link, `gh issue edit <N> --add-blocked-by <M>`, then the comment `Upkeep: link. Depends on #<M> has no native link.`, then one `upkeep` log entry with the reason `link` and the evidence `blocked by #<M>`. An item that is a member of the cycle of the issue gets no fix, and the `cycle` finding stays. Before the first fix of an issue the tick reads its author role once. An issue whose author is no collaborator, per [Pick](#pick) step 3, gets no write and no log entry. Each fix writes its log entry after its comment. The fixes run after the plan and before every other state write. A gh failure throws the tick. A fix leaves the dependencies unchanged, so the next tick writes nothing.
+- Fix: for each item with no native link, `gh issue edit -R <repo> <N> --add-blocked-by <M>`, then the comment `Upkeep: link. Depends on #<M> has no native link.`, then one `upkeep` log entry with the reason `link` and the evidence `blocked by #<M>`. An item that is a member of the cycle of the issue gets no fix, and the `cycle` finding stays. Before the first fix of an issue the tick reads its author role once. An issue whose author is no collaborator, per [Pick](#pick) step 3, gets no write and no log entry. Each fix writes its log entry after its comment. The fixes run after the plan and before every other state write. A gh failure throws the tick. A fix leaves the dependencies unchanged, so the next tick writes nothing. `<repo>` is the repository path of [Repository](../../.claude/skills/flow/skills/start-issue/SKILL.md#repository), here and in the other `gh` commands of this spec.
 - Findings, stored for judgment:
   - `stale-park`: the parked label with no open dependency.
   - `scope`: the stored scope hash differs.
@@ -398,7 +398,7 @@ Each tick checks the open issues for drift. Only a tick with a fix makes gh read
 
 An agent judges the findings and writes nothing. The orchestrator applies its verdicts with `flow upkeep apply`. Every write, check, comment and log entry is in the code.
 
-- `flow upkeep link <issue> <blocker> <reason>` adds the blocker `<M>` to the issue `<N>`. It reads the open issues once. It writes `gh issue edit <N> --add-blocked-by <M>`, then the comment `Upkeep: link. Blocked by #<M>. <reason>`, then one `upkeep` log entry with the reason `link`. It prints `#<N> blocked by #<M>`.
+- `flow upkeep link <issue> <blocker> <reason>` adds the blocker `<M>` to the issue `<N>`. It reads the open issues once. It writes `gh issue edit -R <repo> <N> --add-blocked-by <M>`, then the comment `Upkeep: link. Blocked by #<M>. <reason>`, then one `upkeep` log entry with the reason `link`. It prints `#<N> blocked by #<M>`.
   - An existing link prints `#<N> already blocked by #<M>` and writes nothing.
   - It exits 1 with `#<x> not open` for a closed issue or blocker. It exits 1 with `cycle #a #b ...` when the link would close a cycle of open dependencies, and with `cycle #<N>` for a self-link.
   - It checks no slot and no author. `flow:start-issue` Start step 4 and [Conflicts](../../.claude/skills/flow/skills/flow-orchestrate/SKILL.md#conflicts) of `flow-orchestrate` call it.
@@ -534,19 +534,19 @@ The Sandbox column names `off` for a command that reads the session state, opens
 | queue an issue | `flow queue add <N>` | on |
 | queue an issue before all others | `flow queue add <N> --first` | on |
 | take an issue out of the queue | `flow queue rm <N>` | on |
-| give an issue priority | `gh issue edit <N> --add-label <label>`. `<label>` is `labels.priority` of the `values` of `flow config show --json` | on |
+| give an issue priority | `gh issue edit -R <repo> <N> --add-label <label>`. `<label>` is `labels.priority` of the `values` of `flow config show --json` | on |
 | pause with a reason | `flow pause <reason>` | on |
 | end the pause | `flow unpause` | on |
 | let one issue start and merge during a pause | `flow allow <N>` | on |
 | return an issue to the pick after its owner steps | `flow unclaim <N>` | on |
-| put issues in one group | `gh issue edit <N> --parent <P>` for each issue `<N>`. The parent issue `<P>` names the group | on |
+| put issues in one group | `gh issue edit -R <repo> <N> --parent <P>` for each issue `<N>`. The parent issue `<P>` names the group | on |
 | work with no issue | a new issue, per the list below | on |
 | show the config | `flow config show` | on |
 | set a user config key | `flow config set <key> <value> --user` | off, per [Config command](#config-command) |
 
 - The resume row removes `STOP`. It opens the orchestrator tab, or reopens each orphan tab when the orchestrator runs. It refuses before it touches `STOP` when the session state is unknown, per [Stop and resume](#stop-and-resume). The first tick of the new orchestrator prints `respawn <N> orphan` for each orphan, which resumes it, except while a pause holds respawns and after 2 resumes, per [Merge gate](#merge-gate) and [Watch](#watch).
 - The owner accepts a `proposal` line of `flow status` with the priority or queue row, per [Proposal](#proposal).
-- Work with no issue: write a body file with Context, Scope, Out of scope and Done when from the owner's words. Run `gh issue create --title "<title>" --body-file <file>` with no milestone, then `flow queue add <N>`. The reply holds the issue link and the queue output.
+- Work with no issue: write a body file with Context, Scope, Out of scope and Done when from the owner's words. Run `gh issue create -R <repo> --title "<title>" --body-file <file>` with no milestone, then `flow queue add <N>`. The reply holds the issue link and the queue output.
 - The config rows wrap the commands that `/flow:config` also runs. `/flow:config` holds `unset`, `--local` and `--project`.
 - The set row takes the key whose name or description in `flow config show` matches the sentence. "set 4 slots" runs `flow config set slotCap 4 --user`. A sentence that matches no key or more than one key gets the owner question. A refusal is the reply, with no retry on another layer. A sentence that asks for this clone only runs no command, and the reply names `/flow:config`.
 

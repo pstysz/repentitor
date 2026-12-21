@@ -21,11 +21,15 @@ The main session dispatches agents and decides. It never writes the plan or code
 7. `EnterWorktree` with `path` set to the printed path. After a `continued` start, run `/flow:flow-resume <N>` instead of the next sections.
 8. Continue at [Stage planning](#stage-planning) for an issue with the planning label of the config. Continue at [Small-issue lane](#small-issue-lane) or [Plan](#plan) for any other issue.
 
+## Repository
+
+`<repo>` is the `OWNER/REPO` path of the URL that `git remote get-url <remote>` prints, without `.git`. `<remote>` is `baseRef` of the config before its first `/`. Every `gh` command of this plugin runs with `-R <repo>`.
+
 ## Issue read
 
 An issue is read with this command:
 
-`gh issue view <N> --json title,body,labels,comments --jq '.comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))'`
+`gh issue view -R <repo> <N> --json title,body,labels,comments --jq '.comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))'`
 
 Only the comments it keeps add scope. A comment of anyone else, or with no role, never reaches the reader. Every reader of an issue in this skill uses it. Each brief that names an issue carries it.
 
@@ -36,7 +40,7 @@ Only the comments it keeps add scope. A comment of anyone else, or with no role,
 - `verdict current`: the issue is current.
 - `verdict update`: a later commit removed a name of the Scope or Done when. The verdict is `update` or `obsolete`, never `current`.
 - `verdict judge`: the agent reads each evidence line against the issue and gives `current`, `update` or `obsolete`. It names each line its verdict rests on.
-- `update`: the agent writes the new body to `<worktree>/<planDir>/<N>-issue.md`. The planner of Start step 3 writes it at [Plan](#plan) step 1. It rewrites Context, Scope and Done when, keeps the other sections and names the source of each change. It writes the comment to `<worktree>/<planDir>/<N>-update.md`, which starts with `Upkeep: update.`. The session runs `gh issue edit <N> --body-file <issue file>`, then `gh issue comment <N> --body-file <update file>`.
+- `update`: the agent writes the new body to `<worktree>/<planDir>/<N>-issue.md`. The planner of Start step 3 writes it at [Plan](#plan) step 1. It rewrites Context, Scope and Done when, keeps the other sections and names the source of each change. It writes the comment to `<worktree>/<planDir>/<N>-update.md`, which starts with `Upkeep: update.`. The session runs `gh issue edit -R <repo> <N> --body-file <issue file>`, then `gh issue comment -R <repo> <N> --body-file <update file>`.
 - `obsolete`: the issue closes through [Close without a diff](#close-without-a-diff) with `--reason "not planned"`. The record holds the reason and the evidence.
 
 One check runs per start, and one more after each applied `update` that keeps the issue on the lane. A planner that gets a lane report with a verdict runs no second check. A new start runs the check again and judges again. So does a resume that runs Start step 3 or lane step 1 again.
@@ -66,7 +70,7 @@ An issue with the planning label of the config takes this section instead of [Pl
 1. The step is the one the issue Context names. A Context that names the `spec` or `issues` step of a milestone is that step. Any other issue with the planning label is the design step of the section its Context names.
 2. A new `general-purpose` agent drafts the step with the stage planning skills that the project instructions name. Its brief carries the issue number, the worktree path, the step, the command of [Issue read](#issue-read) and [Machine load](#machine-load). The main session writes no draft. The draft stays uncommitted in the worktree, in `<planDir>` or on an artifact. The agent reports the absolute path or link of the draft and its open points.
 3. Write one approval question under the `questionSkill` of the config to `<planDir>/<N>-question.json`. It holds the absolute path or link of the draft and the open points. Run `flow ask <N> <planDir>/<N>-question.json` and end the turn. Commit nothing before the answer. When the answer arrives and `flow ask` printed no `deferred` line, run `flow answered <N>` before step 4 or 5. A `deferred` ask released the slot, so no `answered` call follows.
-4. An approval: post the record of the question and the answer on the issue with `gh issue comment`. The record names no private link, such as an artifact URL. Then the draft lands as the project instructions say. A tracked change follows [Commit](#commit), with the drafting agent in the place of the implementer, then `flow phase <N> implemented` and `flow:land-branch`. A review fix that changes the approved draft goes to the owner as a new approval question. An `issues` step, or a design step whose mockups live only on an artifact, takes [Close without a diff](#close-without-a-diff).
+4. An approval: post the record of the question and the answer on the issue with `gh issue comment -R <repo>`. The record names no private link, such as an artifact URL. Then the draft lands as the project instructions say. A tracked change follows [Commit](#commit), with the drafting agent in the place of the implementer, then `flow phase <N> implemented` and `flow:land-branch`. A review fix that changes the approved draft goes to the owner as a new approval question. An `issues` step, or a design step whose mockups live only on an artifact, takes [Close without a diff](#close-without-a-diff).
 5. Changes or a rejection: post the record of the question and the answer on the issue as in step 4. Then the same agent revises the draft with the answer. Then step 3 runs again. The session keeps the slot.
 
 ## Implement
@@ -80,8 +84,8 @@ An issue with the planning label of the config takes this section instead of [Pl
 
 An issue whose work changes no repository file takes this path instead of `flow:land-branch`. It gets no commit and no PR.
 
-1. Post the record of the result on the issue with `gh issue comment`.
-2. `gh issue close <N>`, with `--reason "not planned"` for an `obsolete` verdict of [Freshness](#freshness).
+1. Post the record of the result on the issue with `gh issue comment -R <repo>`.
+2. `gh issue close -R <repo> <N>`, with `--reason "not planned"` for an `obsolete` verdict of [Freshness](#freshness).
 3. Run steps 1, 2 and 5 of [Cleanup](../land-branch/SKILL.md#cleanup) of `flow:land-branch`.
 
 ## Commit
@@ -140,4 +144,4 @@ The agent takes its own recommendation and records it on the issue. A question t
 
 A step in a CLI or API, such as gcloud, firebase, gh or curl, is never an owner step at first. The worker runs it itself, unsandboxed where needed. It becomes an owner step only after a refusal: a classifier block, a permission error of the worker's account, or a browser sign-in. The question then shows the refusal output. Leaving the sandbox for such a step needs no question.
 
-Asking is a valid outcome in these cases. A worker never calls AskUserQuestion itself. It writes the AskUserQuestion input JSON under the `questionSkill` of the config to `<planDir>/<N>-question.json`, runs `flow ask <N> <planDir>/<N>-question.json` and ends its turn. The answer arrives as the next message. When `flow ask` printed no `deferred` line, run `flow answered <N>`. A `deferred` ask released the slot, so no `answered` call follows. Then post a short record of the question and the answer on the issue with `gh issue comment`. The record names no secret or private link, such as an app URL or a service account of an owner step. The owner writes no comment. Scope that the issue lacks goes to a new backlog issue, never into the branch and never to a question. A step that only the owner does by hand, found outside the issue, becomes a new issue with the `labels.ownerSteps` label of the config. It never stays only in the final text of a report.
+Asking is a valid outcome in these cases. A worker never calls AskUserQuestion itself. It writes the AskUserQuestion input JSON under the `questionSkill` of the config to `<planDir>/<N>-question.json`, runs `flow ask <N> <planDir>/<N>-question.json` and ends its turn. The answer arrives as the next message. When `flow ask` printed no `deferred` line, run `flow answered <N>`. A `deferred` ask released the slot, so no `answered` call follows. Then post a short record of the question and the answer on the issue with `gh issue comment -R <repo>`. The record names no secret or private link, such as an app URL or a service account of an owner step. The owner writes no comment. Scope that the issue lacks goes to a new backlog issue, never into the branch and never to a question. A step that only the owner does by hand, found outside the issue, becomes a new issue with the `labels.ownerSteps` label of the config. It never stays only in the final text of a report.

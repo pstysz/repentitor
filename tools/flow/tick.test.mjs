@@ -3235,7 +3235,8 @@ describe('cli tick', () => {
         throw new Error('auth read failed');
       },
       'make order --json': JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] }),
-      'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
+      'git remote': 'upstream\n',
+      'git remote get-url upstream': 'git@github-personal:o/r.git',
       'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv': [
         3, 4, 7, 9, 10, 12, 15,
       ]
@@ -3243,22 +3244,23 @@ describe('cli tick', () => {
         .join('\n'),
       'git branch --format=%(refname:short)': 'trunk',
       'git branch -r --format=%(refname:short)': 'origin/trunk',
-      'gh issue view 3 --json title,state,assignees,labels,url,projectItems,parent': issueJson('urgent'),
-      'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent': issueJson('paused'),
-      'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
-      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': JSON.stringify([
-        { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
-        {
-          number: 12,
-          body: 'Twelve body',
-          comments: [{ body: 'scope note' }],
-          assignees: [{ login: 'a' }],
-          labels: [{ name: 'urgent' }],
-          parent: null,
-          blockedBy: { nodes: [] },
-        },
-      ]),
-      'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
+      'gh issue view -R o/r 3 --json title,state,assignees,labels,url,projectItems,parent': issueJson('urgent'),
+      'gh issue view -R o/r 4 --json title,state,assignees,labels,url,projectItems,parent': issueJson('paused'),
+      'gh issue list -R o/r --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
+      'gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems':
+        JSON.stringify([
+          { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
+          {
+            number: 12,
+            body: 'Twelve body',
+            comments: [{ body: 'scope note' }],
+            assignees: [{ login: 'a' }],
+            labels: [{ name: 'urgent' }],
+            parent: null,
+            blockedBy: { nodes: [] },
+          },
+        ]),
+      'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
       'git worktree list --porcelain': [
         `worktree ${repo}`,
         'HEAD abc',
@@ -3402,6 +3404,7 @@ describe('cli tick', () => {
         },
       },
       config.board,
+      config.baseRef,
     );
     const runner = {
       start: () => undefined,
@@ -3425,7 +3428,7 @@ describe('cli tick', () => {
       dryRun: false,
       usage: 'usage',
     });
-    expect(writes).toEqual([['gh', 'issue', 'edit', '4', '--remove-label', 'asks']]);
+    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '4', '--remove-label', 'asks']]);
     expect(starting(flow().split('\n'), 'question')).toEqual([]);
     expect(listSlots(dir).find((slot) => slot.issue === 4)).not.toHaveProperty('question');
   });
@@ -3476,9 +3479,8 @@ describe('cli tick', () => {
       parent: null,
       blockedBy: { nodes: [] },
     });
-    table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems'] = JSON.stringify(
-      [open(7, 'Seven', []), open(9, 'Nine', [], false), open(10, 'Ten', [], false), open(12, 'Twelve', ['urgent'])],
-    );
+    table['gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems'] =
+      JSON.stringify([open(7, 'Seven', []), open(9, 'Nine', [], false), open(10, 'Ten', [], false), open(12, 'Twelve', ['urgent'])]);
     table['make order --json'] = JSON.stringify({
       issues: [
         { number: 9, title: 'Nine', labels: [] },
@@ -3494,7 +3496,7 @@ describe('cli tick', () => {
 
   describe('hold', () => {
     const blockersKey = 'gh api repos/o/r/issues/12/dependencies/blocked_by?per_page=100';
-    const repoView = 'gh repo view --json nameWithOwner,owner';
+    const repoView = 'git remote get-url upstream';
 
     /**
      * @param {string} stateRoot
@@ -3525,7 +3527,6 @@ describe('cli tick', () => {
 
     it('reads the blockers of an open held issue missing from the queue once and pushes it as blocked', () => {
       const { stateRoot, table, reads, flow } = tickRepo();
-      table[repoView] = JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } });
       table[blockersKey] = JSON.stringify([{ state: 'open', html_url: 'https://example.test/1' }]);
       writeHoldFile(stateRoot, [12]);
       const lines = flow().split('\n');
@@ -3544,12 +3545,11 @@ describe('cli tick', () => {
         join(dir, '7.json'),
         JSON.stringify({ issue: 7, branch: 'chore/7-x', claimedAt, ready: true, pid: 1, sessionId: 's7', phase: 'started' }),
       );
-      table['gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems'] =
+      table['gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems'] =
         JSON.stringify([
           { number: 7, body: 'Seven body', comments: [], assignees: [{ login: 'a' }], labels: [], parent: null, blockedBy: { nodes: [] } },
           { number: 9, body: 'Nine body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
         ]);
-      table[repoView] = JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } });
       table['gh api repos/o/r/issues/7/dependencies/blocked_by?per_page=100'] = '[]';
       writeHoldFile(stateRoot, [7]);
       cli(['release', '7', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
@@ -3571,11 +3571,12 @@ describe('cli tick', () => {
   });
 
   describe('queue', () => {
-    const scopesKey = 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
-    const viewKey = 'gh issue view 15 --json title,state,assignees,labels,url,projectItems,parent';
-    const repoView = 'gh repo view --json nameWithOwner,owner';
+    const scopesKey =
+      'gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
+    const viewKey = 'gh issue view -R o/r 15 --json title,state,assignees,labels,url,projectItems,parent';
+    const repoView = 'git remote get-url upstream';
     const blockersKey = 'gh api repos/o/r/issues/15/dependencies/blocked_by?per_page=100';
-    const nineViewKey = 'gh issue view 9 --json title,state,assignees,labels,url,projectItems,parent';
+    const nineViewKey = 'gh issue view -R o/r 9 --json title,state,assignees,labels,url,projectItems,parent';
     const nineBlockersKey = 'gh api repos/o/r/issues/9/dependencies/blocked_by?per_page=100';
     const localKey = 'git branch --format=%(refname:short)';
     const remoteKey = 'git branch -r --format=%(refname:short)';
@@ -3592,7 +3593,6 @@ describe('cli tick', () => {
       ]);
       repo.table[viewKey] = JSON.stringify({ state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
       repo.table[nineViewKey] = repo.table[viewKey];
-      repo.table[repoView] = JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } });
       repo.table['gh api repos/o/r/issues/15 --jq .author_association'] = 'OWNER';
       repo.table['gh api repos/o/r/issues/9 --jq .author_association'] = 'OWNER';
       repo.table[blockersKey] = blockers;
@@ -3613,9 +3613,9 @@ describe('cli tick', () => {
       const { reads, flow } = queueRepo([15]);
       expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 15 queued [] Fifteen', 'candidate 9 home #9 [] Nine']);
       expect(reads.filter((key) => key.startsWith('gh issue view')).sort()).toEqual([
-        'gh issue view 15 --json title,state,assignees,labels,url,projectItems,parent',
-        'gh issue view 3 --json title,state,assignees,labels,url,projectItems,parent',
-        'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent',
+        'gh issue view -R o/r 15 --json title,state,assignees,labels,url,projectItems,parent',
+        'gh issue view -R o/r 3 --json title,state,assignees,labels,url,projectItems,parent',
+        'gh issue view -R o/r 4 --json title,state,assignees,labels,url,projectItems,parent',
       ]);
       expect(reads.filter((key) => key.includes('blocked_by'))).toEqual([blockersKey]);
       expect(reads.filter((key) => key === localKey || key === remoteKey)).toEqual([localKey, remoteKey]);
@@ -3642,12 +3642,12 @@ describe('cli tick', () => {
       expect(reads.filter((key) => key.includes('blocked_by'))).toEqual([]);
       expect(reads.filter((key) => key === localKey || key === remoteKey || key === repoView).sort()).toEqual([localKey, remoteKey, repoView].sort());
       expect(reads.filter((key) => key.startsWith('gh issue view')).sort()).toEqual([
-        'gh issue view 3 --json title,state,assignees,labels,url,projectItems,parent',
-        'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent',
+        'gh issue view -R o/r 3 --json title,state,assignees,labels,url,projectItems,parent',
+        'gh issue view -R o/r 4 --json title,state,assignees,labels,url,projectItems,parent',
       ]);
       expect(reads.filter((key) => key.startsWith('gh issue list')).sort()).toEqual([
         scopesKey,
-        'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues',
+        'gh issue list -R o/r --state open --limit 500 --json number,title,subIssuesSummary,subIssues',
       ]);
     });
 

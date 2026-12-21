@@ -406,18 +406,19 @@ describe('cli watch', () => {
     const table = {
       'git rev-parse --path-format=absolute --git-common-dir': commonDir,
       'make order --json': JSON.stringify({ issues: [], closable: [] }),
-      'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
-      'gh issue list --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
-      'gh issue view 4 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
+      'gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
+      'gh issue list -R o/r --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
+      'gh issue view -R o/r 4 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
         state: 'OPEN',
         assignees: [],
         labels: [],
         url: '',
         projectItems: [],
       }),
-      'gh pr list --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
+      'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
       'git worktree list --porcelain': '',
-      'gh repo view --json nameWithOwner,owner': JSON.stringify({ nameWithOwner: 'o/r', owner: { login: 'o' } }),
+      'git remote': 'upstream\n',
+      'git remote get-url upstream': 'git@github-personal:o/r.git',
       'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv':
         '4\tOWNER\tfalse',
       'git branch --format=%(refname:short)': '',
@@ -534,7 +535,8 @@ describe('cli watch', () => {
     const env = { CLAUDE_CODE_SESSION_ID: 'own' };
     const { repo, read } = watchRepo(['busy']);
     const open = (/** @type {string[]} */ command) =>
-      command.join(' ') === 'gh issue list --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems'
+      command.join(' ') ===
+      'gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems'
         ? JSON.stringify([{ number: 4, body: 'Four body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } }])
         : read(command);
     const watching = (/** @type {() => void} */ change) => cli(['watch', '--root', repo], env, changeOnSecondPoll(open, change), 1);

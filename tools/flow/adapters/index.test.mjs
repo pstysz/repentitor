@@ -38,6 +38,12 @@ describe('createAdapters', () => {
     expect(typeof adapters.sessions.list).toBe('function');
   });
 
+  it('derives the repository of the tracker from the remote of baseRef', () => {
+    const read = (/** @type {string[]} */ command) => (command.join(' ') === 'git remote' ? 'origin\n' : 'https://github.com/acme/widgets.git\n');
+    const adapters = createAdapters({ ...config({}), baseRef: 'origin/trunk' }, { read, write: () => '' }, {});
+    expect(adapters.tracker.repository()).toEqual({ nameWithOwner: 'acme/widgets', owner: 'acme' });
+  });
+
   it('does not throw for the herdr runner with an empty env', () => {
     expect(() => createAdapters(config({ runner: 'herdr' }), exec, {})).not.toThrow();
   });

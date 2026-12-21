@@ -453,9 +453,15 @@ describe('doctor board', () => {
       { id: 'o_todo', name: 'Todo', color: 'GREEN', description: '' },
       ...(added ? [{ id: 'o_doing', name: 'Doing', color: 'GRAY', description: '' }] : []),
     ];
+    const remotes = /** @type {Record<string, string>} */ ({
+      'git remote': 'origin\n',
+      'git remote get-url origin': 'git@github-personal:acme/widgets.git\n',
+    });
     const exec = {
       read: (/** @type {string[]} */ command) => {
-        if (command.join(' ') === 'gh repo view --json nameWithOwner,owner,projectsV2') {
+        const remote = remotes[command.join(' ')];
+        if (remote !== undefined) return remote;
+        if (command.join(' ') === 'gh repo view acme/widgets --json nameWithOwner,owner,projectsV2') {
           return JSON.stringify({ nameWithOwner: 'acme/widgets', owner: { login: 'acme' }, projectsV2: { Nodes: [{ number: 1, closed: false }] } });
         }
         if (command.join(' ') === 'gh project field-list 1 --owner acme --format json --limit 1000') {
@@ -472,7 +478,7 @@ describe('doctor board', () => {
         return '';
       },
     };
-    const fixture = setup({ trackerOf: () => createGithubTracker(exec, project.board) });
+    const fixture = setup({ trackerOf: () => createGithubTracker(exec, project.board, 'origin/trunk') });
     expect(fixture.run(undefined).lines).toContain('fail board project 1: Phase option Doing not found');
     expect(written).toEqual([]);
     expect(fixture.run('board')).toEqual({ lines: ['ok board'], failed: false });
