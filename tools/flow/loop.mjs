@@ -75,8 +75,8 @@ export const LINE_HANDLERS = {
   push: channel,
   propose: judged('propose'),
   'close-parent': act(([issue = '']) => ['close-parent', issue]),
-  'open-milestone': act((words) => ['open-milestone', words[0] ?? '', datum(tail(words, 1))]),
-  plan: act((words) => ['plan', words[0] ?? '', datum(tail(words, 1))]),
+  'open-milestone': act((words) => ['open-milestone', words[0] ?? '', tail(words, 1)]),
+  plan: act((words) => ['plan', words[0] ?? '', tail(words, 1)]),
   wait: none,
   kept: none,
   queued: none,
@@ -500,6 +500,7 @@ export function flushOutbox(box, { sessions, terminal, send }) {
   const clean = box.lines.map((line) =>
     line
       .replace(/[\p{C}\s]+/gu, ' ')
+      .replaceAll('|', '/')
       .trim()
       .slice(0, 300),
   );

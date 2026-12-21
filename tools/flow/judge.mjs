@@ -58,7 +58,7 @@ export function judgeCall({ exec, kind, model, input, schema, timeoutMs, mainRoo
     '--no-session-persistence',
     ...(model === undefined ? [] : ['--model', model]),
   ];
-  const prompt = `${brief(kind)}\n\n${UNTRUSTED}\n\n<input>\n${input.replace(/<\s*\/?\s*input\b[^>]*>/gi, (tag) => tag.replaceAll('<', '&lt;').replaceAll('>', '&gt;'))}\n</input>`;
+  const prompt = `${brief(kind)}\n\n${UNTRUSTED}\n\n<input>\n${input.replaceAll('<', '&lt;').replaceAll('>', '&gt;')}\n</input>`;
   const verdict = run(exec, args, { cwd: mainRoot, timeout: timeoutMs, input: prompt, encoding: 'utf8' }, schema);
   if (verdict === undefined) log(`judge-failed ${kind}`);
   return verdict;
