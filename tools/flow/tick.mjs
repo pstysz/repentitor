@@ -8,7 +8,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
 /** @typedef {import('./flow.mjs').Hold} Hold */
 /** @typedef {{ id: number, attempt: number, createdAt: string, workflowName: string }} DeployFailure */
-/** @typedef {{ proposal?: string, stopAt?: string, login?: string, hold?: { at: string, pushed: number[] }, lost?: Record<string, string>, ownerQueue?: Record<string, string>, ownerDigest?: string, runs?: Record<string, Record<string, string>>, deployFailures?: Record<string, DeployFailure> }} Notices */
+/** @typedef {{ proposal?: string, stopAt?: string, login?: string, hold?: { at: string, pushed: number[], idleAt?: string | undefined }, lost?: Record<string, string>, ownerQueue?: Record<string, string>, ownerDigest?: string, runs?: Record<string, Record<string, string>>, deployFailures?: Record<string, DeployFailure> }} Notices */
 /** @typedef {{ time: string, action: string, issue: number | null, reason: string, evidence: string }} LogEntry */
 /** @typedef {{ number: number, title: string, labels: string[] }} QueueIssue */
 /** @typedef {QueueIssue & { tag?: string }} Candidate */
@@ -461,11 +461,11 @@ function withLost({ lost: _stored, ...notices }, lost) {
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {Map<number, string>} problems
- * @param {{ resumes: Candidate[], capped: ReturnType<typeof labelCap>['capped'] }} cap
+ * @param {{ resumes: Candidate[], capped: ReturnType<typeof labelCap>['capped'], busy: boolean }} cap
  * @param {Out} out
  * @returns {{ lift: boolean, hold: Hold | undefined, notices: Notices }}
  */
-function holdRules(state, { labels }, problems, { resumes, capped }, out) {
+function holdRules(state, { labels }, problems, { resumes, capped, busy }, out) {
   const { hold, scopes, slots, log, queue, queued, blocked, notices } = state;
   const next = { ...notices };
   delete next.hold;
@@ -499,8 +499,26 @@ function holdRules(state, { labels }, problems, { resumes, capped }, out) {
     push(out, number, `held #${number} cannot start: ${cause}`, `hold at ${hold.at}`);
   }
   const all = [...pushed, ...stuck];
-  if (all.length > 0) next.hold = { at: hold.at, pushed: all };
+  const idleAt = idleRule(hold, { busy, startable, closed, slotted }, notices, out);
+  if (all.length > 0 || idleAt !== undefined) next.hold = { at: hold.at, pushed: all, idleAt };
   return { lift: false, hold, notices: next };
+}
+
+/**
+ * @param {Hold} hold
+ * @param {{ busy: boolean, startable: number[], closed: (number: number) => boolean, slotted: (number: number) => boolean }} facts
+ * @param {Notices} notices
+ * @param {Out} out
+ * @returns {string | undefined} The time of the last idle line
+ */
+function idleRule(hold, { busy, startable, closed, slotted }, notices, out) {
+  if (busy || hold.issues.some((number) => startable.includes(number))) return undefined;
+  const last = notices.hold?.at === hold.at ? notices.hold.idleAt : undefined;
+  if (last !== undefined && out.now - Date.parse(last) <= out.stallMs) return last;
+  const waiting = hold.issues.filter((number) => !closed(number) && !slotted(number)).map((number) => `#${number}`);
+  if (waiting.length === 0) return undefined;
+  push(out, null, `hold since ${hold.at} has no busy slot, waiting for ${waiting.join(' ')}`, `hold at ${hold.at}`);
+  return out.time;
 }
 
 /**
@@ -787,13 +805,19 @@ function turnWalk(state, config, { queue, hold, free, room, resumes }, out) {
 /**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
- * @param {{ queue: QueueIssue[], open: QueueIssue[], problems: Map<number, string>, free: number, room: Map<string, number>, resumes: Candidate[], lostCapped: ReturnType<typeof labelCap>['capped'] }} facts
+ * @param {{ queue: QueueIssue[], open: QueueIssue[], problems: Map<number, string>, free: number, room: Map<string, number>, resumes: Candidate[], lostCapped: ReturnType<typeof labelCap>['capped'], busy: boolean }} facts
  * @param {Out} out
  */
-function holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped }, out) {
+function holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped, busy }, out) {
   const walkOf = (/** @type {Hold | undefined} */ held) => turnWalk(state, config, { queue: open, hold: held, free, room, resumes }, out);
   const heldWalk = walkOf(state.hold);
-  const { lift, hold, notices } = holdRules({ ...state, queue }, config, problems, { resumes, capped: [...lostCapped, ...heldWalk.capped] }, out);
+  const { lift, hold, notices } = holdRules(
+    { ...state, queue },
+    config,
+    problems,
+    { resumes, capped: [...lostCapped, ...heldWalk.capped], busy },
+    out,
+  );
   return { lift, hold, holdNotices: notices, walk: hold === state.hold ? heldWalk : walkOf(hold) };
 }
 
@@ -1141,9 +1165,9 @@ export function planTick(state, config, now) {
   const room = labelRoom(state, config.labelCaps);
   const open = openQueue(queue, slots, config.labels, startable);
   const { lost, resumes, capped: lostCapped } = lostClaims(state, sessions, config.labels, free, room, out);
-  const { lift, hold, holdNotices, walk } = holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped }, out);
-  const { turns, waiting, ready, skips, candidates, grouped, capped } = groupRules(state, config, { queue: open, walk, free }, out);
   const busy = states.some(({ status }) => status === 'busy');
+  const { lift, hold, holdNotices, walk } = holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped, busy }, out);
+  const { turns, waiting, ready, skips, candidates, grouped, capped } = groupRules(state, config, { queue: open, walk, free }, out);
   const ownerPlan = ownerQueue(state, config, now);
   const owned = withOwnerQueue(
     withLost(flowPushes({ ...state, hold, notices: holdNotices }, config, { busy, free, ready, skips }, out), lost),
