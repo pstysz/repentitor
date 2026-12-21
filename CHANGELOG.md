@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.13.1](https://github.com/pstysz/repentitor/compare/v0.13.0...v0.13.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **app:** keep the summary session line readable for long sessions ([#1086](https://github.com/pstysz/repentitor/issues/1086)) ([61ef7ba](https://github.com/pstysz/repentitor/commit/61ef7bad76e6068aa0394f00f0284f5a073a9860)), closes [#1067](https://github.com/pstysz/repentitor/issues/1067)
+* **app:** keep the top band above the session line ([#1073](https://github.com/pstysz/repentitor/issues/1073)) ([aaa773d](https://github.com/pstysz/repentitor/commit/aaa773d4f5692591441b41f9dd4856b8774a52a5)), closes [#1066](https://github.com/pstysz/repentitor/issues/1066)
+* **app:** offer Ask after a failed translate check ([#1089](https://github.com/pstysz/repentitor/issues/1089)) ([2607c4d](https://github.com/pstysz/repentitor/commit/2607c4dc1001f1bf048064df60db60ec82480aeb)), closes [#1058](https://github.com/pstysz/repentitor/issues/1058)
+* **app:** offer remove after an answer in More ([#1087](https://github.com/pstysz/repentitor/issues/1087)) ([a889c20](https://github.com/pstysz/repentitor/commit/a889c204b43cad4ee35f007893f50417ba1d754d)), closes [#1057](https://github.com/pstysz/repentitor/issues/1057)
+* **app:** show one gap segment per answer word ([#1061](https://github.com/pstysz/repentitor/issues/1061)) ([c6c0006](https://github.com/pstysz/repentitor/commit/c6c000659f8d7fac16567c6bc3db6d9a8581cb18)), closes [#1054](https://github.com/pstysz/repentitor/issues/1054)
+* **app:** time out the session toast and give it its own space ([#1084](https://github.com/pstysz/repentitor/issues/1084)) ([00b938d](https://github.com/pstysz/repentitor/commit/00b938dc06dc866361b1240d06bf575ca2305977)), closes [#1065](https://github.com/pstysz/repentitor/issues/1065)
+* **core:** accept a zero answer in a gap ([#1078](https://github.com/pstysz/repentitor/issues/1078)) ([4867f07](https://github.com/pstysz/repentitor/commit/4867f07d9e5addaae35ac4a345fab196abdb0c92)), closes [#1056](https://github.com/pstysz/repentitor/issues/1056)
+* **pipeline:** keep item notes to what the card shows ([#1055](https://github.com/pstysz/repentitor/issues/1055)) ([#1072](https://github.com/pstysz/repentitor/issues/1072)) ([220ca9d](https://github.com/pstysz/repentitor/commit/220ca9da7742344485e18a86287535643c4194a6))
+* **pipeline:** keep the zero answer in alt in generated lessons ([#1088](https://github.com/pstysz/repentitor/issues/1088)) ([e2c377f](https://github.com/pstysz/repentitor/commit/e2c377f25caca790636075c9c7a83acd3460758f)), closes [#1076](https://github.com/pstysz/repentitor/issues/1076)
+
 ## [0.13.0](https://github.com/pstysz/repentitor/compare/v0.12.0...v0.13.0) (2026-12-18)
 
 
