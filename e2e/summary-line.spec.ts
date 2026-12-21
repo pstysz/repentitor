@@ -76,8 +76,10 @@ test('the summary line of 30 cards shows each done dot larger than the track', a
     .locator('> li')
     .first()
     .evaluate((li) => Number.parseFloat(getComputedStyle(li, '::before').height));
-  for (const dot of await dots.all()) {
-    const box = await dot.boundingBox();
+  const boxes = await Promise.all((await dots.all()).map((dot) => dot.boundingBox()));
+  boxes.forEach((box, index) => {
     expect(box?.height, 'done dot').toBeGreaterThanOrEqual(track * 2);
-  }
+    const next = boxes[index + 1];
+    if (box && next) expect(next.x, 'gap to the next dot').toBeGreaterThan(box.x + box.width);
+  });
 });
