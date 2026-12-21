@@ -796,9 +796,17 @@ function turnWalk(state, config, { queue, hold, free, room, resumes }, out) {
   };
   const first = cappedWalk(queue, state, config.labels.priority, hold, { room, resumes });
   const firstTurns = pick(first, state.groups).turns;
-  const hasTurn = (/** @type {QueueIssue} */ issue) => firstTurns.groups[groupOf(issue).key]?.turnAt !== undefined;
-  const walk = cappedWalk(queue, state, config.labels.priority, hold, { room, resumes, turn: hasTurn });
-  const { ready, turns } = pick(walk, firstTurns.groups);
+  const turned = new Set(Object.keys(firstTurns.groups).filter((key) => firstTurns.groups[key]?.turnAt !== undefined));
+  const hasTurn = (/** @type {QueueIssue} */ issue) => turned.has(groupOf(issue).key);
+  /** @returns {ReturnType<typeof cappedWalk> & ReturnType<typeof pick>} */
+  const settle = () => {
+    const walk = cappedWalk(queue, state, config.labels.priority, hold, { room, resumes, turn: hasTurn });
+    const picked = pick(walk, firstTurns.groups);
+    const fresh = Object.entries(picked.turns.groups).filter(([key, group]) => group.turnAt !== undefined && !turned.has(key));
+    for (const [key] of fresh) turned.add(key);
+    return fresh.length === 0 ? { ...walk, ...picked } : settle();
+  };
+  const { ready, turns, ...walk } = settle();
   return { ...walk, groupOf, ready, slots, turns, changes: [...firstTurns.turns, ...turns.turns] };
 }
 

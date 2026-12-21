@@ -3211,6 +3211,29 @@ describe('planTick', () => {
       expect(toolingLines(second.lines)).toEqual([]);
     });
 
+    it('keeps every cap of an issue with two capped labels when a skipped issue frees a turn', () => {
+      const labels = [['docs'], ['tooling', 'docs'], ['tooling'], []];
+      const parents = [62, 60, 61, 60];
+      const queue = labels.map((issueLabels, index) => issue(10 + index, issueLabels));
+      const scopes = Object.fromEntries(
+        queue.map((entry, index) => [
+          entry.number,
+          {
+            title: entry.title,
+            scope: `s${entry.number}`,
+            labels: entry.labels,
+            group: { key: `parent:${parents[index]}`, name: `Group ${parents[index]}` },
+          },
+        ]),
+      );
+      const turn = { name: 'Group', turnAt: ago(60), waitAt: ago(60) };
+      const plan = capTick(
+        { queue, scopes, groups: { 'parent:62': turn, 'parent:61': turn }, log: [{ ...skip, issue: 10 }] },
+        { ...config, labelCaps: { tooling: 1, docs: 1 }, activeGroups: 2 },
+      );
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 12 home #61 [tooling] Issue 12', 'candidate 13 home #60 [] Issue 13']);
+    });
+
     it('caps nothing without labelCaps', () => {
       expect(toolingLines(capTick({ queue: [7, 8, 9].map(tooling) }, config).lines)).toHaveLength(3);
     });
