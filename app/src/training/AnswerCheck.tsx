@@ -47,6 +47,8 @@ type AnswerCheck = {
   availability: ModelAvailability;
   checked: Checked | undefined;
   box: CheckBox | undefined;
+  askable: boolean;
+  busy: boolean;
   ask: () => void;
   clear: () => void;
 };
@@ -58,6 +60,7 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
   const [checked, setChecked] = useState<Checked | undefined>();
   const checking = useRef<object | null>(null);
   const resent = useRef<Answered | null>(null);
+  const [asked, setAsked] = useState<Answered | null>(null);
   const availability = checker.availability;
 
   useEffect(
@@ -69,6 +72,7 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
 
   const start = (done: Answered, automatic = false): void => {
     if (availability.status !== 'on' || done.verdict === 'correct' || done.gaveUp) return;
+    setAsked(automatic ? null : done);
     const verdict = done.verdict;
     trainer?.ask();
     const mine = {};
@@ -85,7 +89,9 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
         if (checking.current !== mine) return;
         checking.current = null;
         if (automatic && !result.ok && result.reason === 'wait') resent.current = done;
-        setChecked(settle(result, card, given, again));
+        const settled = settle(result, card, given, again);
+        if (settled === undefined && !automatic) setAsked(null);
+        setChecked(settled);
       });
   };
 
@@ -108,11 +114,15 @@ export function useAnswerCheck(answered: Answered | null, setRun: Dispatch<SetSt
     availability,
     checked,
     box: checked ?? (translated && availability.status !== 'on' ? availability : undefined),
+    askable:
+      answered !== null && ((typedMiss(answered) && checked === undefined) || (translated && asked !== answered && checked?.status === 'failed')),
+    busy: answered !== null && asked === answered && checked?.status === 'loading',
     ask: () => {
       if (answered !== null) start(answered);
     },
     clear: () => {
       checking.current = null;
+      setAsked(null);
       setChecked(undefined);
     },
   };
@@ -138,10 +148,7 @@ type AnsweredActionsProps = {
 export function AnsweredActions({ answered, check, nextRef, onNext, onCount }: AnsweredActionsProps): JSX.Element {
   const t = useT();
   const noteId = useId();
-  const { availability, checked } = check;
-  const typed = typedMiss(answered);
-  const askable = typed && checked === undefined;
-  const busy = typed && checked?.status === 'loading';
+  const { availability, checked, askable, busy } = check;
   const waiting = availability.status === 'wait';
   const countable = answered.outcome === 'wrong' && !answered.hinted && checked?.status === 'done' && checked.check.verdict !== 'wrong';
   const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {

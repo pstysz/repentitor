@@ -565,7 +565,7 @@ The check box ends the verdict band, with a 1 px `rule` border, 8 px corners, no
 - **Done**: the verdict label in Label type, then the explanation, both `ink-2`. A bold `ink` arrow line holds the corrected answer when it differs from the given one.
 - **Failed, offline, off and wait**: one quiet Label line. Offline leads with a struck-out cloud.
 
-A `translate` card checks by itself and shows its state in the box. A typed card offers "Is my version OK too?" after a wrong or alternative answer. Off and offline hide it with a note under Next. A wait disables it and notes the time. After "Count my answer" the plate turns to "Also correct" and the box stays. A hinted answer gets the Label line "An answer after a hint can't be counted." instead.
+A `translate` card checks by itself and shows its state in the box. When that check fails, the card offers "Is my version OK too?" once. A typed card offers "Is my version OK too?" after a wrong or alternative answer. Off and offline hide it with a note under Next. A wait disables it and notes the time. After "Count my answer" the plate turns to "Also correct" and the box stays. A hinted answer gets the Label line "An answer after a hint can't be counted." instead.
 
 ### Hint ladder
 

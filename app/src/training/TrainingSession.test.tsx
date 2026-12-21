@@ -1557,11 +1557,76 @@ test('a translate answer with a typo gets the automatic check with its local ver
   );
 });
 
-test('a failed automatic check of a translate card is not retried', async () => {
+test('a failed automatic check of a translate card offers Ask once', async () => {
   const model = checkModel(() => Promise.reject(new FunctionsError('internal', 'x')));
   await answerCard(translateLesson, 'I home.', model.port);
   expect(await screen.findByText('No answer check this time.')).toBeDefined();
   expect(model.request).toHaveBeenCalledTimes(1);
+  expect(askButton().disabled).toBe(false);
+});
+
+test('Ask after a failed automatic check of a translate card shows the Claude verdict', async () => {
+  let calls = 0;
+  const model = checkModel(() => (calls++ === 0 ? Promise.reject(new FunctionsError('internal', 'x')) : Promise.resolve({ data: wrongCheck })));
+  const user = await answerCard(translateLesson, 'I home.', model.port);
+  await screen.findByText('No answer check this time.');
+  await user.click(askButton());
+  expect(await screen.findByText('Claude: not correct')).toBeDefined();
+  expect(noAsk()).toBeNull();
+  expect(model.request).toHaveBeenCalledTimes(2);
+});
+
+test('a failed Ask after a failed automatic check of a translate card gets no retry', async () => {
+  const model = checkModel(() => Promise.reject(new FunctionsError('internal', 'x')));
+  const user = await answerCard(translateLesson, 'I home.', model.port);
+  await screen.findByText('No answer check this time.');
+  await user.click(askButton());
+  await waitFor(() => expect(model.request).toHaveBeenCalledTimes(2));
+  expect(await screen.findByText('No answer check this time.')).toBeDefined();
+  expect(noAsk()).toBeNull();
+  expect(model.request).toHaveBeenCalledTimes(2);
+});
+
+test('Ask on a translate card stays in its place, disabled and busy while its check loads', async () => {
+  let calls = 0;
+  const pending = deferred<{ data: unknown }>();
+  const model = checkModel(() => (calls++ === 0 ? Promise.reject(new FunctionsError('internal', 'x')) : pending.promise));
+  const user = await answerCard(translateLesson, 'I home.', model.port);
+  await screen.findByText('No answer check this time.');
+  const ask = askButton();
+  await user.click(ask);
+  expect(askButton()).toBe(ask);
+  expect(ask.disabled).toBe(true);
+  expect(ask.getAttribute('aria-busy')).toBe('true');
+  expect(ask.querySelector(`.${spinner}`)).not.toBeNull();
+  await act(async () => pending.resolve({ data: wrongCheck }));
+  expect(await screen.findByText('Claude: not correct')).toBeDefined();
+  expect(noAsk()).toBeNull();
+});
+
+test('a wait refusal of the Ask on a translate card leaves the Ask unused', async () => {
+  let calls = 0;
+  const model = checkModel(() => {
+    calls += 1;
+    if (calls === 2) return Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt: Date.now() + 200 }));
+    return Promise.reject(new FunctionsError('internal', 'x'));
+  });
+  const user = await answerCard(translateLesson, 'I home.', model.port);
+  await screen.findByText('No answer check this time.');
+  await user.click(askButton());
+  await waitFor(() => expect(calls).toBe(3), { timeout: 2000 });
+  await waitFor(() => expect(askButton().disabled).toBe(false), { timeout: 2000 });
+  await user.click(askButton());
+  await waitFor(() => expect(calls).toBe(4));
+  await waitFor(() => expect(noAsk()).toBeNull());
+  expect(calls).toBe(4);
+});
+
+test('a correct translate answer offers no Ask', async () => {
+  const model = checkModel(() => Promise.reject(new FunctionsError('internal', 'x')));
+  await answerCard(translateLesson, 'I work from home.', model.port);
+  expect(noAsk()).toBeNull();
+  expect(model.request).not.toHaveBeenCalled();
 });
 
 test('offline hides Ask with a note', async () => {
@@ -1774,6 +1839,7 @@ test('the automatic check sends again once after a wait refusal and fails on a s
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(model.request).toHaveBeenCalledTimes(2);
   expect(screen.getByText('No answer check this time.')).toBeDefined();
+  expect(askButton().disabled).toBe(false);
 });
 
 test('ask counts each call made while the status is on, automatic ones included', async () => {
