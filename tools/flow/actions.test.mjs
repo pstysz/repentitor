@@ -532,6 +532,41 @@ describe('ask', () => {
     expect(() => actions.answer?.(['7', answerFile(' \n')], deps(repo, {}))).toThrow('usage');
     expect(repo.slot(7)?.question).toBe(JSON.stringify(input));
   });
+
+  it('answered clears a stored question, removes the label and logs the answer', () => {
+    const repo = flowRepo();
+    repo.hold(7, {
+      terminal: 't-7',
+      question: JSON.stringify(input),
+      questionAt: '2026-12-02T11:00:00.000Z',
+      questionAskedAt: '2026-12-02T11:01:00.000Z',
+    });
+    const { tracker, writes } = recordingTracker(repo);
+    /** @type {string[][]} */
+    const sent = [];
+    const runner = fakeRunner({ send: (terminal, text) => sent.push([terminal, text]) });
+    actions.answered?.(['7'], deps(repo, { tracker, runner }));
+    expect(sent).toEqual([]);
+    expect(repo.slot(7)).not.toHaveProperty('question');
+    expect(repo.slot(7)).not.toHaveProperty('questionAt');
+    expect(repo.slot(7)).not.toHaveProperty('questionAskedAt');
+    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--remove-label', 'asks']]);
+    expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'answered in the worker tab' }]);
+  });
+
+  it('answered after flow answer changes nothing', () => {
+    const repo = flowRepo();
+    repo.hold(7);
+    const { tracker, writes } = recordingTracker(repo);
+    expect(actions.answered?.(['7'], deps(repo, { tracker }))).toBe('no stored question #7');
+    expect(writes).toEqual([]);
+    expect(repo.log()).toEqual([]);
+  });
+
+  it('answered fails for a slot that is not held', () => {
+    const repo = flowRepo();
+    expect(() => actions.answered?.(['7'], deps(repo, {}))).toThrow('slot of issue 7 is not held');
+  });
 });
 
 describe('close-tab', () => {

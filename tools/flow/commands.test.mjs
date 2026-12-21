@@ -109,9 +109,9 @@ function thrown(run) {
 }
 
 describe('COMMANDS', () => {
-  it('holds 37 commands in 48 forms and no help command', () => {
-    expect(new Set(COMMANDS.map((form) => form.command)).size).toBe(37);
-    expect(COMMANDS).toHaveLength(48);
+  it('holds 38 commands in 49 forms and no help command', () => {
+    expect(new Set(COMMANDS.map((form) => form.command)).size).toBe(38);
+    expect(COMMANDS).toHaveLength(49);
     expect(COMMANDS.some((form) => form.command === 'help')).toBe(false);
   });
 
@@ -148,7 +148,7 @@ describe('usageText', () => {
 
   it('holds no removed form and no removed flag', () => {
     const forms = full.slice(prefix.length + 1).split(' | ');
-    expect(forms).toHaveLength(48);
+    expect(forms).toHaveLength(49);
     for (const form of forms) {
       expect(form).not.toMatch(/^(claim|inbox|log|help|question|resume)( |$)/);
       expect(form).not.toMatch(/^queue list/);
@@ -178,7 +178,7 @@ describe('helpText', () => {
     expect(lines[0]).toContain('--root <dir>');
     expect(lines[0]).toContain('--config <file>');
     const formLines = lines.filter((line) => line.includes('  e.g. flow '));
-    expect(formLines).toHaveLength(48);
+    expect(formLines).toHaveLength(49);
     const audiences = formLines.map((line) => line.split('  ')[1]?.split(',')[0]);
     expect(audiences.indexOf('worker')).toBeGreaterThan(audiences.lastIndexOf('owner'));
     expect(audiences.indexOf('orchestrator')).toBeGreaterThan(audiences.lastIndexOf('worker'));

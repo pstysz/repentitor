@@ -332,6 +332,14 @@ export const COMMANDS = [
     example: 'flow answer 12 reply.txt',
   },
   {
+    command: 'answered',
+    args: '<issue>',
+    flags: [],
+    audience: ['worker'],
+    does: 'Clear the stored owner question after the answer reached the worker tab.',
+    example: 'flow answered 12',
+  },
+  {
     command: 'propose',
     args: '<file>',
     flags: [],
