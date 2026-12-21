@@ -4,6 +4,7 @@ import { pickGroups } from './groups.mjs';
 import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
+/** @typedef {import('./flow.mjs').WaitRecord} WaitRecord */
 /** @typedef {import('./flow.mjs').TabRecord} TabRecord */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
 /** @typedef {import('./flow.mjs').Hold} Hold */
@@ -17,6 +18,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
 /**
  * @typedef {{
  *   slots: Slot[],
+ *   waits?: WaitRecord[],
  *   tabs: TabRecord[],
  *   stop: { at: string } | undefined,
  *   pause: import('./flow.mjs').Pause | undefined,
@@ -52,7 +54,7 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  * @typedef {{ issue: number, title: string }} ParkedIssue
  * @typedef {{ runs: import('./adapters/index.mjs').WorkflowRun[], fresh: Record<string, Record<string, string>>, recheck: Record<number, { attempt: number, jobs: Record<string, string> }> }} DeployReads
  * @typedef {{ kind: 'deploy' | 'approval' | 'question' | 'action' | 'pr', key: string, number: number | null, since: string, blocks: number, action: string }} OwnerEntry
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[], approvals?: Approval[], parked?: ParkedIssue[], ownerQueue?: OwnerEntry[] }} TickPlan
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], waitDrops: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[], approvals?: Approval[], parked?: ParkedIssue[], ownerQueue?: OwnerEntry[] }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -262,6 +264,57 @@ function questionRule(slot, out) {
 }
 
 /**
+ * @param {Pick<TickState, 'slots' | 'sessions' | 'stop' | 'log' | 'ownId' | 'mainRoot'>} state
+ * @param {import('./config.mjs').FlowConfig} config
+ * @param {number} now
+ * @returns {{ issue: number, questionAt: string }[]}
+ */
+export function dueWaits({ slots, sessions, stop, log, ownId, mainRoot }, config, now) {
+  if (stop !== undefined || sessions === undefined || !sessionsKnown(sessions, ownId) || openBlock(log) !== undefined) return [];
+  return slots.flatMap((slot) => {
+    const { issue, question, questionAt, questionAskedAt } = slot;
+    if (question === undefined || questionAt === undefined || questionAskedAt === undefined) return [];
+    if (now - Date.parse(questionAt) <= config.ownerWaitMinutes * MINUTE) return [];
+    const status = stateOf(slot, mainRoot, sessions, now);
+    return status === 'idle' || status === 'orphan' ? [{ issue, questionAt }] : [];
+  });
+}
+
+/**
+ * @param {TickState} state
+ * @param {Out} out
+ * @returns {{ waitDrops: number[], waits: WaitRecord[] }}
+ */
+function waitRules({ waits = [], scopes, slots }, out) {
+  const dropped = (/** @type {WaitRecord} */ wait) => scopes[wait.issue] === undefined || slots.some((slot) => slot.issue === wait.issue);
+  const kept = waits.filter((wait) => !dropped(wait));
+  for (const wait of unanswered(kept)) questionRule(wait, out);
+  return { waitDrops: waits.filter(dropped).map((wait) => wait.issue), waits: kept };
+}
+
+/**
+ * @param {TickState} state
+ * @param {WaitRecord[]} waits
+ * @param {Session[]} list
+ * @param {number} free
+ * @param {Out} out
+ * @returns {Candidate[]}
+ */
+function answeredResumes({ claims, scopes, mainRoot }, waits, list, free, out) {
+  return waits
+    .filter(
+      (wait) =>
+        wait.answer !== undefined &&
+        claims.some((claim) => claim.issue === wait.issue) &&
+        !liveSession(wait.sessionId, wait.branch, worktreePath(mainRoot, wait.branch), list) &&
+        !held(out, wait.issue),
+    )
+    .sort((a, b) => Date.parse(a.answerAt ?? '') - Date.parse(b.answerAt ?? '') || a.issue - b.issue)
+    .slice(0, Math.max(0, free))
+    .map((wait) => ({ number: wait.issue, title: scopes[wait.issue]?.title ?? '', labels: scopes[wait.issue]?.labels ?? [] }));
+}
+
+/**
  * @param {Slot} slot
  * @param {string} status
  * @param {Out} out
@@ -347,10 +400,11 @@ function queuedSlot(slot, queued) {
  * @param {import('./config.mjs').FlowConfig['labelCaps']} caps
  * @returns {Map<string, number>}
  */
-function labelRoom({ slots, labels }, caps = {}) {
-  return new Map(
-    Object.entries(caps).map(([label, cap]) => [label, cap - slots.filter((slot) => (labels[slot.issue] ?? []).includes(label)).length]),
-  );
+function labelRoom({ slots, labels, waits = [], scopes }, caps = {}) {
+  const count = (/** @type {string} */ label) =>
+    slots.filter((slot) => (labels[slot.issue] ?? []).includes(label)).length +
+    waits.filter((wait) => (scopes[wait.issue]?.labels ?? []).includes(label)).length;
+  return new Map(Object.entries(caps).map(([label, cap]) => [label, cap - count(label)]));
 }
 
 /**
@@ -415,7 +469,7 @@ function cappedWalk(queue, { queued, pause }, priority, hold, { room, resumes, t
  * @param {Out} out
  * @returns {{ lost: Record<string, string>, resumes: Candidate[], capped: ReturnType<typeof labelCap>['capped'] }}
  */
-function lostClaims({ claims, slots, scopes, notices, hold }, list, labels, free, room, out) {
+function lostClaims({ claims, slots, waits = [], scopes, notices, hold }, list, labels, free, room, out) {
   /** @type {Record<string, string>} */
   const lost = {};
   /** @type {Candidate[]} */
@@ -425,6 +479,7 @@ function lostClaims({ claims, slots, scopes, notices, hold }, list, labels, free
     const scope = scopes[issue];
     if (
       slots.some((slot) => slot.issue === issue) ||
+      waits.some((wait) => wait.issue === issue) ||
       liveSession(undefined, branch, path, list) ||
       scope?.labels.includes(labels.parked) ||
       (scope?.blockedBy ?? []).length > 0
@@ -813,17 +868,17 @@ function turnWalk(state, config, { queue, hold, free, room, resumes }, out) {
 /**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
- * @param {{ queue: QueueIssue[], open: QueueIssue[], problems: Map<number, string>, free: number, room: Map<string, number>, resumes: Candidate[], lostCapped: ReturnType<typeof labelCap>['capped'], busy: boolean }} facts
+ * @param {{ queue: QueueIssue[], open: QueueIssue[], problems: Map<number, string>, free: number, room: Map<string, number>, starts: Candidate[], resumes: Candidate[], lostCapped: ReturnType<typeof labelCap>['capped'], busy: boolean }} facts
  * @param {Out} out
  */
-function holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped, busy }, out) {
+function holdWalk(state, config, { queue, open, problems, free, room, starts, resumes, lostCapped, busy }, out) {
   const walkOf = (/** @type {Hold | undefined} */ held) => turnWalk(state, config, { queue: open, hold: held, free, room, resumes }, out);
   const heldWalk = walkOf(state.hold);
   const { lift, hold, notices } = holdRules(
     { ...state, queue },
     config,
     problems,
-    { resumes, capped: [...lostCapped, ...heldWalk.capped], busy },
+    { resumes: starts, capped: [...lostCapped, ...heldWalk.capped], busy },
     out,
   );
   return { lift, hold, holdNotices: notices, walk: hold === state.hold ? heldWalk : walkOf(hold) };
@@ -898,7 +953,7 @@ function groupRules(state, config, { queue, walk, free }, out) {
  * @param {import('./config.mjs').FlowConfig['labels']} labels
  * @returns {OwnerBlocker[]}
  */
-function ownerBlockers({ scopes, slots, assigned }, labels) {
+function ownerBlockers({ scopes, slots, waits = [], assigned }, labels) {
   const numbers = Object.keys(scopes).map(Number);
   /** @type {Map<number, number[]>} */
   const blocked = new Map();
@@ -906,7 +961,7 @@ function ownerBlockers({ scopes, slots, assigned }, labels) {
     for (const blocker of scopes[number]?.blockedBy ?? []) blocked.set(blocker, [...(blocked.get(blocker) ?? []), number]);
   const owned = (/** @type {number} */ number) => {
     const has = (/** @type {string | undefined} */ label) => label !== undefined && (scopes[number]?.labels ?? []).includes(label);
-    const free = !slots.some((slot) => slot.issue === number);
+    const free = ![...slots, ...waits].some((slot) => slot.issue === number);
     return (
       !has(labels.parked) &&
       (has(labels.question) ||
@@ -945,14 +1000,24 @@ function parkedIssues({ scopes }, labels) {
 }
 
 /**
+ * @param {WaitRecord[]} waits
+ * @returns {WaitRecord[]}
+ */
+function unanswered(waits) {
+  return waits.filter((wait) => wait.question !== undefined && wait.answer === undefined);
+}
+
+/**
  * @param {TickState} state
  * @param {string | undefined} planning
  * @returns {Approval[]}
  */
-function approvals({ slots, labels, scopes }, planning) {
+function approvals({ slots, labels, scopes, waits = [] }, planning) {
   if (planning === undefined) return [];
-  return slots
-    .filter((slot) => slot.question !== undefined && (labels[slot.issue] ?? []).includes(planning))
+  return [
+    ...slots.filter((slot) => slot.question !== undefined && (labels[slot.issue] ?? []).includes(planning)),
+    ...unanswered(waits).filter((wait) => (scopes[wait.issue]?.labels ?? []).includes(planning)),
+  ]
     .map((slot) => ({ issue: slot.issue, title: scopes[slot.issue]?.title ?? '' }))
     .sort((a, b) => a.issue - b.issue);
 }
@@ -1015,7 +1080,7 @@ function actionText(issueLabels, labels) {
  */
 function ownerQueue(state, config, now) {
   const { labels, ownerQueue: settings } = config;
-  const { scopes, slots, notices } = state;
+  const { scopes, slots, notices, waits = [] } = state;
   const time = new Date(now).toISOString();
   const seen = notices.ownerQueue ?? {};
   const first = (/** @type {string} */ key) => seen[key] ?? time;
@@ -1039,10 +1104,11 @@ function ownerQueue(state, config, now) {
       });
   };
   const approved = approvals(state, labels.planning);
-  for (const { issue } of approved) add('approval', issue, slots.find((slot) => slot.issue === issue)?.questionAt, 'approve the draft');
-  for (const slot of slots) if (slot.question !== undefined) add('question', slot.issue, slot.questionAt, 'answer the stored question');
+  const asking = [...slots.filter((slot) => slot.question !== undefined), ...unanswered(waits)];
+  for (const { issue } of approved) add('approval', issue, asking.find((slot) => slot.issue === issue)?.questionAt, 'approve the draft');
+  for (const slot of asking) add('question', slot.issue, slot.questionAt, 'answer the stored question');
   for (const { issue } of blockers) add('action', issue, undefined, actionText(scopes[issue]?.labels ?? [], labels));
-  const owned = new Set(slots.map((slot) => slot.branch));
+  const owned = new Set([...slots, ...waits].map((slot) => slot.branch));
   const wait = settings.pullRequestHours * 60 * 60 * 1000;
   for (const pull of state.pullRequests)
     if (!owned.has(pull.headRefName) && now - Date.parse(pull.createdAt) > wait)
@@ -1132,7 +1198,7 @@ function ownerPushes(entries, { ownerQueue: seen, ownerDigest }, { cost, ownerQu
 export function planTick(state, config, now) {
   const { slots, tabs, stop, pause, sessions, notices, ownId, mainRoot } = state;
   if (sessions === undefined || !sessionsKnown(sessions, ownId))
-    return { lines: ['unknown'], marks: [], notices, log: [], pick: state.pick, lift: false, dequeue: [], groups: undefined };
+    return { lines: ['unknown'], marks: [], notices, log: [], pick: state.pick, lift: false, dequeue: [], waitDrops: [], groups: undefined };
   const time = new Date(now).toISOString();
   const block = openBlock(state.log);
   if (block) {
@@ -1146,6 +1212,7 @@ export function planTick(state, config, now) {
       pick: state.pick,
       lift: false,
       dequeue: [],
+      waitDrops: [],
       groups: undefined,
       next,
     };
@@ -1168,15 +1235,19 @@ export function planTick(state, config, now) {
   };
   const states = slots.map((slot) => ({ slot, status: stateOf(slot, mainRoot, sessions, now) }));
   for (const { slot, status } of states) slotRules(slot, status, out);
+  const { waitDrops, waits } = waitRules(state, out);
+  const current = { ...state, waits };
   const { dequeue, problems, startable, queue } = queueRules(state, config, out);
   const free = config.slotCap - slots.length;
-  const room = labelRoom(state, config.labelCaps);
+  const room = labelRoom(current, config.labelCaps);
   const open = openQueue(queue, slots, config.labels, startable);
-  const { lost, resumes, capped: lostCapped } = lostClaims(state, sessions, config.labels, free, room, out);
+  const answered = answeredResumes(state, waits, sessions, free, out);
+  const { lost, resumes, capped: lostCapped } = lostClaims(current, sessions, config.labels, free - answered.length, room, out);
+  const starts = [...answered, ...resumes];
   const busy = states.some(({ status }) => status === 'busy');
-  const { lift, hold, holdNotices, walk } = holdWalk(state, config, { queue, open, problems, free, room, resumes, lostCapped, busy }, out);
+  const { lift, hold, holdNotices, walk } = holdWalk(state, config, { queue, open, problems, free, room, starts, resumes, lostCapped, busy }, out);
   const { turns, waiting, ready, skips, candidates, grouped, capped } = groupRules(state, config, { queue: open, walk, free }, out);
-  const ownerPlan = ownerQueue(state, config, now);
+  const ownerPlan = ownerQueue(current, config, now);
   const owned = withOwnerQueue(
     withLost(flowPushes({ ...state, hold, notices: holdNotices }, config, { busy, free, ready, skips }, out), lost),
     ownerPlan,
@@ -1210,7 +1281,7 @@ export function planTick(state, config, now) {
     ...wait,
     ...[...problems].map(([number, reason]) => `queued ${number} ${reason}`),
     ...capped.filter((entry) => state.queued.includes(entry.number)).map((entry) => `queued ${entry.number} ${entry.cause}`),
-    ...resumes.map((claim) => `candidate ${claim.number} resume ${bracket(claim.labels)} ${claim.title}`),
+    ...starts.map((claim) => `candidate ${claim.number} resume ${bracket(claim.labels)} ${claim.title}`),
     ...kept.lines,
     ...workLines(state, sessions),
     ...waiting,
@@ -1222,7 +1293,7 @@ export function planTick(state, config, now) {
     .filter((entry) => !slots.some((slot) => slot.issue === entry.number) && !state.queued.includes(entry.number))
     .slice(0, config.slotCap + 2)
     .map(({ number, title, cause }) => ({ issue: number, title, cause }));
-  const upNext = nextPick(kept.first, { ...state, hold }, config.labels.priority, [...wait, ...waiting], kept.lines, skipped, resumes[0]);
+  const upNext = nextPick(kept.first, { ...state, hold }, config.labels.priority, [...wait, ...waiting], kept.lines, skipped, starts[0]);
   return {
     lines,
     marks,
@@ -1231,10 +1302,11 @@ export function planTick(state, config, now) {
     pick: kept.pick,
     lift,
     dequeue,
+    waitDrops,
     groups: turns.groups,
     next: upNext,
-    owner: ownerBlockers(state, config.labels),
-    approvals: approvals(state, config.labels.planning),
+    owner: ownerBlockers(current, config.labels),
+    approvals: approvals(current, config.labels.planning),
     parked: parkedIssues(state, config.labels),
     ownerQueue: ownerPlan.entries,
   };

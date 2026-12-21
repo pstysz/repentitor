@@ -15,7 +15,7 @@ import { init } from './init.mjs';
 import { ownerWatch } from './owner.mjs';
 import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
-import { openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
+import { dueWaits, openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
 import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
@@ -2362,6 +2362,39 @@ export function ownerWatchCommand({ config, commonDir, env, pollMs, writeRunner 
 }
 
 /**
+ * @param {string} dir
+ * @param {string} stateRoot
+ * @param {{ issue: number, questionAt: string }[]} due
+ * @param {string} time
+ */
+function moveWaits(dir, stateRoot, due, time) {
+  for (const { issue, questionAt } of due)
+    if (releaseWaiting(dir, issue, questionAt))
+      appendLog(stateRoot, { time, action: 'owner-wait', issue, reason: 'slot given back', evidence: `question at ${questionAt}` });
+}
+
+/**
+ * @param {string} dir
+ * @param {string} stateRoot
+ * @param {Pick<import('./tick.mjs').TickPlan, 'marks' | 'waitDrops'>} plan
+ * @param {Slot[]} slots
+ * @param {string} time
+ */
+function applyMarks(dir, stateRoot, { marks, waitDrops }, slots, time) {
+  for (const { issue, fields } of marks)
+    if (!changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }))) changeWait(dir, issue, (wait) => ({ ...wait, ...fields }));
+  for (const issue of waitDrops)
+    if (removeWait(dir, issue))
+      appendLog(stateRoot, {
+        time,
+        action: 'owner-wait',
+        issue,
+        reason: 'dropped',
+        evidence: slots.some((slot) => slot.issue === issue) ? 'slot record held' : 'issue closed',
+      });
+}
+
+/**
  * @param {Context} context
  * @returns {string}
  */
@@ -2372,16 +2405,20 @@ function tick(context) {
   const ownId = env.CLAUDE_CODE_SESSION_ID;
   const sessions = readSessions(adapters.sessions);
   const groups = readGroups(dir);
+  const stop = readStop(stopPath(commonDir, config.stateDir));
+  const log = readLog(stateRoot);
+  const mainRoot = dirname(commonDir);
+  const now = Date.now();
+  const time = new Date(now).toISOString();
+  moveWaits(dir, stateRoot, dueWaits({ slots: listSlots(dir), sessions, stop, log, ownId, mainRoot }, config, now), time);
   const slots = listSlots(dir);
+  const waits = listWaits(dir);
   const known = sessionsKnown(sessions, ownId);
   const notices = readJson(join(stateRoot, 'notices.json')) ?? {};
   const tabs = listTabs(tabsDir(commonDir, config.stateDir));
-  const stop = readStop(stopPath(commonDir, config.stateDir));
   const pause = readPause(pausePath(commonDir, config.stateDir));
   const holdFile = holdPath(commonDir, config.stateDir);
   const hold = readHold(holdFile);
-  const mainRoot = dirname(commonDir);
-  const now = Date.now();
   const { issues, ...facts } = known
     ? trackerFacts(context, slots, adapters, hold, notices)
     : {
@@ -2404,12 +2441,11 @@ function tick(context) {
         issues: [],
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
-  const log = readLog(stateRoot);
-  const plan = planTick({ slots, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log, ownId, mainRoot, pick }, config, now);
+  const plan = planTick({ slots, waits, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log, ownId, mainRoot, pick }, config, now);
   const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader: adapters.tracker });
   const lifted = plan.lift && hold !== undefined && withLock(dir, () => clearHold(holdFile, hold));
   if (plan.lift && !lifted) return '';
-  for (const { issue, fields } of plan.marks) changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }));
+  applyMarks(dir, stateRoot, plan, slots, time);
   if (plan.groups !== undefined) writeTurns(dir, groups, plan.groups);
   for (const entry of plan.log) appendLog(stateRoot, entry);
   const queued = dropQueued(context, facts.queued, plan.dequeue);

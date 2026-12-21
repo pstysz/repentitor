@@ -21,10 +21,11 @@ import {
   updateSlot,
   writeTurns,
 } from './flow.mjs';
-import { planTick, quiet, stalledSince } from './tick.mjs';
+import { dueWaits, planTick, quiet, stalledSince } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').TickState} TickState */
 /** @typedef {import('./flow.mjs').Slot} Slot */
+/** @typedef {import('./flow.mjs').WaitRecord} WaitRecord */
 
 const fixture = {
   slotCap: 5,
@@ -99,6 +100,7 @@ function issue(number, labels = /** @type {string[]} */ ([])) {
 function state(fields = {}) {
   return {
     slots: [],
+    waits: [],
     tabs: [],
     stop: undefined,
     pause: undefined,
@@ -523,6 +525,7 @@ describe('planTick', () => {
       log: [],
       lift: false,
       dequeue: [],
+      waitDrops: [],
     });
     expect(tick({ sessions: undefined }).lines).toEqual(['unknown']);
   });
@@ -3240,6 +3243,265 @@ describe('planTick', () => {
   });
 });
 
+describe('owner wait', () => {
+  const question = '{"questions":[{"question":"Which one?"}]}';
+  const answered = { answer: 'Option A', answerAt: ago(2) };
+
+  /**
+   * @param {number} minutes
+   * @param {Partial<Slot>} [fields]
+   */
+  function asking(minutes, fields = {}) {
+    return slot(3, { question, questionAt: ago(minutes), questionAskedAt: ago(minutes - 1), ...fields });
+  }
+
+  /**
+   * @param {number} issue
+   * @param {Partial<WaitRecord>} [fields]
+   * @returns {WaitRecord}
+   */
+  function wait(issue, fields = {}) {
+    return { ...slot(issue, { question, questionAt: ago(40), questionAskedAt: ago(39) }), releasedAt: ago(10), ...fields };
+  }
+
+  /**
+   * @param {number[]} numbers
+   * @param {Record<number, string[]>} [labels]
+   */
+  function open(numbers, labels = {}) {
+    return Object.fromEntries(numbers.map((number) => [number, { title: `Issue ${number}`, scope: `s${number}`, labels: labels[number] ?? [] }]));
+  }
+
+  /** @param {number} number */
+  function claimOf(number) {
+    return { issue: number, branch: `chore/${number}-x`, path: `${mainRoot}/.claude/worktrees/chore+${number}-x` };
+  }
+
+  /**
+   * @param {number[]} numbers
+   * @param {Record<number, string[]>} [labels]
+   */
+  function resumable(numbers, labels = {}) {
+    return { claims: numbers.map(claimOf), assigned: numbers, scopes: open(numbers, labels) };
+  }
+
+  describe('dueWaits', () => {
+    /**
+     * @param {Partial<TickState>} fields
+     * @param {import('./config.mjs').FlowConfig} [settings]
+     */
+    function due(fields, settings = config) {
+      return dueWaits(state(fields), settings, now);
+    }
+
+    const idle = { sessions: [own, session(3, 'idle')] };
+
+    it('gives a question asked 21 minutes ago of an idle session and not one asked 20 minutes ago', () => {
+      expect(due({ ...idle, slots: [asking(21)] })).toEqual([{ issue: 3, questionAt: ago(21) }]);
+      expect(due({ ...idle, slots: [asking(20)] })).toEqual([]);
+    });
+
+    it('moves the limit with ownerWaitMinutes', () => {
+      const longer = { ...config, ownerWaitMinutes: 30 };
+      expect(due({ ...idle, slots: [asking(21)] }, longer)).toEqual([]);
+      expect(due({ ...idle, slots: [asking(31)] }, longer)).toEqual([{ issue: 3, questionAt: ago(31) }]);
+    });
+
+    it('gives an orphan and no busy or waiting session', () => {
+      expect(due({ slots: [asking(21)] })).toEqual([{ issue: 3, questionAt: ago(21) }]);
+      for (const status of ['busy', 'waiting']) expect(due({ slots: [asking(21)], sessions: [own, session(3, status)] })).toEqual([]);
+    });
+
+    it('gives no question without questionAt or questionAskedAt and no slot without a question', () => {
+      const { questionAt: _at, ...untimed } = asking(21);
+      const { questionAskedAt: _asked, ...unasked } = asking(21);
+      for (const record of [untimed, unasked, slot(3)]) expect(due({ ...idle, slots: [record] })).toEqual([]);
+    });
+
+    it('gives nothing under STOP, under an open block or with unknown sessions', () => {
+      const block = { time: ago(60), action: 'block', issue: null, reason: 'classifier refused a push', evidence: '' };
+      const cases = [{ stop: { at: ago(5) } }, { log: [block] }, { sessions: undefined }, { sessions: [session(3, 'idle')] }];
+      for (const fields of cases) expect(due({ ...idle, slots: [asking(21)], ...fields })).toEqual([]);
+    });
+  });
+
+  describe('planTick', () => {
+    it('prints the question of an unanswered wait record once and again after stallMinutes', () => {
+      const first = tick({ waits: [wait(3, { questionAskedAt: undefined })], scopes: open([3]) });
+      expect(starting(first.lines, 'question')).toEqual(['question 3']);
+      expect(first.marks).toEqual([{ issue: 3, fields: { questionAskedAt: new Date(now).toISOString() } }]);
+      expect(first.waitDrops).toEqual([]);
+      expect(starting(tick({ waits: [wait(3, { questionAskedAt: ago(29) })], scopes: open([3]) }).lines, 'question')).toEqual([]);
+      expect(starting(tick({ waits: [wait(3, { questionAskedAt: ago(31) })], scopes: open([3]) }).lines, 'question')).toEqual(['question 3']);
+    });
+
+    it('prints no respawn, nudge or ask line for a wait record with or without a session', () => {
+      const stalled = wait(3, { heartbeat: ago(60), phaseAt: ago(60), claimedAt: ago(90), terminal: 't3' });
+      for (const sessions of [[own], [own, session(3, 'idle')]]) {
+        const plan = tick({ waits: [stalled], scopes: open([3]), sessions });
+        expect(plan.waitDrops).toEqual([]);
+        for (const prefix of ['respawn', 'nudge', 'ask']) expect(starting(plan.lines, prefix)).toEqual([]);
+      }
+    });
+
+    it('lists an unanswered wait record as an owner question since its questionAt and an approval with the planning label', () => {
+      const planConfig = parseConfig(JSON.stringify({ ...fixture, labels: { ...fixture.labels, planning: 'plan-label' } }), 'fixture.json');
+      const question = planTick(state({ waits: [wait(3)], scopes: open([3]) }), config, now).ownerQueue;
+      expect(question).toContainEqual(expect.objectContaining({ kind: 'question', key: '#3', since: ago(40) }));
+      const approval = planTick(state({ waits: [wait(3)], scopes: open([3], { 3: ['plan-label'] }), labels: {} }), planConfig, now);
+      expect(approval.approvals).toEqual([{ issue: 3, title: 'Issue 3' }]);
+      expect(approval.ownerQueue).toContainEqual(expect.objectContaining({ kind: 'approval', key: '#3', since: ago(40) }));
+    });
+
+    it('lists no old pull request of the branch of a wait record', () => {
+      const pullRequest = { number: 40, title: 'PR 40', headRefName: 'chore/3-x', createdAt: ago(25 * 60) };
+      const plan = planTick(state({ waits: [wait(3)], scopes: open([3]), pullRequests: [pullRequest] }), config, now);
+      expect(plan.ownerQueue?.filter((entry) => entry.kind === 'pr')).toEqual([]);
+    });
+
+    it('prints no lost-claim resume line and stores no lost entry for an issue with a wait record', () => {
+      const plan = tick({ ...resumable([9]), waits: [wait(9)], notices: { lost: { 9: ago(31) } } });
+      expect(starting(plan.lines, 'candidate')).toEqual([]);
+      expect(plan.notices.lost).toBeUndefined();
+    });
+
+    it('counts an assigned issue with an answered wait record as no owner action', () => {
+      const plan = tick({ ...resumable([9]), waits: [wait(9, answered)] });
+      expect(plan.owner).toEqual([]);
+      expect(plan.ownerQueue).toEqual([]);
+      expect(tick(resumable([9])).owner).toEqual([{ issue: 9, title: 'Issue 9', blocks: [] }]);
+    });
+
+    it('prints the resume line of an answered wait record before a due lost claim and a queued issue and names it in next', () => {
+      const plan = tick({
+        ...resumable([9, 12]),
+        scopes: open([8, 9, 12]),
+        waits: [wait(9, answered)],
+        notices: { lost: { 12: ago(31) } },
+        queue: [issue(8)],
+        queued: [8],
+      });
+      expect(starting(plan.lines, 'candidate')).toEqual([
+        'candidate 9 resume [] Issue 9',
+        'candidate 12 resume [] Issue 12',
+        'candidate 8 queued [] Issue 8',
+      ]);
+      expect(plan.next).toEqual({ issue: 9, title: 'Issue 9', reason: null, rules: ['resume'] });
+    });
+
+    it('prints two answered wait records in the order of answerAt', () => {
+      const plan = tick({ ...resumable([9, 10]), waits: [wait(9, { ...answered, answerAt: ago(1) }), wait(10, { ...answered, answerAt: ago(5) })] });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 10 resume [] Issue 10', 'candidate 9 resume [] Issue 9']);
+    });
+
+    it('prints no resume line with no free slot, under STOP, under a pause for another issue or without a worktree', () => {
+      const base = { ...resumable([9]), waits: [wait(9, answered)] };
+      const cases = [busySlots(5), { stop: { at: ago(5) } }, { pause: { at: ago(5), reason: 'main red', allow: 8 } }, { claims: [] }];
+      for (const fields of cases) {
+        const plan = tick({ ...base, ...fields });
+        expect(starting(plan.lines, 'candidate')).toEqual([]);
+        expect(plan.waitDrops).toEqual([]);
+      }
+    });
+
+    it('prints the resume line for the issue a pause allows and during a hold without the issue', () => {
+      const base = { ...resumable([9]), waits: [wait(9, answered)] };
+      const cases = [{ pause: { at: ago(5), reason: 'main red', allow: 9 } }, { hold: { at: ago(10), issues: [8] }, scopes: open([8, 9]) }];
+      for (const fields of cases) expect(starting(tick({ ...base, ...fields }).lines, 'candidate')).toEqual(['candidate 9 resume [] Issue 9']);
+    });
+
+    it('closes the idle tab of an answered wait record and prints no resume line beside its live session', () => {
+      const base = busySlots(4);
+      const record = { name: '9-x', sessionId: 's9', branch: 'chore/9-x', issue: 9, at: ago(5) };
+      const plan = tick({
+        ...base,
+        ...resumable([9]),
+        scopes: open([8, 9]),
+        sessions: [...base.sessions, session(9, 'idle')],
+        tabs: [record],
+        waits: [wait(9, answered)],
+        queue: [issue(8)],
+        queued: [8],
+      });
+      expect(starting(plan.lines, 'close-tab')).toEqual(['close-tab 9-x idle']);
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 8 queued [] Issue 8']);
+    });
+
+    describe('label cap', () => {
+      /** @param {number} number */
+      function tooling(number) {
+        return issue(number, ['tooling']);
+      }
+
+      /**
+       * @param {Partial<TickState>} fields
+       * @param {number} cap
+       */
+      function capTick(fields, cap) {
+        return planTick(state(fields), { ...config, labelCaps: { tooling: cap } }, now);
+      }
+
+      it('gives no room to a ready issue and a due lost claim of the label of an unanswered wait record', () => {
+        const plan = capTick(
+          {
+            ...resumable([9, 12], { 9: ['tooling'], 12: ['tooling'] }),
+            scopes: open([8, 9, 12], { 8: ['tooling'], 9: ['tooling'], 12: ['tooling'] }),
+            waits: [wait(9)],
+            notices: { lost: { 12: ago(31) } },
+            queue: [tooling(8)],
+          },
+          1,
+        );
+        expect(starting(plan.lines, 'candidate')).toEqual([]);
+        expect(plan.next).toMatchObject({ issue: null, skipped: [{ issue: 8, title: 'Issue 8', cause: 'cap tooling' }] });
+        expect(plan.notices.lost).toEqual({ 12: ago(31) });
+      });
+
+      it('prints the resume line of an answered wait record of a label capped at zero', () => {
+        const plan = capTick({ ...resumable([9], { 9: ['tooling'] }), waits: [wait(9, answered)] }, 0);
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [tooling] Issue 9']);
+        expect(plan.next).toEqual({ issue: 9, title: 'Issue 9', reason: null, rules: ['resume'] });
+      });
+
+      it('takes no second room for the resume line of an answered wait record', () => {
+        const plan = capTick(
+          {
+            ...busySlots(3),
+            ...resumable([9], { 9: ['tooling'] }),
+            scopes: open([8, 9], { 8: ['tooling'], 9: ['tooling'] }),
+            waits: [wait(9, answered)],
+            queue: [tooling(8)],
+          },
+          2,
+        );
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [tooling] Issue 9', 'candidate 8 home #8 [tooling] Issue 8']);
+      });
+
+      it('drops a wait record of a closed issue or of an issue with a slot record and counts the issue once', () => {
+        const closed = tick({ waits: [wait(9)] });
+        expect(closed.waitDrops).toEqual([9]);
+        expect(closed.lines.filter((line) => / 9( |$)/.test(line))).toEqual([]);
+        const plan = capTick(
+          {
+            slots: [slot(9)],
+            sessions: [own, session(9, 'busy')],
+            labels: { 9: ['tooling'] },
+            scopes: open([8, 9], { 8: ['tooling'], 9: ['tooling'] }),
+            waits: [wait(9)],
+            queue: [tooling(8)],
+          },
+          2,
+        );
+        expect(plan.waitDrops).toEqual([9]);
+        expect(starting(plan.lines, 'question')).toEqual([]);
+        const block = { time: ago(60), action: 'block', issue: null, reason: 'classifier refused a push', evidence: '' };
+        for (const fields of [{ sessions: undefined }, { log: [block] }]) expect(tick({ waits: [wait(9)], ...fields }).waitDrops).toEqual([]);
+        expect(starting(plan.lines, 'candidate')).toEqual(['candidate 8 home #8 [tooling] Issue 8']);
+      });
+    });
+  });
+});
+
 /**
  * @param {string[]} lines
  * @param {number} free
@@ -3584,6 +3846,162 @@ describe('cli tick', () => {
     expect(JSON.parse(readFileSync(join(stateRoot, 'notices.json'), 'utf8')).lost).toEqual({ 12: new Date(now).toISOString() });
     vi.setSystemTime(now + 31 * minute);
     expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 12 resume [urgent] Twelve', 'candidate 10 home #10 [] Ten']);
+  });
+
+  describe('owner wait', () => {
+    const scopesKey =
+      'gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
+    const agentsKey = 'claude agents --json';
+
+    /** @param {{ name: string }[]} labels */
+    function seven(labels) {
+      return [
+        { number: 7, title: 'Seven', body: 'Seven body', comments: [], assignees: [{ login: 'a' }], labels, parent: null, blockedBy: { nodes: [] } },
+        { number: 9, title: 'Nine', body: 'Nine body', comments: [], assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } },
+      ];
+    }
+
+    /** @param {Partial<Slot>} [fields] */
+    function waitRepo(fields = {}) {
+      const setup = tickRepo();
+      const { repo, stateRoot, dir, table } = setup;
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...fixture, slotCap: 3 }));
+      const tree = join(repo, '.claude/worktrees/chore+7-x');
+      mkdirSync(tree, { recursive: true });
+      table[`git --no-optional-locks -C ${tree} rev-parse HEAD`] = 'abc';
+      table[`git --no-optional-locks -C ${tree} status --porcelain`] = '';
+      table[`git --no-optional-locks -C ${tree} diff-index -p HEAD`] = '';
+      table['git worktree list --porcelain'] = [
+        `worktree ${repo}`,
+        'HEAD abc',
+        'branch refs/heads/trunk',
+        '',
+        `worktree ${tree}`,
+        'HEAD abc',
+        'branch refs/heads/chore/7-x',
+        '',
+      ].join('\n');
+      table[scopesKey] = JSON.stringify(seven([{ name: 'asks' }]));
+      table['gh issue view -R o/r 7 --json title,state,assignees,labels,url,projectItems,parent'] = JSON.stringify({
+        state: 'OPEN',
+        assignees: [{ login: 'a' }],
+        labels: [{ name: 'asks' }],
+        url: '',
+        projectItems: [],
+      });
+      const agents = JSON.parse(/** @type {string} */ (table[agentsKey]));
+      table[agentsKey] = JSON.stringify([...agents, { pid: 17, cwd: tree, sessionId: 's7', name: '7-x', status: 'idle' }]);
+      const questionAt = new Date(now).toISOString();
+      writeFileSync(
+        join(dir, '7.json'),
+        JSON.stringify({
+          issue: 7,
+          branch: 'chore/7-x',
+          claimedAt: new Date(now - 60 * minute).toISOString(),
+          ready: true,
+          pid: 1,
+          sessionId: 's7',
+          phase: 'planned',
+          question: '{"questions":[]}',
+          questionAt,
+          questionAskedAt: new Date(now + minute).toISOString(),
+          ...fields,
+        }),
+      );
+      writeFileSync(join(stateRoot, 'HOLD'), JSON.stringify({ at: new Date(now - minute).toISOString(), issues: [7] }));
+      const waitFile = join(stateRoot, 'waits', '7.json');
+      const readLogFile = () =>
+        readFileSync(join(stateRoot, 'log.jsonl'), 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line));
+      return { ...setup, tree, questionAt, waitFile, readLogFile };
+    }
+
+    /** @param {number} minutes */
+    function at(minutes) {
+      vi.setSystemTime(now + minutes * minute);
+    }
+
+    it('gives the slot back after ownerWaitMinutes and keeps the question and the hold', () => {
+      const { stateRoot, dir, flow, questionAt, waitFile, readLogFile } = waitRepo();
+      at(20);
+      expect(flow().split('\n')).toContain('wait full 3 of 3');
+      expect(existsSync(join(dir, '7.json'))).toBe(true);
+      expect(existsSync(waitFile)).toBe(false);
+      at(21);
+      const lines = flow().split('\n');
+      expect(existsSync(join(dir, '7.json'))).toBe(false);
+      expect(JSON.parse(readFileSync(waitFile, 'utf8'))).toMatchObject({ issue: 7, question: '{"questions":[]}', questionAt, sessionId: 's7' });
+      const log = readLogFile();
+      expect(log.filter((entry) => entry.issue === 7 && ['owner-wait', 'release'].includes(entry.action))).toEqual([
+        {
+          time: new Date(now + 21 * minute).toISOString(),
+          action: 'owner-wait',
+          issue: 7,
+          reason: 'slot given back',
+          evidence: `question at ${questionAt}`,
+        },
+      ]);
+      expect(existsSync(join(stateRoot, 'HOLD'))).toBe(true);
+      expect(lines).toContain('close-tab 7-x idle');
+      expect(starting(lines, 'wait full')).toEqual([]);
+      expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8')).slots).toEqual([3, 4]);
+      expect(JSON.parse(readFileSync(join(stateRoot, 'status-facts.json'), 'utf8')).ownerQueue).toContainEqual(
+        expect.objectContaining({ kind: 'question', key: '#7', since: questionAt }),
+      );
+      at(32);
+      expect(starting(flow().split('\n'), 'question')).toEqual(['question 7']);
+      expect(JSON.parse(readFileSync(waitFile, 'utf8')).questionAskedAt).toBe(new Date(now + 32 * minute).toISOString());
+    });
+
+    it('keeps the slot of a question the tick has not printed yet and prints it', () => {
+      const { dir, flow, waitFile } = waitRepo({ questionAskedAt: undefined });
+      at(21);
+      expect(starting(flow().split('\n'), 'question')).toEqual(['question 7']);
+      expect(existsSync(join(dir, '7.json'))).toBe(true);
+      expect(existsSync(waitFile)).toBe(false);
+    });
+
+    it('keeps the slot under STOP', () => {
+      const { stateRoot, dir, flow, waitFile } = waitRepo();
+      writeFileSync(join(stateRoot, 'STOP'), JSON.stringify({ at: new Date(now).toISOString() }));
+      at(21);
+      flow();
+      expect(existsSync(join(dir, '7.json'))).toBe(true);
+      expect(existsSync(waitFile)).toBe(false);
+    });
+
+    it('prints the resume line of an answered wait record before the candidate of the order command', () => {
+      const { stateRoot, table, flow, waitFile } = waitRepo();
+      at(21);
+      flow();
+      const stored = JSON.parse(readFileSync(waitFile, 'utf8'));
+      writeFileSync(waitFile, JSON.stringify({ ...stored, answer: 'Option A', answerAt: new Date(now + 22 * minute).toISOString() }));
+      table[scopesKey] = JSON.stringify(seven([]));
+      table[agentsKey] = JSON.stringify(
+        JSON.parse(/** @type {string} */ (table[agentsKey])).filter((/** @type {{ pid: number }} */ entry) => entry.pid !== 17),
+      );
+      for (const number of [7, 9]) table[`gh api repos/o/r/issues/${number}/dependencies/blocked_by?per_page=100`] = '[]';
+      writeFileSync(join(stateRoot, 'HOLD'), JSON.stringify({ at: new Date(now - minute).toISOString(), issues: [7, 9] }));
+      at(23);
+      expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 7 resume [] Seven', 'candidate 9 home #9 [] Nine']);
+    });
+
+    it('drops the wait record of a closed issue', () => {
+      const { table, flow, waitFile, readLogFile } = waitRepo();
+      at(21);
+      flow();
+      table[scopesKey] = JSON.stringify(seven([]).filter((entry) => entry.number !== 7));
+      at(22);
+      flow();
+      expect(existsSync(waitFile)).toBe(false);
+      expect(
+        readLogFile()
+          .filter((entry) => entry.action === 'owner-wait')
+          .map((entry) => entry.reason),
+      ).toEqual(['slot given back', 'dropped']);
+    });
   });
 
   describe('hold', () => {
