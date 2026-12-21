@@ -5,6 +5,7 @@ import {
   lineFade,
   lineMark,
   lineMarkCompact,
+  lineMarkTiny,
   lineTrack,
   lineTrackCompact,
   markRow,
@@ -13,6 +14,7 @@ import {
   stationCurrent,
   stationDone,
   stationRow,
+  stationTiny,
   stationUpcoming,
   upcomingRing,
 } from '../theme/constants.ts';
@@ -101,6 +103,7 @@ export const dot = style({
       border: `${upcomingRing} solid ${mid}`,
     },
     '[data-compact] > li > &': { width: stationCompact, height: stationCompact },
+    '[data-compact="tiny"] > li > &': { width: stationTiny, height: stationTiny },
   },
 });
 
@@ -125,5 +128,6 @@ export const mark = style({
     '[data-mark="pass"] > &': { background: vars.color.ok },
     '[data-mark="again"] > &': { background: vars.color.bad },
     '[data-compact] > li > &': { width: lineMarkCompact, height: lineMarkCompact },
+    '[data-compact="tiny"] > li > &': { width: lineMarkTiny, height: lineMarkTiny },
   },
 });
