@@ -123,6 +123,7 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
   const removals = useRef<Record<string, number | null>>({});
   const words = useRef<Record<string, Word | null>>({});
   const started = useRef(false);
+  const afterReread = useRef<(() => void) | null>(null);
   const loaded = state.status !== 'loading';
 
   useEffect(() => {
@@ -144,6 +145,10 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
       words.current = unconfirmedWords(next.data, words.current);
       latest.current = withRemovals(withNewer(withWords(next.data, words.current), written.current), removals.current);
       setState({ status: next.status, data: latest.current });
+      if (next.status !== 'fresh') return;
+      const run = afterReread.current;
+      afterReread.current = null;
+      run?.();
     });
   }, [port, uid, timezone]);
 
@@ -221,11 +226,19 @@ export function LearnerDataProvider({ port, children }: { port: LearnerPort; chi
   useEffect(() => {
     if (trainer === null) return;
     const onVisibility = (): void => {
-      if (document.visibilityState === 'hidden') trainer.hide();
+      if (document.visibilityState === 'hidden') {
+        trainer.hide();
+        return;
+      }
+      if (started.current) afterReread.current = () => trainer.start();
+      port.reread();
     };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [trainer]);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      afterReread.current = null;
+    };
+  }, [port, trainer]);
 
   return (
     <PortContext value={port}>

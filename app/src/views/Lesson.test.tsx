@@ -288,6 +288,7 @@ test('an expanded row survives a data update', async () => {
     },
     write: () => Promise.resolve(),
     refreshLessons: () => undefined,
+    reread: () => undefined,
     pendingWrites: () => Promise.resolve(),
     close: () => Promise.resolve(),
   };

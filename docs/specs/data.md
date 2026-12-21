@@ -219,6 +219,7 @@ Maps that no query filters are exempt from indexing.
 - A crash can lose up to 19 answers of counters, never review state.
 - The app writes `stats/summary` at session end and on hide.
 - Each start recomputes it from the stats months and writes it once after the start read.
+- The first fresh read after the page becomes visible also recomputes it and writes it once.
 - So a stale write from an offline device lasts until the next start.
 
 ### Own word removal
@@ -252,6 +253,7 @@ Maps that no query filters are exempt from indexing.
 - Without a network, or after the last retry, the read waits for the next `online` event.
 - An `online` event after an offline read cancels a pending retry, restarts the retries and reads at once.
 - An `online` event during a running read starts one more read when that read ends offline.
+- When the page becomes visible, the app reads again as on an `online` event. A running full read absorbs it. A delta read of lessons that hears it emits nothing and is followed by a full read.
 - A re-read shows no loading state.
 - Listeners stay only on `accounts/{uid}`, `learners/{uid}`, the `sources` collection and `platform/config`. The listener on `learners/{uid}` follows [ADR 0022](../adr/0022-learner-document-listener.md).
 - The report list reads `reports` from the server when it opens. That read is outside the start.
@@ -286,6 +288,7 @@ Full starts, for comparison with the delta start bounds of ADR 0007:
 
 Reads:
 - A start also reads the settings, the profile, `platform/config`, the sources, the stats month and the summary.
+- A re-read of unchanged data on a visible page costs 5 reads, 6 at a month change, and one summary write.
 - Functions add 58 reads per learner a day. The cost guard takes 40 of them, 4 per model call. The model call path takes 10, 1 `platform/config` read per call.
 - Sync sections take about 1, at 4 reads per section and the 8 sections a month of ADR 0008.
 - The cost guard and the recording of sync cost are in the [Claude integration stage spec](claude-integration.md#cost-guard).
