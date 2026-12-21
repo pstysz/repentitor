@@ -29,6 +29,25 @@ export const pluralOne = (key: 'offline.unsynced' | 'signOut.dialog.text'): stri
   return branch[1].replace('#', '1');
 };
 
+export type Insets = { top: number; bottom: number; left: number; right: number };
+
+export const setInsets = async (page: Page, insets: Insets): Promise<void> => {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+};
+
+export const fakeKeyboard = (visible: number): void => {
+  const native = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height')?.get;
+  if (native === undefined) throw new Error('no visualViewport height');
+  Object.defineProperty(VisualViewport.prototype, 'height', {
+    configurable: true,
+    get() {
+      const open = (window as unknown as { __keyboard?: boolean }).__keyboard === true;
+      return open ? visible : native.call(this);
+    },
+  });
+};
+
 export const mainNav = (page: Page) => page.getByRole('navigation', { name: en['nav.label'] });
 
 export const expectAccessible = async (page: Page): Promise<void> => {

@@ -426,7 +426,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
           />
         )}
         <ToastSlot inFlow />
-        <div ref={actionsRef} className={rowClass(answered)} data-line={line}>
+        <div ref={actionsRef} className={rowClass(answered)} data-line={line} data-reveal>
           {answered === null ? (
             <>
               <button key="skip" type="button" className={styles.plain} onClick={() => setSkipping(true)}>

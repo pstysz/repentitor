@@ -183,6 +183,7 @@ export const actions = style({
   alignItems: 'center',
   gap: vars.space['space-3'],
   paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+  scrollMarginBlockEnd: vars.space['space-4'],
 });
 
 export const stackedActions = style([actions, { flexWrap: 'wrap' }]);
