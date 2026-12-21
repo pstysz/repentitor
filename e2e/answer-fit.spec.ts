@@ -17,7 +17,6 @@ import {
 type Box = { x: number; y: number; width: number; height: number };
 
 const keyboard = 336;
-const subpixel = 1;
 const settleMs = 700;
 const eventMs = 100;
 
@@ -98,7 +97,7 @@ for (const { name, width, height, insets } of cases) {
       await page.waitForTimeout(settleMs);
 
       const top = await bandBottom(page);
-      const limit = height - keyboard + subpixel;
+      const limit = height - keyboard;
       expectShown(await boxOf(field), top, limit, 'answer field');
       expectShown(await boxOf(check), top, limit, 'Check');
       expect(await hitsItself(field), 'answer field on top').toBe(true);
