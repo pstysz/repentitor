@@ -131,10 +131,11 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 7: Claude integration
 
-- Done: a learner links a Doc from Profile after the Picker check of [ADR 0009](adr/0009-google-doc-access.md), which is Accepted.
+- Done: a learner links a Doc in the sync view after the Picker check of [ADR 0009](adr/0009-google-doc-access.md), which is Accepted.
   The link needs no share with the `doc-sync` account, per [ADR 0024](adr/0024-learner-grant-for-doc-reads.md).
   Six task classes run through one guarded call path: the level 2 hint, the answer check, "Explain differently", the word suggestion, new sentences with hard entries and the level suggestion.
-  Each call passes the Firestore cost guard and the burst limit and writes a call log.
+  Each learner call passes the limits of the Firestore cost guard and the burst limit.
+  Every call writes a call log.
   Golden tests replay each task class for each allowlisted model.
   The level suggestion never overwrites the learner's level.
 - Recorded results: the mechanisms and exit checks in the [Claude integration stage spec](specs/claude-integration.md).
