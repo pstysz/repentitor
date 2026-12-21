@@ -7,7 +7,7 @@
       "kind": "lesson",
       "number": 1,
       "title": "Lesson 1",
-      "topic": "Codzienna rutyna, powitania i przyimek „on” z dniami tygodnia",
+      "topic": "Codzienna rutyna, przyimek on z dniami tygodnia, słowo commute i podstawowe powitania",
       "date": "2026-12-21",
       "dateApprox": true,
       "order": 1,
@@ -22,7 +22,7 @@
           ],
           "alt": [],
           "context": "I wake up at seven every day.",
-          "note": "Czasownik frazowy (phrasal verb): „wake up” to obudzić się. Nie myl z „get up”, czyli wstać z łóżka. W 3. osobie l.poj.: „she wakes up”.",
+          "note": "Czasownik frazowy (phrasal verb): wake up = obudzić się. W trzeciej osobie: he wakes up. Nie myl z get up (wstać z łóżka).",
           "tags": [
             "vocab",
             "phrasal verb",
@@ -40,16 +40,33 @@
           ],
           "alt": [],
           "context": "The meeting is on Friday.",
-          "note": "Z dniami tygodnia używamy przyimka „on”: on Friday, on Monday morning. Nie mówimy „in Friday” ani „at Friday”.",
+          "note": "Z dniami tygodnia używamy przyimka on: on Friday, on Monday. Nie mówimy in Friday ani at Friday.",
           "tags": [
             "vocab",
-            "prepositions",
-            "time"
+            "grammar",
+            "prepositions"
           ],
           "source": "tutor"
         },
         {
           "id": "L01-v03",
+          "kind": "vocab",
+          "native": "dojeżdżać (codziennie) do pracy",
+          "en": "commute",
+          "accept": [
+            "commute"
+          ],
+          "alt": [],
+          "context": "commute: travel to work every day",
+          "note": "Commute oznacza regularny dojazd do pracy lub szkoły. Może być też rzeczownikiem: my commute = mój dojazd do pracy.",
+          "tags": [
+            "vocab",
+            "work"
+          ],
+          "source": "tutor"
+        },
+        {
+          "id": "L01-v04",
           "kind": "vocab",
           "native": "Dzień dobry (rano)",
           "en": "Good morning",
@@ -57,27 +74,11 @@
             "Good morning",
             "Good morning!"
           ],
-          "alt": [],
+          "alt": [
+            "Morning"
+          ],
           "context": "Good morning",
-          "note": "Powitanie używane rano, mniej więcej do południa. Po południu mówimy „Good afternoon”.",
-          "tags": [
-            "vocab",
-            "greetings"
-          ],
-          "source": "tutor"
-        },
-        {
-          "id": "L01-v04",
-          "kind": "vocab",
-          "native": "Jak się masz?",
-          "en": "How are you?",
-          "accept": [
-            "How are you?",
-            "How are you"
-          ],
-          "alt": [],
-          "context": "How are you?",
-          "note": "Standardowe pytanie przy powitaniu. Zwykle odpowiada się krótko i uprzejmie, np. „Fine, thanks.”",
+          "note": "Powitanie używane rano, mniej więcej do południa. Po południu mówimy Good afternoon.",
           "tags": [
             "vocab",
             "greetings"
@@ -87,18 +88,17 @@
         {
           "id": "L01-v05",
           "kind": "vocab",
-          "native": "Dobrze, dziękuję.",
-          "en": "Fine, thanks.",
+          "native": "Jak się masz?",
+          "en": "How are you?",
           "accept": [
-            "Fine, thanks.",
-            "Fine, thank you.",
-            "Fine thanks"
+            "How are you?",
+            "How are you"
           ],
           "alt": [
-            "I'm fine, thanks."
+            "How are you doing?"
           ],
-          "context": "Fine, thanks.",
-          "note": "Typowa krótka odpowiedź na „How are you?”. Można dodać „And you?”, aby zapytać rozmówcę.",
+          "context": "How are you?",
+          "note": "Standardowe pytanie przy powitaniu. Często jest tylko grzecznościowe i oczekuje krótkiej odpowiedzi.",
           "tags": [
             "vocab",
             "greetings"
@@ -108,18 +108,22 @@
         {
           "id": "L01-v06",
           "kind": "vocab",
-          "native": "dojeżdżać (codziennie) do pracy",
-          "en": "commute",
+          "native": "Dobrze, dzięki.",
+          "en": "Fine, thanks.",
           "accept": [
-            "commute"
+            "Fine, thanks.",
+            "Fine, thanks",
+            "Fine thanks"
           ],
-          "alt": [],
-          "context": "commute: travel to work every day",
-          "note": "„Commute” to codzienny dojazd do pracy lub szkoły i z powrotem. Może być czasownikiem (I commute by bus) lub rzeczownikiem (my commute takes an hour).",
+          "alt": [
+            "Fine, thank you.",
+            "I'm fine, thanks."
+          ],
+          "context": "Fine, thanks.",
+          "note": "Typowa krótka odpowiedź na How are you? Można dodać: And you?",
           "tags": [
             "vocab",
-            "routine",
-            "work"
+            "greetings"
           ],
           "source": "tutor"
         }
@@ -127,54 +131,54 @@
       "grammar": [
         {
           "id": "L01-g01",
-          "title": "Przyimek „on” z dniami tygodnia",
-          "rule": "Przed dniami tygodnia i datami stawiamy „on”: on Friday, on Sunday evening, on 5 May. Przed godzinami używamy „at”: at seven.",
+          "title": "Przyimek on z dniami tygodnia",
+          "rule": "Przed dniami tygodnia i datami używamy on: on Friday, on Sunday morning, on 5 May. Z godzinami używamy at (at seven), z miesiącami i latami in (in July).",
           "examples": [
             {
-              "en": "My cooking class is on Wednesday.",
-              "ok": true
-            },
-            {
-              "en": "The concert starts at eight on Saturday.",
+              "en": "The cooking class is on Tuesday.",
               "ok": true
             },
             {
               "en": "The concert is in Saturday.",
               "ok": false
+            },
+            {
+              "en": "I wake up at seven on Mondays.",
+              "ok": true
             }
           ],
           "source": "tutor"
         },
         {
           "id": "L01-g02",
-          "title": "Present Simple dla codziennych czynności",
-          "rule": "Czynności powtarzające się (rutynę) opisujemy w czasie Present Simple, często z „every day”, „usually”. W 3. osobie l.poj. dodajemy -s: he wakes up, she commutes.",
+          "title": "Czasownik frazowy wake up w Present Simple",
+          "rule": "Wake up to czasownik frazowy – obie części tworzą jedno znaczenie. W Present Simple opisującym rutynę w 3. osobie dodajemy -s do czasownika: she wakes up, a nie she wake ups.",
           "examples": [
             {
-              "en": "I practise the piano every day.",
+              "en": "I wake up early to bake bread.",
               "ok": true
             },
             {
-              "en": "He wakes up at six.",
+              "en": "She wakes up at six every day.",
               "ok": true
             },
             {
-              "en": "He wake up at six.",
+              "en": "He wake ups late on Sundays.",
               "ok": false
             }
           ],
-          "source": "claude"
+          "source": "tutor"
         }
       ],
       "exercises": [
         {
           "id": "L01-e01",
-          "prompt": "Uzupełnij lukę czasownikiem frazowym oznaczającym „budzić się”.",
-          "explain": "„Wake up” to budzić się. Po „I” forma bez -s.",
+          "prompt": "Uzupełnij lukę czasownikiem frazowym oznaczającym 'budzić się'.",
+          "explain": "Wake up = obudzić się. Po I nie dodajemy -s.",
           "itemId": "L01-v01",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "I usually ___ at six to bake fresh bread.",
+          "sentence": "On Saturdays I ___ late and make pancakes.",
           "answer": "wake up",
           "accept": [
             "wake up"
@@ -183,15 +187,29 @@
         },
         {
           "id": "L01-e02",
+          "prompt": "Uzupełnij lukę właściwym przyimkiem.",
+          "explain": "Z dniami tygodnia używamy on: on Monday.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "The cooking class is ___ Monday.",
+          "answer": "on",
+          "accept": [
+            "on"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e03",
           "prompt": "Wybierz poprawny przyimek.",
-          "explain": "Z dniami tygodnia używamy „on”.",
+          "explain": "Przed nazwą dnia tygodnia stoi on, nie in ani at.",
           "itemId": "L01-v02",
           "strictPunct": false,
           "type": "choice",
-          "sentence": "Our cooking class is ___ Monday.",
+          "sentence": "The concert is ___ Sunday.",
           "options": [
-            "on",
             "in",
+            "on",
             "at"
           ],
           "answer": "on",
@@ -200,39 +218,53 @@
           ]
         },
         {
-          "id": "L01-e03",
-          "prompt": "Uzupełnij lukę przyimkiem.",
-          "explain": "„On” stosujemy także z porą konkretnego dnia: on Saturday evening.",
-          "itemId": "L01-v02",
+          "id": "L01-e04",
+          "prompt": "Uzupełnij lukę słowem oznaczającym 'dojeżdżać do pracy'.",
+          "explain": "Commute = codziennie dojeżdżać do pracy. Po I forma bez -s.",
+          "itemId": "L01-v03",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "The jazz concert is ___ Saturday evening.",
-          "answer": "on",
+          "sentence": "I ___ to work by train and listen to music on the way.",
+          "answer": "commute",
           "accept": [
-            "on"
-          ],
-          "alt": []
-        },
-        {
-          "id": "L01-e04",
-          "prompt": "Popraw błąd w zdaniu.",
-          "explain": "Przed dniem tygodnia stawiamy „on”, nie „in”.",
-          "itemId": "L01-v02",
-          "strictPunct": false,
-          "type": "fix",
-          "sentence": "My guitar lesson is in Tuesday.",
-          "answer": "My guitar lesson is on Tuesday.",
-          "accept": [
-            "My guitar lesson is on Tuesday.",
-            "My guitar lesson is on Tuesday"
+            "commute"
           ],
           "alt": []
         },
         {
           "id": "L01-e05",
+          "prompt": "Uzupełnij lukę właściwą formą słowa commute.",
+          "explain": "W 3. osobie liczby pojedynczej (my brother = he) dodajemy -s: commutes.",
+          "itemId": "L01-v03",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "My brother ___ to the city every day, so he listens to podcasts on the train.",
+          "answer": "commutes",
+          "accept": [
+            "commutes"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e06",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Z dniami tygodnia używamy on, a nie in: on Friday.",
+          "itemId": "L01-v02",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "The jazz festival is in Friday.",
+          "answer": "The jazz festival is on Friday.",
+          "accept": [
+            "The jazz festival is on Friday.",
+            "The jazz festival is on Friday"
+          ],
+          "alt": []
+        },
+        {
+          "id": "L01-e07",
           "prompt": "Wybierz najlepszą odpowiedź na pytanie.",
-          "explain": "Na „How are you?” odpowiadamy np. „Fine, thanks.”",
-          "itemId": "L01-v05",
+          "explain": "Na How are you? odpowiadamy krótko: Fine, thanks.",
+          "itemId": "L01-v06",
           "strictPunct": false,
           "type": "choice",
           "sentence": "— How are you? — ___",
@@ -247,55 +279,10 @@
           ]
         },
         {
-          "id": "L01-e06",
-          "prompt": "Uzupełnij lukę słowem oznaczającym codzienny dojazd do pracy.",
-          "explain": "„Commute” to dojeżdżać codziennie do pracy. Po „many musicians” forma bez -s.",
-          "itemId": "L01-v06",
-          "strictPunct": false,
-          "type": "gap",
-          "sentence": "Many musicians ___ to the city by train.",
-          "answer": "commute",
-          "accept": [
-            "commute"
-          ],
-          "alt": []
-        },
-        {
-          "id": "L01-e07",
-          "prompt": "Popraw błąd w zdaniu.",
-          "explain": "W Present Simple w 3. osobie l.poj. dodajemy -s: she wakes up.",
-          "itemId": "L01-v01",
-          "strictPunct": false,
-          "type": "fix",
-          "sentence": "She wake up early every day to cook breakfast.",
-          "answer": "She wakes up early every day to cook breakfast.",
-          "accept": [
-            "She wakes up early every day to cook breakfast.",
-            "She wakes up early every day to cook breakfast"
-          ],
-          "alt": []
-        },
-        {
           "id": "L01-e08",
           "prompt": "Przetłumacz na angielski.",
-          "explain": "„Budzić się” to „wake up”, a godzinę poprzedzamy przyimkiem „at”.",
-          "itemId": "L01-v01",
-          "strictPunct": false,
-          "type": "translate",
-          "native": "Budzę się o siódmej i gotuję śniadanie.",
-          "answer": "I wake up at seven and cook breakfast.",
-          "accept": [
-            "I wake up at seven and cook breakfast.",
-            "I wake up at seven o'clock and cook breakfast.",
-            "I wake up at 7 and cook breakfast.",
-            "I wake up at seven and make breakfast."
-          ]
-        },
-        {
-          "id": "L01-e09",
-          "prompt": "Przetłumacz na angielski.",
-          "explain": "Poranne powitanie to „Good morning”, a pytanie o samopoczucie to „How are you?”.",
-          "itemId": "L01-v04",
+          "explain": "Dzień dobry rano = Good morning; Jak się masz? = How are you?",
+          "itemId": "L01-v05",
           "strictPunct": false,
           "type": "translate",
           "native": "Dzień dobry! Jak się masz?",
@@ -303,7 +290,30 @@
           "accept": [
             "Good morning! How are you?",
             "Good morning, how are you?",
-            "Good morning. How are you?"
+            "Good morning. How are you?",
+            "Good morning! How are you"
+          ],
+          "alt": [
+            "Morning! How are you?"
+          ]
+        },
+        {
+          "id": "L01-e09",
+          "prompt": "Przetłumacz na angielski.",
+          "explain": "Budzić się = wake up; o szóstej = at six; codziennie = every day.",
+          "itemId": "L01-v01",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Codziennie budzę się o szóstej i gotuję śniadanie.",
+          "answer": "I wake up at six every day and cook breakfast.",
+          "accept": [
+            "I wake up at six every day and cook breakfast.",
+            "Every day I wake up at six and cook breakfast.",
+            "I wake up at six every day and make breakfast.",
+            "Every day I wake up at six and make breakfast."
+          ],
+          "alt": [
+            "I wake up at 6 every day and cook breakfast."
           ]
         }
       ]

@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { lessonDocSchema } from '@repentitor/core/store/lesson';
 import { loadPrompt } from '@repentitor/pipeline/request';
 import { describe, expect, it } from 'vitest';
-import { applyNotes, checkAnswer, matchingNotes, notesAnswerSchema, notesRequest } from './notes.ts';
+import { applyNotes, checkAnswer, flaggedNotes, lessonNotes, notesAnswerSchema, notesRequest, sourceReferences } from './notes.ts';
 
 const MARKER = 'Your answer:';
+const TERMS = ['tutor', MARKER];
 
 const vocab = {
   id: 'v01',
@@ -52,33 +53,80 @@ const lesson = {
   updatedAt: 'server time',
 };
 
-describe('matchingNotes', () => {
-  it('selects only the items whose note holds the text', () => {
-    expect(matchingNotes(lesson, MARKER)).toEqual([
-      { id: 'v01', note: vocab.note, target: { en: 'to mince words' } },
-      { id: 'c01', note: correction.note, target: { answer: 'moved forward', full: 'She has moved forward.' } },
+describe('sourceReferences', () => {
+  it('returns each term the note contains, ignoring case', () => {
+    expect(sourceReferences('The Tutor fixed it. Your answer: x', TERMS)).toEqual(['tutor', MARKER]);
+  });
+
+  it('returns nothing for a clean note', () => {
+    expect(sourceReferences('Means to finish.', TERMS)).toEqual([]);
+  });
+
+  it('returns nothing without terms', () => {
+    expect(sourceReferences('The tutor fixed it.', [])).toEqual([]);
+  });
+});
+
+describe('flaggedNotes', () => {
+  it('returns the ids of the items whose note holds a term', () => {
+    expect(flaggedNotes(lesson, TERMS)).toEqual(['v01', 'c01']);
+  });
+
+  it('reads a lesson that fails the schema', () => {
+    const broken = { ...lesson, title: undefined };
+    expect(flaggedNotes(broken, TERMS)).toEqual(['v01', 'c01']);
+  });
+
+  it('returns nothing from a deleted lesson', () => {
+    expect(flaggedNotes({ ...lesson, deletedAt: 'server time' }, TERMS)).toEqual([]);
+  });
+
+  it('returns nothing when no note matches', () => {
+    expect(flaggedNotes(lesson, ['no such text'])).toEqual([]);
+  });
+});
+
+describe('lessonNotes', () => {
+  it('returns every note with its card and the flag', () => {
+    expect(lessonNotes(lesson, TERMS)).toEqual([
+      { id: 'v01', note: vocab.note, card: { prompt: 'native one', cue: null, answer: 'to mince words', reveal: null }, flagged: true },
+      {
+        id: 'c01',
+        note: correction.note,
+        card: { prompt: 'She has ___.', cue: 'native two', answer: 'moved forward', reveal: 'She has moved forward.' },
+        flagged: true,
+      },
+      { id: 'v02', note: 'Means to finish.', card: { prompt: 'native one', cue: null, answer: 'to wrap up', reveal: null }, flagged: false },
     ]);
   });
 
-  it('selects nothing from a deleted lesson', () => {
-    expect(matchingNotes({ ...lesson, deletedAt: 'server time' }, MARKER)).toEqual([]);
+  it('skips an item with an empty note', () => {
+    const entries = lessonNotes({ ...lesson, items: [vocab, { ...plain, note: '' }] }, TERMS);
+    expect(entries?.map(({ id }) => id)).toEqual(['v01']);
   });
 
-  it('selects nothing when no note matches', () => {
-    expect(matchingNotes(lesson, 'no such text')).toEqual([]);
+  it('returns nothing for a deleted lesson', () => {
+    expect(lessonNotes({ ...lesson, deletedAt: 'server time' }, TERMS)).toEqual([]);
+  });
+
+  it('returns undefined for a lesson that fails the schema', () => {
+    const broken = { ...lesson, title: undefined };
+    expect(lessonNotes(broken, TERMS)).toBeUndefined();
   });
 });
 
 describe('notesRequest', () => {
-  const matches = matchingNotes(lesson, MARKER);
-  const request = notesRequest('PROMPT', 'H01', matches);
+  const entries = lessonNotes(lesson, TERMS) ?? [];
+  const request = notesRequest('PROMPT', 'H01', entries);
 
-  it('sends the prompt as the system text and only the matching notes', () => {
+  it('sends the prompt as the system text and every note with its card and flag', () => {
     expect(request.system).toBe('PROMPT');
-    const sent = JSON.stringify(request.messages);
+    const sent = String(request.messages[0]?.content);
     expect(sent).toContain('H01');
     expect(sent).toContain('Use the idiom only in the negative.');
-    expect(sent).not.toContain('Means to finish.');
+    expect(sent).toContain('Means to finish.');
+    expect(sent).toContain('"flagged":false');
+    expect(sent).toContain('She has moved forward.');
   });
 
   it('holds no model id', () => {
@@ -94,16 +142,16 @@ describe('notesRequest', () => {
 });
 
 describe('checkAnswer', () => {
-  const matches = matchingNotes(lesson, MARKER);
+  const entries = lessonNotes(lesson, TERMS) ?? [];
 
-  it('keeps a note that dropped the quote', () => {
+  it('keeps a note that dropped the reference and does not require an unflagged one', () => {
     const answer = {
       notes: [
         { id: 'v01', note: 'Use the idiom only in the negative.' },
         { id: 'c01', note: 'Both phrases are common.' },
       ],
     };
-    expect(checkAnswer(answer, matches, MARKER)).toEqual({
+    expect(checkAnswer(answer, entries, TERMS)).toEqual({
       rows: [
         { id: 'v01', note: 'Use the idiom only in the negative.' },
         { id: 'c01', note: 'Both phrases are common.' },
@@ -112,16 +160,47 @@ describe('checkAnswer', () => {
     });
   });
 
-  it('refuses a note that still holds the text', () => {
+  it('keeps a returned note of an unflagged entry', () => {
+    const answer = {
+      notes: [
+        { id: 'v01', note: 'A.' },
+        { id: 'c01', note: 'B.' },
+        { id: 'v02', note: 'Means to end.' },
+      ],
+    };
+    expect(checkAnswer(answer, entries, TERMS).rows.map(({ id }) => id)).toEqual(['v01', 'c01', 'v02']);
+  });
+
+  it('drops a returned note that equals the sent note', () => {
+    const answer = {
+      notes: [
+        { id: 'v01', note: 'A.' },
+        { id: 'c01', note: 'B.' },
+        { id: 'v02', note: 'Means to finish.' },
+      ],
+    };
+    expect(checkAnswer(answer, entries, TERMS)).toEqual({
+      rows: [
+        { id: 'v01', note: 'A.' },
+        { id: 'c01', note: 'B.' },
+      ],
+      refused: [],
+    });
+  });
+
+  it('refuses a note that still holds a term', () => {
     const answer = {
       notes: [
         { id: 'v01', note: `${MARKER} again` },
-        { id: 'c01', note: 'Both phrases are common.' },
+        { id: 'c01', note: 'Ask the Tutor.' },
       ],
     };
-    expect(checkAnswer(answer, matches, MARKER)).toEqual({
-      rows: [{ id: 'c01', note: 'Both phrases are common.' }],
-      refused: [{ id: 'v01', reason: 'quote kept' }],
+    expect(checkAnswer(answer, entries, TERMS)).toEqual({
+      rows: [],
+      refused: [
+        { id: 'v01', reason: 'reference kept' },
+        { id: 'c01', reason: 'reference kept' },
+      ],
     });
   });
 
@@ -130,10 +209,10 @@ describe('checkAnswer', () => {
       notes: [
         { id: 'v01', note: 'A.' },
         { id: 'c01', note: 'B.' },
-        { id: 'v02', note: 'C.' },
+        { id: 'zz', note: 'C.' },
       ],
     };
-    expect(checkAnswer(answer, matches, MARKER).refused).toEqual([{ id: 'v02', reason: 'unknown id' }]);
+    expect(checkAnswer(answer, entries, TERMS).refused).toEqual([{ id: 'zz', reason: 'unknown id' }]);
   });
 
   it('refuses an empty note', () => {
@@ -143,7 +222,7 @@ describe('checkAnswer', () => {
         { id: 'c01', note: 'B.' },
       ],
     };
-    expect(checkAnswer(answer, matches, MARKER)).toEqual({ rows: [{ id: 'c01', note: 'B.' }], refused: [{ id: 'v01', reason: 'empty note' }] });
+    expect(checkAnswer(answer, entries, TERMS)).toEqual({ rows: [{ id: 'c01', note: 'B.' }], refused: [{ id: 'v01', reason: 'empty note' }] });
   });
 
   it('refuses an id that is returned twice', () => {
@@ -154,12 +233,12 @@ describe('checkAnswer', () => {
         { id: 'c01', note: 'C.' },
       ],
     };
-    expect(checkAnswer(answer, matches, MARKER)).toEqual({ rows: [{ id: 'c01', note: 'C.' }], refused: [{ id: 'v01', reason: 'duplicate id' }] });
+    expect(checkAnswer(answer, entries, TERMS)).toEqual({ rows: [{ id: 'c01', note: 'C.' }], refused: [{ id: 'v01', reason: 'duplicate id' }] });
   });
 
-  it('refuses an id that was sent and not returned', () => {
+  it('refuses a flagged id that was not returned', () => {
     const answer = { notes: [{ id: 'v01', note: 'A.' }] };
-    expect(checkAnswer(answer, matches, MARKER)).toEqual({ rows: [{ id: 'v01', note: 'A.' }], refused: [{ id: 'c01', reason: 'missing' }] });
+    expect(checkAnswer(answer, entries, TERMS)).toEqual({ rows: [{ id: 'v01', note: 'A.' }], refused: [{ id: 'c01', reason: 'missing' }] });
   });
 });
 
@@ -211,8 +290,8 @@ describe('applyNotes', () => {
 describe('prompt', () => {
   const text = readFileSync(new URL('./prompt.md', import.meta.url), 'utf8');
 
-  it('loads at version 1', () => {
-    expect(loadPrompt(text).version).toBe(1);
+  it('loads at version 2', () => {
+    expect(loadPrompt(text).version).toBe(2);
   });
 
   it('is in English and names no legacy marker', () => {

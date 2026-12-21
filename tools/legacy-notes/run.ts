@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { fileGuard } from '../pipeline/guard.ts';
 import { withLock } from '../pipeline/lock.ts';
 import { paidCall } from '../pipeline/measure.ts';
-import { applyNotes, checkAnswer, type Match, matchingNotes, notesAnswerSchema, notesRequest, type Row } from './notes.ts';
+import { applyNotes, checkAnswer, type Entry, flaggedNotes, lessonNotes, notesAnswerSchema, notesRequest, type Row } from './notes.ts';
 
 const MAX_TOKENS = 4000;
 
@@ -32,7 +32,7 @@ export type ProposeDeps = {
 
 export type ProposeOptions = {
   uid: string;
-  match: string;
+  terms: string[];
   dir: string;
   ceiling: number;
   out: string;
@@ -40,16 +40,24 @@ export type ProposeOptions = {
   ownerApproved: boolean;
 };
 
-type Job = { lessonId: string; matches: Match[] };
+type Job = { lessonId: string; entries: Entry[] };
+
+type Survey = { jobs: Job[]; flagged: number; flaggedLessons: number; skipped: string[] };
 
 const round = (usd: number): number => Math.round(usd * 10_000) / 10_000;
 
-const jobsOf = async (db: Firestore, uid: string, match: string): Promise<Job[]> => {
+const surveyOf = async (db: Firestore, uid: string, terms: readonly string[]): Promise<Survey> => {
   const { docs } = await db.collection(`${learnerPath(uid)}/lessons`).get();
-  return docs
-    .map((doc) => ({ lessonId: doc.id, matches: matchingNotes(doc.data(), match) }))
-    .filter(({ matches }) => matches.length > 0)
-    .sort((a, b) => (a.lessonId < b.lessonId ? -1 : 1));
+  const survey: Survey = { jobs: [], flagged: 0, flaggedLessons: 0, skipped: [] };
+  for (const doc of [...docs].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    const flagged = flaggedNotes(doc.data(), terms).length;
+    survey.flagged += flagged;
+    if (flagged > 0) survey.flaggedLessons += 1;
+    const entries = lessonNotes(doc.data(), terms);
+    if (entries === undefined) survey.skipped.push(doc.id);
+    else if (entries.length > 0) survey.jobs.push({ lessonId: doc.id, entries });
+  }
+  return survey;
 };
 
 const pricesOf = (table: Prices, model: string) => {
@@ -119,7 +127,7 @@ const pay = async (
   let failed = 0;
   let actual = 0;
   let exit = 0;
-  for (const [index, { lessonId, matches }] of jobs.entries()) {
+  for (const [index, { lessonId, entries }] of jobs.entries()) {
     const paid = await paidCall(paidDeps, `notes-${lessonId}`, calls[index] as ModelCall);
     if (paid.kind === 'refused') {
       deps.log(`reservation refused, remaining budget: ${paid.remaining.toFixed(4)} USD`);
@@ -129,14 +137,14 @@ const pay = async (
     actual += paid.cost;
     const checked = paid.kind === 'failed' ? undefined : checkTaskResponse(notesAnswerSchema, paid);
     if (checked?.kind !== 'ok') {
-      failed += matches.length;
+      failed += entries.filter(({ flagged }) => flagged).length;
       deps.log(`${lessonId}: failed`);
       continue;
     }
-    const { rows: kept, refused } = checkAnswer(checked.answer, matches, options.match);
+    const { rows: kept, refused } = checkAnswer(checked.answer, entries, options.terms);
     refusedCount += refused.length;
     for (const { id, reason } of refused) deps.log(`${lessonId} ${id}: refused, ${reason}`);
-    for (const { id, note } of kept) rows.push({ lessonId, id, old: (matches.find((match) => match.id === id) as Match).note, new: note });
+    for (const { id, note } of kept) rows.push({ lessonId, id, old: (entries.find((entry) => entry.id === id) as Entry).note, new: note });
   }
   writeJson(options.out, rows);
   deps.log(`proposed ${rows.length}, refused ${refusedCount}, failed ${failed}, cost ${round(actual)} USD`);
@@ -144,20 +152,23 @@ const pay = async (
 };
 
 export async function propose(db: Firestore, deps: ProposeDeps, options: ProposeOptions): Promise<number> {
-  if (options.match === '') throw new Error('--match must not be empty');
-  const jobs = await jobsOf(db, options.uid, options.match);
-  for (const { lessonId, matches } of jobs) deps.log(`${lessonId}: ${matches.length}`);
-  deps.log(`matching notes: ${jobs.reduce((total, { matches }) => total + matches.length, 0)} in ${jobs.length} lessons`);
+  if (options.terms.length === 0 || options.terms.includes('')) throw new Error('--match must not be empty');
+  const { jobs, flagged, flaggedLessons, skipped } = await surveyOf(db, options.uid, options.terms);
+  for (const { lessonId, entries } of jobs) deps.log(`${lessonId}: ${entries.length}`);
+  deps.log(`matching notes: ${flagged} in ${flaggedLessons} lessons`);
+  deps.log(`notes sent: ${jobs.reduce((total, { entries }) => total + entries.length, 0)} in ${jobs.length} lessons`);
+  deps.log(`skipped lessons: ${skipped.length}`);
+  for (const lessonId of skipped) deps.log(`skipped ${lessonId}`);
   if (jobs.length === 0) return 0;
   const settings = readPipelineSettings();
   const prompt = loadPrompt(readFileSync(new URL('./prompt.md', import.meta.url), 'utf8'));
   const prices = readPrices();
   const calls = jobs.map(
-    ({ lessonId, matches }): ModelCall => ({
+    ({ lessonId, entries }): ModelCall => ({
       model: settings.model,
       effort: 'low',
       maxTokens: MAX_TOKENS,
-      ...notesRequest(prompt.body, lessonId, matches),
+      ...notesRequest(prompt.body, lessonId, entries),
     }),
   );
   if (options.dryRun) return dryRun(deps, options, jobs, prices, calls);
@@ -165,6 +176,14 @@ export async function propose(db: Firestore, deps: ProposeDeps, options: Propose
   return withLock(options.dir, async () =>
     costAllowed(deps, options, join(options.dir, 'ledger.json')) ? pay(deps, options, prices, jobs, calls) : 3,
   );
+}
+
+export async function accounts(db: Firestore, log: (line: string) => void): Promise<number> {
+  for (const ref of await db.collection('learners').listDocuments()) {
+    const count = await ref.collection('lessons').count().get();
+    log(`${ref.id}: ${count.data().count} lessons`);
+  }
+  return 0;
 }
 
 export type ApplyOptions = { uid: string; file: string; dryRun: boolean };

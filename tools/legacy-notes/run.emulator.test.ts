@@ -6,9 +6,10 @@ import type { MessagesApi } from '@repentitor/pipeline/client';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { apply, propose } from './run.ts';
+import { accounts, apply, propose } from './run.ts';
 
 const MARKER = 'Your answer:';
+const TERMS = [MARKER, 'tutor'];
 const BEFORE = Timestamp.fromMillis(1_000_000);
 
 let app: App;
@@ -94,8 +95,8 @@ const stubApi = () => {
   const countTokens = vi.fn(async (_params: unknown) => ({ input_tokens: 1000 }));
   const stream = vi.fn((params: { messages: { content: string }[] }) => {
     const content = params.messages[0]?.content ?? '';
-    const sent = JSON.parse(content.slice(content.indexOf('Notes:\n') + 7)) as { id: string; note: string }[];
-    const notes = sent.map(({ id, note }) => ({ id, note: note.replace(/^Your answer:[^.]*\.\s*/, '') }));
+    const sent = JSON.parse(content.slice(content.indexOf('Notes:\n') + 7)) as { id: string; note: string; flagged: boolean }[];
+    const notes = sent.filter(({ flagged }) => flagged).map(({ id, note }) => ({ id, note: note.replace(/^Your answer:[^.]*\.\s*/, '') }));
     return { on: () => undefined, currentMessage: undefined, finalMessage: async () => reply(JSON.stringify({ notes })) };
   });
   return { countTokens, stream, messages: { countTokens, stream } as unknown as MessagesApi };
@@ -111,7 +112,7 @@ const run = async (uid: string, overrides: Partial<Parameters<typeof propose>[2]
   const code = await propose(
     db,
     { log: (line) => log.push(line), messages: api.messages, cost: () => verdict, now: () => new Date('2026-12-10T10:00:00.123Z') },
-    { uid, match: MARKER, dir, ceiling: 1, out, dryRun: false, ownerApproved: false, ...overrides },
+    { uid, terms: TERMS, dir, ceiling: 1, out, dryRun: false, ownerApproved: false, ...overrides },
   );
   return { api, log, dir, out, code };
 };
@@ -129,10 +130,35 @@ describe('propose', () => {
     const { api, log, dir, out, code } = await run(uid, { dryRun: true });
     expect(code).toBe(0);
     expect(log).toContain('matching notes: 3 in 2 lessons');
+    expect(log).toContain('notes sent: 4 in 2 lessons');
+    expect(log).toContain('skipped lessons: 0');
     expect(log.some((line) => /^estimate \d+(\.\d+)? USD for 2 calls$/.test(line))).toBe(true);
+    expect(log).toContain('cost check: run');
     expect(api.stream).not.toHaveBeenCalled();
     expect(existsSync(out)).toBe(false);
     expect(existsSync(dir)).toBe(false);
+  });
+
+  test('a dry run with no flagged note and no skipped lesson reports zero', async () => {
+    const uid = 'notes-clean';
+    await db.doc(lessonPath(uid, 'H01')).set(lessonOf(1, [vocab('a1', 'Plain note.')]));
+    const { log, code } = await run(uid, { dryRun: true });
+    expect(code).toBe(0);
+    expect(log).toContain('matching notes: 0 in 0 lessons');
+    expect(log).toContain('notes sent: 1 in 1 lessons');
+    expect(log).toContain('skipped lessons: 0');
+  });
+
+  test('a lesson that fails the schema is not sent and is listed as skipped', async () => {
+    const uid = 'notes-invalid';
+    await seed(uid, { H04: lessonOf(4, [quoted('d1')], { title: 5 }) });
+    const { api, log, out } = await run(uid);
+    expect(log).toContain('matching notes: 4 in 3 lessons');
+    expect(log).toContain('notes sent: 4 in 2 lessons');
+    expect(log).toContain('skipped lessons: 1');
+    expect(log).toContain('skipped H04');
+    expect(api.stream).toHaveBeenCalledTimes(2);
+    expect((JSON.parse(readFileSync(out, 'utf8')) as { lessonId: string }[]).some(({ lessonId }) => lessonId === 'H04')).toBe(false);
   });
 
   test('a run writes the proposals file and leaves Firestore unchanged', async () => {
@@ -167,7 +193,27 @@ describe('propose', () => {
     expect(log).toContain('after an owner answer, run again with --owner-approved');
   });
 
-  test('a note that keeps the text is refused and not proposed', async () => {
+  test('a flagged note the model does not return is refused as missing', async () => {
+    const uid = 'notes-missing';
+    await seed(uid);
+    const api = stubApi();
+    api.stream.mockImplementationOnce(() => ({
+      on: () => undefined,
+      currentMessage: undefined,
+      finalMessage: async () => reply(JSON.stringify({ notes: [{ id: 'a2', note: 'Rule.' }] })),
+    }));
+    const log: string[] = [];
+    const out = join(folder(), 'proposals.json');
+    await propose(
+      db,
+      { log: (line) => log.push(line), messages: api.messages, cost: () => 'run' },
+      { uid, terms: TERMS, dir: join(folder(), 'ledger'), ceiling: 1, out, dryRun: false, ownerApproved: false },
+    );
+    expect((JSON.parse(readFileSync(out, 'utf8')) as { id: string }[]).map(({ id }) => id)).toEqual(['a2', 'b1']);
+    expect(log).toContain('H01 a1: refused, missing');
+  });
+
+  test('a note that keeps a term is refused and not proposed', async () => {
     const uid = 'notes-refused';
     await seed(uid);
     const api = stubApi();
@@ -189,16 +235,30 @@ describe('propose', () => {
     await propose(
       db,
       { log: (line) => log.push(line), messages: api.messages, cost: () => 'run' },
-      { uid, match: MARKER, dir: join(folder(), 'ledger'), ceiling: 1, out, dryRun: false, ownerApproved: false },
+      { uid, terms: TERMS, dir: join(folder(), 'ledger'), ceiling: 1, out, dryRun: false, ownerApproved: false },
     );
     expect((JSON.parse(readFileSync(out, 'utf8')) as { id: string }[]).map(({ id }) => id)).toEqual(['a2', 'b1']);
-    expect(log).toContain('H01 a1: refused, quote kept');
+    expect(log).toContain('H01 a1: refused, reference kept');
   });
 
-  test('an empty match is refused', async () => {
+  test('an empty term list and an empty term are refused', async () => {
     const uid = 'notes-empty-match';
     await seed(uid);
-    await expect(run(uid, { match: '' })).rejects.toThrow('--match must not be empty');
+    await expect(run(uid, { terms: [] })).rejects.toThrow('--match must not be empty');
+    await expect(run(uid, { terms: [MARKER, ''] })).rejects.toThrow('--match must not be empty');
+  });
+});
+
+describe('accounts', () => {
+  test('prints each learner with its lesson count and writes nothing', async () => {
+    await seed('notes-accounts-a');
+    await db.doc(lessonPath('notes-accounts-b', 'H01')).set(lessonOf(1, [vocab('a1', 'Plain note.')]));
+    const before = [await lessonsOf('notes-accounts-a'), await lessonsOf('notes-accounts-b')];
+    const log: string[] = [];
+    expect(await accounts(db, (line) => log.push(line))).toBe(0);
+    expect(log).toContain('notes-accounts-a: 3 lessons');
+    expect(log).toContain('notes-accounts-b: 1 lessons');
+    expect([await lessonsOf('notes-accounts-a'), await lessonsOf('notes-accounts-b')]).toEqual(before);
   });
 });
 
