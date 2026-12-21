@@ -33,7 +33,7 @@ Steps 3 and 4 read the current report in their transaction, never the event snap
 2. When `learners/{uid}` is absent, the run ends with no write, per [Producers and devices](platform.md#producers-and-devices).
 3. In one transaction, a report that is not final gets its mirror at `platform/admin/reports/{uid}_{reportId}`. A final report loses it.
 4. One transaction applies the finalisation below.
-5. A new report with status `open`, or a report whose `handling.retryAt` changed, runs [Report patch](#report-patch).
+5. A new report with status `open`, or an `open` or `limited` report whose `handling.retryAt` changed, runs [Report patch](#report-patch). A report that turns `needs-code`, or a `needs-code` report whose `handling.retryAt` changed, runs the [Automatic issue](platform.md#automatic-issue) step.
 
 Finalisation, in one transaction on the report and `learners/{uid}`:
 
@@ -45,7 +45,7 @@ Finalisation, in one transaction on the report and `learners/{uid}`:
 - The PR adds `answeredReports` to the learner schema of core as a function field, and the generated rules follow.
 - The legacy import brings no reports, so every report starts `open` from the learner.
 - The mirror holds the report fields, `claudeVerdict`, `handling` and the `uid`.
-- Each new `resolution.at` counts as one answer. A `needs-code` note counts, and the admin's `recordIssue` or `rejectReport` replaces the resolution and counts again.
+- Each new `resolution.at` counts as one answer. A `needs-code` note counts. The automatic issue step, or the admin's `recordIssue` or `rejectReport`, replaces the resolution and counts again.
 
 ### Function fields
 
@@ -75,7 +75,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 |---|---|---|
 | `fix` | `fixed` | the changed entries, `updatedAt`, the note and the changed entry ids |
 | `no-change` | `rejected` | the note, which says why the content is right |
-| `needs-code` | `needs-code` | the note and the diagnosis. The report waits in the admin queue |
+| `needs-code` | `needs-code` | the note and the diagnosis. The mirror and `openReports` stay until the [Automatic issue](platform.md#automatic-issue) step files the issue |
 
 - The run clears the claim when it ends without a final status.
 - So a report takes at most one paid failed run, and the queue bound of [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap) holds.
@@ -119,17 +119,18 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 ## Daily retry
 
 - A scheduled function runs once a day at the [report retry time](../parameters.md#project-limits).
-- It queries the mirrors in `platform/admin/reports` for status `open` or `limited`. Each learner has at most 5, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap).
+- It queries the mirrors in `platform/admin/reports` for status `open`, `limited` or `needs-code`. Each learner has at most 5, per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap).
 - It skips a report with a live claim, an `open` report younger than the model call timeout and a mirror whose `learners/{uid}` is absent.
-- It sets `handling.retryAt` on each other report. The report trigger then runs [Report patch](#report-patch) for it.
+- It sets `handling.retryAt` on each other report. The report trigger then runs [Report patch](#report-patch) for an `open` or `limited` report and the [Automatic issue](platform.md#automatic-issue) step for a `needs-code` report.
 - In `maintenance` it writes nothing. In `hardStop` Cloud Scheduler is paused, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
 - So a report left `open` by a service state, a crash or a failed call gets a patch on the first retry after the cause ends.
+- A `needs-code` report left by the daily cap or a GitHub failure gets its issue on the first retry after the cause ends.
 - The PR sets the timeout and `maxInstances` of the function and adds them to [parameters.md](../parameters.md).
 
 ## Admin script
 
-The admin panel of the "Platform" stage handles the queue, per [Queue actions](platform.md#queue-actions).
-These rules of the issue text hold for it.
+The admin panel of the "Platform" stage handles the queue, per [Queue actions](platform.md#queue-actions). The [Automatic issue](platform.md#automatic-issue) step files its issue.
+These rules of the issue text hold for both.
 
 - The issue title and body follow `.github/ISSUE_TEMPLATE/bug.md`. They hold only the lesson id, the entry id, the item kind or exercise type and the `reason`, per [Error reports](../architecture.md#error-reports).
 - A report on an own word gives "own word" and the `reason`, with no id.
@@ -187,6 +188,7 @@ Emulator tests with a stubbed model client prove the patch and the retry:
 - A replaced entry rewritten during the model call keeps the rewrite. The answer is dropped as a paid failure. A review state write during the call does not drop it.
 - A lease on any source, or a batch record of any source that holds the lesson id, leaves the report `open` with no model call. Either one that appears during the model call drops the answer as a paid failure. No case changes the lesson.
 - The daily retry patches a `limited` report once the limit allows, and an `open` report left by `maintenance`.
+- The daily retry hands a `needs-code` report to the [Automatic issue](platform.md#automatic-issue) step, which files its issue.
 
 Component tests prove the report list: the dot, the counts, the new marks and the seen state.
 
@@ -196,8 +198,8 @@ Each [exit criterion](../roadmap.md#stage-15-error-reports) has one check.
 
 | Criterion | Check |
 |---|---|
-| A content report gets a patch, and a code-fix report lands in the approval queue | The `fixed` and `needs-code` emulator tests of [Tests](#tests) pass. The operator files one content report on the review site and sees the fix. |
-| The admin approves and rejects a queued report | The `recordIssue` and `rejectReport` emulator tests of `functions/src/admin/reports.emulator.test.ts` pass. The operator creates the issue of one queued report from the admin panel and one sanitized issue appears. |
+| A content report gets a patch, and a code-fix report gets its GitHub issue, or lands in the queue when the automatic step cannot handle it | The `fixed` and `needs-code` emulator tests of [Tests](#tests) and the [Automatic issue](platform.md#automatic-issue) emulator tests pass. The operator files one content report on the review site and sees the fix. |
+| The admin approves and rejects a report the automatic step could not handle | The `recordIssue` and `rejectReport` emulator tests of `functions/src/admin/reports.emulator.test.ts` pass. In normal use no report stays queued, so no production step runs. |
 | A report over a limit stays `limited`, and the daily retry patches it | The `limited` and daily retry emulator tests pass. |
 
 ## Sources
