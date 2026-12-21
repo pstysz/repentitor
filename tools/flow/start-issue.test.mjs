@@ -897,7 +897,7 @@ describe('start', () => {
     it('continues when only the own session works in the worktree', () => {
       const found = fake();
       withWorktree(found);
-      ready(found, 's1');
+      ready(found, 'old');
       found.env.sessions = JSON.stringify([{ pid: 1, cwd: found.path, sessionId: 's1', status: 'busy' }]);
       expect(run(found, { CLAUDE_CODE_SESSION_ID: 's1' }).stderr.split('\n')).toContain('continued');
       expect(listSlots(found.dir)).toMatchObject([{ issue: 12, ready: true, sessionId: 's1' }]);
@@ -1126,6 +1126,32 @@ describe('start', () => {
       const { io, writes } = fake();
       start(['--config', herdrConfig, 'chore/12-x'], io, {});
       expect(writes.some((command) => command[0] === 'hc')).toBe(false);
+    });
+
+    it('makes a second start from the holding session a no-op', () => {
+      const { io, env, writes, path, dir } = fake();
+      const own = { CLAUDE_CODE_SESSION_ID: 's1', HC_TERMINAL_ID: 't1' };
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        start(['--config', herdrConfig, 'chore/12-x'], io, own);
+        endStart(dir, 12);
+        env.exists = true;
+        env.local = 'main\nchore/12-x';
+        env.worktrees = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/12-x`;
+        env.sessions = JSON.stringify([{ pid: 1, cwd: path, sessionId: 's1', name: '12-x', status: 'busy' }]);
+        const slotFile = join(dir, '12.json');
+        const before = readFileSync(slotFile, 'utf8');
+        writes.length = 0;
+        error.mockClear();
+        expect(start(['--config', herdrConfig, 'chore/12-x'], io, own)).toBe(path);
+        expect(writes).toEqual([]);
+        expect(readFileSync(slotFile, 'utf8')).toBe(before);
+        expect(listSlots(dir)).toMatchObject([{ issue: 12, number: 1, sessionId: 's1', ready: true, terminal: 't1' }]);
+        const lines = error.mock.calls.map((call) => String(call[0]));
+        expect(lines[lines.indexOf('continued') + 1]).toBe(`This session is the worker of #12. It continues in ${path}.`);
+      } finally {
+        error.mockRestore();
+      }
     });
   });
 });

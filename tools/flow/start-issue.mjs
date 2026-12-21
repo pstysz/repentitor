@@ -204,6 +204,50 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
 }
 
 /**
+ * @param {Io} io
+ * @param {string} path
+ * @param {string} branch
+ * @returns {boolean}
+ */
+function hasWorktree(io, path, branch) {
+  return io.exists(path) && io.read(['git', 'worktree', 'list', '--porcelain']).split('\n').includes(`branch refs/heads/${branch}`);
+}
+
+/**
+ * @param {Io} io
+ * @param {string} dir
+ * @param {number} issue
+ * @param {string} branch
+ * @param {string} path
+ * @param {string | undefined} ownId
+ * @returns {boolean}
+ */
+function holdsStart(io, dir, issue, branch, path, ownId) {
+  const held = listSlots(dir).find((slot) => slot.issue === issue);
+  return ownId !== undefined && held?.branch === branch && held.ready === true && held.sessionId === ownId && hasWorktree(io, path, branch);
+}
+
+/**
+ * @param {boolean} dryRun
+ * @param {number} issue
+ * @param {string} path
+ * @returns {string}
+ */
+function continueStart(dryRun, issue, path) {
+  console.error(dryRun ? 'would continue' : 'continued');
+  if (!dryRun) printWorker(issue, path);
+  return path;
+}
+
+/**
+ * @param {number} issue
+ * @param {string} path
+ */
+function printWorker(issue, path) {
+  console.error(`This session is the worker of #${issue}. It continues in ${path}.`);
+}
+
+/**
  * @typedef {{
  *   io: Io,
  *   tracker: import('./adapters/index.mjs').Tracker,
@@ -229,7 +273,7 @@ function sessionProblem(sessions, sessionId, branch, path, ownId) {
 function claimSlot({ io, tracker, sessions, dryRun, commonDir, dir, issue, branch, path, url, slotCap, questionLabel, ownId, group }) {
   const isStale = staleLookup(io.read, tracker.issueState);
   const live = () => listSlots(dir).filter((slot) => !isStale(slot));
-  const worktree = io.exists(path) && io.read(['git', 'worktree', 'list', '--porcelain']).split('\n').includes(`branch refs/heads/${branch}`);
+  const worktree = hasWorktree(io, path, branch);
   const slots = worktree ? live() : [];
   const held = slots.find((slot) => slot.issue === issue);
   if (worktree && decide(slots, issue, branch, slotCap, false, true).status === 'continued') {
@@ -316,6 +360,7 @@ export function start(argv, io, env = process.env) {
   const state = readIssue(tracker, issue, config.labels.parked);
   const dir = slotsDir(commonDir, stateDir);
   const ownId = env.CLAUDE_CODE_SESSION_ID;
+  if (holdsStart(io, dir, issue, branch, path, ownId)) return continueStart(dryRun, issue, path);
   const { status, held, number } = claimSlot({
     io,
     tracker,
@@ -345,7 +390,7 @@ export function start(argv, io, env = process.env) {
   write(io, dryRun, ['env', `FLOW_SLOT=${number}`, 'sh', '-c', worktreeSetup], path);
   markStarted(tracker, state.projectItems, dryRun, dir, issue, terminal);
   if (status === 'continued') console.error(dryRun ? 'would continue' : 'continued');
-  if (!dryRun) console.error(`This session is the worker of #${issue}. It continues in ${path}.`);
+  if (!dryRun) printWorker(issue, path);
   return path;
 }
 
