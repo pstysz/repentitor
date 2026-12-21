@@ -267,6 +267,13 @@ describe('planTick', () => {
     expect(starting(lines, 'work')).toEqual([`work #3 [urgent, paused] chore/3-x ${mainRoot}/.claude/worktrees/chore+3-x`]);
   });
 
+  it('prints no work line for the flow-orchestrator session when the tick has no own session id', () => {
+    const channel = { pid: 51, cwd: mainRoot, sessionId: 'c1', name: 'flow-orchestrator', status: 'idle' };
+    const owner = { pid: 50, cwd: `${mainRoot}/.claude/worktrees/x`, sessionId: 'o1', name: 'x', status: 'busy' };
+    const { lines } = tick({ ownId: undefined, sessions: [channel, owner] });
+    expect(starting(lines, 'work')).toEqual([`work - ${mainRoot}/.claude/worktrees/x x`]);
+  });
+
   it('prints no work line for the own session', () => {
     expect(starting(tick().lines, 'work')).toEqual([]);
   });
