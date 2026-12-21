@@ -2144,7 +2144,7 @@ describe('planTick', () => {
 
       it('pushes one line with the hold time and the waiting issues when no slot is busy and no held issue can start', () => {
         const plan = tick(idle);
-        expect(idleLines(plan.lines)).toEqual([`push hold since ${at} leaves every slot free, waiting for #5 #6`]);
+        expect(idleLines(plan.lines)).toEqual([`push hold since ${at} has no busy slot, waiting for #5 #6`]);
         expect(plan.notices.hold).toEqual({ at, pushed: [5, 6], idleAt: new Date(now).toISOString() });
         expect(plan.log.filter((entry) => entry.action === 'push' && entry.issue === null)).toHaveLength(1);
       });
@@ -2158,7 +2158,7 @@ describe('planTick', () => {
 
       it('names only the held issues that are not closed', () => {
         const { lines } = tick({ ...idle, hold: { at, issues: [5, 6, 7] } });
-        expect(idleLines(lines)).toEqual([`push hold since ${at} leaves every slot free, waiting for #5 #6`]);
+        expect(idleLines(lines)).toEqual([`push hold since ${at} has no busy slot, waiting for #5 #6`]);
       });
 
       it('pushes nothing again within stallMinutes', () => {
@@ -2183,6 +2183,20 @@ describe('planTick', () => {
         const plan = tick({ ...idle, ...busySlots(1), notices: { hold: { at, pushed: [5, 6], idleAt: ago(config.stallMinutes + 1) } } });
         expect(idleLines(plan.lines)).toEqual([]);
         expect(plan.notices.hold).toEqual({ at, pushed: [5, 6] });
+      });
+
+      it('words the line by the busy test and lists only held issues without a slot', () => {
+        const waitingSlot = { slots: [slot(5)], sessions: [own, { ...session(5, 'busy'), status: 'waiting' }] };
+        const plan = tick({ ...idle, ...waitingSlot, scopes: open([5, 6]) });
+        expect(idleLines(plan.lines)).toEqual([`push hold since ${at} has no busy slot, waiting for #6`]);
+        expect(plan.lines.join('\n')).not.toContain('every slot free');
+      });
+
+      it('pushes no line when every open held issue holds a slot', () => {
+        const waitingSlot = { slots: [slot(5)], sessions: [own, { ...session(5, 'busy'), status: 'waiting' }] };
+        const plan = tick({ ...idle, ...waitingSlot, hold: { at, issues: [5] }, scopes: open([5]) });
+        expect(idleLines(plan.lines)).toEqual([]);
+        expect(plan.notices.hold?.idleAt).toBeUndefined();
       });
 
       it('pushes nothing while a held issue can start', () => {

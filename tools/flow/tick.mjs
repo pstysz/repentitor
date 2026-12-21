@@ -499,24 +499,25 @@ function holdRules(state, { labels }, problems, { resumes, capped, busy }, out) 
     push(out, number, `held #${number} cannot start: ${cause}`, `hold at ${hold.at}`);
   }
   const all = [...pushed, ...stuck];
-  const idleAt = idleRule(hold, { busy, startable, closed }, notices, out);
+  const idleAt = idleRule(hold, { busy, startable, closed, slotted }, notices, out);
   if (all.length > 0 || idleAt !== undefined) next.hold = { at: hold.at, pushed: all, idleAt };
   return { lift: false, hold, notices: next };
 }
 
 /**
  * @param {Hold} hold
- * @param {{ busy: boolean, startable: number[], closed: (number: number) => boolean }} facts
+ * @param {{ busy: boolean, startable: number[], closed: (number: number) => boolean, slotted: (number: number) => boolean }} facts
  * @param {Notices} notices
  * @param {Out} out
  * @returns {string | undefined} The time of the last idle line
  */
-function idleRule(hold, { busy, startable, closed }, notices, out) {
+function idleRule(hold, { busy, startable, closed, slotted }, notices, out) {
   if (busy || hold.issues.some((number) => startable.includes(number))) return undefined;
   const last = notices.hold?.at === hold.at ? notices.hold.idleAt : undefined;
   if (last !== undefined && out.now - Date.parse(last) <= out.stallMs) return last;
-  const waiting = hold.issues.filter((number) => !closed(number)).map((number) => `#${number}`);
-  push(out, null, `hold since ${hold.at} leaves every slot free, waiting for ${waiting.join(' ')}`, `hold at ${hold.at}`);
+  const waiting = hold.issues.filter((number) => !closed(number) && !slotted(number)).map((number) => `#${number}`);
+  if (waiting.length === 0) return undefined;
+  push(out, null, `hold since ${hold.at} has no busy slot, waiting for ${waiting.join(' ')}`, `hold at ${hold.at}`);
   return out.time;
 }
 
