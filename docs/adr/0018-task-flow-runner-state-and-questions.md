@@ -113,7 +113,9 @@ P3 spreads the slots over up to `activeGroups` parents and leaves no slot free t
 The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 
 ### Invariants
-- A full cap starts nothing. A waiting worker counts toward the cap.
+- A full cap starts nothing. A `waiting` worker counts toward the cap. A worker with a stored question counts toward it until `ownerWaitMinutes` pass.
+- The question and the answer outlive the slot. A wait record keeps both.
+- An answered worker takes a free slot before every other candidate.
 - Worker state comes from Claude Code. Terminal state is advisory.
 - A `waiting` worker never times out.
 - An owner question is a pick. The owner writes no comment.
@@ -123,7 +125,7 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 - The flow never retries a call that the classifier blocked.
 - At most `activeGroups` groups hold a turn. `activeGroups` never exceeds `slotCap`.
 - No group borrows a slot while a turn group with a ready issue that Pick step 5 neither skips nor prints as `kept` holds no slot record.
-- A group with a stored owner question borrows no slot.
+- A group whose slot record stores an owner question borrows no slot.
 - A queued or `priority` start comes before any group and counts for no group.
 - A blocker in another group gives no group a turn or a slot.
 
@@ -133,7 +135,8 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 - Who enforces the merge condition stays open until the priced question of #380.
 - Slot bound: a turn group with a ready issue and no slot record starts an issue at the latest at the `activeGroups`-th release after that state begins. Turn groups without a slot record take slots longest wait first. At most `activeGroups` minus 1 of them wait longer than it, and a group that joins later ranks behind it. The count leaves out a release whose slot a queued or `priority` start takes.
 - Turn bound: a waiting group gets a turn at the latest at the p-th turn end, where p is its place in the waiting order of the moment. A new group or a re-rank by the order command with an earlier first ready issue moves ahead of it and adds 1 to p. So the wait has no fixed limit while such groups keep arriving.
-- Neither bound is a time. A turn has no length cap, and a waiting worker never times out. Neither bound covers `STOP`, a pause, a hold or a conflict skip of [Pick](../specs/task-flow.md#pick) step 5.
+- Neither bound is a time. A turn has no length cap, and a `waiting` session never times out. The owner wait ends only at a tick. Neither bound covers `STOP`, a pause, a hold or a conflict skip of [Pick](../specs/task-flow.md#pick) step 5.
+- Owner wait bound: no tick runs while a relayed question blocks the orchestrator loop, per the Loss of Q3. So the owner wait has no fixed end. An owner who neither answers nor declines the dialog keeps the slot held.
 
 ## Consequences
 - Positive: the runner and the terminal can change without changing the flow.
@@ -146,3 +149,4 @@ The [Task flow spec](../specs/task-flow.md) holds the mechanisms.
 - 2026-12-03: The owner decided on 2026-12-02 and 2026-12-03 that the flow merges without the owner. Agent-side checks enforce the merge condition, per [Merge gate](../specs/task-flow.md#merge-gate). This settles both Bounds that wait for #380.
 - 2026-12-03: The owner decided on groups on 2026-12-03, per #545. The ADR is still Proposed, so the Pick order options, P3, its invariants and its two bounds were added in place. The rules are in [Groups](../specs/task-flow.md#groups).
 - 2026-12-17: #954 adds the handover of a skipped-only turn group to a waiting group. The ADR is still Proposed, so the Loss of P3 was revised in place.
+- 2026-12-21: #1083 gives back the slot of a worker whose asked question waits longer than `ownerWaitMinutes`, per [Escalate](../specs/task-flow.md#escalate). The question and the answer stay in a wait record. The answered worker resumes its session first. The ADR is still Proposed, so the invariants and bounds were revised in place. The limit: a relayed question blocks the orchestrator loop, per the Loss of Q3. Under the loop of today the move fires only after a declined dialog. #1085 moves the loop to a process.

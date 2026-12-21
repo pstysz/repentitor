@@ -42,7 +42,7 @@ Each action is `flow <keyword> <arguments>` with `dangerouslyDisableSandbox: tru
 | `kept <N> <reason>` | no judgment, no note, no start. The verdict stands from an earlier wake for `stallMinutes`. Then the tick prints `candidate` again. A queued or priority `<N>` still counts as work in progress of [Conflicts](#conflicts) |
 | `queued <N> <reason>` | no action. A queued issue that cannot start, with its reason |
 | `upkeep <count>` | [Upkeep](#upkeep). The tick rechecked `<count>` issues for drift and stored the findings |
-| `candidate <N> resume [<labels>] <title>` | [Start](#start) with no [Conflicts](#conflicts) judgment, because its worktree already counts as work in progress. This row also decides such a line beside a `wait pause` or `wait hold` line |
+| `candidate <N> resume [<labels>] <title>` | [Start](#start) with no [Conflicts](#conflicts) judgment, because its worktree already counts as work in progress. This row also decides such a line beside a `wait pause` or `wait hold` line. A wait record with a stored answer prints first. Its tab reopens the session with `claude --resume <sessionId>` |
 | `candidate <N> [<labels>] <title>`, `candidate <N> queued [<labels>] <title>`, `candidate <N> home #<P> [<labels>] <title>`, `candidate <N> borrow #<P> [<labels>] <title>` | [Conflicts](#conflicts), then [Start](#start). `#<P>` names the group |
 | `candidate <N> next #<P> [<labels>] <title>` | no judgment and no start by itself. It is the stand-in of group `#<P>` in [Start](#start) |
 | `work #<N> ...`, `work #<N> queued ...`, `work - <cwd> <name>` | the work in progress of [Conflicts](#conflicts) |
@@ -75,7 +75,7 @@ Before a start, judge which candidates can start beside the work in progress. Th
 ## Start
 
 1. The free slots are the effective `slotCap` of `flow config show --json` minus the `work #<N>` lines.
-2. Start the `candidate <N> resume` lines first, in the order of the tick. Run `flow resume-claim <N>` for each. It needs no branch name. Each start takes one free slot. A refusal gets `flow note start-refused <N> "<refusal>"`, as step 5 says.
+2. Start the `candidate <N> resume` lines first, in the order of the tick. An answered worker prints first. Run `flow resume-claim <N>` for each. It needs no branch name. For an answered worker it reopens the session with `claude --resume <sessionId>` and the stored answer. Each start takes one free slot. A refusal gets `flow note start-refused <N> "<refusal>"`, as step 5 says.
 3. Take the candidates left after [Conflicts](#conflicts) in the order of the tick. Never start more than the free slots that are left.
    - A skipped `home #<P>` or `borrow #<P>` line gets a stand-in. It is the first later candidate line of `#<P>`: a `borrow #<P>` line, or else the `next #<P>` line. Judge it in [Conflicts](#conflicts). When it is free, start it in the place of the skipped line, before the later lines of other groups.
    - A `next #<P>` line starts only as such a stand-in. It is never an extra start.
@@ -92,13 +92,13 @@ Before a start, judge which candidates can start beside the work in progress. Th
 
 ## Worker questions
 
-A `question <N>` line is an owner question that the worker of issue `<N>` stored with `flow ask`. The worker ended its turn and waits for the answer.
+A `question <N>` line is an owner question that the worker of issue `<N>` stored with `flow ask`. The worker ended its turn and waits for the answer. When the question was asked and is older than `ownerWaitMinutes`, the tick gives the slot of an idle worker back. Its slot record turns into a wait record and the tick prints `close-tab` for its tab. `flow next <N>` still prints the question.
 
-1. Run `flow next <N>` with `dangerouslyDisableSandbox: true`. Its `question` line holds the AskUserQuestion input that the worker wrote. When it prints no `question` line, the worker tab got the answer. Skip steps 2 to 5.
+1. Run `flow next <N>` with `dangerouslyDisableSandbox: true`. Its `question` line holds the AskUserQuestion input that the worker wrote. When it prints no `question` line, the worker got the answer. Skip steps 2 to 5.
 2. Send one PushNotification `#<N> needs you: <header of the first question>` of under 200 characters.
 3. Call AskUserQuestion with that input as stored. Change no question, header or option.
 4. Write the answer to a file in the scratchpad with Write. The answer names each question and the picked option or the owner's text.
-5. Run `flow answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself.
+5. Run `flow answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself. For a wait record it stores the answer instead. The tick then prints `candidate <N> resume` for the issue.
 6. After the last owner answer of the wake, start again at step 1 of [Loop](#loop).
 
 A declined question gets no `flow answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
