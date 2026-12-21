@@ -94,7 +94,7 @@ Before a start, judge which candidates can start beside the work in progress. Th
 
 A `question <N>` line is an owner question that the worker of issue `<N>` stored with `flow ask`. The worker ended its turn and waits for the answer.
 
-1. Run `flow next <N>` with `dangerouslyDisableSandbox: true`. Its `question` line holds the AskUserQuestion input that the worker wrote.
+1. Run `flow next <N>` with `dangerouslyDisableSandbox: true`. Its `question` line holds the AskUserQuestion input that the worker wrote. When it prints no `question` line, the worker tab got the answer. Skip steps 2 to 5.
 2. Send one PushNotification `#<N> needs you: <header of the first question>` of under 200 characters.
 3. Call AskUserQuestion with that input as stored. Change no question, header or option.
 4. Write the answer to a file in the scratchpad with Write. The answer names each question and the picked option or the owner's text.

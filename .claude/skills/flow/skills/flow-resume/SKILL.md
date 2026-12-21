@@ -16,7 +16,7 @@ The input is an issue number `<N>`. A resumed conversation is context only. The 
 4. When it printed a question, the slot shows it unanswered: write the printed JSON to `<planDir>/<N>-question.json`, run `flow ask <N> <planDir>/<N>-question.json` and end the turn.
 5. When `flow next` printed no question and the issue lacks the planning label of the config, read the issue with [Issue read](../start-issue/SKILL.md#issue-read) of `flow:start-issue`. An open owner question is a comment that asks the owner for an answer or an action, with no later comment that records the answer or the action. When one exists, write the latest one as AskUserQuestion input under the `questionSkill` of the config to `<planDir>/<N>-question.json`. Run `flow ask <N> <file>` and end the turn. When none exists, the issue carries `labels.question` of the config, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.
 
-In steps 4 and 5, when `flow ask` prints a line that starts with `deferred`, end the turn. `flow ask` already removed the slot record. The assignee, the board status and the worktree stay.
+In steps 4 and 5, when `flow ask` prints a line that starts with `deferred`, end the turn. `flow ask` already removed the slot record. The assignee, the board status and the worktree stay. When the answer arrives after a `flow ask` in step 4 or 5 that printed no `deferred` line, run `flow answered <N>`, then post the record as [Owner questions](../start-issue/SKILL.md#owner-questions) of `flow:start-issue` says.
 
 6. Continue at the printed step:
 

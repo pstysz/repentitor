@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { actions } from './actions.mjs';
+import { createGithubTracker } from './adapters/github.mjs';
 import { parseConfig } from './config.mjs';
 import {
   changeSlot,
@@ -3383,6 +3385,49 @@ describe('cli tick', () => {
     });
     expect(starting(flow().split('\n'), 'ask')).toEqual([]);
     expect(starting(flow().split('\n'), 'push')).toEqual([]);
+  });
+
+  it('prints no question line after the worker tab got the answer', () => {
+    const { repo, dir, read, flow } = tickRepo();
+    const held = JSON.parse(readFileSync(join(dir, '4.json'), 'utf8'));
+    writeFileSync(join(dir, '4.json'), JSON.stringify({ ...held, question: '{"questions":[]}', questionAt: held.heartbeat }));
+    /** @type {string[][]} */
+    const writes = [];
+    const tracker = createGithubTracker(
+      {
+        read,
+        write: (command) => {
+          writes.push(command);
+          return '';
+        },
+      },
+      config.board,
+    );
+    const runner = {
+      start: () => undefined,
+      send() {},
+      kill() {},
+      foreground: () => undefined,
+      self: () => undefined,
+      disableRevive() {},
+      rename() {},
+    };
+    actions.answered?.(['4'], {
+      config,
+      commonDir: join(repo, '.git'),
+      dir,
+      read: (command) => read(command, undefined),
+      env: { CLAUDE_CODE_SESSION_ID: 'own' },
+      runner,
+      tracker,
+      sessions: { list: () => [], loginExpiresAt: () => undefined },
+      now: Date.now(),
+      dryRun: false,
+      usage: 'usage',
+    });
+    expect(writes).toEqual([['gh', 'issue', 'edit', '4', '--remove-label', 'asks']]);
+    expect(starting(flow().split('\n'), 'question')).toEqual([]);
+    expect(listSlots(dir).find((slot) => slot.issue === 4)).not.toHaveProperty('question');
   });
 
   it('prints unknown without reading the tracker when the own session is not listed', () => {

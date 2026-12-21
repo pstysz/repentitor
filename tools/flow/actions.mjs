@@ -282,6 +282,15 @@ function answer([issueArg, file], deps) {
   return finish(deps, 'answer', issue, 'owner answered', ownerLabel(deps, issue, false) ?? text);
 }
 
+/** @type {Action} */
+function answered([issueArg], deps) {
+  const issue = issueNumber(issueArg, deps.usage);
+  const { dir } = deps;
+  if (!heldSlot(dir, issue).question) return `no stored question #${issue}`;
+  changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...slot }) => slot);
+  return finish(deps, 'answer', issue, 'answered in the worker tab', ownerLabel(deps, issue, false) ?? '-');
+}
+
 /**
  * @param {Deps} deps
  * @param {string} terminal
@@ -456,6 +465,7 @@ export const actions = {
   nudge,
   ask,
   answer,
+  answered,
   'close-tab': closeTab,
   'close-parent': closeParent,
   'open-milestone': openMilestone,
