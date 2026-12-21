@@ -109,3 +109,325 @@ export function loopWake({ run, judge, forward, config, first }) {
   for (const line of plan.channel) forward(line);
   return { ok: true };
 }
+
+/**
+ * @typedef {{ required?: string[] }} Schema
+ * @typedef {{
+ *   call: (argv: string[]) => RunResult,
+ *   sh: (command: string, args: string[]) => RunResult,
+ *   ask: (kind: 'conflicts' | 'upkeep' | 'proposal', input: string, schema: Schema, model?: string) => Record<string, unknown> | undefined,
+ *   write: (name: string, text: string) => string,
+ *   forward: (line: string) => void,
+ *   config: { slotCap: number, baseRef: string, repo: string },
+ * }} Judging
+ */
+
+const VERDICTS = ['free', 'conflict', 'depends'];
+const MARKS = ['queued', 'home', 'borrow', 'next'];
+
+const CONFLICTS_SCHEMA = {
+  type: 'object',
+  required: ['verdicts'],
+  properties: {
+    verdicts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['issue', 'verdict', 'reason', 'evidence'],
+        properties: {
+          issue: { type: 'integer' },
+          verdict: { enum: VERDICTS },
+          blocker: { type: 'integer' },
+          reason: { type: 'string' },
+          evidence: { type: 'string' },
+          branch: { type: 'string' },
+        },
+      },
+    },
+  },
+};
+
+const UPKEEP_SCHEMA = {
+  type: 'object',
+  required: ['verdicts'],
+  properties: {
+    verdicts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['issue', 'action', 'evidence'],
+        properties: {
+          issue: { type: 'integer' },
+          action: { enum: ['link', 'park', 'unpark', 'keep'] },
+          blocker: { type: 'integer' },
+          evidence: { type: 'string' },
+        },
+      },
+    },
+  },
+};
+
+const ENTRIES = {
+  type: 'array',
+  maxItems: 3,
+  items: { type: 'object', required: ['issue', 'reason'], properties: { issue: { type: 'integer' }, reason: { type: 'string' } } },
+};
+
+const PROPOSAL_SCHEMA = { type: 'object', required: ['value', 'unblock'], properties: { value: ENTRIES, unblock: ENTRIES } };
+
+/**
+ * @param {Judging} deps
+ * @param {number} issue
+ * @returns {string}
+ */
+function issueFile({ sh, write, config }, issue) {
+  const read = sh('gh', [
+    'issue',
+    'view',
+    '-R',
+    config.repo,
+    String(issue),
+    '--json',
+    'title,body,labels,comments',
+    '--jq',
+    '.comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
+  ]);
+  return write(`issue-${issue}.json`, read.stdout);
+}
+
+/**
+ * @param {string[]} paths
+ * @returns {string}
+ */
+const named = (paths) => `Evidence files:\n${paths.map((path) => `- ${path}`).join('\n')}`;
+
+/**
+ * @param {string} text
+ * @returns {string}
+ */
+const trimmed = (text) => text.trim();
+
+/**
+ * @param {Judging} deps
+ * @returns {string[]}
+ */
+function worktreeFiles({ sh, write, config }) {
+  const listing = sh('git', ['worktree', 'list', '--porcelain']).stdout;
+  const trees = listing
+    .split('\n\n')
+    .slice(1)
+    .flatMap((block) => {
+      const path = /^worktree (.+)$/m.exec(block)?.[1];
+      const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
+      return path === undefined || branch === undefined ? [] : [{ path, branch }];
+    });
+  return [
+    write('worktrees.txt', listing),
+    ...trees.map(({ path, branch }) => {
+      const merged = sh('git', ['diff', `${config.baseRef}...${branch}`]).stdout;
+      const open = sh('git', ['-C', path, 'diff', 'HEAD']).stdout;
+      return write(`diff-${branch.replaceAll('/', '-')}.diff`, `${merged}\n${open}`);
+    }),
+  ];
+}
+
+/**
+ * @param {Record<string, unknown>} result
+ * @param {number[]} issues
+ * @returns {Map<number, { verdict: string, blocker?: unknown, reason: string, evidence: string, branch?: unknown }>}
+ */
+function verdictsOf(result, issues) {
+  const verdicts = new Map();
+  for (const item of Array.isArray(result.verdicts) ? result.verdicts : []) {
+    const { issue, verdict, reason, evidence } = item ?? {};
+    const valid = issues.includes(issue) && VERDICTS.includes(verdict) && typeof reason === 'string' && typeof evidence === 'string';
+    if (valid && !verdicts.has(issue)) verdicts.set(issue, item);
+  }
+  return verdicts;
+}
+
+/**
+ * @param {string} line
+ * @returns {{ issue: number, mark: string | undefined, group: string | undefined }}
+ */
+function candidateOf(line) {
+  const words = line.split(' ');
+  const mark = MARKS.find((name) => name === words[2]);
+  return { issue: Number(words[1]), mark, group: mark === 'home' || mark === 'borrow' || mark === 'next' ? words[3] : undefined };
+}
+
+/** @typedef {ReturnType<typeof candidateOf>} Candidate */
+/** @typedef {ReturnType<typeof verdictsOf>} Verdicts */
+
+/**
+ * @param {Judging['call']} call
+ * @param {Candidate[]} candidates
+ * @param {Verdicts} verdicts
+ * @returns {Set<number>}
+ */
+function settle(call, candidates, verdicts) {
+  /** @type {Set<number>} */
+  const cleared = new Set();
+  /** @type {string[]} */
+  const skips = [];
+  for (const { issue } of candidates) {
+    const verdict = verdicts.get(issue);
+    if (verdict === undefined) continue;
+    if (verdict.verdict === 'free') cleared.add(issue);
+    else if (verdict.verdict === 'depends' && Number.isInteger(verdict.blocker)) {
+      const link = call(['upkeep', 'link', String(issue), String(verdict.blocker), verdict.reason]);
+      if (link.status !== 0) skips.push(String(issue), verdict.reason, trimmed(link.stdout));
+    } else skips.push(String(issue), verdict.reason, verdict.evidence);
+  }
+  if (skips.length > 0) call(['note', 'skip', ...skips]);
+  return cleared;
+}
+
+/**
+ * @param {Judging['call']} call
+ * @param {number} issue
+ * @param {unknown} branch
+ * @returns {boolean}
+ */
+function startIssue(call, issue, branch) {
+  const pattern = new RegExp(`^(feat|fix|docs|chore|ci)/${issue}-[a-z0-9]+(-[a-z0-9]+){0,3}$`);
+  if (typeof branch !== 'string' || !pattern.test(branch)) {
+    call(['note', 'start-refused', String(issue), `branch name refused: ${branch ?? 'none'}`]);
+    return false;
+  }
+  const start = call(['start', String(issue), branch]);
+  if (start.status !== 0) call(['note', 'start-refused', String(issue), trimmed(start.stdout)]);
+  return start.status === 0;
+}
+
+/**
+ * @param {Candidate[]} later
+ * @param {Candidate} skipped
+ * @returns {Candidate | undefined}
+ */
+function standInOf(later, skipped) {
+  const group = later.filter(({ group }) => group === skipped.group);
+  return group.find(({ mark }) => mark === 'borrow') ?? group.find(({ mark }) => mark === 'next');
+}
+
+/**
+ * @param {Judging['call']} call
+ * @param {Candidate[]} candidates
+ * @param {Set<number>} cleared
+ * @param {Verdicts} verdicts
+ * @param {number} free
+ */
+function startOrder(call, candidates, cleared, verdicts, free) {
+  let slots = free;
+  /** @type {Set<number>} */
+  const started = new Set();
+  /** @type {Set<string | undefined>} */
+  const blockedHomes = new Set();
+  /** @param {Candidate} candidate */
+  const ready = ({ issue }) => cleared.has(issue) && !started.has(issue);
+  /** @param {Candidate} candidate */
+  const begin = ({ issue }) => {
+    if (!startIssue(call, issue, verdicts.get(issue)?.branch)) return;
+    started.add(issue);
+    slots--;
+  };
+  /**
+   * @param {Candidate} candidate
+   * @param {number} index
+   */
+  const replace = (candidate, index) => {
+    const standIn = standInOf(candidates.slice(index + 1), candidate);
+    if (standIn !== undefined && ready(standIn)) begin(standIn);
+    else if (candidate.mark === 'home') blockedHomes.add(candidate.group);
+  };
+  for (const [index, candidate] of candidates.entries()) {
+    if (slots <= 0) break;
+    if (candidate.mark === 'next' || started.has(candidate.issue)) continue;
+    if (candidate.mark === 'borrow' && [...blockedHomes].some((group) => group !== candidate.group)) continue;
+    if (ready(candidate)) begin(candidate);
+    else if (candidate.mark === 'home' || candidate.mark === 'borrow') replace(candidate, index);
+  }
+}
+
+/**
+ * @param {Judging} deps
+ * @param {string[]} lines
+ * @param {string[]} all
+ */
+export function judgeCandidates(deps, lines, all) {
+  const { call, ask, config } = deps;
+  const candidates = lines.map(candidateOf);
+  const work = all.filter((line) => line.startsWith('work #'));
+  const issues = [...new Set([...candidates.map(({ issue }) => issue), ...work.map((line) => Number(/^work #(\d+)/.exec(line)?.[1]))])];
+  const files = [...worktreeFiles(deps), ...issues.filter((issue) => !Number.isNaN(issue)).map((issue) => issueFile(deps, issue))];
+  const input = `Candidates in tick order:\n${lines.join('\n')}\n\nWork in progress lines:\n${work.join('\n')}\n\n${named(files)}`;
+  const result = ask('conflicts', input, CONFLICTS_SCHEMA);
+  if (result === undefined) return;
+  const verdicts = verdictsOf(result, issues);
+  const cleared = settle(call, candidates, verdicts);
+  const resumes = all.filter((line) => /^candidate \d+ resume( |$)/.test(line)).length;
+  startOrder(call, candidates, cleared, verdicts, config.slotCap - work.length - resumes);
+}
+
+/**
+ * @param {Judging} deps
+ */
+export function judgeUpkeep(deps) {
+  const { call, sh, ask, write, config } = deps;
+  const batch = call(['upkeep']);
+  const printed = trimmed(batch.stdout);
+  if (batch.status !== 0 || printed === '') return;
+  const issues = [...new Set([...printed.matchAll(/^#(\d+) /gm)].map((match) => Number(match[1])))];
+  const titles = sh('gh', ['issue', 'list', '-R', config.repo, '--state', 'open', '--limit', '500', '--json', 'number,title']);
+  const files = [...issues.map((issue) => issueFile(deps, issue)), write('titles.json', titles.stdout)];
+  const input = `Upkeep lines:\n${printed}\n\n${named(files)}`;
+  const note = (/** @type {string} */ text) => void call(['note', 'upkeep-refused', '-', text]);
+  let refusal = '';
+  for (const attempt of [0, 1]) {
+    const verdict = ask('upkeep', attempt === 0 ? input : `${input}\n\nThe last report was refused: ${refusal}`, UPKEEP_SCHEMA, 'haiku');
+    if (verdict === undefined) return note('agent lost');
+    const applied = call(['upkeep', 'apply', write('upkeep-verdict.json', JSON.stringify(verdict))]);
+    if (applied.status === 0) return;
+    refusal = trimmed(applied.stdout);
+  }
+  note(refusal);
+  call(['upkeep', 'apply', write('upkeep-empty.json', '{"verdicts":[]}')]);
+}
+
+/**
+ * @param {Judging} deps
+ * @param {string} line
+ */
+export function judgeProposal(deps, line) {
+  const { call, sh, ask, write, forward, config } = deps;
+  const status = call(['status', '--json']);
+  const issues = sh('gh', [
+    'issue',
+    'list',
+    '-R',
+    config.repo,
+    '--state',
+    'open',
+    '--limit',
+    '500',
+    '--json',
+    'number,title,milestone,labels,assignees',
+  ]);
+  const files = [write('status.json', status.stdout), write('open-issues.json', issues.stdout)];
+  const input = `${line}\n\n${named(files)}`;
+  let refusal = '';
+  for (const attempt of [0, 1]) {
+    const verdict = ask('proposal', attempt === 0 ? input : `${input}\n\nThe last proposal was refused: ${refusal}`, PROPOSAL_SCHEMA);
+    if (verdict === undefined) return;
+    const result = call(['propose', write('proposal.json', JSON.stringify(verdict))]);
+    const output = trimmed(result.stdout);
+    if (result.status === 0) return forward(`push ${output}`);
+    if (output.startsWith('no free-slot spell') || output.startsWith('proposal sent for spell')) {
+      call(['note', 'propose-refused', '-', output]);
+      return;
+    }
+    refusal = output;
+  }
+  call(['note', 'propose-refused', '-', refusal]);
+  forward(line);
+}

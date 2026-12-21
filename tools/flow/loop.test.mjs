@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TICK_WORDS } from './commands.mjs';
-import { LINE_HANDLERS, loopWake } from './loop.mjs';
+import { judgeCandidates, judgeProposal, judgeUpkeep, LINE_HANDLERS, loopWake } from './loop.mjs';
 
 /**
  * @param {Record<string, { status?: number, stdout?: string }>} replies
@@ -184,5 +184,377 @@ describe('line actions of the process', () => {
 describe('LINE_HANDLERS', () => {
   it('has one handler for every word of the tick', () => {
     expect(Object.keys(LINE_HANDLERS).sort()).toEqual([...TICK_WORDS].sort());
+  });
+});
+
+const MAIN_LISTING = ['worktree /main\nHEAD aaa\nbranch refs/heads/main', 'worktree /wt/eight\nHEAD bbb\nbranch refs/heads/feat/8-search'].join(
+  '\n\n',
+);
+
+/**
+ * @param {{ flow?: Record<string, { status?: number, stdout?: string }>, sh?: Record<string, { status?: number, stdout?: string }>, answers?: (Record<string, unknown> | undefined)[], slotCap?: number }} [options]
+ */
+function judging({ flow = {}, sh = {}, answers = [], slotCap = 3 } = {}) {
+  /** @type {string[][]} */
+  const calls = [];
+  /** @type {string[]} */
+  const shells = [];
+  /** @type {{ kind: string, input: string, schema: unknown, model: string | undefined }[]} */
+  const asked = [];
+  /** @type {Record<string, string>} */
+  const files = {};
+  /** @type {string[]} */
+  const forwarded = [];
+  const queue = [...answers];
+  const deps = {
+    call: (/** @type {string[]} */ argv) => {
+      calls.push(argv);
+      const reply = flow[argv.join(' ')];
+      return { status: reply?.status ?? 0, stdout: reply?.stdout ?? '' };
+    },
+    sh: (/** @type {string} */ command, /** @type {string[]} */ args) => {
+      const key = [command, ...args].join(' ');
+      shells.push(key);
+      const reply = sh[key] ?? (key === 'git worktree list --porcelain' ? { stdout: MAIN_LISTING } : undefined);
+      return { status: reply?.status ?? 0, stdout: reply?.stdout ?? '' };
+    },
+    ask: (
+      /** @type {'conflicts' | 'upkeep' | 'proposal'} */ kind,
+      /** @type {string} */ input,
+      /** @type {{ required?: string[] }} */ schema,
+      /** @type {string | undefined} */ model,
+    ) => {
+      asked.push({ kind, input, schema, model });
+      return queue.shift();
+    },
+    write: (/** @type {string} */ name, /** @type {string} */ text) => {
+      files[name] = text;
+      return `/state/judge/${name}`;
+    },
+    forward: (/** @type {string} */ line) => forwarded.push(line),
+    config: { slotCap, baseRef: 'origin/main', repo: 'o/r' },
+  };
+  return { deps, calls, shells, asked, files, forwarded };
+}
+
+/**
+ * @param {number} issue
+ * @param {string} verdict
+ * @param {Record<string, unknown>} [more]
+ */
+const verdictOf = (issue, verdict, more = {}) => ({ issue, verdict, reason: `reason ${issue}`, evidence: `evidence ${issue}`, ...more });
+
+describe('judgeCandidates', () => {
+  it('writes the worktree diffs and the issue reads and names them to the judge', () => {
+    const { deps, shells, asked, files } = judging({ answers: [{ verdicts: [] }] });
+    judgeCandidates(deps, ['candidate 9 [] Nine'], ['candidate 9 [] Nine', 'work #8 queued x']);
+    expect(shells).toEqual([
+      'git worktree list --porcelain',
+      'git diff origin/main...feat/8-search',
+      'git -C /wt/eight diff HEAD',
+      'gh issue view -R o/r 9 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
+      'gh issue view -R o/r 8 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
+    ]);
+    expect(Object.keys(files).sort()).toEqual(['diff-feat-8-search.diff', 'issue-8.json', 'issue-9.json', 'worktrees.txt']);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.kind).toBe('conflicts');
+    expect(asked[0]?.model).toBeUndefined();
+    expect(asked[0]?.input).toContain('candidate 9 [] Nine');
+    expect(asked[0]?.input).toContain('work #8 queued x');
+    expect(asked[0]?.input).toContain('/state/judge/diff-feat-8-search.diff');
+    expect(asked[0]?.input).toContain('/state/judge/issue-9.json');
+  });
+
+  it('starts a free candidate with the branch of its verdict', () => {
+    const { deps, calls } = judging({ answers: [{ verdicts: [verdictOf(9, 'free', { branch: 'feat/9-add-search' })] }] });
+    judgeCandidates(deps, ['candidate 9 [] Nine'], ['candidate 9 [] Nine']);
+    expect(calls).toEqual([['start', '9', 'feat/9-add-search']]);
+  });
+
+  it('notes every skip in one call before the starts', () => {
+    const { deps, calls } = judging({
+      answers: [{ verdicts: [verdictOf(9, 'conflict'), verdictOf(10, 'free', { branch: 'fix/10-x' }), verdictOf(11, 'conflict')] }],
+    });
+    const lines = ['candidate 9 [] A', 'candidate 10 [] B', 'candidate 11 [] C'];
+    judgeCandidates(deps, lines, lines);
+    expect(calls).toEqual([
+      ['note', 'skip', '9', 'reason 9', 'evidence 9', '11', 'reason 11', 'evidence 11'],
+      ['start', '10', 'fix/10-x'],
+    ]);
+  });
+
+  it('links a depends candidate and gives it no skip triple', () => {
+    const { deps, calls } = judging({
+      answers: [{ verdicts: [verdictOf(9, 'depends', { blocker: 8 }), verdictOf(10, 'free', { branch: 'fix/10-x' })] }],
+    });
+    const lines = ['candidate 9 [] A', 'candidate 10 [] B'];
+    judgeCandidates(deps, lines, lines);
+    expect(calls).toEqual([
+      ['upkeep', 'link', '9', '8', 'reason 9'],
+      ['start', '10', 'fix/10-x'],
+    ]);
+  });
+
+  it('keeps the skip with the refusal as evidence when the link is refused', () => {
+    const { deps, calls } = judging({
+      answers: [{ verdicts: [verdictOf(9, 'depends', { blocker: 8 })] }],
+      flow: { 'upkeep link 9 8 reason 9': { status: 1, stdout: '#8 not open\n' } },
+    });
+    judgeCandidates(deps, ['candidate 9 [] A'], ['candidate 9 [] A']);
+    expect(calls.at(-1)).toEqual(['note', 'skip', '9', 'reason 9', '#8 not open']);
+  });
+
+  it('starts nothing when the judge call fails and starts the free candidate on the next wake', () => {
+    const { deps, calls } = judging({ answers: [undefined, { verdicts: [verdictOf(9, 'free', { branch: 'feat/9-add-search' })] }] });
+    judgeCandidates(deps, ['candidate 9 [] A'], ['candidate 9 [] A']);
+    expect(calls).toEqual([]);
+    judgeCandidates(deps, ['candidate 9 [] A'], ['candidate 9 [] A']);
+    expect(calls).toEqual([['start', '9', 'feat/9-add-search']]);
+  });
+
+  it('ignores a verdict for an issue that is no candidate and starts a candidate with no verdict never', () => {
+    const { deps, calls } = judging({ answers: [{ verdicts: [verdictOf(99, 'free', { branch: 'fix/99-x' })] }] });
+    judgeCandidates(deps, ['candidate 9 [] A'], ['candidate 9 [] A']);
+    expect(calls).toEqual([]);
+  });
+
+  it('starts no more than the free slots that are left after the work and the resumes', () => {
+    const { deps, calls } = judging({
+      slotCap: 3,
+      answers: [{ verdicts: [verdictOf(9, 'free', { branch: 'fix/9-x' }), verdictOf(10, 'free', { branch: 'fix/10-x' })] }],
+    });
+    const lines = ['candidate 9 [] A', 'candidate 10 [] B'];
+    judgeCandidates(deps, lines, [...lines, 'work #8 branch', 'candidate 12 resume [] R']);
+    expect(calls).toEqual([['start', '9', 'fix/9-x']]);
+  });
+
+  it('refuses a branch name that breaks the pattern and gives the slot to the next candidate', () => {
+    const { deps, calls } = judging({
+      slotCap: 1,
+      answers: [{ verdicts: [verdictOf(9, 'free', { branch: 'feat/10-wrong' }), verdictOf(10, 'free', { branch: 'fix/10-x' })] }],
+    });
+    const lines = ['candidate 9 [] A', 'candidate 10 [] B'];
+    judgeCandidates(deps, lines, lines);
+    expect(calls).toEqual([
+      ['note', 'start-refused', '9', 'branch name refused: feat/10-wrong'],
+      ['start', '10', 'fix/10-x'],
+    ]);
+  });
+
+  it('refuses a candidate whose verdict has no branch', () => {
+    const { deps, calls } = judging({ answers: [{ verdicts: [verdictOf(9, 'free')] }] });
+    judgeCandidates(deps, ['candidate 9 [] A'], ['candidate 9 [] A']);
+    expect(calls).toEqual([['note', 'start-refused', '9', 'branch name refused: none']]);
+  });
+
+  it('notes a refused start with the refusal and goes on', () => {
+    const { deps, calls } = judging({
+      answers: [{ verdicts: [verdictOf(9, 'free', { branch: 'fix/9-x' }), verdictOf(10, 'free', { branch: 'fix/10-x' })] }],
+      flow: { 'start 9 fix/9-x': { status: 1, stdout: '1 of 1 slots are held\n' } },
+    });
+    const lines = ['candidate 9 [] A', 'candidate 10 [] B'];
+    judgeCandidates(deps, lines, lines);
+    expect(calls).toEqual([
+      ['start', '9', 'fix/9-x'],
+      ['note', 'start-refused', '9', '1 of 1 slots are held'],
+      ['start', '10', 'fix/10-x'],
+    ]);
+  });
+
+  describe('stand-ins', () => {
+    it('starts the later borrow line of the group when a home line is skipped', () => {
+      const { deps, calls } = judging({
+        answers: [
+          {
+            verdicts: [
+              verdictOf(9, 'conflict'),
+              verdictOf(10, 'free', { branch: 'fix/10-x' }),
+              verdictOf(11, 'free', { branch: 'fix/11-x' }),
+              verdictOf(12, 'free', { branch: 'fix/12-x' }),
+            ],
+          },
+        ],
+        slotCap: 2,
+      });
+      const lines = ['candidate 9 home #1 [] A', 'candidate 10 [] B', 'candidate 11 next #1 [] C', 'candidate 12 borrow #1 [] D'];
+      judgeCandidates(deps, lines, lines);
+      expect(calls.filter(([word]) => word === 'start')).toEqual([
+        ['start', '12', 'fix/12-x'],
+        ['start', '10', 'fix/10-x'],
+      ]);
+    });
+
+    it('falls back to the next line of the group when no borrow line follows', () => {
+      const { deps, calls } = judging({
+        answers: [{ verdicts: [verdictOf(9, 'conflict'), verdictOf(11, 'free', { branch: 'fix/11-x' })] }],
+      });
+      const lines = ['candidate 9 home #1 [] A', 'candidate 11 next #1 [] C'];
+      judgeCandidates(deps, lines, lines);
+      expect(calls.filter(([word]) => word === 'start')).toEqual([['start', '11', 'fix/11-x']]);
+    });
+
+    it('never starts a next line alone', () => {
+      const { deps, calls } = judging({ answers: [{ verdicts: [verdictOf(11, 'free', { branch: 'fix/11-x' })] }] });
+      judgeCandidates(deps, ['candidate 11 next #1 [] C'], ['candidate 11 next #1 [] C']);
+      expect(calls).toEqual([]);
+    });
+
+    it('starts no borrow line of another group after a home line with no free stand-in', () => {
+      const { deps, calls } = judging({
+        answers: [
+          {
+            verdicts: [verdictOf(9, 'conflict'), verdictOf(10, 'free', { branch: 'fix/10-x' }), verdictOf(11, 'free', { branch: 'fix/11-x' })],
+          },
+        ],
+      });
+      const lines = ['candidate 9 home #1 [] A', 'candidate 10 borrow #2 [] B', 'candidate 11 home #3 [] C'];
+      judgeCandidates(deps, lines, lines);
+      expect(calls.filter(([word]) => word === 'start')).toEqual([['start', '11', 'fix/11-x']]);
+    });
+
+    it('starts the borrow line of its own group after a skipped home line with a skipped stand-in absent', () => {
+      const { deps, calls } = judging({
+        answers: [{ verdicts: [verdictOf(9, 'conflict'), verdictOf(10, 'free', { branch: 'fix/10-x' })] }],
+      });
+      const lines = ['candidate 9 home #1 [] A', 'candidate 10 borrow #1 [] B'];
+      judgeCandidates(deps, lines, lines);
+      expect(calls.filter(([word]) => word === 'start')).toEqual([['start', '10', 'fix/10-x']]);
+    });
+  });
+});
+
+describe('judgeUpkeep', () => {
+  const printed = '#5 new no stored entry\n#6 scope scope changed';
+
+  it('ends when the upkeep prints nothing', () => {
+    const { deps, calls, asked } = judging();
+    judgeUpkeep(deps);
+    expect(calls).toEqual([['upkeep']]);
+    expect(asked).toEqual([]);
+  });
+
+  it('judges the printed lines with haiku and applies the verdict file', () => {
+    const verdict = { verdicts: [{ issue: 5, action: 'keep', evidence: 'fine' }] };
+    const { deps, calls, asked, files, shells } = judging({ flow: { upkeep: { stdout: `${printed}\n` } }, answers: [verdict] });
+    judgeUpkeep(deps);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.kind).toBe('upkeep');
+    expect(asked[0]?.model).toBe('haiku');
+    expect(asked[0]?.input).toContain(printed);
+    expect(asked[0]?.input).toContain('/state/judge/issue-5.json');
+    expect(asked[0]?.input).toContain('/state/judge/titles.json');
+    expect(shells).toEqual([
+      'gh issue list -R o/r --state open --limit 500 --json number,title',
+      'gh issue view -R o/r 5 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
+      'gh issue view -R o/r 6 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
+    ]);
+    expect(JSON.parse(files['upkeep-verdict.json'] ?? '')).toEqual(verdict);
+    expect(calls).toEqual([['upkeep'], ['upkeep', 'apply', '/state/judge/upkeep-verdict.json']]);
+  });
+
+  it('judges again with the refusal after a shape refusal', () => {
+    const { deps, calls, asked } = judging({
+      flow: { upkeep: { stdout: printed }, 'upkeep apply /state/judge/upkeep-verdict.json': { status: 1, stdout: 'The verdict file is x\n' } },
+      answers: [{ verdicts: [] }, { verdicts: [] }],
+    });
+    judgeUpkeep(deps);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.input).toContain('The verdict file is x');
+    expect(calls.at(-1)).toEqual(['upkeep', 'apply', '/state/judge/upkeep-empty.json']);
+  });
+
+  it('notes the second refusal and applies an empty verdict list', () => {
+    const { deps, calls, files } = judging({
+      flow: { upkeep: { stdout: printed }, 'upkeep apply /state/judge/upkeep-verdict.json': { status: 1, stdout: 'The verdict file is x\n' } },
+      answers: [{ verdicts: [] }, { verdicts: [] }],
+    });
+    judgeUpkeep(deps);
+    expect(calls.slice(-3)).toEqual([
+      ['upkeep', 'apply', '/state/judge/upkeep-verdict.json'],
+      ['note', 'upkeep-refused', '-', 'The verdict file is x'],
+      ['upkeep', 'apply', '/state/judge/upkeep-empty.json'],
+    ]);
+    expect(files['upkeep-empty.json']).toBe('{"verdicts":[]}');
+  });
+
+  it('notes a lost agent and applies nothing when the judge call fails', () => {
+    const { deps, calls } = judging({ flow: { upkeep: { stdout: printed } }, answers: [undefined] });
+    judgeUpkeep(deps);
+    expect(calls).toEqual([['upkeep'], ['note', 'upkeep-refused', '-', 'agent lost']]);
+  });
+
+  it('notes a lost agent when the retry call fails', () => {
+    const { deps, calls } = judging({
+      flow: { upkeep: { stdout: printed }, 'upkeep apply /state/judge/upkeep-verdict.json': { status: 1, stdout: 'bad' } },
+      answers: [{ verdicts: [] }, undefined],
+    });
+    judgeUpkeep(deps);
+    expect(calls.at(-1)).toEqual(['note', 'upkeep-refused', '-', 'agent lost']);
+  });
+});
+
+describe('judgeProposal', () => {
+  const line = 'propose 1 free slots | skipped #4 conflict';
+  const proposal = { value: [{ issue: 7, reason: 'big' }], unblock: [] };
+  const apply = 'propose /state/judge/proposal.json';
+
+  it('writes the status and the open issues and names them to the judge', () => {
+    const { deps, asked, files, shells, calls } = judging({
+      flow: { 'status --json': { stdout: '{"owner":[]}' } },
+      sh: { 'gh issue list -R o/r --state open --limit 500 --json number,title,milestone,labels,assignees': { stdout: '[]' } },
+      answers: [proposal],
+    });
+    judgeProposal(deps, line);
+    expect(calls[0]).toEqual(['status', '--json']);
+    expect(shells).toEqual(['gh issue list -R o/r --state open --limit 500 --json number,title,milestone,labels,assignees']);
+    expect(files['status.json']).toBe('{"owner":[]}');
+    expect(asked[0]?.kind).toBe('proposal');
+    expect(asked[0]?.model).toBeUndefined();
+    expect(asked[0]?.input).toContain(line);
+    expect(asked[0]?.input).toContain('/state/judge/status.json');
+    expect(asked[0]?.input).toContain('/state/judge/open-issues.json');
+  });
+
+  it('forwards the output line of propose as a push', () => {
+    const { deps, calls, forwarded } = judging({ flow: { [apply]: { stdout: 'proposal value #7 big\n' } }, answers: [proposal] });
+    judgeProposal(deps, line);
+    expect(calls.at(-1)).toEqual(['propose', '/state/judge/proposal.json']);
+    expect(forwarded).toEqual(['push proposal value #7 big']);
+  });
+
+  it('judges once more with a validation refusal and forwards the second output', () => {
+    const { deps, asked, forwarded } = judging({
+      flow: { [apply]: { status: 1, stdout: '#7 is not open\n' } },
+      answers: [proposal, proposal],
+    });
+    judgeProposal(deps, line);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.input).toContain('#7 is not open');
+    expect(forwarded).toEqual([line]);
+  });
+
+  it('notes the second validation refusal and forwards the propose line', () => {
+    const { deps, calls, forwarded } = judging({
+      flow: { [apply]: { status: 1, stdout: 'proposal entry needs x\n' } },
+      answers: [proposal, proposal],
+    });
+    judgeProposal(deps, line);
+    expect(calls.at(-1)).toEqual(['note', 'propose-refused', '-', 'proposal entry needs x']);
+    expect(forwarded).toEqual([line]);
+  });
+
+  it.each(['no free-slot spell', 'proposal sent for spell 2026-12-21T10:00:00Z'])('notes the refusal %s and sends no push', (refusal) => {
+    const { deps, calls, asked, forwarded } = judging({ flow: { [apply]: { status: 1, stdout: `${refusal}\n` } }, answers: [proposal] });
+    judgeProposal(deps, line);
+    expect(asked).toHaveLength(1);
+    expect(calls.at(-1)).toEqual(['note', 'propose-refused', '-', refusal]);
+    expect(forwarded).toEqual([]);
+  });
+
+  it('does nothing more when the judge call fails', () => {
+    const { deps, calls, forwarded } = judging({ answers: [undefined] });
+    judgeProposal(deps, line);
+    expect(calls).toEqual([['status', '--json']]);
+    expect(forwarded).toEqual([]);
   });
 });
