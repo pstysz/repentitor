@@ -317,7 +317,7 @@ The golden tests of [Golden tests](#golden-tests) pass for each allowlisted mode
 
 ## Exit checks
 
-Each [exit criterion](../roadmap.md#stage-7-claude-integration) has one check.
+The [Claude integration stage](../roadmap.md#stage-7-claude-integration) closed with one check per exit criterion.
 
 | Criterion | Check |
 |---|---|
