@@ -31,6 +31,7 @@ An option block starts with a line holding its letter and name. The recommended 
 - One decision per question. One call holds up to 4 questions.
 - The recommendation is checked in this repository first: a command output, a file line or a recorded owner answer.
 - A question about review findings names each finding: where it is, what it says, what breaks.
+- An owner step holds real values. A project ID, account, email or URL is looked up with a read-only command first. A placeholder such as `PROJECT_ID` is never sent.
 - Chat text before the dialog is extra. It never replaces a field.
 
 ## Approval
