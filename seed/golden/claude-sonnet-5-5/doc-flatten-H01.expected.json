@@ -7,7 +7,7 @@
       "kind": "homework",
       "number": 1,
       "title": "Homework 1",
-      "topic": "Opis poranka: Present Simple i przyimki czasu (in the morning, at seven)",
+      "topic": "Opisywanie porannej rutyny: czas Present Simple i przyimki czasu",
       "date": "2026-12-21",
       "dateApprox": true,
       "order": 1.5,
@@ -16,22 +16,22 @@
         {
           "id": "H01-g01",
           "title": "Present Simple do opisu codziennych czynności",
-          "rule": "Rutynę opisujemy czasem Present Simple. Dla he/she/it dodajemy -s lub -es do czasownika (wakes, makes, goes). W przeczeniach używamy do not/does not (don't/doesn't) + czasownik w formie podstawowej, bez -s. Przysłówki częstotliwości (usually, always, often) stawiamy przed czasownikiem głównym.",
+          "rule": "Rutyny i nawyki opisujemy czasem Present Simple. Po I/you/we/they używamy formy podstawowej czasownika (I wake up). Po he/she/it dodajemy -s lub -es (she wakes up, he goes). Nie używamy am/is/are razem z czasownikiem głównym.",
           "examples": [
             {
-              "en": "She makes tea and listens to music every morning.",
+              "en": "I wake up at six every day.",
               "ok": true
             },
             {
-              "en": "I usually cook eggs for breakfast.",
+              "en": "She goes to work by bus.",
               "ok": true
             },
             {
-              "en": "He don't eat breakfast.",
+              "en": "She go to work by bus.",
               "ok": false
             },
             {
-              "en": "She wake up at six.",
+              "en": "I am wake up at six.",
               "ok": false
             }
           ],
@@ -39,23 +39,23 @@
         },
         {
           "id": "H01-g02",
-          "title": "Przyimki czasu: in, at, on",
-          "rule": "Używamy in the morning/afternoon/evening, ale at night. Przy konkretnej godzinie używamy at (at seven, at 8 o'clock). Przy dniach tygodnia używamy on (on Monday).",
+          "title": "Przyimki czasu: at, in, on",
+          "rule": "At używamy z godzinami (at 7 a.m.). In używamy z porami dnia (in the morning, in the evening). On używamy z dniami tygodnia (on Monday).",
           "examples": [
             {
-              "en": "I practise guitar in the morning.",
+              "en": "I get up at seven.",
               "ok": true
             },
             {
-              "en": "We have breakfast at eight.",
+              "en": "I drink tea in the morning.",
               "ok": true
             },
             {
-              "en": "I have a class on Monday.",
+              "en": "I have a music lesson on Monday.",
               "ok": true
             },
             {
-              "en": "I cook on the morning.",
+              "en": "I drink tea at the morning.",
               "ok": false
             }
           ],
@@ -65,41 +65,47 @@
       "exercises": [
         {
           "id": "H01-e01",
-          "prompt": "Uzupełnij lukę właściwą formą czasownika (Present Simple).",
-          "explain": "Po I używamy podstawowej formy czasownika: I drink.",
+          "prompt": "Uzupełnij lukę właściwą formą czasownika w Present Simple.",
+          "explain": "Po she używamy formy z -s. Have zmienia się w has.",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "I usually ___ coffee before breakfast.",
-          "answer": "drink",
+          "sentence": "She ___ breakfast at eight.",
+          "answer": "has",
           "accept": [
-            "drink"
+            "has"
           ],
-          "alt": []
+          "alt": [
+            "eats"
+          ]
         },
         {
           "id": "H01-e02",
-          "prompt": "Uzupełnij lukę właściwą formą czasownika get.",
-          "explain": "Dla trzeciej osoby liczby pojedynczej (she) dodajemy -s: gets.",
+          "prompt": "Wybierz właściwy przyimek.",
+          "explain": "Z konkretną godziną używamy przyimka at.",
           "strictPunct": false,
-          "type": "gap",
-          "sentence": "She ___ up at seven every day.",
-          "answer": "gets",
-          "accept": [
-            "gets"
+          "type": "choice",
+          "sentence": "I get up ___ 7 a.m.",
+          "options": [
+            "at",
+            "in",
+            "on"
           ],
-          "alt": []
+          "answer": "at",
+          "accept": [
+            "at"
+          ]
         },
         {
           "id": "H01-e03",
           "prompt": "Wybierz właściwy przyimek.",
-          "explain": "Z porami dnia używamy in: in the morning.",
+          "explain": "Z porami dnia, takimi jak morning, używamy przyimka in: in the morning.",
           "strictPunct": false,
           "type": "choice",
-          "sentence": "My brother listens to music ___ the morning.",
+          "sentence": "I drink coffee ___ the morning.",
           "options": [
+            "at",
             "in",
-            "on",
-            "at"
+            "on"
           ],
           "answer": "in",
           "accept": [
@@ -109,77 +115,86 @@
         {
           "id": "H01-e04",
           "prompt": "Popraw błąd w zdaniu.",
-          "explain": "Po he czasowniki w Present Simple mają końcówkę -s: wakes, makes.",
+          "explain": "Przy zwykłym czasowniku w Present Simple nie używamy am. Poprawnie: I wake up.",
           "strictPunct": false,
           "type": "fix",
-          "sentence": "He wake up at six and make breakfast.",
-          "answer": "He wakes up at six and makes breakfast.",
+          "sentence": "I am wake up at six every day.",
+          "answer": "I wake up at six every day.",
           "accept": [
-            "He wakes up at six and makes breakfast."
-          ],
-          "alt": [
-            "He wakes up at six and makes breakfast"
-          ]
-        },
-        {
-          "id": "H01-e05",
-          "prompt": "Wybierz właściwą formę czasownika w przeczeniu.",
-          "explain": "Po don't używamy czasownika w formie podstawowej: don't eat.",
-          "strictPunct": false,
-          "type": "choice",
-          "sentence": "I don't ___ breakfast on weekdays.",
-          "options": [
-            "eat",
-            "eats",
-            "ate"
-          ],
-          "answer": "eat",
-          "accept": [
-            "eat"
-          ]
-        },
-        {
-          "id": "H01-e06",
-          "prompt": "Przetłumacz zdanie na angielski.",
-          "explain": "Rano = in the morning. Present Simple opisuje rutynę: I cook, I listen.",
-          "strictPunct": false,
-          "type": "translate",
-          "native": "Rano gotuję owsiankę i słucham muzyki.",
-          "answer": "In the morning I cook porridge and listen to music.",
-          "accept": [
-            "In the morning I cook porridge and listen to music.",
-            "I cook porridge and listen to music in the morning."
-          ],
-          "alt": [
-            "In the morning, I cook porridge and listen to music."
-          ]
-        },
-        {
-          "id": "H01-e07",
-          "prompt": "Uzupełnij lukę właściwym przyimkiem.",
-          "explain": "Przy konkretnej godzinie używamy at: at 8 o'clock.",
-          "strictPunct": false,
-          "type": "gap",
-          "sentence": "I leave home ___ 8 o'clock.",
-          "answer": "at",
-          "accept": [
-            "at"
+            "I wake up at six every day.",
+            "I wake up at six every day"
           ],
           "alt": []
         },
         {
-          "id": "H01-e08",
+          "id": "H01-e05",
           "prompt": "Popraw błąd w zdaniu.",
-          "explain": "Z porą dnia używamy in the morning, nie on the morning.",
+          "explain": "Po she dodajemy -es do czasownika go: she goes.",
           "strictPunct": false,
           "type": "fix",
-          "sentence": "I make pancakes on the morning.",
-          "answer": "I make pancakes in the morning.",
+          "sentence": "She go to work by bus.",
+          "answer": "She goes to work by bus.",
           "accept": [
-            "I make pancakes in the morning."
+            "She goes to work by bus.",
+            "She goes to work by bus"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e06",
+          "prompt": "Uzupełnij lukę czasownikiem opisującym poranną czynność (myć zęby).",
+          "explain": "Zęby myjemy czasownikiem brush: brush my teeth.",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "Before work, I ___ my teeth and have a shower.",
+          "answer": "brush",
+          "accept": [
+            "brush"
+          ],
+          "alt": []
+        },
+        {
+          "id": "H01-e07",
+          "prompt": "Uzupełnij lukę spójnikiem łączącym dwie czynności dziejące się w tym samym czasie.",
+          "explain": "While łączy dwie czynności trwające równocześnie. When lub as też są możliwe, ale while jest najbardziej naturalne.",
+          "strictPunct": false,
+          "type": "gap",
+          "sentence": "I listen to music ___ I cook breakfast.",
+          "answer": "while",
+          "accept": [
+            "while"
           ],
           "alt": [
-            "I make pancakes in the morning"
+            "when",
+            "as"
+          ]
+        },
+        {
+          "id": "H01-e08",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Z godziną używamy at, a usually stoi przed czasownikiem głównym: I usually get up at seven.",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Zwykle wstaję o siódmej.",
+          "answer": "I usually get up at seven.",
+          "accept": [
+            "I usually get up at seven.",
+            "I usually get up at 7.",
+            "I usually wake up at seven."
+          ]
+        },
+        {
+          "id": "H01-e09",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Pora dnia wymaga in the morning, a kolejność czynności łączymy słowami first i then.",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Rano najpierw robię kawę, a potem gotuję śniadanie.",
+          "answer": "In the morning I first make coffee and then I cook breakfast.",
+          "accept": [
+            "In the morning I first make coffee and then I cook breakfast.",
+            "In the morning, I first make coffee and then I cook breakfast.",
+            "In the morning I first make coffee and then cook breakfast."
           ]
         }
       ]
