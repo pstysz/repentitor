@@ -9,6 +9,7 @@ const LESSON_VERSIONS = [
   { version: 5, sha256: '8fafb177d4e6439bbc8f788e7127a24f5e25fc6cda38e6b560f4e73d31c0f1b9' },
   { version: 6, sha256: 'e7c85927c36882609376b3726f2ed2b238849bdc3b873e8a97d1a795a97e5fbf' },
   { version: 7, sha256: '6bdffd28c1eef423c8b84a3df8faaa42a26d192e7f3bd4bbfa6c07812fdb1a3d' },
+  { version: 8, sha256: 'b146ba7bc3e04945cee8297e97e1510c5a665fc298e33ebc43885ffb54a6088f' },
 ];
 
 const prompt = loadPrompt(readFileSync(new URL('../prompts/lesson.md', import.meta.url), 'utf8'));
@@ -58,6 +59,16 @@ describe('lesson prompt', () => {
     expect(prompt.body).toContain(
       "Every `note` explains only what its own item shows: its sentence, its `native` text and its answer. It never names the tutor or the teacher, never quotes or mentions the learner's answer and never refers to the lesson or to other items. The one exception is the remark of the `claude` source rule.",
     );
+  });
+
+  test('the prompt keeps the zero answer in alt', () => {
+    expect(prompt.body).toContain(
+      '`∅` is the zero answer: no word in the gap. When a cloze is also correct with no word, `alt` holds `∅`. The target in `accept` is always a word, so a correction whose only right answer is no word uses `wrong`.',
+    );
+    expect(prompt.body).toContain(
+      'When a `gap` is also correct with no word, `alt` holds `∅`. A gap whose only right answer is no word becomes a `fix`.',
+    );
+    expect(prompt.body).toContain('`∅` appears only in `alt`.');
   });
 
   test('the prompt names the native field and no fixed language', () => {

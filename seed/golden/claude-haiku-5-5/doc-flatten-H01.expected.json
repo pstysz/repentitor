@@ -7,41 +7,45 @@
       "kind": "homework",
       "number": 1,
       "title": "Homework 1",
-      "topic": "Zadanie domowe: trzy zdania o porannej rutynie (Present Simple)",
+      "topic": "Codzienna rutyna poranna i czas Present Simple",
       "date": "2026-12-21",
       "dateApprox": true,
       "order": 1.5,
       "items": [],
       "grammar": [
         {
-          "id": "H01-g01",
-          "title": "Present Simple: codzienna rutyna",
-          "rule": "Present Simple opisuje codzienne czynności i nawyki. Przy I, you, we, they używamy formy podstawowej czasownika. Przy he, she, it dodajemy -s (lub -es). W przeczeniu i pytaniu używamy do/does oraz don't/doesn't, a czasownik zostaje w formie podstawowej.",
+          "id": "present-simple-routine",
+          "title": "Present Simple do codziennych czynności",
+          "rule": "Present Simple opisuje czynności powtarzające się, zwyczaje i rutynę, np. poranne. W zdaniach twierdzących używamy formy podstawowej czasownika, a w 3. osobie liczby pojedynczej dodajemy -s (she drinks, he cooks). Nie łączymy am/is/are z czasownikiem podstawowym w takim zdaniu.",
           "examples": [
             {
-              "en": "I wake up at seven.",
+              "en": "I wake up at seven every day.",
               "ok": true
             },
             {
-              "en": "She wakes up at seven.",
+              "en": "She drinks tea before work.",
               "ok": true
             },
             {
-              "en": "He don't wake up at seven.",
+              "en": "I am wake up at seven every day.",
+              "ok": false
+            },
+            {
+              "en": "She drink tea before work.",
               "ok": false
             }
           ],
-          "source": "claude"
+          "source": "homework"
         }
       ],
       "exercises": [
         {
           "id": "H01-e01",
           "prompt": "Uzupełnij lukę czasownikiem w Present Simple.",
-          "explain": "Przy she dodajemy -s do czasownika w Present Simple.",
+          "explain": "W 3. osobie liczby pojedynczej w Present Simple dodajemy -s do czasownika.",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "She ___ coffee every morning.",
+          "sentence": "She ___ coffee before she goes to work.",
           "answer": "drinks",
           "accept": [
             "drinks"
@@ -50,108 +54,102 @@
         },
         {
           "id": "H01-e02",
-          "prompt": "Uzupełnij lukę czasownikiem, który pasuje do śniadania.",
-          "explain": "Przy we używamy formy podstawowej: have breakfast znaczy zjeść śniadanie.",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Czynność powtarzająca się wymaga Present Simple. Nie łączymy am z formą podstawową czasownika.",
+          "strictPunct": false,
+          "type": "fix",
+          "sentence": "Every morning I am wake up at six.",
+          "answer": "Every morning I wake up at six.",
+          "accept": [
+            "Every morning I wake up at six."
+          ],
+          "alt": [
+            "Every morning I wake up at six o'clock."
+          ]
+        },
+        {
+          "id": "H01-e03",
+          "prompt": "Wybierz właściwą formę.",
+          "explain": "Czasownik listen wymaga przyimka to, gdy po nim występuje dopełnienie: listen to music.",
+          "strictPunct": false,
+          "type": "choice",
+          "sentence": "I usually ___ music while I cook breakfast.",
+          "options": [
+            "listen to",
+            "listen",
+            "listen at"
+          ],
+          "answer": "listen to",
+          "accept": [
+            "listen to"
+          ]
+        },
+        {
+          "id": "H01-e04",
+          "prompt": "Przetłumacz zdanie na angielski.",
+          "explain": "Codzienną rutynę opisujemy w Present Simple, a po before używamy zwykłego czasu teraźniejszego.",
+          "strictPunct": false,
+          "type": "translate",
+          "native": "Rano piję herbatę, zanim zacznę gotować śniadanie.",
+          "answer": "In the morning I drink tea before I start cooking breakfast.",
+          "accept": [
+            "In the morning I drink tea before I start cooking breakfast."
+          ]
+        },
+        {
+          "id": "H01-e05",
+          "prompt": "Uzupełnij lukę czasownikiem, który łączy się z słowem shower.",
+          "explain": "Z rzeczownikiem shower w tym znaczeniu używamy czasowników have lub take.",
           "strictPunct": false,
           "type": "gap",
-          "sentence": "We ___ breakfast together at eight.",
+          "sentence": "I always ___ a shower before breakfast.",
           "answer": "have",
           "accept": [
             "have"
           ],
           "alt": [
-            "eat"
-          ]
-        },
-        {
-          "id": "H01-e03",
-          "prompt": "Popraw błąd w zdaniu.",
-          "explain": "Przy I czasownik w Present Simple stoi w formie podstawowej, bez -s.",
-          "strictPunct": false,
-          "type": "fix",
-          "sentence": "I goes to work by bus.",
-          "answer": "I go to work by bus.",
-          "accept": [
-            "I go to work by bus."
-          ],
-          "alt": []
-        },
-        {
-          "id": "H01-e04",
-          "prompt": "Popraw błąd w przeczeniu.",
-          "explain": "Przy he w przeczeniu używamy doesn't, a czasownik zostaje w formie podstawowej.",
-          "strictPunct": false,
-          "type": "fix",
-          "sentence": "He don't drink tea in the morning.",
-          "answer": "He doesn't drink tea in the morning.",
-          "accept": [
-            "He doesn't drink tea in the morning."
-          ],
-          "alt": [
-            "He does not drink tea in the morning."
-          ]
-        },
-        {
-          "id": "H01-e05",
-          "prompt": "Wybierz poprawną formę czasownika.",
-          "explain": "Przy I używamy formy podstawowej: take.",
-          "strictPunct": false,
-          "type": "choice",
-          "sentence": "I usually ___ a shower before breakfast.",
-          "options": [
-            "take",
-            "takes",
-            "taking"
-          ],
-          "answer": "take",
-          "accept": [
             "take"
           ]
         },
         {
           "id": "H01-e06",
-          "prompt": "Wybierz poprawną formę czasownika.",
-          "explain": "Przy she dodajemy -s, więc poprawna forma to gets.",
+          "prompt": "Uzupełnij lukę czasownikiem opisującym czynność po jedzeniu.",
+          "explain": "Do wyrażenia zmywania naczyń używamy czasownika wash lub do.",
           "strictPunct": false,
-          "type": "choice",
-          "sentence": "She ___ up at six o'clock.",
-          "options": [
-            "get",
-            "gets",
-            "getting"
-          ],
-          "answer": "gets",
+          "type": "gap",
+          "sentence": "After breakfast I usually ___ the dishes.",
+          "answer": "wash",
           "accept": [
-            "gets"
+            "wash"
+          ],
+          "alt": [
+            "do"
           ]
         },
         {
           "id": "H01-e07",
           "prompt": "Przetłumacz zdanie na angielski.",
-          "explain": "Częstotliwość always stoi przed czasownikiem głównym, a po przeczeniu i pytaniu w inny sposób.",
+          "explain": "Opisujemy wieczorną rutynę w Present Simple, a listen to music tłumaczymy jako słucham muzyki.",
           "strictPunct": false,
           "type": "translate",
-          "native": "Rano zawsze piję kawę.",
-          "answer": "I always drink coffee in the morning.",
+          "native": "Wieczorem gotuję kolację i słucham muzyki.",
+          "answer": "In the evening I cook dinner and listen to music.",
           "accept": [
-            "I always drink coffee in the morning.",
-            "In the morning I always drink coffee."
+            "In the evening I cook dinner and listen to music."
           ]
         },
         {
           "id": "H01-e08",
-          "prompt": "Przetłumacz zdanie na angielski.",
-          "explain": "Dwa czynności połączone spójnikiem and mają w Present Simple formę podstawową czasownika dla I.",
+          "prompt": "Popraw błąd w zdaniu.",
+          "explain": "Przy she, he, it w Present Simple dodajemy -s do czasownika.",
           "strictPunct": false,
-          "type": "translate",
-          "native": "Wstaję o siódmej i jem śniadanie.",
-          "answer": "I get up at seven and eat breakfast.",
+          "type": "fix",
+          "sentence": "She listen to the radio every morning.",
+          "answer": "She listens to the radio every morning.",
           "accept": [
-            "I get up at seven and eat breakfast."
+            "She listens to the radio every morning."
           ],
-          "alt": [
-            "I get up at seven o'clock and eat breakfast."
-          ]
+          "alt": []
         }
       ]
     },
