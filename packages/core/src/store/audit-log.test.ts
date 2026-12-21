@@ -16,6 +16,7 @@ describe('auditEntrySchema', () => {
   test.each([
     ['admin', admin],
     ['admin without a subject', { ...admin, subjectUid: undefined }],
+    ['admin without an actorUid', { ...admin, actorUid: undefined }],
     ['budget', { at, action: 'setServiceState', actor: 'budget', details: {}, result: 'ok' }],
     ['self', { at, action: 'deleteAccount', actor: 'self', details: { passes: 1 }, result: 'pending' }],
     ['trigger', { at, action: 'deleteAccount', actor: 'trigger', details: {}, result: { failed: 'internal' } }],
@@ -40,7 +41,6 @@ describe('auditEntrySchema', () => {
     ['an empty subjectUid', { ...admin, subjectUid: '' }],
     ['a subjectUid over the id length', { ...admin, subjectUid: 'u'.repeat(MAX_ID_LENGTH + 1) }],
     ['an actorUid without the admin actor', { ...admin, actor: 'self' }],
-    ['the admin actor without an actorUid', { ...admin, actorUid: undefined }],
     ['a missing details', { ...admin, details: undefined }],
     ['a missing result', { ...admin, result: undefined }],
   ])('rejects %s', (_name, input) => {

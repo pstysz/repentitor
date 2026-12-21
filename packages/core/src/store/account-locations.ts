@@ -3,7 +3,7 @@ import { accountPath, grantPath, learnerPath, syncFailurePath, usagePath } from 
 export type AccountLocation =
   | { key: string; find: 'path'; path: (uid: string) => string; secret?: readonly string[] }
   | { key: string; find: 'collection'; path: (uid: string) => string }
-  | { key: string; find: 'query'; collection: string; field: 'uid' | 'subjectUid' };
+  | { key: string; find: 'query'; collection: string; field: 'uid' | 'subjectUid' | 'actorUid' };
 
 const subcollection =
   (name: string) =>
@@ -28,4 +28,5 @@ export const ACCOUNT_LOCATIONS: readonly AccountLocation[] = [
   { key: 'docLinks', find: 'query', collection: 'docLinks', field: 'uid' },
   { key: 'adminReports', find: 'query', collection: 'platform/admin/reports', field: 'uid' },
   { key: 'auditLog', find: 'query', collection: 'auditLog', field: 'subjectUid' },
+  { key: 'auditLogActor', find: 'query', collection: 'auditLog', field: 'actorUid' },
 ];

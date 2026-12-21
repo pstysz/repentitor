@@ -32,7 +32,7 @@ const seedOf = (uid: string): Record<string, Record<string, unknown>> =>
         return [location.path(uid), { ...fields, ...secret }];
       }
       if (location.find === 'collection') return [`${location.path(uid)}/seed`, fields];
-      return [`${location.collection}/${uid}-seed`, { ...fields, [location.field]: uid }];
+      return [`${location.collection}/${uid}-${location.key}`, { ...fields, [location.field]: uid }];
     }),
   );
 

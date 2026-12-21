@@ -42,11 +42,14 @@ const seedOf = (uid: string): Record<string, Record<string, unknown>> =>
       const fields = { owner: uid, at: Timestamp.fromMillis(SAVED) };
       if (location.find === 'path') return [location.path(uid), fields];
       if (location.find === 'collection') return [`${location.path(uid)}/seed`, fields];
+      const id = `${location.collection}/${uid}-${location.key}`;
       if (location.field === 'subjectUid') {
-        const entry = { action: 'unlinkSource', actor: 'admin', actorUid: 'trail-admin', subjectUid: uid, result: 'ok' };
-        return [`${location.collection}/${uid}-seed`, entry];
+        return [id, { action: 'unlinkSource', actor: 'admin', actorUid: 'trail-admin', subjectUid: uid, result: 'ok' }];
       }
-      return [`${location.collection}/${uid}-seed`, { ...fields, [location.field]: uid }];
+      if (location.field === 'actorUid') {
+        return [id, { action: 'unlinkSource', actor: 'admin', actorUid: uid, subjectUid: 'trail-subject', result: 'ok' }];
+      }
+      return [id, { ...fields, [location.field]: uid }];
     }),
   );
 
@@ -123,12 +126,15 @@ describe('cleanupAccount on the emulator', () => {
     expect(counts).toStrictEqual({ ...Object.fromEntries(ACCOUNT_LOCATIONS.map(({ key }) => [key, 1])), sources: 3, docLinks: 3 });
   });
 
-  test('keeps the audit entry without subjectUid and leaves no trace of the uid in the audit log', async () => {
+  test('keeps the audit entries without subjectUid and actorUid and leaves no trace of the uid in the audit log', async () => {
     await cleanupAccount(db, A);
 
-    const entry = await db.doc(`auditLog/${A}-seed`).get();
-    expect(entry.exists).toBe(true);
-    expect(entry.data()).toStrictEqual({ action: 'unlinkSource', actor: 'admin', actorUid: 'trail-admin', result: 'ok' });
+    const subject = await db.doc(`auditLog/${A}-auditLog`).get();
+    expect(subject.exists).toBe(true);
+    expect(subject.data()).toStrictEqual({ action: 'unlinkSource', actor: 'admin', actorUid: 'trail-admin', result: 'ok' });
+    const actor = await db.doc(`auditLog/${A}-auditLogActor`).get();
+    expect(actor.exists).toBe(true);
+    expect(actor.data()).toStrictEqual({ action: 'unlinkSource', actor: 'admin', subjectUid: 'trail-subject', result: 'ok' });
     const scan = (await db.collection('auditLog').get()).docs.map((doc) => JSON.stringify(doc.data())).join();
     expect(scan).not.toContain(A);
   });
@@ -212,6 +218,32 @@ describe('deleteAccount on the emulator', () => {
     expect(await deletionEntries()).toStrictEqual([
       { at: expect.any(Timestamp), action: 'deleteAccount', actor: 'admin', actorUid: ADMIN, details: FIRST_PASS, result: 'ok' },
     ]);
+  });
+
+  test('a deleted admin leaves every audit entry and no trace of its uid after the second pass', async () => {
+    await Promise.all([A, ADMIN].map((uid) => getAuth(app).createUser({ uid })));
+    const { enqueue, log, handler } = deleteSetup();
+    await db.doc('auditLog/admin-action').set({ action: 'unlinkSource', actor: 'admin', actorUid: ADMIN, subjectUid: B, details: {}, result: 'ok' });
+
+    await handler({ auth: { uid: ADMIN, token: { admin: true, auth_time: STALE } }, data: { uid: A } });
+    const before = (await db.collection('auditLog').get()).docs.map((doc) => doc.id);
+    expect(JSON.stringify((await db.collection('auditLog').get()).docs.map((doc) => doc.data()))).toContain(ADMIN);
+
+    await handler({ auth: { uid: ADMIN, token: { auth_time: FRESH } }, data: {} });
+    const [, [task]] = enqueue.mock.calls as unknown as [unknown, [{ uid: string }, unknown]];
+    await createDeletionPass({ cleanup: (uid) => cleanupAccount(db, uid), log })(task);
+
+    const after = await db.collection('auditLog').get();
+    expect(after.docs.map((doc) => doc.id)).toEqual(expect.arrayContaining(before));
+    expect(after.size).toBe(before.length + 1);
+    expect(JSON.stringify(after.docs.map((doc) => doc.data()))).not.toContain(ADMIN);
+    expect((await db.doc('auditLog/admin-action').get()).data()).toStrictEqual({
+      action: 'unlinkSource',
+      actor: 'admin',
+      subjectUid: B,
+      details: {},
+      result: 'ok',
+    });
   });
 
   test('a uid without the admin claim is refused and the account stays', async () => {

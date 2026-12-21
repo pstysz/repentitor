@@ -454,8 +454,8 @@ First pass:
 - The function queries `docLinks` for `uid` equal to the account uid.
 - It deletes those entries before the sources, so a retry still finds them after a partial run.
 - Each report mirror in `platform/admin/reports/*` carries the `uid`, so the function finds the account's mirrors.
-- Each `auditLog` entry carries its subject in a `subjectUid` field.
-- Deletion removes `subjectUid` from the entries about the account.
+- Each `auditLog` entry carries its subject in a `subjectUid` field and its admin in an `actorUid` field.
+- Deletion removes `subjectUid` and `actorUid` from the entries of the account.
 - The function deletes `usage/{uid}`. The deletion never lowers the global month cost, per the [cost recording bounds](../adr/0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008.
 - An open reservation of the account goes stale, and the daily sum releases it, as in [Stale reservations](#stale-reservations).
 - The deletion of a source with `sync.deferredAt` lowers `waiting` of [First import pool](#first-import-pool) by 1.

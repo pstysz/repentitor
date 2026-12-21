@@ -76,10 +76,10 @@ export const cleanupAccount = async (db: Firestore, uid: string): Promise<Record
   const rest = ACCOUNT_LOCATIONS.filter(({ key }) => !FIRST_KEYS.includes(key)).sort((a, b) => KIND_ORDER[a.find] - KIND_ORDER[b.find]);
   for (const location of rest) {
     const refs = await refsOf(db, uid, location);
-    const keepsEntry = location.find === 'query' && location.field === 'subjectUid';
-    counts[location.key] = keepsEntry
-      ? await bulk(db, refs, (writer, ref) => writer.update(ref, { subjectUid: FieldValue.delete() }))
-      : await removeAll(db, refs);
+    counts[location.key] =
+      location.find === 'query' && location.collection === 'auditLog'
+        ? await bulk(db, refs, (writer, ref) => writer.update(ref, { [location.field]: FieldValue.delete() }))
+        : await removeAll(db, refs);
   }
   return counts;
 };
