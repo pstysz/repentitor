@@ -8,6 +8,7 @@ const LESSON_VERSIONS = [
   { version: 4, sha256: 'a8a22ccbf99fb3ee8d1e7bb7c8a4aa9774dc44cd4e93245393b5f4d1076ca1d0' },
   { version: 5, sha256: '8fafb177d4e6439bbc8f788e7127a24f5e25fc6cda38e6b560f4e73d31c0f1b9' },
   { version: 6, sha256: 'e7c85927c36882609376b3726f2ed2b238849bdc3b873e8a97d1a795a97e5fbf' },
+  { version: 7, sha256: '6bdffd28c1eef423c8b84a3df8faaa42a26d192e7f3bd4bbfa6c07812fdb1a3d' },
 ];
 
 const prompt = loadPrompt(readFileSync(new URL('../prompts/lesson.md', import.meta.url), 'utf8'));
@@ -46,6 +47,17 @@ describe('lesson prompt', () => {
 
   test('the prompt keeps grammar examples free of names from the notes', () => {
     expect(prompt.body).toContain('Grammar examples are new sentences. They never copy a note sentence that names someone.');
+  });
+
+  test('the prompt has no rule to name the tutor or quote the learner answer in a note', () => {
+    expect(prompt.body).not.toContain("names the tutor's form");
+    expect(prompt.body).not.toContain("starts by quoting the learner's answer");
+  });
+
+  test('the prompt limits a note to what its own item shows', () => {
+    expect(prompt.body).toContain(
+      "Every `note` explains only what its own item shows: its sentence, its `native` text and its answer. It never names the tutor or the teacher, never quotes or mentions the learner's answer and never refers to the lesson or to other items. The one exception is the remark of the `claude` source rule.",
+    );
   });
 
   test('the prompt names the native field and no fixed language', () => {
