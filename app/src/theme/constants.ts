@@ -80,6 +80,7 @@ export const stationCurrent = '22px';
 export const stationUpcoming = '10px';
 export const stationCompact = '6px';
 export const lineTrack = '5px';
+export const lineTrackCompact = '2px';
 export const lineMark = '6px';
 export const lineMarkCompact = '4px';
 export const lineFade = '32px';

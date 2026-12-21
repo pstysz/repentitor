@@ -519,7 +519,7 @@ The session drawn as a metro line, one station per card, under the band.
 - **Current mark**: the current station gets its mark only after its verdict.
 - **Long line**: every station shows at full size up to 25 stations. Above that the session shows a window of 17 stations around the current one. An edge fades only on a side with hidden stations.
 
-The session summary shows the whole finished line above its tally. Above 25 stations, stations become 6 px dots and marks 4 px squares.
+The session summary shows the whole finished line above its tally. Above 25 stations, stations become 6 px dots on a 2 px track and marks 4 px squares.
 
 The summary tally holds "Passed" with the count of green marks and "Again" with the count of red marks. Under "Again" it lists each red-marked card with its prompt, card number and card type. Redo wrong shows only when a card is red. Done closes the summary. Done in the summary is a full-width outlined button at the 44 px control height. The tally has no skip row. The head counts only the rated cards, Passed plus Again.
 
