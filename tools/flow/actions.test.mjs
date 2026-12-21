@@ -1083,6 +1083,30 @@ describe('ask of a resumed claim', () => {
     expect(log()).toEqual([]);
   });
 
+  it('defers beside a resumed claim wait record without an answer and stores beside an answered one', () => {
+    const record = {
+      issue: 5,
+      branch: 'chore/5-x',
+      claimedAt: '2026-12-02T10:00:00.000Z',
+      ready: true,
+      pid: 1,
+      resumedClaim: true,
+      question: '{}',
+      questionAt: '2026-12-02T11:00:00.000Z',
+      releasedAt: '2026-12-02T11:30:00.000Z',
+    };
+    const waiting = asked();
+    writeWait(waiting.dir, record);
+    waiting.hold(7, { resumedClaim: true });
+    expect(waiting.run()?.split('\n')[0]).toBe(deferred);
+    expect(waiting.slot(7)).toBeUndefined();
+    const answered = asked();
+    writeWait(answered.dir, { ...record, answer: 'Take A', answerAt: '2026-12-02T11:40:00.000Z' });
+    answered.hold(7, { resumedClaim: true });
+    answered.run();
+    expect(answered.slot(7)?.question).toBe(JSON.stringify(input));
+  });
+
   it('stores the question when no other resumed claim stores one', () => {
     const { hold, slot, log, run } = asked();
     hold(5, { resumedClaim: true });

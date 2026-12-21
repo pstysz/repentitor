@@ -17,6 +17,7 @@ import {
   issueWorktrees,
   listSlots,
   listTabs,
+  listWaits,
   markReady,
   OWNER_WATCH,
   pauseLine,
@@ -277,7 +278,9 @@ function ask([issueArg, file], deps) {
   const questionAt = new Date(now).toISOString();
   const asking = (/** @type {import('./flow.mjs').Slot} */ slot) =>
     slot.resumedClaim === true
-      ? listSlots(dir).find((other) => other.issue !== issue && other.resumedClaim === true && other.question !== undefined)?.issue
+      ? [...listSlots(dir), ...listWaits(dir).filter((wait) => wait.answer === undefined)].find(
+          (other) => other.issue !== issue && other.resumedClaim === true && other.question !== undefined,
+        )?.issue
       : undefined;
   let deferredBy = dryRun ? asking(held) : undefined;
   if (!dryRun)

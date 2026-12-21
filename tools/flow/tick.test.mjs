@@ -2865,6 +2865,14 @@ describe('planTick', () => {
       expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [asks] Issue 9']);
     });
 
+    it('holds back a due claim with the owner label beside a resumed claim wait record without an answer and not beside an answered one', () => {
+      const record = { ...resumed({ question: '{}', questionAt: ago(40) }), releasedAt: ago(10) };
+      const scopes = open([5, 9], { 9: ['asks'] });
+      expect(starting(lost([9], { waits: [record], scopes }).lines, 'candidate')).toEqual([]);
+      const answered = { ...record, answer: 'Option A', answerAt: ago(2) };
+      expect(starting(lost([9], { waits: [answered], scopes }).lines, 'candidate')).toEqual(['candidate 9 resume [asks] Issue 9']);
+    });
+
     it('holds back no claim for a resumed claim without a question', () => {
       const plan = lost([9], { slots: [resumed()], sessions: [own, session(5, 'busy')] }, { 9: ['asks'] });
       expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [asks] Issue 9']);
@@ -3282,7 +3290,8 @@ describe('owner wait', () => {
    * @param {Record<number, string[]>} [labels]
    */
   function resumable(numbers, labels = {}) {
-    return { claims: numbers.map(claimOf), assigned: numbers, scopes: open(numbers, labels) };
+    const trees = Object.fromEntries(numbers.map((number) => [claimOf(number).path, `t${number}`]));
+    return { claims: numbers.map(claimOf), assigned: numbers, scopes: open(numbers, labels), trees };
   }
 
   describe('dueWaits', () => {
@@ -3396,12 +3405,23 @@ describe('owner wait', () => {
 
     it('prints no resume line with no free slot, under STOP, under a pause for another issue or without a worktree', () => {
       const base = { ...resumable([9]), waits: [wait(9, answered)] };
-      const cases = [busySlots(5), { stop: { at: ago(5) } }, { pause: { at: ago(5), reason: 'main red', allow: 8 } }, { claims: [] }];
+      const cases = [
+        busySlots(5),
+        { stop: { at: ago(5) } },
+        { pause: { at: ago(5), reason: 'main red', allow: 8 } },
+        { trees: {} },
+        { trees: { [claimOf(9).path]: '-' } },
+      ];
       for (const fields of cases) {
         const plan = tick({ ...base, ...fields });
         expect(starting(plan.lines, 'candidate')).toEqual([]);
         expect(plan.waitDrops).toEqual([]);
       }
+    });
+
+    it('prints the resume line of an answered wait record of an unassigned issue with a worktree', () => {
+      const plan = tick({ scopes: open([9]), trees: { [claimOf(9).path]: 't9' }, waits: [wait(9, answered)] });
+      expect(starting(plan.lines, 'candidate')).toEqual(['candidate 9 resume [] Issue 9']);
     });
 
     it('prints the resume line for the issue a pause allows and during a hold without the issue', () => {

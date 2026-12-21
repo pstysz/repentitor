@@ -300,12 +300,12 @@ function waitRules({ waits = [], scopes, slots }, out) {
  * @param {Out} out
  * @returns {Candidate[]}
  */
-function answeredResumes({ claims, scopes, mainRoot }, waits, list, free, out) {
+function answeredResumes({ trees, scopes, mainRoot }, waits, list, free, out) {
   return waits
     .filter(
       (wait) =>
         wait.answer !== undefined &&
-        claims.some((claim) => claim.issue === wait.issue) &&
+        (trees[worktreePath(mainRoot, wait.branch)] ?? '-') !== '-' &&
         !liveSession(wait.sessionId, wait.branch, worktreePath(mainRoot, wait.branch), list) &&
         !held(out, wait.issue),
     )
@@ -490,7 +490,7 @@ function lostClaims({ claims, slots, waits = [], scopes, notices, hold }, list, 
     if (out.now - Date.parse(firstSeen) > out.stallMs && !held(out, issue) && (hold === undefined || hold.issues.includes(issue)))
       due.push({ number: issue, title: scope?.title ?? '', labels: scope?.labels ?? [] });
   }
-  const asking = slots.some((slot) => slot.resumedClaim === true && slot.question !== undefined);
+  const asking = [...slots, ...unanswered(waits)].some((slot) => slot.resumedClaim === true && slot.question !== undefined);
   const owner = due.filter((claim) => claim.labels.includes(labels.question));
   const allowed = asking ? [] : owner.slice(0, 1);
   const asked = due.filter((claim) => !owner.includes(claim) || allowed.includes(claim));
