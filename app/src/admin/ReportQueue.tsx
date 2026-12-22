@@ -116,14 +116,12 @@ function Item({
 function Failure({ text }: { text: 'admin.reports.failed' | 'admin.reports.olderFailed' }): JSX.Element {
   const t = useT();
   return (
-    <div role="status">
-      <p className={form.status}>
-        <span className={form.statusIcon}>
-          <OfflineIcon />
-        </span>
-        {t(text)}
-      </p>
-    </div>
+    <p className={form.status}>
+      <span className={form.statusIcon}>
+        <OfflineIcon />
+      </span>
+      {t(text)}
+    </p>
   );
 }
 
@@ -141,31 +139,35 @@ export function ReportRows({
   onSelect?: ((report: AdminReport) => void) | undefined;
   focus?: Focus | undefined;
   emptyRef?: RefObject<HTMLParagraphElement | null> | undefined;
-}): JSX.Element | null {
+}): JSX.Element {
   const t = useT();
   const online = useOnline();
-  if (rows === 'failed') return <Failure text="admin.reports.failed" />;
-  if (rows === null) return online ? <Loading /> : null;
-  if (rows.length === 0) {
-    if (more) return null;
-    return (
-      <p ref={emptyRef} tabIndex={emptyRef === undefined ? undefined : -1} role="status" className={library.empty}>
-        {empty}
-      </p>
-    );
-  }
+  const list = Array.isArray(rows) ? rows : undefined;
   return (
     <>
-      <div className={styles.reportHead} aria-hidden="true">
-        {COLUMNS.map((column) => (
-          <span key={column}>{t(`admin.reports.col.${column}`)}</span>
-        ))}
+      <div role="status" className={styles.statusSlot}>
+        {rows === 'failed' && <Failure text="admin.reports.failed" />}
+        {list?.length === 0 && !more && (
+          <p ref={emptyRef} tabIndex={emptyRef === undefined ? undefined : -1} className={library.empty}>
+            {empty}
+          </p>
+        )}
       </div>
-      <ul className={styles.reportList}>
-        {rows.map((report) => (
-          <Item key={keyOf(report)} report={report} onSelect={onSelect} focusRef={focus?.key === keyOf(report) ? focus.ref : undefined} />
-        ))}
-      </ul>
+      {rows === null && online && <Loading />}
+      {list !== undefined && list.length > 0 && (
+        <>
+          <div className={styles.reportHead} aria-hidden="true">
+            {COLUMNS.map((column) => (
+              <span key={column}>{t(`admin.reports.col.${column}`)}</span>
+            ))}
+          </div>
+          <ul className={styles.reportList}>
+            {list.map((report) => (
+              <Item key={keyOf(report)} report={report} onSelect={onSelect} focusRef={focus?.key === keyOf(report) ? focus.ref : undefined} />
+            ))}
+          </ul>
+        </>
+      )}
     </>
   );
 }

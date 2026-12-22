@@ -5,9 +5,10 @@ import { App } from '../App.tsx';
 import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+import * as styles from './admin.css.ts';
 import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AuditPage, AuditRow, Cursor } from './port.ts';
-import { fakeAdminPort } from './test-port.tsx';
+import { fakeAdminPort, watchEmptyStatuses } from './test-port.tsx';
 
 const cursor = (name: string): Cursor => ({ name }) as unknown as Cursor;
 
@@ -228,6 +229,44 @@ test('a failed older page keeps the list and shows the error', async () => {
   expect(rows()).toHaveLength(3);
   expect(rows()).not.toContain(document.activeElement);
   expect(screen.getByRole('button', { name: 'Show older' }).getAttribute('aria-disabled')).toBeNull();
+});
+
+test('a failed first read fills a mounted status region', async () => {
+  const pending = deferred();
+  open(fakeAdminPort({ auditLog: vi.fn().mockReturnValueOnce(pending.promise) }));
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => pending.reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The audit log could not be loaded. Open it again when you are online.');
+});
+
+test('an empty first read fills a mounted status region', async () => {
+  const pending = deferred();
+  open(fakeAdminPort({ auditLog: vi.fn().mockReturnValueOnce(pending.promise) }));
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => pending.resolve({ entries: [], next: null }));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('No audit entries yet.');
+});
+
+test('a failed older page and a failed retry fill the same mounted status region', async () => {
+  const firstTry = deferred();
+  const retry = deferred();
+  const auditLog = vi.fn().mockResolvedValueOnce(first).mockReturnValueOnce(firstTry.promise).mockReturnValueOnce(retry.promise);
+  open(fakeAdminPort({ auditLog }));
+  await view().findByRole('list');
+  await userEvent.click(olderButton());
+  const filled = watchEmptyStatuses();
+  await act(async () => firstTry.reject(new Error('offline')));
+  expect(filled()).toHaveLength(1);
+  const region = filled()[0] as HTMLElement;
+  await userEvent.click(olderButton());
+  expect(region.textContent).toBe('');
+  expect(region.classList).toContain(styles.statusSlot);
+  await act(async () => retry.reject(new Error('offline')));
+  expect(filled()).toEqual([region]);
 });
 
 test.each([

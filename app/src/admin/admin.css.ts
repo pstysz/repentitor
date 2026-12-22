@@ -115,6 +115,8 @@ export const more = style({
 
 export const older = style({ columnGap: googleGap });
 
+export const statusSlot = style({ selectors: { '&:empty': { position: 'absolute' } } });
+
 export const controls = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-8'] });
 
 export const stateBox = style({ display: 'flex', flexDirection: 'column', gap: vars.space['space-3'], marginTop: vars.space['space-3'] });

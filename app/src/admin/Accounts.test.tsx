@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Source } from '../sync/source.ts';
 import { Accounts } from './Accounts.tsx';
-import type { AdminPort } from './port.ts';
-import { accountRow, adminReport, fakeAdminPort, mountAdmin } from './test-port.tsx';
+import type { AdminPort, AdminReport } from './port.ts';
+import { accountRow, adminReport, fakeAdminPort, mountAdmin, watchEmptyStatuses } from './test-port.tsx';
 
 const FIRST = 'a'.repeat(64);
 const SECOND = 'b'.repeat(64);
@@ -112,6 +112,18 @@ test('a row opens the account with its facts, sources and reports', async () => 
   expect(screen.getByText('Paused. Not on the schedule.')).toBeDefined();
   expect(port.accountReports).toHaveBeenCalledWith('learner-1');
   expect(await screen.findByText('L03 · v1')).toBeDefined();
+});
+
+test('a failed reports read of an open account fills a mounted status region', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AdminReport[]>((_done, fail) => (reject = fail));
+  mount({ accountReports: vi.fn(() => pending) });
+  await open(/ann@example.com/);
+  await screen.findByText('Week notes');
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The reports could not be loaded. Open them again when you are online.');
 });
 
 test('the account view states Active as a word and Blocked as the chip', async () => {

@@ -5,7 +5,7 @@ import * as styles from './admin.css.ts';
 import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AdminReport, Cursor, Page } from './port.ts';
 import { ReportQueue } from './ReportQueue.tsx';
-import { adminReport, fakeAdminPort, mountAdmin } from './test-port.tsx';
+import { adminReport, fakeAdminPort, mountAdmin, watchEmptyStatuses } from './test-port.tsx';
 
 const waiting = adminReport({ id: '3', key: 'L03:v1', status: 'needs-code' });
 const limited = adminReport({ id: '2', key: 'own:w7', status: 'limited', createdAt: Date.parse('2026-12-07T10:00:00Z') });
@@ -217,6 +217,45 @@ test('a failed older page keeps the list, shows the load error and leaves Show o
   expect(rows()).toHaveLength(1);
   expect(olderButton().getAttribute('aria-disabled')).toBeNull();
   expect(document.activeElement).toBe(olderButton());
+});
+
+test('a failed first read fills a mounted status region', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(pending.promise));
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => pending.reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The reports could not be loaded. Open them again when you are online.');
+});
+
+test('an empty first read fills a mounted status region', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(pending.promise));
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => pending.resolve(page([])));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('No open reports.');
+});
+
+test('a failed older page and a failed retry fill the same mounted status region', async () => {
+  const firstTry = deferred();
+  const retry = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), firstTry.promise, retry.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  const filled = watchEmptyStatuses();
+  await act(async () => firstTry.reject(new Error('offline')));
+  expect(filled()).toHaveLength(1);
+  const region = filled()[0] as HTMLElement;
+  expect(region.textContent).toBe(OLDER_FAILED);
+  await userEvent.click(olderButton());
+  expect(region.textContent).toBe('');
+  expect(region.classList).toContain(styles.statusSlot);
+  await act(async () => retry.reject(new Error('offline')));
+  expect(filled()).toEqual([region]);
+  expect(region.textContent).toBe(OLDER_FAILED);
 });
 
 test.each([

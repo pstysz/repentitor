@@ -76,7 +76,9 @@ export function ShowOlder({ older, error, onShow }: { older: Older; error: React
   const off = !online || older === 'busy';
   return (
     <div className={styles.more}>
-      {older === 'failed' && error}
+      <div role="status" className={styles.statusSlot}>
+        {older === 'failed' && error}
+      </div>
       <button
         type="button"
         className={`${textButton} ${styles.older}`}
