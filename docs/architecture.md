@@ -311,7 +311,7 @@ The issue step does not match them, because no stored field identifies a bug acr
 - The reason and the item kind or exercise type fit many different bugs.
 - The diagnosis of the model is free text. A model that compares diagnoses can hide a new bug behind the issue of another one.
 
-The daily cap of [Automatic issue](specs/platform.md#automatic-issue) bounds the extra issues.
+The daily cap of [Automatic issue](specs/platform.md#automatic-issue) bounds the extra issues per day.
 The choice opens again when a day at that cap holds several issues of one bug.
 
 ## UI languages
