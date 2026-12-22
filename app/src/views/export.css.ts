@@ -29,9 +29,15 @@ export const status = style({ marginTop: `calc(-1 * ${vars.space['space-4']})` }
 export const toggle = style({
   alignSelf: 'flex-start',
   columnGap: googleGap,
+  position: 'relative',
   ':disabled': { opacity: disabledOpacity, cursor: 'default' },
   selectors: {
     '&[aria-expanded="true"]': { boxShadow: `inset 0 0 0 ${controlBorder} ${vars.color.ink}` },
+    '&[aria-expanded="true"]::after': {
+      '@media': {
+        '(forced-colors: active)': { content: '""', position: 'absolute', inset: 0, border: `${controlBorder} solid`, borderRadius: 'inherit' },
+      },
+    },
     '&[aria-disabled="true"]': { cursor: 'default' },
     '&[aria-disabled="true"]:not([aria-busy="true"])': {
       color: faded(vars.color['ink-2']),
