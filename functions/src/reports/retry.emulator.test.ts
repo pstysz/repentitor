@@ -139,14 +139,14 @@ const seed = async ({
   await batch.commit();
 };
 
-const harness = () => {
+const harness = (replies: string[] = []) => {
   const countTokens = vi.fn(async (_params: unknown) => ({ input_tokens: 1234 }));
   const stream = vi.fn((_params: unknown, _options?: unknown) => ({
     finalMessage: async () => ({
       id: 'msg_1',
       type: 'message',
       role: 'assistant',
-      content: [{ type: 'text', text: JSON.stringify(FIX) }],
+      content: [{ type: 'text', text: replies.shift() ?? JSON.stringify(FIX) }],
       stop_reason: 'end_turn',
       stop_details: null,
       usage: USAGE,
@@ -430,6 +430,27 @@ describe('the daily report retry', () => {
     await seed({ report: reportOf({ status: 'needs-code', handling: { claimedAt: RETRY - MINUTE } }) });
     expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
     expect(await retryAtOf()).toBeUndefined();
+  });
+
+  test('a needs-code report with code failed is skipped', async () => {
+    await seed({ report: reportOf({ status: 'needs-code', resolution: { at: DAY1, by: 'code', code: 'failed' } }) });
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
+    expect(await retryAtOf()).toBeUndefined();
+  });
+
+  test('a report with one failed run stays in the queue and files no issue', async () => {
+    clock = DAY1;
+    await seed({ mirror: null });
+    const h = harness(['{"outcome":"maybe"}']);
+    await create(h);
+
+    clock = RETRY;
+    expect(await retryAndDrain(h)).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
+    expect(await report()).toMatchObject({ status: 'needs-code', resolution: { code: 'failed' }, handling: { failures: 1 } });
+    expect((await dataOf(mirrorRef()))?.status).toBe('needs-code');
+    expect(h.github.createIssue).not.toHaveBeenCalled();
+    expect(h.stream).toHaveBeenCalledTimes(1);
+    expect(await counters()).toStrictEqual({ openReports: 1, answeredReports: 1 });
   });
 
   test('the run logs the counts only', async () => {

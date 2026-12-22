@@ -1,4 +1,5 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
+import { awaitsIssue } from '@repentitor/core/report/issue';
 import { learnerPath, platformConfigPath } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import type { Report } from '@repentitor/core/store/report';
@@ -51,7 +52,8 @@ export const createReportRetry = ({
       const claimedAt = report.handling?.claimedAt;
       const live = claimedAt !== undefined && at - claimedAt < timeoutMs;
       const young = report.status === 'open' && at - (report.createdAt as Timestamp).toMillis() < timeoutMs;
-      if (!RETRIED.includes(report.status) || live || young) return 'skipped';
+      const failed = report.status === 'needs-code' && !awaitsIssue(report);
+      if (!RETRIED.includes(report.status) || failed || live || young) return 'skipped';
       tx.update(snapshot.ref, { 'handling.retryAt': at });
       return 'retried';
     });

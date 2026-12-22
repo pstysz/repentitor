@@ -313,7 +313,7 @@ The admin panel lists reports in two views. Neither scans a learner collection, 
 ### Queue actions
 
 - The code that builds the issue title and body moves to `packages/core/src/report/issue.ts` as the new `issueText`. The app builds the title and the body from the mirror and the lesson entry it reads by path.
-- The [Automatic issue](#automatic-issue) step files the issue of a `needs-code` report. The queue keeps the reports it could not handle, and the actions below stay for them.
+- The [Automatic issue](#automatic-issue) step files the issue of a `needs-code` report without `resolution.code` `failed`. The queue keeps the `failed` reports and the reports the step could not handle. The actions below stay for them.
 - "Create issue" opens the new issue page of the repository in a new tab, with the title, the body and the `bug` label in the URL. The operator submits it under the own GitHub login.
 - The admin then enters the issue number. `recordIssue {uid, reportId, issue}` sets status `issued` and `resolution.issue`.
 - `rejectReport {uid, reportId, note?}` sets status `rejected` with the admin note.
@@ -322,10 +322,10 @@ The admin panel lists reports in two views. Neither scans a learner collection, 
 
 ### Automatic issue
 
-A function files the issue of a `needs-code` report with no admin step. The decision and its reason are in [Error reports](../architecture.md#error-reports).
+A function files the issue of a `needs-code` report without `resolution.code` `failed`, with no admin step. The decision and its reason are in [Error reports](../architecture.md#error-reports).
 
 The issue step runs in the report trigger, per [Report lifecycle](error-reports.md#report-lifecycle):
-1. Claim. In a transaction the report must be `needs-code` with no claim younger than the call timeout, and `learners/{uid}` must exist. The step reads the learner's reports with the same `key`. The newest `issued` one with the same normalised reason is the link candidate. A same-key, same-reason report with a live claim ends the run with no claim, so two runs never both create. Otherwise the step sets `handling.claimedAt`.
+1. Claim. In a transaction the report must be `needs-code` without `resolution.code` `failed` and with no claim younger than the call timeout, and `learners/{uid}` must exist. The step reads the learner's reports with the same `key`. The newest `issued` one with the same normalised reason is the link candidate. A same-key, same-reason report with a live claim ends the run with no claim, so two runs never both create. Otherwise the step sets `handling.claimedAt`.
 2. Link. With a candidate the step reads its issue. It links when the issue is open, or closed as `completed` within the [report issue link window](../parameters.md#project-limits). A `not_planned` or `duplicate` issue and a missing issue never match.
 3. Create. Without a link, the step reads the lesson that the report `key` names and builds `issueText` from the report and the lesson entry. Then a transaction on `platform/health` takes a place of the [report issues per day](../parameters.md#project-limits) in `reportIssues {day, count}` of the UTC day. A link does not count. At the cap the step clears the claim, logs `reportIssueCapped` and ends. Otherwise it creates the issue with the label `bug`. A failed create gives the place back while the counter still holds the day of the take.
 4. Finish. When the report is still `needs-code` with the same claim, the step sets status `issued` and `resolution {at, by: 'code', code: 'issued', issue}` and deletes the claim. It writes no audit entry. The report trigger then removes the mirror and lowers `openReports`.
@@ -333,7 +333,7 @@ The issue step runs in the report trigger, per [Report lifecycle](error-reports.
 Rules:
 - The same bug is the same learner, the same `key` and the same normalised reason. A report of another learner gets its own issue, per [Match across learners](../architecture.md#match-across-learners). No new collection holds a uid.
 - On an error the step clears the claim and logs `reportIssueFailed` with the uid, the report id and the error name. The report stays `needs-code`.
-- The [daily retry](error-reports.md#daily-retry) hands a `needs-code` report to the trigger. So the reports left by the cap, by a failure or by the day of the release get their issue on a later retry.
+- The [daily retry](error-reports.md#daily-retry) hands a `needs-code` report without `resolution.code` `failed` to the trigger. So the reports left by the cap, by a failure or by the day of the release get their issue on a later retry.
 - The step makes no model call and runs in every service state.
 - Each GitHub call times out after 30 s, so the calls of one run end before the claim goes stale.
 - A report that `recordIssue` resolved during the call keeps the admin resolution.
@@ -656,6 +656,7 @@ Emulator tests prove the functions and the rules:
   - An issue closed as `completed` 2 days ago links. One closed 4 days ago, closed as `not_planned` or missing gets a new issue.
   - At the cap the report stays `needs-code` with no claim and nothing is created.
   - A failing create, or a secret that does not parse, leaves the report `needs-code` with no claim and the counter as before.
+  - A report with `resolution.code` `failed` ends the run with no claim and no call.
   - The lesson of the issue text comes from the report `key`. A key that does not parse takes no place and creates nothing.
   - A live claim, a report in another status and a same-key, same-reason report with a live claim end the run with no call.
   - The same call run twice in sequence creates once.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import lessonSeed from '../../../../seed/L01.json' with { type: 'json' };
 import type { Report } from '../store/report.ts';
-import { issueKeyOf, issueText, linkable, newIssueUrl, REPOSITORY_URL, returnIssueSlot, shipped, takeIssueSlot } from './issue.ts';
+import { awaitsIssue, issueKeyOf, issueText, linkable, newIssueUrl, REPOSITORY_URL, returnIssueSlot, shipped, takeIssueSlot } from './issue.ts';
 
 const WORD_ID = 'Ab3_dE-fGh12';
 const SECRETS = [
@@ -122,6 +122,24 @@ describe('issueText', () => {
     'L01:ex:L01-e01\nfree text',
   ])('the free-text key %j throws', (key) => {
     expect(() => issueText(reportOf({ key }), lesson())).toThrow('not an entry key');
+  });
+});
+
+describe('awaitsIssue', () => {
+  test('a needs-code report with a model resolution awaits an issue', () => {
+    expect(awaitsIssue(reportOf())).toBe(true);
+  });
+
+  test('a needs-code report with no resolution awaits an issue', () => {
+    expect(awaitsIssue({ status: 'needs-code' })).toBe(true);
+  });
+
+  test('a needs-code report with a failed patch awaits no issue', () => {
+    expect(awaitsIssue(reportOf({ resolution: { at: 1, by: 'code', code: 'failed' } }))).toBe(false);
+  });
+
+  test.each(['open', 'limited', 'fixed', 'rejected', 'issued'] as const)('a report with status %s awaits no issue', (status) => {
+    expect(awaitsIssue({ status })).toBe(false);
   });
 });
 

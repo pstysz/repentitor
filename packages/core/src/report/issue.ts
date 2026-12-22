@@ -25,6 +25,9 @@ export const issueKeyOf = (report: Pick<Report, 'key' | 'reason'>): { key: strin
   reason: reasonOf(report.reason),
 });
 
+export const awaitsIssue = (report: Pick<Report, 'status' | 'resolution'>): boolean =>
+  report.status === 'needs-code' && report.resolution?.code !== 'failed';
+
 export type IssueState = { state: string; stateReason?: string | null; closedAt?: number | null };
 
 export const linkable = (issue: IssueState, now: number, windowMs: number): boolean =>

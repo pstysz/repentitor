@@ -33,7 +33,7 @@ Steps 3 and 4 read the current report in their transaction, never the event snap
 2. When `learners/{uid}` is absent, the run ends with no write, per [Producers and devices](platform.md#producers-and-devices).
 3. In one transaction, a report that is not final gets its mirror at `platform/admin/reports/{uid}_{reportId}`. A final report loses it.
 4. One transaction applies the finalisation below.
-5. A new report with status `open`, or an `open` or `limited` report whose `handling.retryAt` changed, runs [Report patch](#report-patch). A report that turns `needs-code`, or a `needs-code` report whose `handling.retryAt` changed, runs the [Automatic issue](platform.md#automatic-issue) step. An `issued` report that gets a new `handling.retryAt` runs [Shipped fix](#shipped-fix).
+5. A new report with status `open`, or an `open` or `limited` report whose `handling.retryAt` changed, runs [Report patch](#report-patch). A report that turns `needs-code`, or a `needs-code` report whose `handling.retryAt` changed, runs the [Automatic issue](platform.md#automatic-issue) step. A report with `resolution.code` `failed` never runs that step. An `issued` report that gets a new `handling.retryAt` runs [Shipped fix](#shipped-fix).
 
 Finalisation, in one transaction on the report and `learners/{uid}`:
 
@@ -68,7 +68,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 4. The model call runs steps 4 to 9 of [Model calls](claude-integration.md#model-calls) with task class `report`. The [Call logs](claude-integration.md#call-logs) lines apply.
 5. A limit refusal sets status `limited` and `handling.limitedBy` to the name of the limit. The limits are the daily requests, the burst limit, the learner's month cost and the learner share, per [Error reports](../adr/0008-claude-api-cost-guards.md#error-reports). The week-one cap covers interactive calls only.
 6. A call that fails without a response costs nothing. The report stays `open` for the daily retry.
-7. A paid failure raises `handling.failures`: a failed response check, a call that failed after its response started, or a changed target at step 8. At the [report failure limit](../parameters.md#project-limits) the report becomes `needs-code` with `resolution.code` `failed` and the failure class as the diagnosis.
+7. A paid failure raises `handling.failures`: a failed response check, a call that failed after its response started, or a changed target at step 8. At the [report failure limit](../parameters.md#project-limits) the report becomes `needs-code` with `resolution.code` `failed` and the failure class as the diagnosis. A `failed` report gets no automatic issue and stays in the admin queue.
 8. A valid answer is applied as below, in one transaction with the report update. The transaction reads the target again. When an entry the answer replaces, or the own word, differs from its step 3 copy, the answer is dropped. Writes to other entries, such as review state or an explanation, do not drop it.
 
 | Outcome | Status | Writes |
@@ -121,7 +121,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 - A scheduled function runs once a day at the [report retry time](../parameters.md#project-limits).
 - It queries the mirrors in `platform/admin/reports` for status `open`, `limited` or `needs-code`. Each learner has at most the [open report cap](../parameters.md#project-limits), per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap).
 - It reads the mirrors in pages of 100, ordered by document id. It ends one page before it reads the next.
-- It skips a report with a live claim, an `open` report younger than the model call timeout and a mirror whose `learners/{uid}` is absent.
+- It skips a report with a live claim, an `open` report younger than the model call timeout and a mirror whose `learners/{uid}` is absent. It also skips a `needs-code` report with `resolution.code` `failed`.
 - It sets `handling.retryAt` on each other report. The report trigger then runs [Report patch](#report-patch) for an `open` or `limited` report and the [Automatic issue](platform.md#automatic-issue) step for a `needs-code` report.
 - In `maintenance` it writes nothing. In `hardStop` Cloud Scheduler is paused, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
 - So a report left `open` by a service state, a crash or a failed call gets a patch on the first retry after the cause ends.
@@ -217,6 +217,7 @@ Emulator tests with a stubbed model client prove the patch and the retry:
 - A lease on any source, or a batch record of any source that holds the lesson id, leaves the report `open` with no model call. Either one that appears during the model call drops the answer as a paid failure. No case changes the lesson.
 - The daily retry patches a `limited` report once the limit allows, and an `open` report left by `maintenance`.
 - The daily retry hands a `needs-code` report to the [Automatic issue](platform.md#automatic-issue) step, which files its issue.
+- A report with one failed run stays in the queue. The daily retry skips it and no issue is filed.
 
 Emulator tests with a fake GitHub client prove the shipped fix:
 - Only the report of a shipped issue becomes `fixed`. `answeredReports` grows by 1 and `openReports` stays.
@@ -236,7 +237,7 @@ Each [exit criterion](../roadmap.md#stage-15-error-reports) has one check.
 | Criterion | Check |
 |---|---|
 | A content report gets a patch, and a code-fix report gets its GitHub issue, or lands in the queue when the automatic step cannot handle it | The `fixed` and `needs-code` emulator tests of [Tests](#tests) and the [Automatic issue](platform.md#automatic-issue) emulator tests pass. The operator files one content report on the review site and sees the fix. |
-| The admin approves and rejects a report the automatic step could not handle | The `recordIssue` and `rejectReport` emulator tests of `functions/src/admin/reports.emulator.test.ts` pass. In normal use no report stays queued, so no production step runs. |
+| The admin approves and rejects a report the automatic step could not handle | The `recordIssue` and `rejectReport` emulator tests of `functions/src/admin/reports.emulator.test.ts` pass. Only a report with `failed` or one the issue step cannot handle stays queued. No production step runs. |
 | A report over a limit stays `limited`, and the daily retry patches it | The `limited` and daily retry emulator tests pass. |
 
 ## Sources
