@@ -113,6 +113,7 @@ function LimitsSection({ account }: { account: AccountRow }): JSX.Element {
   useEffect(() => {
     if (port === undefined || !online) return undefined;
     let live = true;
+    setLimits((current) => (current === undefined ? null : current));
     port.limits().then(
       (found) => {
         if (live) setLimits(found);
@@ -390,6 +391,7 @@ function Sources({
   useEffect(() => {
     if (port === undefined || !online) return undefined;
     let live = true;
+    setSources((current) => (current === 'failed' ? null : current));
     port.accountSources(account.uid, account.sourceIds).then(
       (found) => {
         if (live) setSources(found);

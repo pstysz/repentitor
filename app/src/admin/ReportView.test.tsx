@@ -77,6 +77,18 @@ test('Create issue shows a spinner while the text loads', async () => {
   expect(screen.getByRole('button', { name: 'Create issue' }).getAttribute('aria-busy')).toBe('true');
 });
 
+test('the disabled Create issue button is described by the failure line', async () => {
+  mount({ issueText: vi.fn().mockRejectedValue(new Error('denied')) });
+  const line = await screen.findByText('The issue text could not be loaded.');
+  expect(line.id).not.toBe('');
+  expect(screen.getByRole('button', { name: 'Create issue' }).getAttribute('aria-describedby')).toBe(line.id);
+});
+
+test('the Create issue button has no description while the text loads', async () => {
+  mount({ issueText: vi.fn(() => new Promise<never>(() => undefined)) });
+  expect(screen.getByRole('button', { name: 'Create issue' }).getAttribute('aria-describedby')).toBeNull();
+});
+
 test('Record issue stays disabled until the field holds a positive integer', async () => {
   mount();
   const record = (): HTMLButtonElement => screen.getByRole('button', { name: 'Record issue' });

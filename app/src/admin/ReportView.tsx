@@ -79,6 +79,7 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
   const t = useT();
   const online = useOnline();
   const port = useAdminPort();
+  const id = useId();
   const [text, setText] = useState<Text | 'failed' | null>(null);
   const [opened, setOpened] = useState(false);
 
@@ -120,14 +121,24 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
             <NewTabIcon /> <span className={hidden}>{t('legal.newTab')}</span>
           </a>
         ) : (
-          <button type="button" className={`${secondary} ${styles.create}`} disabled aria-busy={loading || undefined}>
+          <button
+            type="button"
+            className={`${secondary} ${styles.create}`}
+            disabled
+            aria-busy={loading || undefined}
+            aria-describedby={text === 'failed' ? `${id}-failed` : undefined}
+          >
             {loading && <span className={spinner} aria-hidden="true" />}
             {t('admin.reports.create')}
             <NewTabIcon />
           </button>
         )}
         <div role="status" className={styles.statusSlot}>
-          {text === 'failed' && <p className={form.help}>{t('admin.reports.textFailed')}</p>}
+          {text === 'failed' && (
+            <p id={`${id}-failed`} className={form.help}>
+              {t('admin.reports.textFailed')}
+            </p>
+          )}
         </div>
       </div>
     </li>
