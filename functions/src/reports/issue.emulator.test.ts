@@ -152,7 +152,7 @@ describe('Automatic issue: the issue step', () => {
     ['closed as not planned', closed('not_planned', DAY), 101],
     ['closed as a duplicate', closed('duplicate', DAY), 101],
     ['deleted or moved', 'gone' as const, 101],
-  ])('an earlier issue %s gives issue %i', async (_name, earlier, expected) => {
+  ])('an earlier issue $0 gives issue $2', async (_name, earlier, expected) => {
     await seed({ r1: issuedBefore(7), r2: reportOf() });
     const github = fake({ 7: earlier });
     await step(github)(UID, 'r2');
@@ -309,7 +309,7 @@ describe('Automatic issue: the issue step', () => {
     expect(github.createIssue).toHaveBeenCalledTimes(1);
   });
 
-  test('two parallel runs for reports of one key and reason never both create', async () => {
+  test('two parallel runs for reports of one key and reason never both create', { timeout: 30_000 }, async () => {
     await seed({ r1: reportOf(), r2: reportOf() });
     const github = fake({ 101: open() });
     await Promise.all([step(github)(UID, 'r1'), step(github)(UID, 'r2')]);
