@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
@@ -221,6 +221,20 @@ test('a failed read shows the failure line', async () => {
   await open(portOf(vi.fn(async () => Promise.reject(new Error('denied')))));
   expect(await screen.findByText(FAILED)).toBeDefined();
   expect(screen.queryByRole('heading', { name: SYNCS })).toBeNull();
+});
+
+test('a failed read fills a status region that was mounted before it', async () => {
+  let fail: (error: Error) => void = () => undefined;
+  const pending = new Promise<never>((_, reject) => {
+    fail = reject;
+  });
+  await open(portOf(vi.fn(() => pending)));
+  const region = within(await screen.findByRole('tabpanel'))
+    .getAllByRole('status')
+    .find((node) => node.textContent === '');
+  expect(region).toBeDefined();
+  await act(async () => fail(new Error('denied')));
+  expect(region?.textContent).toBe(FAILED);
 });
 
 test('without a port the tab shows the failure', async () => {

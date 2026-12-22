@@ -22,14 +22,12 @@ type Point = { value: number; shown: string };
 function Failure(): JSX.Element {
   const t = useT();
   return (
-    <div role="status">
-      <p className={form.status}>
-        <span className={form.statusIcon}>
-          <OfflineIcon />
-        </span>
-        {t('admin.statistics.failed')}
-      </p>
-    </div>
+    <p className={form.status}>
+      <span className={form.statusIcon}>
+        <OfflineIcon />
+      </span>
+      {t('admin.statistics.failed')}
+    </p>
   );
 }
 
@@ -124,7 +122,7 @@ function Content({ figures }: { figures: Figures }): JSX.Element {
   );
 }
 
-export function Statistics(): JSX.Element | null {
+export function Statistics(): JSX.Element {
   const port = useAdminPort();
   const online = useOnline();
   const [loaded, setLoaded] = useState<Figures | 'failed' | null>(null);
@@ -149,7 +147,11 @@ export function Statistics(): JSX.Element | null {
     };
   }, [port, online, loaded]);
 
-  if (port === undefined || loaded === 'failed') return <Failure />;
-  if (loaded === null) return online ? <Loading /> : null;
-  return <Content figures={loaded} />;
+  const failed = port === undefined || loaded === 'failed';
+  return (
+    <>
+      <div role="status">{failed && <Failure />}</div>
+      {!failed && (loaded === null ? online && <Loading /> : <Content figures={loaded} />)}
+    </>
+  );
 }
