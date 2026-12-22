@@ -1,5 +1,7 @@
 import { ORCHESTRATOR } from './tick.mjs';
 
+export const RUNNER_FAILED = 3;
+
 /**
  * @typedef {{ status: number, stdout: string }} RunResult
  * @typedef {'candidate' | 'upkeep' | 'propose'} JudgeKind
@@ -94,6 +96,39 @@ const JUDGE_ORDER = /** @type {JudgeKind[]} */ (['candidate', 'upkeep', 'propose
  */
 export function withConfig(run, file) {
   return (argv) => run(file === undefined ? argv : ['--config', file, ...argv]);
+}
+
+const TAB_COMMANDS = ['start', 'resume-claim', 'respawn', 'open-milestone'];
+const RUNNER_FORWARD_AFTER = 2;
+
+/**
+ * @param {(argv: string[]) => RunResult} run
+ * @returns {{ run: (argv: string[]) => RunResult, endWake: () => string | undefined }}
+ */
+export function runnerWatch(run) {
+  let wakes = 0;
+  /** @type {string | undefined} */
+  let error;
+  return {
+    run: (argv) => {
+      const result = run(argv);
+      const command = argv[0] === '--config' ? argv[2] : argv[0];
+      if (!TAB_COMMANDS.includes(command ?? '')) return result;
+      if (result.status === RUNNER_FAILED) error = result.stdout;
+      else if (result.status === 0) {
+        wakes = 0;
+        error = undefined;
+      }
+      return result;
+    },
+    endWake: () => {
+      if (error === undefined) return undefined;
+      const line = `push runner failed ${error.replace(/\s+/g, ' ').trim()}`;
+      error = undefined;
+      wakes += 1;
+      return wakes === RUNNER_FORWARD_AFTER ? line : undefined;
+    },
+  };
 }
 
 /**
@@ -465,11 +500,11 @@ export function readOutbox(text) {
 
 /**
  * @param {Outbox} box
- * @param {string} line
+ * @param {string | undefined} line
  * @returns {Outbox}
  */
 export function addLine(box, line) {
-  return box.lines.includes(line) ? box : { ...box, lines: [...box.lines, line] };
+  return line === undefined || box.lines.includes(line) ? box : { ...box, lines: [...box.lines, line] };
 }
 
 /**

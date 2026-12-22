@@ -4753,6 +4753,21 @@ describe('cli', () => {
     });
   });
 
+  describe('a runner that opens no tab', () => {
+    it('exits 3 with the error on stderr, and a refusal by a flow rule exits 1', () => {
+      const repo = mkdtempSync(join(tmpdir(), 'flow-cli-'));
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') && name !== 'HC_TERMINAL_ID'));
+      spawnSync('git', ['init', '--quiet', repo], { env });
+      writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...fixture, adapters: { runner: 'herdr' }, herdr: { spaceLabel: 'space' } }));
+      const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [flowPath, ...args, '--root', repo], { encoding: 'utf8', env });
+      const failed = run('open-milestone', '3', 'Stage');
+      expect(failed).toMatchObject({ status: 3, stdout: '' });
+      expect(failed.stderr).toContain('herdr runner: HC_TERMINAL_ID is not set');
+      expect(run('pause', 'main red').status).toBe(0);
+      expect(run('open-milestone', '3', 'Stage').status).toBe(1);
+    });
+  });
+
   describe('phase', () => {
     /** @param {Record<string, unknown>} [config] */
     function phaseRepo(config = fixture) {
@@ -5479,9 +5494,17 @@ describe('loop command', () => {
   });
 
   /**
-   * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { name?: string, status: string }[], terminal?: string | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number }} options
+   * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { name?: string, status: string }[], terminal?: string | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number, branch?: string }} options
    */
-  function loopRepo({ run, sessions = [{ name: 'flow-orchestrator', status: 'idle' }], terminal = 't-1', outbox, configPath, stopAfterSleeps = 1 }) {
+  function loopRepo({
+    run,
+    sessions = [{ name: 'flow-orchestrator', status: 'idle' }],
+    terminal = 't-1',
+    outbox,
+    configPath,
+    stopAfterSleeps = 1,
+    branch = 'chore/7-x',
+  }) {
     const commonDir = join(mkdtempSync(join(tmpdir(), 'flow-loop-')), '.git');
     const stateRoot = join(commonDir, stateDir);
     mkdirSync(stateRoot, { recursive: true });
@@ -5519,7 +5542,7 @@ describe('loop command', () => {
       },
       ask: (/** @type {string} */ kind, /** @type {string} */ input) => {
         asked.push({ kind, input });
-        return { verdicts: [{ issue: 7, verdict: 'free', reason: 'free', evidence: 'no overlap', branch: 'chore/7-x' }] };
+        return { verdicts: [{ issue: 7, verdict: 'free', reason: 'free', evidence: 'no overlap', branch }] };
       },
       sleep: (/** @type {number} */ ms) => {
         slept.push(ms);
@@ -5744,6 +5767,85 @@ describe('loop command', () => {
       expect(runWakes([{ status: 1, stdout: thrown }], 1).sent).toEqual([]);
     },
   );
+
+  const candidateLine = 'candidate 7 [] Issue 7';
+  const resumeLine = 'candidate 7 resume [] Issue 7';
+  const noTab = { status: 3, stdout: 'herdr-app: the window hung up\nCommand failed: herdr\n' };
+  const tabLine = `${prefix} push runner failed herdr-app: the window hung up Command failed: herdr`;
+  const failed = { line: candidateLine, result: noTab };
+  const opened = { line: candidateLine, result: clean };
+
+  /**
+   * @param {{ line?: string, result?: { status: number, stdout: string } }[]} wakes
+   * @param {{ branch?: string }} [options]
+   */
+  function tabWakes(wakes, options = {}) {
+    const script = [...wakes];
+    /** @type {{ status: number, stdout: string }} */
+    let result = clean;
+    const nextWake = (/** @type {string} */ command) => {
+      const wake = script.shift();
+      if (wake === undefined) return { status: 1, stdout: 'broken' };
+      result = wake.result ?? clean;
+      return { status: 0, stdout: [command === 'watch' ? 'idle' : '', wake.line ?? ''].join('\n') };
+    };
+    const { sent, calls, start } = loopRepo({
+      ...options,
+      run: ([command = '']) => {
+        if (command === 'tick' || command === 'watch') return nextWake(command);
+        return command === 'start' || command === 'resume-claim' ? result : clean;
+      },
+    });
+    expect(start).toThrow(stop);
+    return {
+      sent: sent.filter((message) => !message.includes('flow-failed')),
+      refused: calls.filter((argv) => argv[1] === 'start-refused'),
+      attempts: calls.filter(([command]) => command === 'start' || command === 'resume-claim'),
+    };
+  }
+
+  it.each([
+    [1, []],
+    [2, [tabLine]],
+    [3, [tabLine]],
+  ])('forwards a runner failure on the second wake in a row, once per spell: %i wakes', (count, lines) => {
+    const { sent, attempts } = tabWakes(Array(count).fill(failed));
+    expect(attempts).toHaveLength(count);
+    expect(sent).toEqual(lines);
+  });
+
+  it('ends the spell of runner failures on a successful start', () => {
+    expect(tabWakes([failed, opened, failed]).sent).toEqual([]);
+    expect(tabWakes([failed, failed, opened, failed, failed]).sent).toEqual([tabLine, tabLine]);
+  });
+
+  it('leaves the count of runner failures unchanged on a wake without a tab', () => {
+    expect(tabWakes([failed, {}, failed]).sent).toEqual([tabLine]);
+  });
+
+  it('counts a resume-claim that opens no tab', () => {
+    const wake = { line: resumeLine, result: noTab };
+    const { sent, attempts } = tabWakes([wake, wake]);
+    expect(attempts).toEqual([
+      ['resume-claim', '7'],
+      ['resume-claim', '7'],
+    ]);
+    expect(sent).toEqual([tabLine]);
+  });
+
+  it('forwards nothing for a start that a flow rule refuses', () => {
+    const wake = { line: candidateLine, result: { status: 1, stdout: '1 of 1 slots are held' } };
+    const { sent, refused } = tabWakes([wake, wake, wake]);
+    expect(refused).toHaveLength(3);
+    expect(sent).toEqual([]);
+  });
+
+  it('forwards nothing for a refused branch name', () => {
+    const { sent, refused, attempts } = tabWakes([failed, failed, failed], { branch: 'nope' });
+    expect(refused).toHaveLength(3);
+    expect(attempts).toEqual([]);
+    expect(sent).toEqual([]);
+  });
 });
 
 /**

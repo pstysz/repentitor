@@ -40,7 +40,7 @@ import {
   writeTab,
   writeWait,
 } from './flow.mjs';
-import { liveSession, openTab, resume, sessionsKnown, tabName } from './resume.mjs';
+import { liveSession, openTab, resume, sessionsKnown, startTab, tabName } from './resume.mjs';
 import { ORCHESTRATOR, recordSession } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').LogEntry} LogEntry */
@@ -160,7 +160,7 @@ function start([issueArg, branch], deps) {
   /** @type {string | undefined} */
   let terminal;
   try {
-    terminal = runner.start({
+    terminal = startTab(runner, {
       name: tabName(branch),
       folder: dirname(commonDir),
       prompt: `${config.startCommand} ${issue}`,
@@ -374,7 +374,7 @@ function openMilestone([argument, ...words], deps) {
   const paused = readPause(pausePath(commonDir, config.stateDir));
   if (paused) throw new Error(pauseLine(paused));
   const name = `close-${argument}`;
-  const terminal = runner.start({ name, folder: dirname(commonDir), prompt: `${config.milestoneCommand} ${argument}`, remoteControl: true });
+  const terminal = startTab(runner, { name, folder: dirname(commonDir), prompt: `${config.milestoneCommand} ${argument}`, remoteControl: true });
   if (!dryRun)
     writeTab(tabsDir(commonDir, config.stateDir), { name, ...(terminal && { terminal }), milestone: title, at: new Date(now).toISOString() });
   return finish(deps, 'open-milestone', null, title, terminal ?? '-');

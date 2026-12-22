@@ -30,7 +30,8 @@ The handler is who acts. `process` is the loop process, `judge` is its model cal
 | `ask <N> <reason>` | session | [Questions](#questions) |
 | `question <N>` | session | [Worker questions](#worker-questions) |
 | `push owner <line>` | session | one PushNotification in the language the owner writes in, with a short description, the number in parentheses and the next step, per [Owner pushes](#owner-pushes) |
-| `push <message>`, except `push owner <line>` | session | one PushNotification with the message |
+| `push runner failed <error>` | session | one PushNotification in the language the owner writes in, of under 200 characters: the runner opens no worker tab, the first part of the error, and the next step to check the runner window and restart it. The loop made the line, not the tick. It tries again on each wake |
+| `push <message>`, except `push owner <line>` and `push runner failed <error>` | session | one PushNotification with the message |
 | `propose <n> free slots`, `propose <n> free slots \| skipped #<N> <reason> ...` | judge | [Proposal](#proposal). The loop forwards the proposal line as `push <line>`. After 2 refused proposals it forwards the `propose` line, and the session sends it as one PushNotification |
 | `close-parent <N> <reason>` | process | `flow close-parent <N>` |
 | `open-milestone <argument> <title>` | process | `flow open-milestone <argument> <title>` |
