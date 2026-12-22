@@ -54,7 +54,7 @@ export function useAdmin(): boolean | undefined {
 const space = vars.space['space-4'];
 const fullScreenPadding = `${space} max(${space}, env(safe-area-inset-right, 0px)) ${space} max(${space}, env(safe-area-inset-left, 0px))`;
 
-const ANNOUNCE_AFTER_MS = 300;
+export const ANNOUNCE_AFTER_MS = 300;
 
 export function Loading({ fullScreen = false }: { fullScreen?: boolean }): JSX.Element {
   const t = useT();

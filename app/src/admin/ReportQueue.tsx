@@ -1,6 +1,6 @@
 import { parseKey } from '@repentitor/core/entry/key';
 import { type JSX, type RefObject, useEffect, useRef, useState } from 'react';
-import { Loading } from '../auth/auth.tsx';
+import { ANNOUNCE_AFTER_MS, Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
@@ -124,10 +124,10 @@ function Item({
   );
 }
 
-function Failure({ text }: { text: 'admin.reports.failed' | 'admin.reports.olderFailed' }): JSX.Element {
+function Failure({ text, held }: { text: 'admin.reports.failed' | 'admin.reports.olderFailed'; held?: boolean }): JSX.Element {
   const t = useT();
   return (
-    <p className={form.status}>
+    <p className={form.status} aria-hidden={held || undefined}>
       <span className={form.statusIcon}>
         <OfflineIcon />
       </span>
@@ -185,11 +185,13 @@ export function ReportRows({
 
 export function ReportQueue(): JSX.Element | null {
   const t = useT();
+  const online = useOnline();
   const { page, older, reload, showOlder } = usePages((port, ...after) => port.reportQueue(...after));
   const [selected, setSelected] = useState<AdminReport | null>(null);
   const [resolved, setResolved] = useState<string[]>([]);
   const [returned, setReturned] = useState<string | null>(null);
   const [rowless, setRowless] = useState(false);
+  const [held, setHeld] = useState(false);
   const returnTarget = useRef<HTMLButtonElement>(null);
   const emptyLine = useRef<HTMLParagraphElement>(null);
   const opened = useRef(0);
@@ -201,6 +203,12 @@ export function ReportQueue(): JSX.Element | null {
     setReturned(null);
     return undefined;
   }, [returned]);
+
+  useEffect(() => {
+    if (!held || selected !== null || !online) return undefined;
+    const timer = setTimeout(() => setHeld(false), ANNOUNCE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [held, selected, online]);
 
   const visible = (report: AdminReport): boolean => !resolved.includes(keyOf(report));
 
@@ -214,6 +222,7 @@ export function ReportQueue(): JSX.Element | null {
 
   function open(report: AdminReport): void {
     opened.current += 1;
+    setHeld((current) => current || older !== 'failed');
     setRowless(false);
     setSelected(report);
   }
@@ -223,7 +232,6 @@ export function ReportQueue(): JSX.Element | null {
       <ReportView
         report={selected}
         onBack={() => {
-          setRowless(false);
           setReturned(keyOf(selected));
           setSelected(null);
         }}
@@ -256,8 +264,14 @@ export function ReportQueue(): JSX.Element | null {
       {next !== null && (
         <ShowOlder
           older={older}
-          error={<Failure text="admin.reports.olderFailed" />}
-          note={rowless && <p className={form.status}>{t('admin.reports.olderNone')}</p>}
+          error={<Failure text="admin.reports.olderFailed" held={held} />}
+          note={
+            rowless && (
+              <p className={form.status} aria-hidden={held || undefined}>
+                {t('admin.reports.olderNone')}
+              </p>
+            )
+          }
           onShow={() => void appendOlder(next)}
         />
       )}
