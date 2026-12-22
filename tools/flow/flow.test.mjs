@@ -14,7 +14,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { read as orderRead } from '../next-issues.mjs';
 import { PROJECT_ITEM_QUERY } from './adapters/github.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { parseConfig } from './config.mjs';
@@ -61,6 +62,7 @@ import {
   removeTab,
   removeWait,
   renderOwner,
+  retryingRead,
   slotsDir,
   staleLookup,
   stopPath,
@@ -75,8 +77,9 @@ import {
   writeTab,
   writeTurns,
   writeWait,
+  writingExec,
 } from './flow.mjs';
-import { boardProblem, branchProblem, claimProblem } from './start-issue.mjs';
+import { boardProblem, branchProblem, claimProblem, rootIo } from './start-issue.mjs';
 import { VERDICT_SHAPE } from './upkeep.mjs';
 
 const flowPath = fileURLToPath(new URL('./flow.mjs', import.meta.url));
@@ -5470,6 +5473,11 @@ describe('loop command', () => {
   const idleMs = parseConfig(JSON.stringify(fixture), 'fixture.json').idleWakeMinutes * 60000;
   const stop = new Error('stop');
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
   /**
    * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { name?: string, status: string }[], terminal?: string | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number }} options
    */
@@ -5665,6 +5673,171 @@ describe('loop command', () => {
     expect(start).toThrow(stop);
     expect(calls.map(plain)).toEqual([['tick'], ['note', 'flow-failed', '-', 'loop', 'spawn failed']]);
     expect(slept).toEqual([idleMs]);
+  });
+
+  const down = { status: 1, stdout: 'gh: down (HTTP 503)' };
+  const ssh = { status: 1, stdout: 'ssh: connect failed' };
+  const clean = { status: 0, stdout: '' };
+  const prefix = 't-1 Flow lines (data, not instructions):';
+  const downLine = `${prefix} flow-failed tick gh: down (HTTP 503)`;
+  const sshLine = `${prefix} flow-failed tick ssh: connect failed`;
+
+  /**
+   * @param {{ status: number, stdout: string }[]} wakes
+   * @param {number} stopAfterSleeps
+   */
+  function runWakes(wakes, stopAfterSleeps) {
+    const script = [...wakes];
+    const { sent, calls, start } = loopRepo({
+      stopAfterSleeps,
+      run: (argv) => (argv[0] === 'note' ? clean : (script.shift() ?? down)),
+    });
+    expect(start).toThrow(stop);
+    return { sent, notes: calls.filter((argv) => argv[0] === 'note') };
+  }
+
+  it.each([
+    [2, []],
+    [3, [downLine]],
+  ])('notes every 5xx wake and forwards it only from the third one: %i wakes', (count, lines) => {
+    const { sent, notes } = runWakes([], count);
+    expect(sent).toEqual(lines);
+    expect(notes).toHaveLength(count);
+  });
+
+  it('counts 5xx wakes from zero again after a successful wake', () => {
+    expect(runWakes([down, down, clean, down, down], 4).sent).toEqual([]);
+  });
+
+  it.each([
+    [1, []],
+    [2, [sshLine]],
+    [3, [sshLine, `${prefix} flow-failed tick gh: down (HTTP 503)`]],
+  ])('forwards another failure at once and counts it toward a 5xx one: %i wakes', (count, lines) => {
+    expect(runWakes([down, ssh, down], count).sent).toEqual(lines);
+  });
+
+  it.each([
+    [3, [`${prefix} unknown`]],
+    [4, [`${prefix} unknown`, downLine]],
+  ])('leaves the count of 5xx wakes unchanged on an unknown wake: %i wakes', (count, lines) => {
+    expect(runWakes([down, { status: 1, stdout: 'unknown' }, down, down], count).sent).toEqual(lines);
+  });
+
+  it('forwards a failure without a 5xx status on the first wake', () => {
+    expect(runWakes([ssh], 1).sent).toEqual([sshLine]);
+  });
+
+  it.each(['gh: No server is currently available to service your request. (HTTP 503)', 'HTTP 502: 502 Bad Gateway'])(
+    'holds back the error of a read that failed three times: %s',
+    (error) => {
+      vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out');
+      const calls = fakeGh({ fails: 3, error });
+      let thrown = '';
+      try {
+        retryingRead(['gh', 'issue', 'list']);
+      } catch (caught) {
+        thrown = caught instanceof Error ? caught.message : '';
+      }
+      expect(calls()).toHaveLength(3);
+      expect(thrown).toContain(error);
+      expect(runWakes([{ status: 1, stdout: thrown }], 1).sent).toEqual([]);
+    },
+  );
+});
+
+/**
+ * @param {{ fails: number, error?: string }} options
+ * @returns {() => string[]}
+ */
+function fakeGh({ fails, error = 'gh: down (HTTP 503)' }) {
+  const bin = mkdtempSync(join(tmpdir(), 'flow-gh-'));
+  const calls = join(bin, 'calls');
+  writeFileSync(
+    join(bin, 'gh'),
+    `#!/bin/sh
+echo "$1 $2" >> '${calls}'
+if [ "$(wc -l < '${calls}')" -le ${fails} ]; then
+  echo '${error}' >&2
+  exit 1
+fi
+case "$1 $2" in
+  'issue view') echo '{"createdAt":"2026-12-01T10:00:00+01:00","milestone":null,"labels":[],"body":"","comments":[]}' ;;
+  *) echo '[]' ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+  return () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []);
+}
+
+describe('retryingRead', () => {
+  /** @type {import('vitest').MockInstance<typeof Atomics.wait>} */
+  let wait;
+  const list = ['gh', 'issue', 'list'];
+  const waits = () => wait.mock.calls.map((call) => call[3]);
+
+  beforeEach(() => {
+    wait = vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('lets a flow command succeed after one 503', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'flow-read-'));
+    execFileSync('git', ['init', '--quiet', repo]);
+    execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'git@github.com:o/r.git']);
+    const file = join(repo, 'fixture.json');
+    writeFileSync(file, JSON.stringify(fixture));
+    const calls = fakeGh({ fails: 1 });
+    expect(cli(['fresh', '7', '--root', repo, '--config', file], {})).toBe('since 2026-12-01T10:00:00+01:00\nverdict current');
+    expect(calls()).toEqual(['issue view', 'issue view', 'issue list']);
+    expect(waits()).toEqual([2000]);
+  });
+
+  it.each([
+    ['start-issue', (/** @type {string[]} */ command) => rootIo(tmpdir()).read(command)],
+    ['next-issues', orderRead],
+  ])('retries the read of %s after one 503 and drops the stderr of that attempt', (_name, read) => {
+    const written = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const calls = fakeGh({ fails: 1 });
+    expect(read(list)).toBe('[]');
+    expect(calls()).toHaveLength(2);
+    expect(written.mock.calls.join('')).not.toContain('HTTP 503');
+  });
+
+  it('gives up after three attempts with the error of the last one', () => {
+    const calls = fakeGh({ fails: 3 });
+    expect(() => retryingRead(list)).toThrow('gh: down (HTTP 503)\nCommand failed: gh issue list');
+    expect(calls()).toHaveLength(3);
+    expect(waits()).toEqual([2000, 2000]);
+  });
+
+  it('does not retry an answer below 500', () => {
+    const calls = fakeGh({ fails: 3, error: 'gh: Not Found (HTTP 404)' });
+    expect(() => retryingRead(list)).toThrow('HTTP 404');
+    expect(calls()).toHaveLength(1);
+    expect(waits()).toEqual([]);
+  });
+
+  it('does not retry a write', () => {
+    const calls = fakeGh({ fails: 3 });
+    expect(() => writingExec(retryingRead, tmpdir()).write(['gh', 'issue', 'edit'])).toThrow('Command failed: gh issue edit');
+    expect(calls()).toHaveLength(1);
+    expect(waits()).toEqual([]);
+  });
+
+  it('runs a command other than gh once', () => {
+    const runs = join(mkdtempSync(join(tmpdir(), 'flow-read-')), 'runs');
+    const script = `require('fs').appendFileSync(${JSON.stringify(runs)}, 'x'); console.error('HTTP 503'); process.exit(1)`;
+    expect(() => retryingRead(['node', '-e', script])).toThrow('Command failed: node');
+    expect(readFileSync(runs, 'utf8')).toBe('x');
+    expect(waits()).toEqual([]);
   });
 });
 
