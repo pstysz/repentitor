@@ -20,4 +20,4 @@ description: Use before writing a commit message, committing, or writing a PR ti
 - PRs squash-merge. The PR title becomes the commit subject on `main`, and release-please reads only that subject.
 - The title follows the commit format. A breaking change has `!` before the colon.
 - The PR description becomes the commit body on `main`.
-- The description follows `.github/pull_request_template.md`, has `Closes #N` and has at most 15 lines.
+- The description follows `.github/pull_request_template.md` and has at most 15 lines. It has `Closes #N` when the branch has an issue.
