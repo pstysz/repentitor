@@ -1,7 +1,7 @@
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { removedPath, reportPath } from '@repentitor/core/store/paths';
 import type { Progress } from '@repentitor/core/store/progress';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -462,6 +462,15 @@ test('Remove this task dims the row, shows the Removed chip and writes the mark'
   const [op] = removedOps(learner);
   const field = op?.fields.find(({ path }) => path[0] === 'items' && path[1] === 'c01');
   expect(field?.value.kind).toBe('value');
+});
+
+test('Remove this task cancels a repeated Enter and lets a repeated Tab through', async () => {
+  const user = userEvent.setup();
+  openAt('#/lesson/L01', fresh());
+  await user.click(rowButton(/She WORKS in an office/));
+  await waitFor(() => expect(removeButton().disabled).toBe(false));
+  expect(fireEvent.keyDown(removeButton(), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(removeButton(), { key: 'Tab', repeat: true })).toBe(true);
 });
 
 test('an expanded removed row shows the removal date and Restore', async () => {
