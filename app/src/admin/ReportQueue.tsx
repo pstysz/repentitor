@@ -81,7 +81,11 @@ function Item({
           <span className={styles.resolution}>
             {resolution.code !== undefined && <span className={reports.code}>{t(`report.code.${resolution.code}`)}</span>}
             {resolution.issue !== undefined && <span className={reports.code}>{t('admin.reports.issue', { number: resolution.issue })}</span>}
-            {resolution.note !== undefined && <span className={reports.note}>{resolution.note}</span>}
+            {resolution.note !== undefined && (
+              <span className={reports.note} lang={report.nativeLanguage}>
+                {resolution.note}
+              </span>
+            )}
           </span>
         )}
         <span className={styles.phoneDate}>{t('reports.sent', { date: date(report.createdAt) })}</span>

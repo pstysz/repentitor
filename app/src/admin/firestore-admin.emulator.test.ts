@@ -329,6 +329,29 @@ describe('reportQueue', () => {
     expect(next).toBeNull();
   });
 
+  it('gives each entry the native language of its own account', async () => {
+    await seedAt(learnerPath(UID), { nativeLanguage: 'pl' });
+    await seedAt(learnerPath('u2'), { nativeLanguage: 'de' });
+    await seedMirror('r1', { createdAt: new Timestamp(BASE + 1, 0) });
+    await seedMirror('r2', { createdAt: new Timestamp(BASE + 2, 0) }, 'u2');
+
+    const { entries } = await portOf(adminDb()).reportQueue();
+
+    expect(entries.map(({ uid, nativeLanguage }) => [uid, nativeLanguage])).toEqual([
+      ['u2', 'de'],
+      ['u1', 'pl'],
+    ]);
+  });
+
+  it('gives no native language to a mirror without a learner document', async () => {
+    await seedMirror('r1');
+
+    const { entries } = await portOf(adminDb()).reportQueue();
+
+    expect(entries).toEqual([row()]);
+    expect(entries[0]).not.toHaveProperty('nativeLanguage');
+  });
+
   it('returns the newest 50 mirrors first and the rest on the next page', async () => {
     await seedPage();
     const port = portOf(adminDb());
@@ -396,6 +419,13 @@ describe('accountReports', () => {
     expect(reports.map(({ id }) => id)).toEqual(Array.from({ length: REPORT_LIST_LENGTH }, (_, index) => `r${42 - index}`));
     expect(reports[0]).toEqual(row({ id: 'r42', createdAt: (BASE + 42) * 1000, uid: UID }));
     expect(reports.at(-1)?.id).toBe('r3');
+  });
+
+  it('gives a report the native language of the learner', async () => {
+    await seedAt(learnerPath(UID), { reportSeq: 1, nativeLanguage: 'pl' });
+    await seedAt(reportPath(UID, 1), reportData());
+
+    expect(await portOf(adminDb()).accountReports(UID)).toEqual([row({ nativeLanguage: 'pl' })]);
   });
 
   it('returns only the reports that exist', async () => {

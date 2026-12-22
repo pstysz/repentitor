@@ -1,6 +1,15 @@
-import type { Firestore } from 'firebase/firestore';
+import { type Firestore, getDocFromServer, getDocsFromServer, Timestamp } from 'firebase/firestore';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { firestoreAdminPort } from './firestore-admin.ts';
+
+vi.mock('firebase/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase/firestore')>()),
+  collection: vi.fn(),
+  doc: vi.fn((_db: unknown, path: string) => ({ path })),
+  query: vi.fn(),
+  getDocsFromServer: vi.fn(),
+  getDocFromServer: vi.fn(),
+}));
 
 const call = vi.fn(async (_name: string, _data: unknown): Promise<unknown> => undefined);
 const port = () => firestoreAdminPort({} as Firestore, call);
@@ -120,4 +129,63 @@ it('a failed action rejects', async () => {
   call.mockRejectedValueOnce(new Error('permission-denied'));
 
   await expect(port().recordIssue({ uid: 'u1', reportId: 'r3', issue: 77 })).rejects.toThrow('permission-denied');
+});
+
+const mirror = (uid: string, reportId: string) => ({
+  id: `${uid}_${reportId}`,
+  data: () => ({
+    uid,
+    key: 'L01:a1',
+    lessonId: 'L01',
+    kind: 'item',
+    targetId: 'a1',
+    reason: 'wrong-answer',
+    comment: '',
+    userAnswer: null,
+    verdict: null,
+    snapshot: null,
+    createdAt: new Timestamp(1, 0),
+    status: 'open',
+  }),
+});
+
+function serveQueue(mirrors: ReturnType<typeof mirror>[], languages: Record<string, string>): void {
+  vi.mocked(getDocsFromServer).mockResolvedValue({ docs: mirrors, size: mirrors.length } as never);
+  vi.mocked(getDocFromServer).mockReset();
+  vi.mocked(getDocFromServer).mockImplementation(async (ref) => {
+    const language = languages[ref.path];
+    if (language === undefined) throw new Error('unavailable');
+    return { get: (field: string) => (field === 'nativeLanguage' ? language : undefined) } as never;
+  });
+}
+
+const THREE_OF_TWO = [mirror('u1', 'r1'), mirror('u2', 'r1'), mirror('u1', 'r2')];
+
+it('reportQueue reads the learner of each account of a page once', async () => {
+  serveQueue(THREE_OF_TWO, { 'learners/u1': 'pl', 'learners/u2': 'de' });
+
+  const { entries } = await port().reportQueue();
+
+  expect(vi.mocked(getDocFromServer).mock.calls.map(([ref]) => ref.path)).toEqual(['learners/u1', 'learners/u2']);
+  expect(entries.map(({ nativeLanguage }) => nativeLanguage)).toEqual(['pl', 'de', 'pl']);
+});
+
+it('reportQueue returns every entry when one learner read fails', async () => {
+  serveQueue(THREE_OF_TWO, { 'learners/u2': 'de' });
+
+  const { entries } = await port().reportQueue();
+
+  expect(entries.map(({ uid, id }) => `${uid}/${id}`)).toEqual(['u1/r1', 'u2/r1', 'u1/r2']);
+  expect(entries[0]).not.toHaveProperty('nativeLanguage');
+  expect(entries[1]).toHaveProperty('nativeLanguage', 'de');
+  expect(entries[2]).not.toHaveProperty('nativeLanguage');
+});
+
+it('reportQueue returns an entry whose uid is no document id', async () => {
+  serveQueue([mirror('a/b', 'r1')], {});
+
+  const { entries } = await port().reportQueue();
+
+  expect(entries.map(({ uid }) => uid)).toEqual(['a/b']);
+  expect(entries[0]).not.toHaveProperty('nativeLanguage');
 });

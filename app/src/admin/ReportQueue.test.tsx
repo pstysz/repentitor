@@ -91,6 +91,12 @@ test('the tab lists each row with the target, the status, the resolution and the
   expect(within(first).queryByText(/^Answered/)).toBeNull();
 });
 
+test('the resolution note of a row carries the native language of the learner', async () => {
+  mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: queueOf({ ...answered, nativeLanguage: 'de' }) }));
+  await screen.findByRole('list');
+  expect(screen.getByText('Try again tomorrow.').getAttribute('lang')).toBe('de');
+});
+
 test('a limited row has the warn chip', async () => {
   mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: queueOf(waiting, limited) }));
   await screen.findByRole('list');

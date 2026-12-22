@@ -304,9 +304,9 @@ The queue replaces the [Admin script](error-reports.md#admin-script) of the Erro
 
 The admin panel lists reports in two views. Neither scans a learner collection, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 
-- The queue view reads the newest 50 mirrors in `platform/admin/reports` ordered by `createdAt`, with a cursor for older pages. The mirrors hold every report that is not final, per [Admin mirrors](data.md#admin-mirrors).
+- The queue view reads the newest 50 mirrors in `platform/admin/reports` ordered by `createdAt`, with a cursor for older pages. The mirrors hold every report that is not final, per [Admin mirrors](data.md#admin-mirrors). The view also reads `learners/{uid}` once per distinct account of a page, for the native language of the report text.
 - A final report has no mirror. Its outcome stays in the report document.
-- The account view reads `reportSeq` of `learners/{uid}`. It then reads reports by path from `r{reportSeq}` downward, up to the [report list length](../parameters.md#project-limits).
+- The account view reads `reportSeq` and `nativeLanguage` of `learners/{uid}`. It then reads reports by path from `r{reportSeq}` downward, up to the [report list length](../parameters.md#project-limits).
 - Report ids have no gaps, per [Report counters](data.md#report-counters), and a learner never deletes a report. So the view needs no list query.
 - Each row shows the target, the status, the resolution and the filing and answer dates.
 - An opened account view costs at most one read more than the list length.
