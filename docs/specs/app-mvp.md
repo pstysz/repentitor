@@ -356,6 +356,7 @@ Each production flag refuses to run when `FIRESTORE_EMULATOR_HOST` is set, so a 
 ### Measured inventory
 
 The inventory was measured on 2026-12-07 on the review site in a fresh Chrome profile over the DevTools protocol. It captured the first load, sign-in, the Performance Monitoring opt-in, one training session and sign-out.
+The origin, kind and key names of the Firebase Auth iframe and popup rows were measured again on 2026-12-22 on production, up to the Google sign-in page.
 The Doc link rows were measured on 2026-12-16 with the same method, over Profile open, the code client popup, the Picker and sign-out.
 In that run the Picker frame on `docs.google.com` and the two Google scripts named in `app/src/profile/picker.ts` set no storage entry.
 From Profile open to sign-out no new entry appeared on `<APP_ORIGIN>` beyond the Firestore keys of the table and the `__sak` probe of Firebase Auth at sign-out.
@@ -384,8 +385,8 @@ The app now starts Firebase only after the learner accepts the [heartbeat consen
 | Local storage | `repentitor.push` | `<APP_ORIGIN>` | `app/src/push/register.ts` | the push id and its uid | yes, with reminders on | reminders on, from code. Not measured | removed after `unregister()` succeeds |
 | Local storage | `__sak` | `<APP_ORIGIN>` | Firebase Auth | storage availability probe | yes | transient | removed at once |
 | Local and session storage | `rc::a` (local), `rc::b` and `rc::c` (session), `rc::d-<time>` and `rc::f` (transient) | `www.google.com` frame, partitioned under `<APP_ORIGIN>` | reCAPTCHA anchor frame | reCAPTCHA signals | yes, part of App Check | first load | `rc::a` stays |
-| Local storage | numeric event keys and `__sak` (transient) | `<PROJECT_ID>.firebaseapp.com` frame | Firebase Auth iframe | sign-in handshake | yes | sign-in | removed |
-| Session storage | `firebase:oauthHelperState`, `firebase:sessionId:<apiKey>:[DEFAULT]`, numeric keys | `<PROJECT_ID>.firebaseapp.com` in the popup | Firebase Auth handler | popup sign-in state | yes | sign-in | gone when the popup closes |
+| Local and session storage | numeric keys and `__sak` (local and session, transient) | `<APP_DOMAIN>` frame | Firebase Auth iframe | sign-in handshake | yes | sign-in | removed |
+| Local and session storage | `firebase:oauthHelperState` and `firebase:sessionId:<apiKey>:[DEFAULT]` (session), numeric keys and `__sak` (local and session, transient) | `<APP_DOMAIN>` in the popup | Firebase Auth handler | popup sign-in state | yes | sign-in | gone when the popup closes |
 | Session storage | `sessionPrivateKey`, `accessTest`, `prfOutputChecksum`, `prfOutputHash` | `accounts.google.com` in the popup | Google sign-in page | Google's own | Google's own | sign-in | gone when the popup closes |
 | Session storage | `sessionPrivateKey`, `accessTest` (transient) | `accounts.google.com` in the code client popup | Google consent page | Google's own | Google's own | Doc link consent | gone when the popup closes |
 | Session storage | `repentitor.blocked` | `<APP_ORIGIN>` | `app/src/auth/firebase-auth.ts` | carries the blocked account message across the reload of a forced sign-out | yes, it carries the sign-in refusal | forced sign-out of a blocked account, from code. Not measured | set at the forced sign-out. The next start of the tab removes it. |
