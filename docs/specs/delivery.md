@@ -28,7 +28,7 @@ The operator creates the bucket before the first function deploys, per step 1 of
 
 - `app` builds with Vite into `app/dist`. `npm run build -w app` runs the build.
 - The shell is one page that shows the version from the root `package.json`.
-- The build writes `app/dist/version.json`, which holds that version.
+- The build writes `app/dist/version.json`, which holds that version and `commitAt`, the commit time of the built commit in ms. [Shipped fix](error-reports.md#shipped-fix) reads it.
 - `firebase.json` gets a `hosting` list with the targets `app` and `review`. Each sets `public` to `app/dist`.
 - The Hosting emulator serves each entry. `app` gets the configured port.
 - The "App MVP" stage replaces the page and keeps the build command, the folder and `version.json`.
@@ -165,6 +165,9 @@ Workflow `deploy` runs on every push to `main` and on a manual run.
 4. It fetches `https://<project id>.web.app/version.json` up to 10 times, 30 seconds apart, and fails unless one response equals the new version.
    The Hosting CDN can serve the previous file for a short time after a release.
    The default Hosting domain works before the operator connects `<APP_DOMAIN>`.
+5. It runs the Cloud Scheduler job of `reportRetry` with `gcloud scheduler jobs run`, so [Shipped fix](error-reports.md#shipped-fix) does not wait for the daily run.
+   `roles/cloudscheduler.admin` of `ci-deploy` allows the run. The function writes the reports as the runtime account.
+   The step has `continue-on-error` and a timeout of 1 minute, so it does not fail the deploy. The daily run covers a failed step.
 
 - The Firebase CLI deploys in the order of the [Deploy order](../architecture.md#deploy-order).
   Its deploy phase creates the ruleset and deploys the indexes. Its release phase then releases the rules, the functions and Hosting.
@@ -233,6 +236,7 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 
 - https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines (pool, provider, attribute condition, numeric ids)
 - https://docs.cloud.google.com/iam/docs/federated-identity-supported-services (Cloud Run needs impersonation)
+- https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/run (a run needs `cloudscheduler.jobs.run` and an empty request body)
 - https://firebase.google.com/docs/projects/iam/permissions (no custom roles for Hosting)
 - https://firebase.google.com/docs/hosting/manage-hosting-resources (channel expiry, channel delete)
 - https://firebase.google.com/docs/hosting/multisites (targets, `target:apply`)

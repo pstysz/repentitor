@@ -337,6 +337,7 @@ Rules:
 - The step makes no model call and runs in every service state.
 - Each GitHub call times out after 30 s, so the calls of one run end before the claim goes stale.
 - A report that `recordIssue` resolved during the call keeps the admin resolution.
+- A `fixed` report is no link candidate. So after a [shipped fix](error-reports.md#shipped-fix) a later report of the same bug gets a new issue, unless another `issued` report links it.
 
 Credential:
 - A GitHub App named `repentitor-reports` files the issues. It holds Issues read and write and the mandatory Metadata read, and it is installed on this repository only.
