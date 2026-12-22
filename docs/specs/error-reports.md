@@ -130,7 +130,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 The run also hands the `issued` reports to [Shipped fix](#shipped-fix):
 - After the mirrors it reads `commitAt` from the live `version.json`, per [Placeholder shell](delivery.md#placeholder-shell).
 - It queries the `reports` collection group for `resolution.code` `issued`. It keeps the paths under `learners/`, because `platform/admin/reports` has the same collection id.
-- It leaves out, without a count, a report with `handling.retryAt` at or after `commitAt`.
+- It leaves out, without a count, a report with `handling.retryAt` at or after `commitAt` and after `resolution.at`. An older `retryAt` was set before the report turned `issued`, so it is no check.
 - In one transaction per report it sets `handling.retryAt`. A report without its learner, or no longer due, counts as `skipped` in the `reportRetry` line.
 - A failed handover logs `reportShippedFailed` with the uid, the report id and the error name.
 - A failed query or `commitAt` read logs `reportShippedQueryFailed`. The mirrors are still retried.
@@ -221,6 +221,7 @@ Emulator tests with a fake GitHub client prove the shipped fix:
 - A later closed issue, a failed GitHub call and a failed `commitAt` read leave the report `issued` with no `handling.retryAt`.
 - A report that changed during the call, and a deleted learner, get no write. The same call twice writes once.
 - The daily retry checks an open issue once per `commitAt`. It also finds an issue closed long before `commitAt`.
+- A `handling.retryAt` set at or before the time a report turned `issued` does not count as a check.
 - `maintenance` and `hardStop` write nothing. A failed group query or `commitAt` read still retries the mirrors.
 
 Component tests prove the report list: the dot, the counts, the new marks, the seen state and the code notes.

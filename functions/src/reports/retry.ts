@@ -50,7 +50,10 @@ export const createReportRetry = ({
     });
   };
 
-  const checkedSince = (report: Report, liveAt: number): boolean => (report.handling?.retryAt ?? 0) >= liveAt;
+  const checkedSince = (report: Report, liveAt: number): boolean => {
+    const retryAt = report.handling?.retryAt ?? 0;
+    return retryAt >= liveAt && retryAt > (report.resolution?.at ?? 0);
+  };
 
   const handOver = async (issued: QueryDocumentSnapshot, uid: string, at: number, liveAt: number): Promise<Outcome> =>
     db.runTransaction(async (tx): Promise<Outcome> => {

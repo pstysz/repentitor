@@ -399,11 +399,11 @@ describe('the daily report retry', () => {
 });
 
 describe('the report retry hands over the issued reports', () => {
-  const issuedReport = (issue = 101, handling: Record<string, unknown> = {}) =>
+  const issuedReport = (issue = 101, handling: Record<string, unknown> = {}, issuedAt = DAY1) =>
     reportOf({
       status: 'issued',
-      resolution: { at: DAY1, by: 'code', code: 'issued', issue },
-      handling: { releasedAt: DAY1, answeredAt: DAY1, ...handling },
+      resolution: { at: issuedAt, by: 'code', code: 'issued', issue },
+      handling: { releasedAt: issuedAt, answeredAt: issuedAt, ...handling },
     });
   const completed = (closedAt: number): GithubIssue => ({ state: 'closed', stateReason: 'completed', closedAt });
   const OPEN: GithubIssue = { state: 'open', stateReason: null, closedAt: null };
@@ -453,6 +453,17 @@ describe('the report retry hands over the issued reports', () => {
     await seed({ report: issuedReport(101, { retryAt: LIVE }), mirror: null });
     expect(await retry()).toStrictEqual(NONE);
     expect(await retryAtOf()).toBe(LIVE);
+  });
+
+  test.each([
+    ['before', LIVE],
+    ['at', LIVE + HOUR],
+  ])('a retryAt set %s the time the report turned issued is no check', async (_when, retryAt) => {
+    await seed({ report: issuedReport(101, { retryAt }, LIVE + HOUR), mirror: null });
+    const h = harness();
+    h.github.getIssue.mockResolvedValue(completed(LIVE - HOUR));
+    expect(await retryAndDrain(h)).toStrictEqual(ONE);
+    expect((await report()).status).toBe('fixed');
   });
 
   test.each(['maintenance', 'hardStop'])('%s writes nothing and reads no commit time', async (state) => {
