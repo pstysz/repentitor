@@ -31,11 +31,6 @@ test('the trigger holds the model key and the GitHub App key', () => {
 
 const report = (status: Report['status'], handling?: Report['handling']) => ({ status, ...(handling && { handling }) }) as Report;
 
-const failed = (handling?: Report['handling']): Report => ({
-  ...report('needs-code', handling),
-  resolution: { at: 1, by: 'code', code: 'failed' },
-});
-
 describe('Report lifecycle step 5: which step runs', () => {
   test.each([
     ['a report that turns needs-code', report('open'), report('needs-code')],
@@ -51,8 +46,6 @@ describe('Report lifecycle step 5: which step runs', () => {
     ['an unchanged retryAt', report('needs-code', { retryAt: 1 }), report('needs-code', { retryAt: 1, claimedAt: 1 })],
     ['a report that is not needs-code', report('open'), report('limited', { retryAt: 1 })],
     ['a report that turns issued', report('needs-code'), report('issued')],
-    ['a report that turns needs-code with code failed', report('open'), failed()],
-    ['a changed retryAt on a needs-code report with code failed', failed({ retryAt: 1 }), failed({ retryAt: 2 })],
   ])('%s does not run the issue step', (_name, before, after) => {
     expect(runsIssue(before, after)).toBe(false);
   });

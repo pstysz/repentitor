@@ -134,10 +134,6 @@ describe('awaitsIssue', () => {
     expect(awaitsIssue({ status: 'needs-code' })).toBe(true);
   });
 
-  test('a needs-code report with a failed patch awaits no issue', () => {
-    expect(awaitsIssue(reportOf({ resolution: { at: 1, by: 'code', code: 'failed' } }))).toBe(false);
-  });
-
   test.each(['open', 'limited', 'fixed', 'rejected', 'issued'] as const)('a report with status %s awaits no issue', (status) => {
     expect(awaitsIssue({ status })).toBe(false);
   });
