@@ -30,6 +30,7 @@ function useAccountRows(): { rows: Rows; reload: () => void } {
   useEffect(() => {
     if (port === undefined || !online) return undefined;
     let live = true;
+    setLoaded((current) => (current === 'failed' ? null : current));
     port.listAccounts().then(
       (rows) => {
         if (live) setLoaded(rows);

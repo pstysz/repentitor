@@ -196,9 +196,8 @@ export function ReportQueue(): JSX.Element | null {
   async function appendOlder(after: Cursor): Promise<void> {
     const openedBefore = opened.current;
     setRowless(false);
-    const first = (await showOlder(after)).find(visible);
+    const first = (await showOlder(after, (added) => setRowless(!added.some(visible)))).find(visible);
     if (opened.current !== openedBefore) return;
-    setRowless(first === undefined);
     setReturned(first === undefined ? NO_ROW : keyOf(first));
   }
 
@@ -218,6 +217,7 @@ export function ReportQueue(): JSX.Element | null {
         }}
         onDone={() => {
           setResolved((keys) => [...keys, keyOf(selected)]);
+          setRowless(false);
           setSelected(null);
           reload();
         }}

@@ -234,6 +234,7 @@ test('a failed older page keeps the list and shows the error', async () => {
 test('a failed first read fills a mounted status region', async () => {
   const pending = deferred();
   open(fakeAdminPort({ auditLog: vi.fn().mockReturnValueOnce(pending.promise) }));
+  await screen.findByRole('heading', { level: 1, name: 'Admin' });
   await screen.findByText('Loading…');
   const filled = watchEmptyStatuses();
   await act(async () => pending.reject(new Error('denied')));
@@ -244,6 +245,7 @@ test('a failed first read fills a mounted status region', async () => {
 test('an empty first read fills a mounted status region', async () => {
   const pending = deferred();
   open(fakeAdminPort({ auditLog: vi.fn().mockReturnValueOnce(pending.promise) }));
+  await screen.findByRole('heading', { level: 1, name: 'Admin' });
   await screen.findByText('Loading…');
   const filled = watchEmptyStatuses();
   await act(async () => pending.resolve({ entries: [], next: null }));

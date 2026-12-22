@@ -244,7 +244,7 @@
   "admin.reports.col.answered": "Answered",
   "admin.reports.failed": "The reports could not be loaded. Open them again when you are online.",
   "admin.reports.olderFailed": "Older reports could not be loaded. Select Show older to try again.",
-  "admin.reports.olderNone": "That page had no reports to show. Select Show older to load the next one.",
+  "admin.reports.olderNone": "No reports were added. Select Show older to keep looking.",
   "admin.reports.own": "Own word",
   "admin.reports.target": "{lesson} · {entry}",
   "admin.reports.issue": "Issue {number}",

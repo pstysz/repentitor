@@ -40,7 +40,7 @@ const deferred = () => {
 };
 
 const OLDER_FAILED = 'Older reports could not be loaded. Select Show older to try again.';
-const OLDER_NONE = 'That page had no reports to show. Select Show older to load the next one.';
+const OLDER_NONE = 'No reports were added. Select Show older to keep looking.';
 
 const olderButton = () => screen.getByRole('button', { name: 'Show older' }) as HTMLButtonElement;
 
@@ -58,8 +58,16 @@ const older = () => Promise.resolve(page([limited, answered]));
 
 const reread = () => Promise.resolve(page([waiting, limited], cursor()));
 
+const openFirstRow = () => userEvent.click(screen.getByRole('button', { name: /L03 · v1/ }));
+
+const back = () => userEvent.click(screen.getByRole('button', { name: 'Back to reports' }));
+
 async function recordFirstRow(): Promise<void> {
-  await userEvent.click(screen.getByRole('button', { name: /L03 · v1/ }));
+  await openFirstRow();
+  await recordOpenReport();
+}
+
+async function recordOpenReport(): Promise<void> {
   await userEvent.type(await screen.findByLabelText('Issue number'), '498');
   await userEvent.click(screen.getByRole('button', { name: 'Record issue' }));
   await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Record issue' }));
@@ -424,6 +432,71 @@ test('an older page that fails after the new read shows no error', async () => {
   await act(async () => pending.reject(new Error('offline')));
   expect(screen.queryByText(OLDER_FAILED)).toBeNull();
   expect(olderButton().getAttribute('aria-disabled')).toBeNull();
+});
+
+test('a rowless page that arrives after Back fills the region of Show older and leaves the focus on the opened row', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await openFirstRow();
+  await back();
+  const filled = watchEmptyStatuses();
+  await act(async () => pending.resolve(page([], cursor())));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe(OLDER_NONE);
+  expect(filled()[0]?.classList).toContain(styles.statusSlot);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
+});
+
+test('a rowless page that arrives after the new read shows no line', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise, reread()));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await recordFirstRow();
+  await screen.findByRole('list');
+  await act(async () => pending.resolve(page([], cursor())));
+  expect(olderButton()).toBeDefined();
+  expect(screen.queryByText(OLDER_NONE)).toBeNull();
+});
+
+test('a rowless page that arrives while a report is open shows no line after the report is recorded', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise, reread()));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await openFirstRow();
+  await act(async () => pending.resolve(page([], cursor())));
+  await recordOpenReport();
+  await screen.findByRole('list');
+  expect(olderButton()).toBeDefined();
+  expect(screen.queryByText(OLDER_NONE)).toBeNull();
+});
+
+test('a failed read that ends after Back shows the failure line and no rowless line', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await openFirstRow();
+  await back();
+  await act(async () => pending.reject(new Error('offline')));
+  expect(screen.getByText(OLDER_FAILED)).toBeDefined();
+  expect(screen.queryByText(OLDER_NONE)).toBeNull();
+});
+
+test('a read that fails while a report is open leaves no rowless line after the report is recorded', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise, reread()));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await openFirstRow();
+  await act(async () => pending.reject(new Error('offline')));
+  await recordOpenReport();
+  await screen.findByRole('list');
+  expect(olderButton()).toBeDefined();
+  expect(screen.queryByText(OLDER_NONE)).toBeNull();
 });
 
 test('an older page that arrives after Back leaves the focus on the opened row', async () => {

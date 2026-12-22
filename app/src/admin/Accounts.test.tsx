@@ -124,6 +124,23 @@ test('an empty read fills a mounted status region', async () => {
   expect(filled()[0]?.textContent).toBe('No accounts.');
 });
 
+test('a read after a reconnect drops the failure line and a second failure fills a status region', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((_done, fail) => (reject = fail));
+  mount({ listAccounts: vi.fn().mockRejectedValueOnce(new Error('denied')).mockReturnValueOnce(pending) });
+  await screen.findByText('The accounts could not be loaded. Open the tab again when you are online.');
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  onLine.mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(screen.queryByText('The accounts could not be loaded. Open the tab again when you are online.')).toBeNull();
+  expect(screen.getByText('Loading…')).toBeDefined();
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
+});
+
 test('a failed re-read after Block fills a status region mounted with the open account', async () => {
   let reject: (error: Error) => void = () => undefined;
   const pending = new Promise<AccountRow[]>((_done, fail) => (reject = fail));

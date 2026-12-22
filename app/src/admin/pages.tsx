@@ -16,7 +16,7 @@ export function usePages<T>(read: Read<T>): {
   page: Page<T> | 'failed' | null;
   older: Older;
   reload: () => void;
-  showOlder: (after: Cursor) => Promise<T[]>;
+  showOlder: (after: Cursor, onAppend?: (entries: T[]) => void) => Promise<T[]>;
 } {
   const port = useAdminPort();
   const online = useOnline();
@@ -49,7 +49,7 @@ export function usePages<T>(read: Read<T>): {
     setOlder('idle');
   }
 
-  async function showOlder(after: Cursor): Promise<T[]> {
+  async function showOlder(after: Cursor, onAppend?: (entries: T[]) => void): Promise<T[]> {
     if (port === undefined) return [];
     setOlder('busy');
     try {
@@ -60,6 +60,7 @@ export function usePages<T>(read: Read<T>): {
         current === null || current === 'failed' ? current : { entries: [...current.entries, ...page.entries], next: page.next },
       );
       setOlder('idle');
+      onAppend?.(page.entries);
       return page.entries;
     } catch {
       if (cursor.current === after) setOlder('failed');
