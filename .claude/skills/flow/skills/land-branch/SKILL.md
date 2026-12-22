@@ -33,7 +33,7 @@ A merge needs no owner approval. Owner questions follow [Owner questions](../sta
 
 ## Pull request
 
-1. Write the title and the description to `pr-title.txt` and `pr-body.md` in the `planDir` of the config. They follow the `commitSkill` of the config. A branch with an issue ends its description with `Closes #<issue>`.
+1. Write the title and the description to `pr-title.txt` and `pr-body.md` in the `planDir` of the config. They follow the `commitSkill` of the config. A branch with an issue ends its description with `Closes #<issue>`, or with `Refs #<issue>` when the issue stays open after the merge.
 2. The PR text passes each check that the project instructions name for PR text.
 3. `git push origin <branch>`. Every push takes this form. The sandbox cannot write an upstream, so `-u` fails.
 4. `gh pr create -R <repo> --head <branch> --title "<title>" --body-file <file>`. Then `flow phase <issue> pr-open`.
