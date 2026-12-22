@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.14.0](https://github.com/pstysz/repentitor/compare/v0.13.1...v0.14.0) (2026-12-22)
+
+
+### Features
+
+* **functions:** file the GitHub issue of a needs-code report ([#1116](https://github.com/pstysz/repentitor/issues/1116)) ([436151c](https://github.com/pstysz/repentitor/commit/436151c4e378c835dcf4d4fc4308eb382bf149a2)), closes [#1093](https://github.com/pstysz/repentitor/issues/1093)
+* mark a report fixed when the release with its fix deploys ([#1132](https://github.com/pstysz/repentitor/issues/1132)) ([0770223](https://github.com/pstysz/repentitor/commit/0770223a453634a8df52384ba8351e256da9ca10)), closes [#1094](https://github.com/pstysz/repentitor/issues/1094)
+
+
+### Bug Fixes
+
+* **app:** keep admin status containers mounted ([#1164](https://github.com/pstysz/repentitor/issues/1164)) ([dfc3723](https://github.com/pstysz/repentitor/commit/dfc37233c8797a199b678818df668dad69573183)), closes [#1163](https://github.com/pstysz/repentitor/issues/1163)
+* **app:** keep focus after an empty last audit log page ([#1153](https://github.com/pstysz/repentitor/issues/1153)) ([284050f](https://github.com/pstysz/repentitor/commit/284050f9e219086f99e89d09442d3fa24be0ddf6)), closes [#1144](https://github.com/pstysz/repentitor/issues/1144)
+* **app:** keep focus on buttons that turn off on their own press ([#1160](https://github.com/pstysz/repentitor/issues/1160)) ([0c80505](https://github.com/pstysz/repentitor/commit/0c805056e732f3a29f59be46c1b76631356d4f42)), closes [#1145](https://github.com/pstysz/repentitor/issues/1145)
+* **app:** remove the extra space below the tab labels ([#1139](https://github.com/pstysz/repentitor/issues/1139)) ([3d66691](https://github.com/pstysz/repentitor/commit/3d6669198b104e02ca96ad823290dab68f162369)), closes [#798](https://github.com/pstysz/repentitor/issues/798)
+* **app:** reread progress when the page becomes visible ([#1106](https://github.com/pstysz/repentitor/issues/1106)) ([ad15ffc](https://github.com/pstysz/repentitor/commit/ad15ffc920537f03c6828b91a48f403dfbceaef8)), closes [#1100](https://github.com/pstysz/repentitor/issues/1100)
+* **app:** reveal the action row above the keyboard on a phone ([#1097](https://github.com/pstysz/repentitor/issues/1097)) ([36787ac](https://github.com/pstysz/repentitor/commit/36787ac45c3c518d29aa3db1ebe8dbf218876f50)), closes [#910](https://github.com/pstysz/repentitor/issues/910)
+* **functions:** advance a reminder with an unreadable time zone ([#1109](https://github.com/pstysz/repentitor/issues/1109)) ([757bc61](https://github.com/pstysz/repentitor/commit/757bc6109328cbea418628e196c421eee2e12932)), closes [#1104](https://github.com/pstysz/repentitor/issues/1104)
+* **functions:** clear the actor uid of a deleted account in auditLog ([#1105](https://github.com/pstysz/repentitor/issues/1105)) ([7eeebe8](https://github.com/pstysz/repentitor/commit/7eeebe8e60c1790dd031c38cd5b5f37cab90e50e)), closes [#1102](https://github.com/pstysz/repentitor/issues/1102)
+* **functions:** file no code issue for a failed report patch ([#1146](https://github.com/pstysz/repentitor/issues/1146)) ([83f44fb](https://github.com/pstysz/repentitor/commit/83f44fba3f03ddc275b63d40900f3aa1bc89af60)), closes [#1120](https://github.com/pstysz/repentitor/issues/1120)
+* **functions:** keep a grant stored during a sync run ([#1107](https://github.com/pstysz/repentitor/issues/1107)) ([d91e658](https://github.com/pstysz/repentitor/commit/d91e658a411c6e531574286c6d13d4c9cfb85045)), closes [#1101](https://github.com/pstysz/repentitor/issues/1101)
+* **functions:** reject a report whose patch fails ([#1157](https://github.com/pstysz/repentitor/issues/1157)) ([4f8616f](https://github.com/pstysz/repentitor/commit/4f8616f0b58ac1204f821943893bf6419b9fa449)), closes [#1147](https://github.com/pstysz/repentitor/issues/1147)
+* **functions:** release the batch reservation after the unlink commits ([#1108](https://github.com/pstysz/repentitor/issues/1108)) ([e7aaec7](https://github.com/pstysz/repentitor/commit/e7aaec7988297e774881b784b9acae7666eafcca)), closes [#1103](https://github.com/pstysz/repentitor/issues/1103)
+* keep focus on Show older while an older page loads ([#1154](https://github.com/pstysz/repentitor/issues/1154)) ([a1553da](https://github.com/pstysz/repentitor/commit/a1553da5a57f759f134129e3176aecf3667d22ac)), closes [#1136](https://github.com/pstysz/repentitor/issues/1136)
+* keep focus when an older report page adds no row ([#1137](https://github.com/pstysz/repentitor/issues/1137)) ([784b9c9](https://github.com/pstysz/repentitor/commit/784b9c9aa2ed0d7642cb0dbcdbda0db65ad57cd3)), closes [#1130](https://github.com/pstysz/repentitor/issues/1130)
+* read the report retry and the admin queue in pages ([#1128](https://github.com/pstysz/repentitor/issues/1128)) ([cf35c8b](https://github.com/pstysz/repentitor/commit/cf35c8b7e2f8d7890a5a7c838b4e7199a6f69b36)), closes [#1121](https://github.com/pstysz/repentitor/issues/1121)
+
 ## [0.13.1](https://github.com/pstysz/repentitor/compare/v0.13.0...v0.13.1) (2026-12-21)
 
 
