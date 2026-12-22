@@ -128,6 +128,12 @@ describe('checkLinks', () => {
     expect(await checkLinks(root)).toEqual([]);
   });
 
+  it('does not check Markdown under .impeccable/', async () => {
+    mkdirSync(join(root, 'packages'));
+    write('.impeccable/critique/report.md', '[x](missing.md)\n\n`packages/nope.ts:12`\n');
+    expect(await checkLinks(root)).toEqual([]);
+  });
+
   it('ignores links inside code fences', async () => {
     write('a.md', '```md\n[x](missing.md)\n```\n');
     expect(await checkLinks(root)).toEqual([]);
