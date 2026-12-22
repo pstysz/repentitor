@@ -18,6 +18,8 @@ type Rows = AdminReport[] | 'failed' | null;
 
 const keyOf = (report: AdminReport): string => `${report.uid}/${report.id}`;
 
+const NO_ROW = '';
+
 const COLUMNS = ['target', 'status', 'resolution', 'sent', 'answered'] as const;
 
 type Focus = { key: string; ref: RefObject<HTMLButtonElement | null> };
@@ -131,12 +133,14 @@ export function ReportRows({
   more = false,
   onSelect,
   focus,
+  emptyRef,
 }: {
   rows: Rows;
   empty: string;
   more?: boolean;
   onSelect?: ((report: AdminReport) => void) | undefined;
   focus?: Focus | undefined;
+  emptyRef?: RefObject<HTMLParagraphElement | null> | undefined;
 }): JSX.Element | null {
   const t = useT();
   const online = useOnline();
@@ -145,7 +149,7 @@ export function ReportRows({
   if (rows.length === 0) {
     if (more) return null;
     return (
-      <p role="status" className={library.empty}>
+      <p ref={emptyRef} tabIndex={emptyRef === undefined ? undefined : -1} role="status" className={library.empty}>
         {empty}
       </p>
     );
@@ -173,19 +177,22 @@ export function ReportQueue(): JSX.Element | null {
   const [resolved, setResolved] = useState<string[]>([]);
   const [returned, setReturned] = useState<string | null>(null);
   const returnTarget = useRef<HTMLButtonElement>(null);
+  const emptyLine = useRef<HTMLParagraphElement>(null);
   const opened = useRef(0);
 
   useEffect(() => {
     if (returned === null) return undefined;
-    returnTarget.current?.focus();
+    (returnTarget.current ?? emptyLine.current)?.focus();
     setReturned(null);
     return undefined;
   }, [returned]);
 
+  const visible = (report: AdminReport): boolean => !resolved.includes(keyOf(report));
+
   async function appendOlder(after: Cursor): Promise<void> {
     const openedBefore = opened.current;
-    const first = await showOlder(after);
-    if (first !== undefined && opened.current === openedBefore) setReturned(keyOf(first));
+    const first = (await showOlder(after)).find(visible);
+    if (opened.current === openedBefore) setReturned(first === undefined ? NO_ROW : keyOf(first));
   }
 
   function open(report: AdminReport): void {
@@ -210,8 +217,12 @@ export function ReportQueue(): JSX.Element | null {
     );
   }
   const loaded = page !== null && page !== 'failed';
-  const rows = loaded ? page.entries.filter((report) => !resolved.includes(keyOf(report))) : page;
+  const rows = loaded ? page.entries.filter(visible) : page;
   const next = loaded ? page.next : null;
+  const target =
+    returned === null || !Array.isArray(rows)
+      ? undefined
+      : (rows.find((report) => keyOf(report) === returned) ?? (next === null ? rows.at(-1) : undefined));
   return (
     <>
       <ReportRows
@@ -219,7 +230,8 @@ export function ReportQueue(): JSX.Element | null {
         empty={t('admin.reports.empty')}
         more={next !== null}
         onSelect={open}
-        focus={returned === null ? undefined : { key: returned, ref: returnTarget }}
+        focus={target === undefined ? undefined : { key: keyOf(target), ref: returnTarget }}
+        emptyRef={emptyLine}
       />
       {next !== null && <ShowOlder older={older} error={<Failure text="admin.reports.olderFailed" />} onShow={() => void appendOlder(next)} />}
     </>

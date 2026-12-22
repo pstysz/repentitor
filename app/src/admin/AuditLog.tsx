@@ -115,7 +115,7 @@ export function AuditLog(): JSX.Element | null {
   }, [focusId]);
 
   async function appendOlder(after: Cursor): Promise<void> {
-    const first = await showOlder(after);
+    const [first] = await showOlder(after);
     if (first !== undefined) setFocusId(first.id);
   }
 
