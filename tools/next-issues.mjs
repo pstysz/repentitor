@@ -32,20 +32,11 @@ export function orderOptions(argv) {
 
 /**
  * @param {Issue[]} issues
- * @param {string} lines
+ * @param {Record<number, string>} roles
  * @returns {Issue[]}
  */
-export function withRoles(issues, lines) {
-  const roles = new Map(
-    lines
-      .split('\n')
-      .filter((line) => line !== '')
-      .map((line) => {
-        const [number, role] = line.split('\t');
-        return [Number(number), role];
-      }),
-  );
-  return issues.map((issue) => ({ ...issue, authorAssociation: roles.get(issue.number) }));
+export function withRoles(issues, roles) {
+  return issues.map((issue) => ({ ...issue, authorAssociation: roles[issue.number] }));
 }
 
 /**
@@ -398,7 +389,7 @@ function main() {
         'number,title,state,milestone,assignees,labels,blockedBy,projectItems,subIssuesSummary',
       ]),
     ),
-    read(['gh', 'api', '--paginate', 'repos/{owner}/{repo}/issues?state=open&per_page=100', '--jq', '.[] | [.number, .author_association] | @tsv']),
+    tracker.authorRoles(),
   );
   const refs = {
     worktrees: read(['git', 'worktree', 'list', '--porcelain']),

@@ -419,7 +419,7 @@ describe('cli watch', () => {
       'git worktree list --porcelain': '',
       'git remote': 'upstream\n',
       'git remote get-url upstream': 'git@github-personal:o/r.git',
-      'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv':
+      'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null), .user.id, .user.type] | @tsv':
         '4\tOWNER\tfalse',
       'git branch --format=%(refname:short)': '',
       'git branch -r --format=%(refname:short)': '',

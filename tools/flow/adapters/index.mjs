@@ -74,7 +74,7 @@ function unknown(kind, name) {
 export function createAdapters(config, exec, env) {
   const { tracker, runner, sessions } = config.adapters;
   return {
-    tracker: tracker === 'github' ? createGithubTracker(exec, config.board, config.baseRef) : unknown('tracker', tracker),
+    tracker: tracker === 'github' ? createGithubTracker(exec, config.board, config.baseRef, config.trustedBotId) : unknown('tracker', tracker),
     runner:
       runner === 'herdr'
         ? createHerdrRunner(exec, config.herdr?.spaceLabel ?? '', env.HC_TERMINAL_ID)

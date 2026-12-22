@@ -125,6 +125,7 @@ describe('SCHEMA', () => {
       'labels.planning',
       'labels.ownerSteps',
       'labelCaps',
+      'trustedBotId',
       'board.statusField',
       'board.inProgress',
       'baseRef',
@@ -714,6 +715,27 @@ describe('parseConfig', () => {
 
   it('lists no unknown key for labelCaps', () => {
     expect(unknownKeys(layers({ project: { ...project, labelCaps: { a: 1 } } }))).toEqual([]);
+  });
+
+  it('gives trustedBotId from the project file', () => {
+    expect(parseConfig(JSON.stringify({ ...project, trustedBotId: 700 }), 'c.json').trustedBotId).toBe(700);
+    expect(inspectConfig(layers({ project: { ...project, trustedBotId: 700 } })).config.trustedBotId).toBe(700);
+  });
+
+  it('loads without trustedBotId', () => {
+    expect(parseConfig(JSON.stringify(project), 'c.json').trustedBotId).toBeUndefined();
+  });
+
+  it.each([0, 1.5, '700'])('rejects trustedBotId of %j', (trustedBotId) => {
+    expect(() => parseConfig(JSON.stringify({ ...project, trustedBotId }), 'c.json')).toThrow(
+      'c.json: trustedBotId must be an integer of at least 1',
+    );
+  });
+
+  it('rejects trustedBotId in a user file as a project key', () => {
+    expect(configErrors(layers({ user: { trustedBotId: 700 } }))).toEqual([
+      'user.json: trustedBotId has project scope: use flow config set --project',
+    ]);
   });
 
   it('loads without ownerQueue.deployWorkflow and gives the owner queue defaults', () => {

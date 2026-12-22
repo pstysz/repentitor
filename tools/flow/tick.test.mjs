@@ -3712,11 +3712,8 @@ describe('cli tick', () => {
       'make order --json': JSON.stringify({ issues: [{ number: 9, title: 'Nine', labels: [] }], closable: [] }),
       'git remote': 'upstream\n',
       'git remote get-url upstream': 'git@github-personal:o/r.git',
-      'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv': [
-        3, 4, 7, 9, 10, 12, 15,
-      ]
-        .map((number) => `${number}\tOWNER\tfalse`)
-        .join('\n'),
+      'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null), .user.id, .user.type] | @tsv':
+        [3, 4, 7, 9, 10, 12, 15].map((number) => `${number}\tOWNER\tfalse`).join('\n'),
       'git branch --format=%(refname:short)': 'trunk',
       'git branch -r --format=%(refname:short)': 'origin/trunk',
       'gh issue view -R o/r 3 --json title,state,assignees,labels,url,projectItems,parent': issueJson('urgent'),
@@ -4224,8 +4221,6 @@ describe('cli tick', () => {
       ]);
       repo.table[viewKey] = JSON.stringify({ state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
       repo.table[nineViewKey] = repo.table[viewKey];
-      repo.table['gh api repos/o/r/issues/15 --jq .author_association'] = 'OWNER';
-      repo.table['gh api repos/o/r/issues/9 --jq .author_association'] = 'OWNER';
       repo.table[blockersKey] = blockers;
       repo.table[nineBlockersKey] = '[]';
       repo.table[localKey] = 'trunk';

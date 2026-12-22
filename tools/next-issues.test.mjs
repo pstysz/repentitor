@@ -165,15 +165,25 @@ describe('startProblem', () => {
 });
 
 describe('withRoles', () => {
-  it('sets the role of each issue from the number and role lines', () => {
+  it('sets the role of each issue from the role record', () => {
     const issues = [issue({ number: 1 }), issue({ number: 2 }), issue({ number: 3 })];
-    const lines = '1\tOWNER\n2\tNONE\n3\tCONTRIBUTOR\n9\tCOLLABORATOR';
-    expect(withRoles(issues, lines).map((item) => item.authorAssociation)).toEqual(['OWNER', 'NONE', 'CONTRIBUTOR']);
+    const roles = { 1: 'OWNER', 2: 'NONE', 3: 'CONTRIBUTOR', 9: 'COLLABORATOR' };
+    expect(withRoles(issues, roles).map((item) => item.authorAssociation)).toEqual(['OWNER', 'NONE', 'CONTRIBUTOR']);
   });
 
-  it('leaves an issue missing from the lines without a role', () => {
-    const [result] = withRoles([issue({ number: 4 })], '1\tOWNER');
-    expect(result?.authorAssociation).toBeUndefined();
+  it('keeps the owner and trusted bot issues startable and names the role of the other', () => {
+    const issues = withRoles([issue({ number: 1 }), issue({ number: 2 }), issue({ number: 3 })], {
+      1: 'OWNER',
+      2: 'trusted-bot',
+      3: 'CONTRIBUTOR',
+    });
+    expect(startable(issues, noRefs, names).map((item) => item.number)).toEqual([1, 2]);
+    expect(skippedOf(issues, noRefs, names, [], orderLabels)).toEqual([{ number: 3, title: 'Title', cause: 'author CONTRIBUTOR' }]);
+  });
+
+  it('gives an issue missing from the record an unknown author', () => {
+    const issues = withRoles([issue({ number: 4 })], { 1: 'OWNER' });
+    expect(skippedOf(issues, noRefs, names, [], orderLabels)).toEqual([{ number: 4, title: 'Title', cause: 'author unknown' }]);
   });
 });
 

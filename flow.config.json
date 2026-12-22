@@ -2,6 +2,7 @@
   "$schema": "./tools/flow/config.schema.json",
   "slotCap": 3,
   "labelCaps": { "harness": 1 },
+  "trustedBotId": 372216328,
   "stateDir": "flow",
   "maxTurns": 80,
   "workerModel": "sonnet",

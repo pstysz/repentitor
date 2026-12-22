@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collaboratorRoles } from './adapters/github.mjs';
+import { collaboratorRoles, trustedBotRole } from './adapters/github.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { cliOptions, layerPaths, loadLayers } from './config.mjs';
 import {
@@ -56,7 +56,7 @@ export function claimProblem(issue, login) {
  * @returns {string | null}
  */
 export function authorProblem(role) {
-  if (role !== undefined && collaboratorRoles.includes(role)) return null;
+  if (role !== undefined && (collaboratorRoles.includes(role) || role === trustedBotRole)) return null;
   return `author ${role ?? 'unknown'}`;
 }
 

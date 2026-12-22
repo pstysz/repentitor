@@ -97,10 +97,13 @@ describe('createGithubTracker', () => {
     return { exec, reads, writes, git };
   }
 
-  /** @param {Record<string, string>} answers */
-  function fake(answers) {
+  /**
+   * @param {Record<string, string>} answers
+   * @param {number} [trustedBotId]
+   */
+  function fake(answers, trustedBotId) {
     const { exec, reads, writes, git } = recorder((command) => answers[command.join(' ')]);
-    return { tracker: createGithubTracker(exec, board, 'origin/trunk'), reads, writes, git };
+    return { tracker: createGithubTracker(exec, board, 'origin/trunk', trustedBotId), reads, writes, git };
   }
 
   it('reads the repository from the remote of baseRef', () => {
@@ -233,7 +236,32 @@ describe('createGithubTracker', () => {
 
   describe('author roles of the open issues', () => {
     const command =
-      'gh api --paginate repos/acme/widgets/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv';
+      'gh api --paginate repos/acme/widgets/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null), .user.id, .user.type] | @tsv';
+    const authored = [
+      '1\tOWNER\tfalse\t1\tUser',
+      '2\tNONE\tfalse\t700\tBot',
+      '3\tCONTRIBUTOR\tfalse\t701\tBot',
+      '4\tNONE\tfalse\t700\tUser',
+      '5\tNONE\tfalse\t\t',
+    ].join('\n');
+
+    it('gives the trusted bot role only to an issue of the configured account id and the type Bot', () => {
+      const { tracker } = fake({ [command]: authored }, 700);
+      expect(tracker.authorRoles()).toEqual({ 1: 'OWNER', 2: 'trusted-bot', 3: 'CONTRIBUTOR', 4: 'NONE', 5: 'NONE' });
+    });
+
+    it('keeps the tracker role of the bot without a configured id', () => {
+      expect(fake({ [command]: authored }).tracker.authorRoles()[2]).toBe('NONE');
+    });
+
+    it('ignores a pull request of the trusted bot', () => {
+      expect(fake({ [command]: '6\tNONE\ttrue\t700\tBot' }, 700).tracker.authorRoles()).toEqual({});
+    });
+
+    it('keeps the tracker role of the bot in the read of one issue', () => {
+      const single = 'gh api repos/acme/widgets/issues/12 --jq .author_association';
+      expect(fake({ [single]: 'NONE' }, 700).tracker.authorRole(12)).toBe('NONE');
+    });
 
     it('maps each open issue number to its author role', () => {
       const { tracker, reads } = fake({ [command]: '12\tOWNER\tfalse\n13\tNONE\tfalse\n' });
@@ -530,10 +558,17 @@ describe('createGithubTracker', () => {
     const command =
       'gh issue list -R acme/widgets --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems';
     const sha256 = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex');
-    const scopeOf = (/** @type {{ body: string, authorAssociation?: string }[]} */ comments) => {
+    const scopeOf = (
+      /** @type {{ body: string, authorAssociation?: string }[]} */ comments,
+      /** @type {number | undefined} */ trustedBotId = undefined,
+    ) => {
       const list = [{ number: 1, title: 'First', body: 'a', comments, assignees: [], labels: [], parent: null, blockedBy: { nodes: [] } }];
-      return fake({ [command]: JSON.stringify(list) }).tracker.scopes()[0]?.scope;
+      return fake({ [command]: JSON.stringify(list) }, trustedBotId).tracker.scopes()[0]?.scope;
     };
+
+    it('leaves the comment of an account outside the collaborators out of the scope with a configured bot', () => {
+      expect(scopeOf([{ body: 'from the bot', authorAssociation: 'NONE' }], 700)).toBe(sha256('a'));
+    });
 
     it('ignores the comments of a stranger, a past committer and a comment without a role', () => {
       const comments = [{ body: 'x', authorAssociation: 'NONE' }, { body: 'y', authorAssociation: 'CONTRIBUTOR' }, { body: 'z' }];
