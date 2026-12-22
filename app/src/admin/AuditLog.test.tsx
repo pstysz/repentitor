@@ -197,6 +197,28 @@ test('focus moves to the first new entry after Show older', async () => {
   expect(document.activeElement).toBe(rows()[3]);
 });
 
+test('an empty last older page moves the focus to the last row', async () => {
+  open(pages(first));
+  await view().findByRole('list');
+  await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+  expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+  expect(document.activeElement).toBe(rows()[2]);
+});
+
+test('an empty last older page after a failed read moves the focus to the last row', async () => {
+  const auditLog = vi
+    .fn()
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ entries: [], next: null });
+  open(fakeAdminPort({ auditLog }));
+  await view().findByRole('list');
+  await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+  expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+  expect(document.activeElement).toBe(rows()[2]);
+});
+
 test('a failed older page keeps the list and shows the error', async () => {
   const port: AdminPort = fakeAdminPort({ auditLog: vi.fn().mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline')) });
   open(port);
@@ -204,6 +226,7 @@ test('a failed older page keeps the list and shows the error', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
   expect(await screen.findByText('The audit log could not be loaded. Open it again when you are online.')).toBeDefined();
   expect(rows()).toHaveLength(3);
+  expect(rows()).not.toContain(document.activeElement);
   expect(screen.getByRole('button', { name: 'Show older' }).getAttribute('aria-disabled')).toBeNull();
 });
 

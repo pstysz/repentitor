@@ -13,6 +13,8 @@ import type { AuditRow, Cursor } from './port.ts';
 
 const COLUMNS = ['at', 'action', 'actor', 'details', 'result'] as const;
 
+const NO_ROW = '';
+
 function Mark({ children }: { children: ReactNode }): JSX.Element {
   return (
     <svg
@@ -115,8 +117,9 @@ export function AuditLog(): JSX.Element | null {
   }, [focusId]);
 
   async function appendOlder(after: Cursor): Promise<void> {
+    setFocusId(null);
     const [first] = await showOlder(after);
-    if (first !== undefined) setFocusId(first.id);
+    setFocusId(first?.id ?? NO_ROW);
   }
 
   if (loaded === 'failed') return <Failure />;
@@ -129,6 +132,7 @@ export function AuditLog(): JSX.Element | null {
     );
   }
   const { next } = loaded;
+  const target = focusId === NO_ROW && next === null ? loaded.entries.at(-1)?.id : focusId;
   return (
     <>
       <div className={styles.head} aria-hidden="true">
@@ -138,7 +142,7 @@ export function AuditLog(): JSX.Element | null {
       </div>
       <ul className={styles.list}>
         {loaded.entries.map((row) => (
-          <Entry key={row.id} row={row} format={format} focusRef={row.id === focusId ? focusTarget : undefined} />
+          <Entry key={row.id} row={row} format={format} focusRef={row.id === target ? focusTarget : undefined} />
         ))}
       </ul>
       {next !== null && <ShowOlder older={older} error={<Failure />} onShow={() => void appendOlder(next)} />}
