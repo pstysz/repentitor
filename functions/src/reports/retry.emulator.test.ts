@@ -5,7 +5,7 @@ import type { LearnerUsage } from '@repentitor/core/store/usage';
 import type { MessagesApi } from '@repentitor/pipeline/client';
 import type { ReportAnswer } from '@repentitor/pipeline/tasks/report';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
-import { type DocumentSnapshot, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { type DocumentSnapshot, type Firestore, getFirestore, Query, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import { createReportIssue } from './issue.ts';
@@ -364,6 +364,42 @@ describe('the daily report retry', () => {
     expect(await retry()).toStrictEqual({ retried: 1, skipped: 0, failed: 1 });
     const retried = [await retryAtOf('r1'), await retryAtOf('r2')].filter((at) => at === RETRY);
     expect(retried).toHaveLength(1);
+  });
+
+  test('pages through 101 waiting reports and retries all of them', { timeout: 60_000 }, async () => {
+    const ids = Array.from({ length: 101 }, (_, index) => `r${index + 1}`);
+    const batch = db.batch();
+    batch.set(learnerRef(), LEARNER);
+    for (const id of ids) {
+      batch.set(reportRef(id), reportOf());
+      batch.set(mirrorRef(id), { ...reportOf(), uid: UID });
+    }
+    await batch.commit();
+
+    const get = Query.prototype.get;
+    const sizes: number[] = [];
+    vi.spyOn(Query.prototype, 'get').mockImplementation(async function (this: Query) {
+      const snapshot = await get.call(this);
+      sizes.push(snapshot.size);
+      return snapshot;
+    });
+    const run = db.runTransaction.bind(db);
+    let inFlight = 0;
+    let peak = 0;
+    vi.spyOn(db, 'runTransaction').mockImplementation((async (update: Parameters<typeof run>[0]) => {
+      peak = Math.max(peak, ++inFlight);
+      try {
+        return await run(update);
+      } finally {
+        inFlight -= 1;
+      }
+    }) as typeof run);
+
+    expect(await retry()).toStrictEqual({ retried: 101, skipped: 0, failed: 0 });
+    expect(sizes).toStrictEqual([100, 1]);
+    expect(peak).toBeLessThanOrEqual(100);
+    const reports = await db.getAll(...ids.map((id) => reportRef(id)));
+    expect(reports.filter((snapshot) => snapshot.data()?.handling?.retryAt === RETRY)).toHaveLength(101);
   });
 
   test('a needs-code report gets retryAt and its issue is filed', async () => {

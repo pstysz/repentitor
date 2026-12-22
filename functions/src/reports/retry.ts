@@ -3,7 +3,7 @@ import { learnerPath, platformConfigPath } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import type { Report } from '@repentitor/core/store/report';
 import { reportRetrySchedule } from '@repentitor/pipeline/tasks/report';
-import { type Firestore, getFirestore, type QueryDocumentSnapshot, type Timestamp } from 'firebase-admin/firestore';
+import { FieldPath, type Firestore, getFirestore, type QueryDocumentSnapshot, type Timestamp } from 'firebase-admin/firestore';
 import { write } from 'firebase-functions/logger';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import parameters from '../../../docs/parameters.md?raw';
@@ -13,6 +13,7 @@ import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
 const SCHEDULE = reportRetrySchedule(parameters);
 const RETRIED: Report['status'][] = ['open', 'limited', 'needs-code'];
+const PAGE_SIZE = 100;
 
 type Counts = { retried: number; skipped: number; failed: number };
 type Outcome = keyof Counts;
@@ -48,9 +49,14 @@ export const createReportRetry = ({
     const counts: Counts = { retried: 0, skipped: 0, failed: 0 };
     if (serviceStateOf((await db.doc(platformConfigPath()).get()).data()) === 'normal') {
       const at = now();
-      const mirrors = await db.collection('platform/admin/reports').where('status', 'in', RETRIED).get();
-      const outcomes = await Promise.all(mirrors.docs.map((mirror) => retry(mirror, at).catch((): Outcome => 'failed')));
-      for (const outcome of outcomes) counts[outcome] += 1;
+      const waiting = db.collection('platform/admin/reports').where('status', 'in', RETRIED).orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
+      for (let last: QueryDocumentSnapshot | undefined, size = PAGE_SIZE; size === PAGE_SIZE; ) {
+        const page = await (last === undefined ? waiting : waiting.startAfter(last)).get();
+        const outcomes = await Promise.all(page.docs.map((mirror) => retry(mirror, at).catch((): Outcome => 'failed')));
+        for (const outcome of outcomes) counts[outcome] += 1;
+        last = page.docs.at(-1);
+        size = page.size;
+      }
     }
     log({ severity: 'INFO', message: 'reportRetry', ...counts });
     return counts;
