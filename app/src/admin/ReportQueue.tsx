@@ -1,6 +1,6 @@
 import { parseKey } from '@repentitor/core/entry/key';
 import { type JSX, type RefObject, useEffect, useRef, useState } from 'react';
-import { Loading } from '../auth/auth.tsx';
+import { ANNOUNCE_AFTER_MS, Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
@@ -20,8 +20,6 @@ type Rows = AdminReport[] | 'failed' | null;
 const keyOf = (report: AdminReport): string => `${report.uid}/${report.id}`;
 
 const NO_ROW = '';
-
-const ANNOUNCE_AFTER_MS = 300;
 
 const COLUMNS = ['target', 'status', 'resolution', 'sent', 'answered'] as const;
 
@@ -187,6 +185,7 @@ export function ReportRows({
 
 export function ReportQueue(): JSX.Element | null {
   const t = useT();
+  const online = useOnline();
   const { page, older, reload, showOlder } = usePages((port, ...after) => port.reportQueue(...after));
   const [selected, setSelected] = useState<AdminReport | null>(null);
   const [resolved, setResolved] = useState<string[]>([]);
@@ -206,10 +205,10 @@ export function ReportQueue(): JSX.Element | null {
   }, [returned]);
 
   useEffect(() => {
-    if (!held || selected !== null) return undefined;
+    if (!held || selected !== null || !online) return undefined;
     const timer = setTimeout(() => setHeld(false), ANNOUNCE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [held, selected]);
+  }, [held, selected, online]);
 
   const visible = (report: AdminReport): boolean => !resolved.includes(keyOf(report));
 
@@ -223,7 +222,7 @@ export function ReportQueue(): JSX.Element | null {
 
   function open(report: AdminReport): void {
     opened.current += 1;
-    setHeld(older !== 'failed');
+    setHeld((current) => current || older !== 'failed');
     setRowless(false);
     setSelected(report);
   }

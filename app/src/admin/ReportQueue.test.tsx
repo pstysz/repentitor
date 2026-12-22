@@ -513,6 +513,60 @@ test.each([
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
 });
 
+async function failOlderBehindReport(): Promise<void> {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await openFirstRow();
+  await act(async () => pending.reject(new Error('offline')));
+}
+
+const clickBack = () => fireEvent.click(screen.getByRole('button', { name: 'Back to reports' }));
+
+const clickFirstRow = () => fireEvent.click(screen.getByRole('button', { name: /L03 · v1/ }));
+
+function expectHeldThenExposed(line: string): void {
+  const text = screen.getByText(line);
+  const region = text.closest('[role="status"]');
+  expect(region).not.toBeNull();
+  expect(text.getAttribute('aria-hidden')).toBe('true');
+  act(() => vi.advanceTimersByTime(299));
+  expect(text.getAttribute('aria-hidden')).toBe('true');
+  act(() => vi.advanceTimersByTime(1));
+  expect(text.getAttribute('aria-hidden')).toBeNull();
+  expect(text.closest('[role="status"]')).toBe(region);
+}
+
+test('a line still held when a report opens again is held again on the next Back', async () => {
+  await failOlderBehindReport();
+  vi.useFakeTimers();
+  clickBack();
+  act(() => vi.advanceTimersByTime(100));
+  clickFirstRow();
+  clickBack();
+  expectHeldThenExposed(OLDER_FAILED);
+});
+
+test('a line held on Back while offline is still held after a reconnect inside a report', async () => {
+  await failOlderBehindReport();
+  vi.useFakeTimers();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  act(() => {
+    window.dispatchEvent(new Event('offline'));
+  });
+  clickBack();
+  expect(screen.queryByText(OLDER_FAILED)).toBeNull();
+  act(() => vi.advanceTimersByTime(300));
+  clickFirstRow();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  act(() => {
+    window.dispatchEvent(new Event('online'));
+  });
+  clickBack();
+  expectHeldThenExposed(OLDER_FAILED);
+});
+
 test('a failure line that showed before a report opened is not hidden again on Back', async () => {
   const pending = deferred();
   mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
