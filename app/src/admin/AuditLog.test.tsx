@@ -5,6 +5,7 @@ import { App } from '../App.tsx';
 import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AuditPage, AuditRow, Cursor } from './port.ts';
 import { fakeAdminPort } from './test-port.tsx';
 
@@ -49,6 +50,18 @@ const pages = (...list: AuditPage[]): AdminPort => {
 const view = (): ReturnType<typeof within> => within(screen.getByRole('main'));
 
 const rows = (): HTMLElement[] => view().getAllByRole('listitem');
+
+const olderButton = () => screen.getByRole('button', { name: 'Show older' }) as HTMLButtonElement;
+
+const deferred = () => {
+  let resolve: (value: AuditPage) => void = () => undefined;
+  let reject: (error: Error) => void = () => undefined;
+  const promise = new Promise<AuditPage>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+};
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -153,7 +166,7 @@ test('Show older is disabled while it loads', async () => {
   open(port);
   await view().findByRole('list');
   await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
-  expect((screen.getByRole('button', { name: 'Show older' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Show older' }).getAttribute('aria-disabled')).toBe('true');
   await act(async () => release(second));
   expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
 });
@@ -214,7 +227,30 @@ test('a failed older page keeps the list and shows the error', async () => {
   expect(await screen.findByText('The audit log could not be loaded. Open it again when you are online.')).toBeDefined();
   expect(rows()).toHaveLength(3);
   expect(rows()).not.toContain(document.activeElement);
-  expect((screen.getByRole('button', { name: 'Show older' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole('button', { name: 'Show older' }).getAttribute('aria-disabled')).toBeNull();
+});
+
+test.each([
+  { read: 'a failed read', settle: (pending: ReturnType<typeof deferred>) => pending.reject(new Error('offline')) },
+  {
+    read: 'a rowless read with a cursor',
+    settle: (pending: ReturnType<typeof deferred>) => pending.resolve({ entries: [], next: cursor('older still') }),
+  },
+])('focus stays on Show older during and after $read', async ({ settle }) => {
+  const pending = deferred();
+  const port: AdminPort = fakeAdminPort({ auditLog: vi.fn().mockResolvedValueOnce(first).mockReturnValueOnce(pending.promise) });
+  open(port);
+  await view().findByRole('list');
+  await userEvent.click(olderButton());
+  expect(olderButton().disabled).toBe(false);
+  expect(olderButton().getAttribute('aria-disabled')).toBe('true');
+  expect(olderButton().getAttribute('aria-describedby')).toBeNull();
+  expect(document.activeElement).toBe(olderButton());
+  await userEvent.click(olderButton());
+  expect(port.auditLog).toHaveBeenCalledTimes(2);
+  await act(async () => settle(pending));
+  expect(olderButton().getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(olderButton());
 });
 
 test('an empty log says so', async () => {
@@ -257,11 +293,15 @@ test('offline disables Show older', async () => {
   const port = pages(first, second);
   open(port);
   await view().findByRole('list');
+  olderButton().focus();
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   await act(async () => window.dispatchEvent(new Event('offline')));
-  const button = screen.getByRole('button', { name: 'Show older' }) as HTMLButtonElement;
-  expect(button.disabled).toBe(true);
-  await userEvent.click(button);
+  expect(olderButton().disabled).toBe(false);
+  expect(olderButton().getAttribute('aria-disabled')).toBe('true');
+  expect(olderButton().getAttribute('aria-describedby')).toBe(offlineLineId);
+  expect(document.getElementById(offlineLineId)?.textContent).toBe('The admin panel needs a connection.');
+  expect(document.activeElement).toBe(olderButton());
+  await userEvent.click(olderButton());
   expect(port.auditLog).toHaveBeenCalledTimes(1);
 });
 

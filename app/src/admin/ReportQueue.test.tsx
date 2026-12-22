@@ -2,6 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as styles from './admin.css.ts';
+import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AdminReport, Cursor, Page } from './port.ts';
 import { ReportQueue } from './ReportQueue.tsx';
 import { adminReport, fakeAdminPort, mountAdmin } from './test-port.tsx';
@@ -184,7 +185,7 @@ test('Show older is disabled and busy while it loads', async () => {
   await screen.findByRole('list');
   expect(olderButton().querySelector('[aria-hidden="true"]')).toBeNull();
   await userEvent.click(olderButton());
-  expect(olderButton().disabled).toBe(true);
+  expect(olderButton().getAttribute('aria-disabled')).toBe('true');
   expect(olderButton().getAttribute('aria-busy')).toBe('true');
   expect(olderButton().querySelector('[aria-hidden="true"]')).not.toBeNull();
   await act(async () => pending.resolve(page([limited])));
@@ -195,9 +196,13 @@ test('offline disables Show older', async () => {
   const port = paged(newest(), older());
   mountAdmin(<ReportQueue />, port);
   await screen.findByRole('list');
+  olderButton().focus();
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   await act(async () => window.dispatchEvent(new Event('offline')));
-  expect(olderButton().disabled).toBe(true);
+  expect(olderButton().disabled).toBe(false);
+  expect(olderButton().getAttribute('aria-disabled')).toBe('true');
+  expect(olderButton().getAttribute('aria-describedby')).toBe(offlineLineId);
+  expect(document.activeElement).toBe(olderButton());
   await userEvent.click(olderButton());
   expect(port.reportQueue).toHaveBeenCalledTimes(1);
 });
@@ -210,7 +215,27 @@ test('a failed older page keeps the list, shows the load error and leaves Show o
   await act(async () => pending.reject(new Error('offline')));
   expect(screen.getByText(OLDER_FAILED)).toBeDefined();
   expect(rows()).toHaveLength(1);
+  expect(olderButton().getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(olderButton());
+});
+
+test.each([
+  { read: 'a failed read', settle: (pending: ReturnType<typeof deferred>) => pending.reject(new Error('offline')) },
+  { read: 'a rowless read with a cursor', settle: (pending: ReturnType<typeof deferred>) => pending.resolve(page([], cursor())) },
+])('focus stays on Show older during and after $read', async ({ settle }) => {
+  const pending = deferred();
+  const port = paged(newest(), pending.promise);
+  mountAdmin(<ReportQueue />, port);
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
   expect(olderButton().disabled).toBe(false);
+  expect(olderButton().getAttribute('aria-disabled')).toBe('true');
+  expect(olderButton().getAttribute('aria-describedby')).toBeNull();
+  expect(document.activeElement).toBe(olderButton());
+  await userEvent.click(olderButton());
+  expect(port.reportQueue).toHaveBeenCalledTimes(2);
+  await act(async () => settle(pending));
+  expect(olderButton().getAttribute('aria-disabled')).toBeNull();
   expect(document.activeElement).toBe(olderButton());
 });
 
@@ -302,10 +327,10 @@ test('an older page that arrives after the new read is dropped', async () => {
   await userEvent.click(olderButton());
   await recordFirstRow();
   await screen.findByRole('list');
-  expect(olderButton().disabled).toBe(false);
+  expect(olderButton().getAttribute('aria-disabled')).toBeNull();
   await act(async () => pending.resolve(page([limited, answered])));
   expect(rows()).toHaveLength(1);
-  expect(olderButton().disabled).toBe(false);
+  expect(olderButton().getAttribute('aria-disabled')).toBeNull();
   expect(document.activeElement).toBe(document.body);
 });
 
@@ -318,7 +343,7 @@ test('an older page that fails after the new read shows no error', async () => {
   await screen.findByRole('list');
   await act(async () => pending.reject(new Error('offline')));
   expect(screen.queryByText(OLDER_FAILED)).toBeNull();
-  expect(olderButton().disabled).toBe(false);
+  expect(olderButton().getAttribute('aria-disabled')).toBeNull();
 });
 
 test('an older page that arrives after Back leaves the focus on the opened row', async () => {

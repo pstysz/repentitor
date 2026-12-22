@@ -11,6 +11,7 @@ import { AuditLog } from './AuditLog.tsx';
 import * as styles from './admin.css.ts';
 import { Controls } from './Controls.tsx';
 import { Health } from './Health.tsx';
+import { offlineLineId } from './pages.tsx';
 import { ReportQueue } from './ReportQueue.tsx';
 import { Statistics } from './Statistics.tsx';
 import { Telemetry } from './Telemetry.tsx';
@@ -52,7 +53,7 @@ export function Admin(): JSX.Element {
         </Tabs.List>
         <div role="status">
           {!online && (
-            <p className={form.status}>
+            <p id={offlineLineId} className={form.status}>
               <span className={form.statusIcon}>
                 <OfflineIcon />
               </span>
