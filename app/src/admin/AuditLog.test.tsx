@@ -5,6 +5,7 @@ import { App } from '../App.tsx';
 import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AuditPage, AuditRow, Cursor } from './port.ts';
 import { fakeAdminPort } from './test-port.tsx';
 
@@ -220,6 +221,7 @@ test.each([
   await userEvent.click(olderButton());
   expect(olderButton().disabled).toBe(false);
   expect(olderButton().getAttribute('aria-disabled')).toBe('true');
+  expect(olderButton().getAttribute('aria-describedby')).toBeNull();
   expect(document.activeElement).toBe(olderButton());
   await userEvent.click(olderButton());
   expect(port.auditLog).toHaveBeenCalledTimes(2);
@@ -273,6 +275,8 @@ test('offline disables Show older', async () => {
   await act(async () => window.dispatchEvent(new Event('offline')));
   expect(olderButton().disabled).toBe(false);
   expect(olderButton().getAttribute('aria-disabled')).toBe('true');
+  expect(olderButton().getAttribute('aria-describedby')).toBe(offlineLineId);
+  expect(document.getElementById(offlineLineId)?.textContent).toBe('The admin panel needs a connection.');
   expect(document.activeElement).toBe(olderButton());
   await userEvent.click(olderButton());
   expect(port.auditLog).toHaveBeenCalledTimes(1);

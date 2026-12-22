@@ -81,7 +81,11 @@ export const textButton = style({
   borderRadius: vars.radius.sm,
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
   selectors: {
-    '&:is(:disabled, [aria-disabled="true"])': { opacity: disabledOpacity, cursor: 'default' },
+    '&:disabled': { opacity: disabledOpacity, cursor: 'default' },
+    '&[aria-disabled="true"]': {
+      color: `color-mix(in srgb, ${vars.color['ink-2']} ${disabledOpacity * 100}%, transparent)`,
+      cursor: 'default',
+    },
     '&:hover:not(:disabled, [aria-disabled="true"])': { background: vars.color['surface-2'] },
     '&:active:not(:disabled, [aria-disabled="true"])': { transform: `translateY(${pressShift})` },
   },

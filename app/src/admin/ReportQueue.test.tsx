@@ -2,6 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as styles from './admin.css.ts';
+import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AdminReport, Cursor, Page } from './port.ts';
 import { ReportQueue } from './ReportQueue.tsx';
 import { adminReport, fakeAdminPort, mountAdmin } from './test-port.tsx';
@@ -200,6 +201,7 @@ test('offline disables Show older', async () => {
   await act(async () => window.dispatchEvent(new Event('offline')));
   expect(olderButton().disabled).toBe(false);
   expect(olderButton().getAttribute('aria-disabled')).toBe('true');
+  expect(olderButton().getAttribute('aria-describedby')).toBe(offlineLineId);
   expect(document.activeElement).toBe(olderButton());
   await userEvent.click(olderButton());
   expect(port.reportQueue).toHaveBeenCalledTimes(1);
@@ -228,6 +230,7 @@ test.each([
   await userEvent.click(olderButton());
   expect(olderButton().disabled).toBe(false);
   expect(olderButton().getAttribute('aria-disabled')).toBe('true');
+  expect(olderButton().getAttribute('aria-describedby')).toBeNull();
   expect(document.activeElement).toBe(olderButton());
   await userEvent.click(olderButton());
   expect(port.reportQueue).toHaveBeenCalledTimes(2);

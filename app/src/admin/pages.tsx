@@ -8,6 +8,8 @@ import type { AdminPort, Cursor, Page } from './port.ts';
 
 type Older = 'idle' | 'busy' | 'failed';
 
+export const offlineLineId = 'admin-offline-line';
+
 type Read<T> = (port: AdminPort, ...after: [Cursor?]) => Promise<Page<T>>;
 
 export function usePages<T>(read: Read<T>): {
@@ -80,6 +82,7 @@ export function ShowOlder({ older, error, onShow }: { older: Older; error: React
         className={`${textButton} ${styles.older}`}
         aria-disabled={off || undefined}
         aria-busy={older === 'busy' ? true : undefined}
+        aria-describedby={online ? undefined : offlineLineId}
         onClick={off ? undefined : onShow}
       >
         {older === 'busy' && <span className={spinner} aria-hidden="true" />}
