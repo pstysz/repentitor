@@ -13,7 +13,7 @@ const SECRET = JSON.stringify({ clientId: 'Iv1.client', privateKey });
 
 const json = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
 
-type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
+type Call = { url: string; method: string; headers: Record<string, string>; body: unknown; signal: AbortSignal | null | undefined };
 
 const stub = (answers: Record<string, () => Response>) => {
   const calls: Call[] = [];
@@ -24,6 +24,7 @@ const stub = (answers: Record<string, () => Response>) => {
       method,
       headers: init?.headers as Record<string, string>,
       body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      signal: init?.signal,
     });
     const answer = answers[`${method} ${new URL(String(url)).pathname}`];
     if (answer === undefined) throw new Error(`unexpected ${method} ${String(url)}`);
@@ -136,5 +137,35 @@ describe('Automatic issue: the GitHub client', () => {
     const { fetch } = stub({ 'GET /repos/example/widgets/installation': () => json(404) });
     const github = createGithub({ fetch, now: () => NOW, secret: () => SECRET, repository: REPOSITORY });
     await expect(github.createIssue({ title: 't', body: 'b' })).rejects.toThrow('404');
+  });
+
+  test('every call carries its own timeout signal of 30 s', async () => {
+    const signals: AbortSignal[] = [];
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      const { signal } = new AbortController();
+      signals.push(signal);
+      return signal;
+    });
+    const clock = { at: NOW };
+    const { calls, fetch } = happy(clock);
+    const github = createGithub({ fetch, now: () => clock.at, secret: () => SECRET, repository: REPOSITORY });
+    await github.createIssue({ title: 't', body: 'b' });
+    await github.getIssue(13);
+    const limits = [...timeout.mock.calls];
+    timeout.mockRestore();
+
+    expect(calls).toHaveLength(4);
+    expect(limits).toStrictEqual([[30_000], [30_000], [30_000], [30_000]]);
+    calls.forEach(({ signal }, index) => {
+      expect(signal).toBe(signals[index]);
+    });
+  });
+
+  test('a fetch that times out makes createIssue reject', async () => {
+    const fetch = vi.fn(async () => {
+      throw new DOMException('timed out', 'TimeoutError');
+    });
+    const github = createGithub({ fetch: fetch as unknown as typeof globalThis.fetch, now: () => NOW, secret: () => SECRET, repository: REPOSITORY });
+    await expect(github.createIssue({ title: 't', body: 'b' })).rejects.toMatchObject({ name: 'TimeoutError' });
   });
 });

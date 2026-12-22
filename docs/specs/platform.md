@@ -327,7 +327,7 @@ A function files the issue of a `needs-code` report with no admin step. The deci
 The issue step runs in the report trigger, per [Report lifecycle](error-reports.md#report-lifecycle):
 1. Claim. In a transaction the report must be `needs-code` with no claim younger than the call timeout, and `learners/{uid}` must exist. The step reads the learner's reports with the same `key`. The newest `issued` one with the same normalised reason is the link candidate. A same-key, same-reason report with a live claim ends the run with no claim, so two runs never both create. Otherwise the step sets `handling.claimedAt`.
 2. Link. With a candidate the step reads its issue. It links when the issue is open, or closed as `completed` within the [report issue link window](../parameters.md#project-limits). A `not_planned` or `duplicate` issue and a missing issue never match.
-3. Create. Without a link, a transaction on `platform/health` takes a place of the [report issues per day](../parameters.md#project-limits) in `reportIssues {day, count}` of the UTC day. A link does not count. At the cap the step clears the claim, logs `reportIssueCapped` and ends. Otherwise it builds `issueText` from the report and the lesson entry and creates the issue with the label `bug`.
+3. Create. Without a link, the step reads the lesson that the report `key` names and builds `issueText` from the report and the lesson entry. Then a transaction on `platform/health` takes a place of the [report issues per day](../parameters.md#project-limits) in `reportIssues {day, count}` of the UTC day. A link does not count. At the cap the step clears the claim, logs `reportIssueCapped` and ends. Otherwise it creates the issue with the label `bug`. A failed create gives the place back while the counter still holds the day of the take.
 4. Finish. When the report is still `needs-code` with the same claim, the step sets status `issued` and `resolution {at, by: 'code', code: 'issued', issue}` and deletes the claim. It writes no audit entry. The report trigger then removes the mirror and lowers `openReports`.
 
 Rules:
@@ -335,6 +335,7 @@ Rules:
 - On an error the step clears the claim and logs `reportIssueFailed` with the uid, the report id and the error name. The report stays `needs-code`.
 - The [daily retry](error-reports.md#daily-retry) hands a `needs-code` report to the trigger. So the reports left by the cap, by a failure or by the day of the release get their issue on a later retry.
 - The step makes no model call and runs in every service state.
+- Each GitHub call times out after 30 s, so the calls of one run end before the claim goes stale.
 - A report that `recordIssue` resolved during the call keeps the admin resolution.
 
 Credential:
@@ -638,11 +639,14 @@ Emulator tests prove the functions and the rules:
   - The same key with another reason, or another learner, gets a new issue.
   - An issue closed as `completed` 2 days ago links. One closed 4 days ago, closed as `not_planned` or missing gets a new issue.
   - At the cap the report stays `needs-code` with no claim and nothing is created.
-  - A failing create, or a secret that does not parse, leaves the report `needs-code` with no claim.
+  - A failing create, or a secret that does not parse, leaves the report `needs-code` with no claim and the counter as before.
+  - The lesson of the issue text comes from the report `key`. A key that does not parse takes no place and creates nothing.
   - A live claim, a report in another status and a same-key, same-reason report with a live claim end the run with no call.
   - The same call run twice in sequence creates once.
   - A report that `recordIssue` resolved during the call keeps the admin resolution.
   - A report with `openReports` 1 reaches `issued` through the trigger with no admin call. `openReports` drops to 0, the mirror is gone and no audit entry exists.
+- A core unit test proves that a place goes back only while the counter holds the day of the take.
+- A GitHub client unit test proves that every call carries the timeout.
 
 Component tests prove the views:
 - Each tab renders its figures from fixtures. A tab hides from an account without the claim.

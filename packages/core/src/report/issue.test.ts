@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import lessonSeed from '../../../../seed/L01.json' with { type: 'json' };
 import type { Report } from '../store/report.ts';
-import { issueKeyOf, issueText, linkable, newIssueUrl, REPOSITORY_URL, takeIssueSlot } from './issue.ts';
+import { issueKeyOf, issueText, linkable, newIssueUrl, REPOSITORY_URL, returnIssueSlot, takeIssueSlot } from './issue.ts';
 
 const WORD_ID = 'Ab3_dE-fGh12';
 const SECRETS = [
@@ -175,6 +175,20 @@ describe('takeIssueSlot', () => {
 
   test('gives no slot at a cap of 0', () => {
     expect(takeIssueSlot(undefined, '2026-12-21', 0)).toBeUndefined();
+  });
+});
+
+describe('returnIssueSlot', () => {
+  test('lowers the count of the day of the take by 1', () => {
+    expect(returnIssueSlot({ day: '2026-12-21', count: 3 }, '2026-12-21')).toStrictEqual({ day: '2026-12-21', count: 2 });
+  });
+
+  test.each([
+    ['a counter of another day', { day: '2026-12-22', count: 3 }],
+    ['a count of 0', { day: '2026-12-21', count: 0 }],
+    ['a missing counter', undefined],
+  ])('gives nothing for %s', (_name, counter) => {
+    expect(returnIssueSlot(counter, '2026-12-21')).toBeUndefined();
   });
 });
 

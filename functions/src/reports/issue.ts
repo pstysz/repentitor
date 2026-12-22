@@ -1,4 +1,5 @@
-import { issueKeyOf, issueText, linkable, takeIssueSlot } from '@repentitor/core/report/issue';
+import { parseKey } from '@repentitor/core/entry/key';
+import { type IssueSlots, issueKeyOf, issueText, linkable, returnIssueSlot, takeIssueSlot } from '@repentitor/core/report/issue';
 import { learnerPath, lessonPath, platformHealthPath } from '@repentitor/core/store/paths';
 import type { Report } from '@repentitor/core/store/report';
 import { utcDay } from '@repentitor/core/store/usage';
@@ -58,20 +59,26 @@ export const createReportIssue = ({
       tx.update(snapshot.ref, { 'handling.claimedAt': FieldValue.delete() });
     });
 
-  const takeSlot = (): Promise<boolean> =>
+  const moveSlot = (next: (counter: IssueSlots | undefined) => IssueSlots | undefined): Promise<IssueSlots | undefined> =>
     db.runTransaction(async (tx) => {
       const ref = db.doc(platformHealthPath());
-      const counter = (await tx.get(ref)).data()?.reportIssues as { day: string; count: number } | undefined;
-      const next = takeIssueSlot(counter, utcDay(now()), cap);
-      if (next === undefined) return false;
-      tx.set(ref, { reportIssues: next }, { merge: true });
-      return true;
+      const moved = next((await tx.get(ref)).data()?.reportIssues as IssueSlots | undefined);
+      if (moved !== undefined) tx.set(ref, { reportIssues: moved }, { merge: true });
+      return moved;
     });
 
   const open = async (uid: string, report: Report): Promise<number | undefined> => {
-    if (!(await takeSlot())) return undefined;
-    const lesson = report.lessonId === undefined ? undefined : (await db.doc(lessonPath(uid, report.lessonId)).get()).data();
-    return github.createIssue(issueText(report, lesson));
+    const entry = parseKey(report.key);
+    const lesson = entry.kind === 'own' ? undefined : (await db.doc(lessonPath(uid, entry.lessonId)).get()).data();
+    const text = issueText(report, lesson);
+    const slot = await moveSlot((counter) => takeIssueSlot(counter, utcDay(now()), cap));
+    if (slot === undefined) return undefined;
+    try {
+      return await github.createIssue(text);
+    } catch (error) {
+      await moveSlot((counter) => returnIssueSlot(counter, slot.day)).catch(() => undefined);
+      throw error;
+    }
   };
 
   const finish = (uid: string, reportId: string, claimedAt: number, issue: number): Promise<void> =>

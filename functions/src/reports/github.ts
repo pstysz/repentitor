@@ -7,6 +7,7 @@ const API = 'https://api.github.com';
 const JWT_BACK_S = 60;
 const JWT_AHEAD_S = 9 * 60;
 const TOKEN_MARGIN_MS = 5 * 60_000;
+const CALL_TIMEOUT_MS = 30_000;
 const GONE = [301, 404, 410];
 
 export type IssuesApp = { clientId: string; privateKey: string };
@@ -57,6 +58,7 @@ export const createGithub = ({
     fetchImpl(`${API}${path}`, {
       method,
       redirect: 'manual',
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: `Bearer ${auth}`,

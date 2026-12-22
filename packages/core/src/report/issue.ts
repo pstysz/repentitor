@@ -38,6 +38,9 @@ export const takeIssueSlot = (counter: IssueSlots | undefined, day: string, cap:
   return count < cap ? { day, count: count + 1 } : undefined;
 };
 
+export const returnIssueSlot = (counter: IssueSlots | undefined, day: string): IssueSlots | undefined =>
+  counter?.day === day && counter.count > 0 ? { day, count: counter.count - 1 } : undefined;
+
 export function issueText(report: Pick<Report, 'key' | 'reason'>, lesson: unknown): { title: string; body: string } {
   const reason = reasonOf(report.reason);
   const entry = parseKey(report.key);

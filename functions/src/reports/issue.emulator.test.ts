@@ -180,14 +180,40 @@ describe('Automatic issue: the issue step', () => {
     expect(await counter()).toStrictEqual({ day: '2026-12-21', count: CAP });
   });
 
-  test('a throwing createIssue leaves the report needs-code with no claim and logs the error name only', async () => {
+  test('the lesson entry comes from the key and not from the lesson id of the report', async () => {
+    await seed({ r1: reportOf({ lessonId: 'x' }) });
+    const github = fake();
+    await step(github)(UID, 'r1');
+
+    expect(github.createIssue).toHaveBeenCalledExactlyOnceWith({
+      title: 'Report on L01 L01-e01: nonsense',
+      body: expect.stringContaining('Exercise type: `gap`.'),
+    });
+    expect((await report('r1')).status).toBe('issued');
+    expect(await counter()).toStrictEqual({ day: '2026-12-21', count: 1 });
+  });
+
+  test('a report whose key does not parse stays needs-code with no claim and takes no slot', async () => {
+    await seed({ r1: reportOf({ key: 'not a key' }) });
+    await healthRef().set({ reportIssues: { day: '2026-12-21', count: 3 } });
+    const github = fake();
+    await step(github)(UID, 'r1');
+
+    expect(github.createIssue).not.toHaveBeenCalled();
+    expect(await report('r1')).toStrictEqual(reportOf({ key: 'not a key', handling: {} }));
+    expect(await counter()).toStrictEqual({ day: '2026-12-21', count: 3 });
+  });
+
+  test('a throwing createIssue leaves the report needs-code with no claim, returns the slot and logs the error name only', async () => {
     await seed({ r1: reportOf() });
+    await healthRef().set({ reportIssues: { day: '2026-12-21', count: 3 } });
     const github = fake();
     github.createIssue.mockRejectedValueOnce(new TypeError('token ghs_secret'));
     await step(github)(UID, 'r1');
 
     expect(await report('r1')).toMatchObject({ status: 'needs-code' });
     expect((await report('r1')).handling?.claimedAt).toBeUndefined();
+    expect(await counter()).toStrictEqual({ day: '2026-12-21', count: 3 });
     expect(log).toHaveBeenCalledExactlyOnceWith({
       severity: 'ERROR',
       message: 'reportIssueFailed',
@@ -209,6 +235,7 @@ describe('Automatic issue: the issue step', () => {
 
   test('a client whose secret does not parse leaves the report needs-code with no claim and logs reportIssueFailed', async () => {
     await seed({ r1: reportOf() });
+    await healthRef().set({ reportIssues: { day: '2026-12-21', count: 3 } });
     const unreachable = vi.fn(async () => {
       throw new Error('no network call expected');
     });
@@ -222,6 +249,7 @@ describe('Automatic issue: the issue step', () => {
     expect(unreachable).not.toHaveBeenCalled();
     expect(await report('r1')).toMatchObject({ status: 'needs-code' });
     expect((await report('r1')).handling?.claimedAt).toBeUndefined();
+    expect(await counter()).toStrictEqual({ day: '2026-12-21', count: 3 });
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: 'reportIssueFailed', uid: UID, reportId: 'r1' }));
   });
 
