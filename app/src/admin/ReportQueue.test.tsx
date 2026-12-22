@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as styles from './admin.css.ts';
@@ -19,6 +19,7 @@ const answered = adminReport({
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 const rows = (): HTMLElement[] => screen.getAllByRole('listitem');
@@ -487,17 +488,40 @@ test('a rowless page that arrives after Back fills the region of Show older and 
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
 });
 
-test('Back after a rowless page arrived while a report was open shows no line and focuses the opened row', async () => {
+test.each([
+  { read: 'a failed read', settle: (pending: ReturnType<typeof deferred>) => pending.reject(new Error('offline')), line: OLDER_FAILED },
+  { read: 'a rowless read', settle: (pending: ReturnType<typeof deferred>) => pending.resolve(page([], cursor())), line: OLDER_NONE },
+])('Back after $read ended behind a report mounts the status region before its line is exposed', async ({ settle, line }) => {
   const pending = deferred();
   mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
   await screen.findByRole('list');
   await userEvent.click(olderButton());
   await openFirstRow();
-  await act(async () => pending.resolve(page([], cursor())));
-  await back();
-  expect(screen.queryByText(OLDER_NONE)).toBeNull();
+  await act(async () => settle(pending));
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to reports' }));
+  const text = screen.getByText(line);
+  const region = text.closest('[role="status"]');
+  expect(region).not.toBeNull();
+  expect(text.getAttribute('aria-hidden')).toBe('true');
+  act(() => vi.advanceTimersByTime(299));
+  expect(text.getAttribute('aria-hidden')).toBe('true');
+  act(() => vi.advanceTimersByTime(1));
+  expect(text.getAttribute('aria-hidden')).toBeNull();
+  expect(text.closest('[role="status"]')).toBe(region);
   expect(olderButton().getAttribute('aria-disabled')).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
+});
+
+test('a failure line that showed before a report opened is not hidden again on Back', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await act(async () => pending.reject(new Error('offline')));
+  await openFirstRow();
+  await back();
+  expect(screen.getByText(OLDER_FAILED).getAttribute('aria-hidden')).toBeNull();
 });
 
 test('a rowless page that arrives after the new read shows no line', async () => {
