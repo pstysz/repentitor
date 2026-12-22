@@ -479,8 +479,8 @@ A change to the phone layout merges only with iOS Simulator screenshots of an iP
 The layout follows one rule set for the safe-area insets.
 
 - **Bottom edge**: only the outermost bar at the bottom edge takes the bottom inset, once. That is the tab bar, or the action row in a training session.
-- **Full-width bars**: the band, the service banner and the tab bar take the side insets.
-- **Inner content**: each edge pads by its base space or the inset of that edge, whichever is larger. Dialogs follow this rule.
+- **Full-width bars**: the band, the service banner and the tab bar take the side insets. The sign-in and storage consent pages do too.
+- **Inner content**: any other side pads by its base space or the side inset, whichever is larger. Dialogs do so on every edge.
 - **Full height**: a full-height layout fills at least the full height of the app root. Only the rail falls back to `dvh`.
 - **Fixed overlays**: an overlay at the bottom edge, such as the toast, adds the bottom inset to its offset.
 - **Top strip**: the strip under the status bar takes the plate of the current band, or `bg` on a screen without a band.
@@ -647,7 +647,7 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 
 ### Tabs and navigation
 
-- **Tab bar**: tabs at 64 px with an icon in a 56 by 32 px pill and a Small label. The active tab fills its pill with `line-items-soft` and sets icon and label in `line-items`. The free space under the label counts toward the bottom inset, so a tab is up to 5.6 px shorter on a device with a bottom inset.
+- **Tab bar**: tabs at 64 px with an icon in a 56 by 32 px pill and a Small label. The active tab fills its pill with `line-items-soft` and sets icon and label in `line-items`. The free space under the label counts toward the bottom inset, so a tab is up to 5.6 px shorter on a device with a bottom inset. Focus is a 3 px ring inside the tab. With a bottom inset the ring moves out by the inset, up to 3 px, so it clears the label. On the rail it stays inside.
 - **Safe area**: per [Safe area](#safe-area). Each side pads by its side inset, or by the bottom inset up to 12 px when that is larger.
 - **Rail**: from 1024 px, 72 px tabs with 8 px corners on `surface`.
 - **Badge and dot**: a count badge in `badge` or a 10 px ink dot sits on the pill. The Profile tab carries the dot while a report has an answer the device has not seen. The dot also shows while Profile is the active tab. Only the count badge hides on its own destination.

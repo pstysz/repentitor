@@ -332,6 +332,23 @@ test('the bars follow the rule set at the measured insets', async ({ page }) => 
   expect(await focusRingOf(link), 'focus ring without an inset').toEqual({ visible: true, offset: '-3px' });
 });
 
+test('the session action row takes the bottom inset at the measured insets', async ({ page }) => {
+  await page.setViewportSize({ width, height: measuredHeight });
+  await newLearner(page, admin, 'safe.area.session@example.com');
+  await setInsets(page, measured);
+  await page.reload();
+  await practiseExercises(page, 'H01');
+
+  await expect(mainNav(page)).toHaveCount(0);
+  const row = page.locator('[data-reveal]');
+  await expect(row).toHaveCSS('padding-bottom', '34px');
+  const check = page.getByRole('button', { name: en['session.check'], exact: true });
+  await expect(check).toBeVisible();
+  const rowBox = await boxOf(row);
+  const checkBox = await boxOf(check);
+  expect(rowBox.y + rowBox.height - (checkBox.y + checkBox.height), 'space below the Check button').toBeCloseTo(measured.bottom, 0);
+});
+
 test('the toast keeps its gap to the tab bar and the side insets', async ({ page }) => {
   await page.setViewportSize({ width, height: measuredHeight });
   await newLearner(page, admin, 'safe.area.toast@example.com');
