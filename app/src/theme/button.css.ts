@@ -81,10 +81,15 @@ export const textButton = style({
   borderRadius: vars.radius.sm,
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
   selectors: {
-    '&:hover:not(:disabled)': { background: vars.color['surface-2'] },
-    '&:active:not(:disabled)': { transform: `translateY(${pressShift})` },
+    '&:disabled': { opacity: disabledOpacity, cursor: 'default' },
+    '&[aria-disabled="true"]': {
+      color: `color-mix(in srgb, ${vars.color['ink-2']} ${disabledOpacity * 100}%, transparent)`,
+      cursor: 'default',
+      '@media': { '(forced-colors: active)': { color: 'GrayText' } },
+    },
+    '&:hover:not(:disabled, [aria-disabled="true"])': { background: vars.color['surface-2'] },
+    '&:active:not(:disabled, [aria-disabled="true"])': { transform: `translateY(${pressShift})` },
   },
-  ':disabled': { opacity: disabledOpacity, cursor: 'default' },
 });
 
 export const destructive = style([secondary, { minHeight: vars.layout['control-h'] }]);
