@@ -321,6 +321,19 @@ test('a rowless read with a cursor left fills the region of Show older and keeps
   expect(document.activeElement).toBe(olderButton());
 });
 
+test('the line of a rowless read hides while offline and returns online', async () => {
+  mountAdmin(<ReportQueue />, paged(newest(), Promise.resolve(page([], cursor()))));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  expect(screen.getByText(OLDER_NONE)).toBeDefined();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.queryByText(OLDER_NONE)).toBeNull();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(screen.getByText(OLDER_NONE)).toBeDefined();
+});
+
 test('the line of a rowless read goes when the next read starts', async () => {
   const pending = deferred();
   mountAdmin(<ReportQueue />, paged(newest(), Promise.resolve(page([], cursor())), pending.promise));
