@@ -16,27 +16,26 @@ import { useAdminPort } from './AdminData.tsx';
 import * as styles from './accounts.css.ts';
 import * as admin from './admin.css.ts';
 
-type Rows = AccountRow[] | 'failed' | null;
-
 const COLUMNS = ['account', 'status', 'created', 'lastSignIn', 'cost', 'requests'] as const;
 
-function useAccountRows(): { rows: Rows; reload: () => void } {
+function useAccountRows(): { rows: AccountRow[] | null; failed: boolean; reload: () => void } {
   const port = useAdminPort();
   const online = useOnline();
-  const [loaded, setLoaded] = useState<Rows>(null);
+  const [loaded, setLoaded] = useState<AccountRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new version reads the list again
   useEffect(() => {
     if (port === undefined || !online) return undefined;
     let live = true;
-    setLoaded((current) => (current === 'failed' ? null : current));
+    setFailed(false);
     port.listAccounts().then(
       (rows) => {
         if (live) setLoaded(rows);
       },
       () => {
-        if (live) setLoaded('failed');
+        if (live) setFailed(true);
       },
     );
     return () => {
@@ -44,7 +43,7 @@ function useAccountRows(): { rows: Rows; reload: () => void } {
     };
   }, [port, online, version]);
 
-  return { rows: port === undefined ? 'failed' : loaded, reload: () => setVersion((current) => current + 1) };
+  return { rows: loaded, failed: port === undefined || failed, reload: () => setVersion((current) => current + 1) };
 }
 
 function Item({
@@ -110,7 +109,7 @@ function Item({
 export function Accounts(): JSX.Element {
   const t = useT();
   const online = useOnline();
-  const { rows, reload } = useAccountRows();
+  const { rows, failed, reload } = useAccountRows();
   const [selected, setSelected] = useState<string | null>(null);
   const [returned, setReturned] = useState<string | null>(null);
   const returnTarget = useRef<HTMLButtonElement>(null);
@@ -122,12 +121,12 @@ export function Accounts(): JSX.Element {
     return undefined;
   }, [returned]);
 
-  const list = Array.isArray(rows) ? rows : undefined;
-  const account = list?.find((each) => each.uid === selected);
+  const list = failed || rows === null ? undefined : rows;
+  const account = rows?.find((each) => each.uid === selected);
   return (
     <>
       <div role="status">
-        {rows === 'failed' && (
+        {failed && (
           <p className={form.status}>
             <span className={form.statusIcon}>
               <OfflineIcon />
@@ -137,7 +136,7 @@ export function Accounts(): JSX.Element {
         )}
         {list?.length === 0 && <p className={library.empty}>{t('admin.accounts.empty')}</p>}
       </div>
-      {rows === null && online && <Loading />}
+      {rows === null && !failed && online && <Loading />}
       {account !== undefined && (
         <AccountView
           account={account}

@@ -1,4 +1,4 @@
-import { type JSX, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { createContext, type JSX, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { spinner, textButton } from '../theme/button.css.ts';
@@ -9,6 +9,8 @@ import type { AdminPort, Cursor, Page } from './port.ts';
 type Older = 'idle' | 'busy' | 'failed';
 
 export const offlineLineId = 'admin-offline-line';
+
+export const PanelShown = createContext(true);
 
 type Read<T> = (port: AdminPort, ...after: [Cursor?]) => Promise<Page<T>>;
 
@@ -24,6 +26,11 @@ export function usePages<T>(read: Read<T>): {
   const [older, setOlder] = useState<Older>('idle');
   const cursor = useRef<Cursor | null>(null);
   const start = useEffectEvent(read);
+  const shown = useContext(PanelShown);
+
+  useEffect(() => {
+    if (shown) setLoaded((current) => (current === 'failed' ? null : current));
+  }, [shown]);
 
   useEffect(() => {
     if (port === undefined || !online || loaded !== null) return undefined;

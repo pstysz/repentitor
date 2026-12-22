@@ -104,6 +104,19 @@ test('returning to the Audit log tab does not load it again', async () => {
   expect(port.auditLog).toHaveBeenCalledTimes(1);
 });
 
+test('returning to the Audit log tab after a failed read loads it again', async () => {
+  const failure = 'The audit log could not be loaded. Open it again when you are online.';
+  vi.mocked(port.auditLog).mockRejectedValueOnce(new Error('denied'));
+  await open();
+  await screen.findByText(failure);
+  await userEvent.click(screen.getByRole('tab', { name: 'Health' }));
+  expect(port.auditLog).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole('tab', { name: 'Audit log' }));
+  expect(await screen.findByText('No audit entries yet.')).toBeDefined();
+  expect(screen.queryByText(failure)).toBeNull();
+  expect(port.auditLog).toHaveBeenCalledTimes(2);
+});
+
 test('a tap on a tab scrolls it into view', async () => {
   const scrollIntoView = vi.fn();
   Element.prototype.scrollIntoView = scrollIntoView;

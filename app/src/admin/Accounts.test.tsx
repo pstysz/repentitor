@@ -111,6 +111,7 @@ test('a failed read fills a mounted status region', async () => {
   await act(async () => reject(new Error('denied')));
   expect(filled()).toHaveLength(1);
   expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
+  expect(screen.queryByText('Loading…')).toBeNull();
 });
 
 test('an empty read fills a mounted status region', async () => {
@@ -157,6 +158,31 @@ test('a failed re-read after Block fills a status region mounted with the open a
   await act(async () => reject(new Error('denied')));
   expect(filled()).toHaveLength(1);
   expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
+});
+
+test('a failed re-read after Block keeps the open account and its focus', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((_done, fail) => (reject = fail));
+  mount({ listAccounts: vi.fn().mockResolvedValueOnce([ann, bob]).mockReturnValueOnce(pending) });
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Block account' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Block account' }));
+  await screen.findByText('Account blocked.');
+  const block = screen.getByRole('button', { name: 'Block account' });
+  await vi.waitFor(() => expect(document.activeElement).toBe(block));
+  await act(async () => reject(new Error('denied')));
+  expect(screen.getByText('The accounts could not be loaded. Open the tab again when you are online.')).toBeDefined();
+  expect(screen.getByRole('heading', { level: 2, name: 'ann@example.com' })).toBeDefined();
+  expect(document.activeElement).toBe(block);
+});
+
+test('a failed re-read after Delete lists no account', async () => {
+  mount({ listAccounts: vi.fn().mockResolvedValueOnce([ann, bob]).mockRejectedValue(new Error('denied')) });
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Delete account' }));
+  expect(await screen.findByText('The accounts could not be loaded. Open the tab again when you are online.')).toBeDefined();
+  expect(screen.queryByRole('list')).toBeNull();
 });
 
 test('a row opens the account with its facts, sources and reports', async () => {
