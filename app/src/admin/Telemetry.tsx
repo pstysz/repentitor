@@ -48,14 +48,12 @@ function Section({ title, caption, children }: { title: string; caption?: ReactN
 function Failure(): JSX.Element {
   const t = useT();
   return (
-    <div role="status">
-      <p className={form.status}>
-        <span className={form.statusIcon}>
-          <OfflineIcon />
-        </span>
-        {t('admin.telemetry.failed')}
-      </p>
-    </div>
+    <p className={form.status}>
+      <span className={form.statusIcon}>
+        <OfflineIcon />
+      </span>
+      {t('admin.telemetry.failed')}
+    </p>
   );
 }
 
@@ -165,7 +163,7 @@ function Content({ days, rows }: Loaded): JSX.Element {
   );
 }
 
-export function Telemetry(): JSX.Element | null {
+export function Telemetry(): JSX.Element {
   const t = useT();
   const port = useAdminPort();
   const online = useOnline();
@@ -188,14 +186,16 @@ export function Telemetry(): JSX.Element | null {
     };
   }, [port, online, loaded]);
 
-  if (port === undefined || loaded === 'failed') return <Failure />;
-  if (loaded === null) return online ? <Loading /> : null;
-  if (loaded.rows.length === 0) {
-    return (
-      <p role="status" className={library.empty}>
-        {t('admin.telemetry.empty')}
-      </p>
-    );
-  }
-  return <Content days={loaded.days} rows={loaded.rows} />;
+  const failed = port === undefined || loaded === 'failed';
+  const read = loaded === 'failed' ? null : loaded;
+  return (
+    <>
+      <div role="status">
+        {failed && <Failure />}
+        {read?.rows.length === 0 && <p className={library.empty}>{t('admin.telemetry.empty')}</p>}
+      </div>
+      {!failed && loaded === null && online && <Loading />}
+      {read !== null && read.rows.length > 0 && <Content days={read.days} rows={read.rows} />}
+    </>
+  );
 }

@@ -106,7 +106,7 @@ function Item({
   );
 }
 
-export function Accounts(): JSX.Element | null {
+export function Accounts(): JSX.Element {
   const t = useT();
   const online = useOnline();
   const { rows, reload } = useAccountRows();
@@ -121,51 +121,46 @@ export function Accounts(): JSX.Element | null {
     return undefined;
   }, [returned]);
 
-  if (rows === 'failed') {
-    return (
-      <div role="status">
-        <p className={form.status}>
-          <span className={form.statusIcon}>
-            <OfflineIcon />
-          </span>
-          {t('admin.accounts.failed')}
-        </p>
-      </div>
-    );
-  }
-  if (rows === null) return online ? <Loading /> : null;
-  const account = rows.find((each) => each.uid === selected);
-  if (account !== undefined) {
-    return (
-      <AccountView
-        account={account}
-        onBack={() => {
-          setReturned(account.uid);
-          setSelected(null);
-        }}
-        onChanged={reload}
-      />
-    );
-  }
-  if (rows.length === 0) {
-    return (
-      <p role="status" className={library.empty}>
-        {t('admin.accounts.empty')}
-      </p>
-    );
-  }
+  const list = Array.isArray(rows) ? rows : undefined;
+  const account = list?.find((each) => each.uid === selected);
   return (
     <>
-      <div className={styles.head} aria-hidden="true">
-        {COLUMNS.map((column) => (
-          <span key={column}>{t(`admin.accounts.col.${column}`)}</span>
-        ))}
+      <div role="status">
+        {rows === 'failed' && (
+          <p className={form.status}>
+            <span className={form.statusIcon}>
+              <OfflineIcon />
+            </span>
+            {t('admin.accounts.failed')}
+          </p>
+        )}
+        {list?.length === 0 && <p className={library.empty}>{t('admin.accounts.empty')}</p>}
       </div>
-      <ul className={admin.reportList}>
-        {rows.map((each) => (
-          <Item key={each.uid} account={each} onSelect={setSelected} focusRef={each.uid === returned ? returnTarget : undefined} />
-        ))}
-      </ul>
+      {rows === null && online && <Loading />}
+      {account !== undefined && (
+        <AccountView
+          account={account}
+          onBack={() => {
+            setReturned(account.uid);
+            setSelected(null);
+          }}
+          onChanged={reload}
+        />
+      )}
+      {account === undefined && list !== undefined && list.length > 0 && (
+        <>
+          <div className={styles.head} aria-hidden="true">
+            {COLUMNS.map((column) => (
+              <span key={column}>{t(`admin.accounts.col.${column}`)}</span>
+            ))}
+          </div>
+          <ul className={admin.reportList}>
+            {list.map((each) => (
+              <Item key={each.uid} account={each} onSelect={setSelected} focusRef={each.uid === returned ? returnTarget : undefined} />
+            ))}
+          </ul>
+        </>
+      )}
     </>
   );
 }

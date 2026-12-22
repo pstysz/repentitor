@@ -1,3 +1,4 @@
+import type { AccountRow } from '@repentitor/core/platform/admin-actions';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -99,6 +100,46 @@ test('no accounts says so', async () => {
 test('a failed read shows the offline line', async () => {
   mount({ listAccounts: vi.fn().mockRejectedValue(new Error('denied')) });
   expect(await screen.findByText('The accounts could not be loaded. Open the tab again when you are online.')).toBeDefined();
+});
+
+test('a failed read fills a mounted status region', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((_done, fail) => (reject = fail));
+  mount({ listAccounts: vi.fn(() => pending) });
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
+});
+
+test('an empty read fills a mounted status region', async () => {
+  let resolve: (rows: AccountRow[]) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((done) => (resolve = done));
+  mount({ listAccounts: vi.fn(() => pending) });
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => resolve([]));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('No accounts.');
+});
+
+test('a failed re-read after Block fills a status region mounted with the open account', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((_done, fail) => (reject = fail));
+  const listAccounts = vi.fn().mockResolvedValueOnce([ann, bob]).mockReturnValueOnce(pending);
+  mount({ listAccounts });
+  await open(/ann@example.com/);
+  await screen.findByText('Week notes');
+  await userEvent.click(screen.getByRole('button', { name: 'Block account' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Block account' }));
+  await screen.findByText('Account blocked.');
+  expect(listAccounts).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('heading', { level: 2, name: 'ann@example.com' })).toBeDefined();
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
 });
 
 test('a row opens the account with its facts, sources and reports', async () => {

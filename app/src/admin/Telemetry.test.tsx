@@ -8,7 +8,7 @@ import { fakeProfile, presentData } from '../test-profile.ts';
 import { hidden } from '../training/session.css.ts';
 import * as chartStyles from '../views/progress/charts.css.ts';
 import type { AdminPort, DayRow } from './port.ts';
-import { fakeAdminPort } from './test-port.tsx';
+import { fakeAdminPort, watchEmptyStatuses } from './test-port.tsx';
 
 const DAYS = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 10, 14 + i)).toISOString().slice(0, 10));
 
@@ -280,6 +280,28 @@ test('no day documents show the empty line', async () => {
   await open(portOf(vi.fn(async () => [])));
   expect(await screen.findByText('No day sums yet.')).toBeDefined();
   expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+});
+
+test('a failed read fills a mounted status region', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<DayRow[]>((_done, fail) => (reject = fail));
+  await open(portOf(vi.fn(() => pending)));
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The telemetry could not be loaded. Open it again when you are online.');
+});
+
+test('an empty read fills a mounted status region', async () => {
+  let resolve: (rows: DayRow[]) => void = () => undefined;
+  const pending = new Promise<DayRow[]>((done) => (resolve = done));
+  await open(portOf(vi.fn(() => pending)));
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => resolve([]));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('No day sums yet.');
 });
 
 test('offline starts no load and shows nothing in the panel', async () => {
