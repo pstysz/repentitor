@@ -283,6 +283,7 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
+  await db.recursiveDelete(db.doc(platformUsagePath()));
   await setConfig('normal');
 });
 
