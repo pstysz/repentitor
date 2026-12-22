@@ -68,6 +68,7 @@
   "admin.audit.older": "Pokaż starsze",
   "admin.audit.empty": "Dziennik audytu jest jeszcze pusty.",
   "admin.audit.failed": "Nie udało się wczytać dziennika audytu. Otwórz go ponownie, gdy będziesz online.",
+  "admin.audit.olderFailed": "Nie udało się wczytać starszych wpisów dziennika audytu. Wybierz Pokaż starsze, aby spróbować ponownie.",
   "admin.controls.service": "Stan usługi",
   "admin.controls.service.failed": "Nie udało się wczytać stanu usługi. Otwórz kartę ponownie, gdy będziesz online.",
   "admin.controls.service.state.normal": "Normalny",

@@ -225,7 +225,8 @@ test('a failed older page keeps the list and shows the error', async () => {
   open(port);
   await view().findByRole('list');
   await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
-  expect(await screen.findByText('The audit log could not be loaded. Open it again when you are online.')).toBeDefined();
+  expect(await screen.findByText('Older audit entries could not be loaded. Select Show older to try again.')).toBeDefined();
+  expect(screen.queryByText('The audit log could not be loaded. Open it again when you are online.')).toBeNull();
   expect(rows()).toHaveLength(3);
   expect(rows()).not.toContain(document.activeElement);
   expect(screen.getByRole('button', { name: 'Show older' }).getAttribute('aria-disabled')).toBeNull();
