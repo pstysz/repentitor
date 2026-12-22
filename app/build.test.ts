@@ -222,6 +222,11 @@ test('the page links the svg icon', () => {
   expect(assetSource(output, 'index.html')).toContain('<link rel="icon" href="/icon.svg" type="image/svg+xml">');
 });
 
+test('the build carries the Google verification file of the review site host', () => {
+  const name = 'googlee99ba6b5c5b31083.html';
+  expect(readFileSync(join(outDir, name), 'utf8')).toBe(`google-site-verification: ${name}`);
+});
+
 test('the precache lists the icons', () => {
   const sw = readFileSync(join(outDir, 'sw.js'), 'utf8');
   for (const name of ['icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) expect(sw).toContain(name);
