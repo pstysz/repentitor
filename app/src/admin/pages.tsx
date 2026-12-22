@@ -70,14 +70,14 @@ export function usePages<T>(read: Read<T>): {
   return { page: port === undefined ? 'failed' : loaded, older, reload, showOlder };
 }
 
-export function ShowOlder({ older, error, onShow }: { older: Older; error: ReactNode; onShow: () => void }): JSX.Element {
+export function ShowOlder({ older, error, note, onShow }: { older: Older; error: ReactNode; note?: ReactNode; onShow: () => void }): JSX.Element {
   const t = useT();
   const online = useOnline();
   const off = !online || older === 'busy';
   return (
     <div className={styles.more}>
       <div role="status" className={styles.statusSlot}>
-        {older === 'failed' && error}
+        {older === 'failed' ? error : note}
       </div>
       <button
         type="button"

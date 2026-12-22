@@ -244,6 +244,7 @@
   "admin.reports.col.answered": "Odpowiedziano",
   "admin.reports.failed": "Nie udało się wczytać zgłoszeń. Otwórz je ponownie, gdy będziesz online.",
   "admin.reports.olderFailed": "Nie udało się wczytać starszych zgłoszeń. Wybierz Pokaż starsze, aby spróbować ponownie.",
+  "admin.reports.olderNone": "Na tej stronie nie było zgłoszeń do pokazania. Wybierz Pokaż starsze, aby wczytać następną.",
   "admin.reports.own": "Własne słowo",
   "admin.reports.target": "{lesson} · {entry}",
   "admin.reports.issue": "Issue {number}",

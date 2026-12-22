@@ -40,6 +40,7 @@ const deferred = () => {
 };
 
 const OLDER_FAILED = 'Older reports could not be loaded. Select Show older to try again.';
+const OLDER_NONE = 'That page had no reports to show. Select Show older to load the next one.';
 
 const olderButton = () => screen.getByRole('button', { name: 'Show older' }) as HTMLButtonElement;
 
@@ -276,6 +277,40 @@ test.each([
   await act(async () => settle(pending));
   expect(olderButton().getAttribute('aria-disabled')).toBeNull();
   expect(document.activeElement).toBe(olderButton());
+});
+
+test('a rowless read with a cursor left fills the region of Show older and keeps the focus', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  const filled = watchEmptyStatuses();
+  await act(async () => pending.resolve(page([], cursor())));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe(OLDER_NONE);
+  expect(filled()[0]?.classList).toContain(styles.statusSlot);
+  expect(document.activeElement).toBe(olderButton());
+});
+
+test('the line of a rowless read goes when the next read starts', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), Promise.resolve(page([], cursor())), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  expect(screen.getByText(OLDER_NONE)).toBeDefined();
+  await userEvent.click(olderButton());
+  expect(screen.queryByText(OLDER_NONE)).toBeNull();
+});
+
+test('the line of a rowless read does not come back after a report is recorded', async () => {
+  mountAdmin(<ReportQueue />, paged(newest(), Promise.resolve(page([], cursor())), reread()));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  expect(screen.getByText(OLDER_NONE)).toBeDefined();
+  await recordFirstRow();
+  await screen.findByRole('list');
+  expect(olderButton()).toBeDefined();
+  expect(screen.queryByText(OLDER_NONE)).toBeNull();
 });
 
 test('focus moves to the first new row after Show older', async () => {

@@ -178,6 +178,7 @@ export function ReportQueue(): JSX.Element | null {
   const [selected, setSelected] = useState<AdminReport | null>(null);
   const [resolved, setResolved] = useState<string[]>([]);
   const [returned, setReturned] = useState<string | null>(null);
+  const [rowless, setRowless] = useState(false);
   const returnTarget = useRef<HTMLButtonElement>(null);
   const emptyLine = useRef<HTMLParagraphElement>(null);
   const opened = useRef(0);
@@ -193,12 +194,16 @@ export function ReportQueue(): JSX.Element | null {
 
   async function appendOlder(after: Cursor): Promise<void> {
     const openedBefore = opened.current;
+    setRowless(false);
     const first = (await showOlder(after)).find(visible);
-    if (opened.current === openedBefore) setReturned(first === undefined ? NO_ROW : keyOf(first));
+    if (opened.current !== openedBefore) return;
+    setRowless(first === undefined);
+    setReturned(first === undefined ? NO_ROW : keyOf(first));
   }
 
   function open(report: AdminReport): void {
     opened.current += 1;
+    setRowless(false);
     setSelected(report);
   }
 
@@ -235,7 +240,14 @@ export function ReportQueue(): JSX.Element | null {
         focus={target === undefined ? undefined : { key: keyOf(target), ref: returnTarget }}
         emptyRef={emptyLine}
       />
-      {next !== null && <ShowOlder older={older} error={<Failure text="admin.reports.olderFailed" />} onShow={() => void appendOlder(next)} />}
+      {next !== null && (
+        <ShowOlder
+          older={older}
+          error={<Failure text="admin.reports.olderFailed" />}
+          note={rowless && <p className={form.status}>{t('admin.reports.olderNone')}</p>}
+          onShow={() => void appendOlder(next)}
+        />
+      )}
     </>
   );
 }
