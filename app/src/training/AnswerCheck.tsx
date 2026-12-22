@@ -2,23 +2,13 @@ import { sameAnswer, type Verdict } from '@repentitor/core/answer/check';
 import type { SessionCard } from '@repentitor/core/session/card';
 import { dropModelCards, type Run } from '@repentitor/core/session/run';
 import type { RatedOutcome } from '@repentitor/core/srs/outcome';
-import {
-  type Dispatch,
-  type JSX,
-  type KeyboardEvent,
-  type RefObject,
-  type SetStateAction,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type Dispatch, type JSX, type RefObject, type SetStateAction, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useTraining } from '../learner/LearnerData.tsx';
 import { type ModelAvailability, type ModelResult, useModel } from '../model/ModelCalls.tsx';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { spinner } from '../theme/button.css.ts';
+import { ignoreHeldEnter, useFocusFallback } from '../theme/press.ts';
 import { canAsk, type Unavailable, useAvailabilityNote } from './availability-note.ts';
 import * as styles from './session.css.ts';
 import type { CheckBox, Checked, ModelCheck } from './VerdictBand.tsx';
@@ -151,9 +141,7 @@ export function AnsweredActions({ answered, check, nextRef, onNext, onCount }: A
   const { availability, checked, askable, busy } = check;
   const waiting = availability.status === 'wait';
   const countable = answered.outcome === 'wrong' && !answered.hinted && checked?.status === 'done' && checked.check.verdict !== 'wrong';
-  const onNextKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (event.repeat) event.preventDefault();
-  };
+  const askRef = useFocusFallback(nextRef);
   const ask = (): void => {
     check.ask();
     nextRef.current?.focus();
@@ -165,11 +153,12 @@ export function AnsweredActions({ answered, check, nextRef, onNext, onCount }: A
           {t('session.check.count')}
         </button>
       )}
-      <button ref={nextRef} type="button" className={countable ? styles.secondRow : styles.action} onClick={onNext} onKeyDown={onNextKey}>
+      <button ref={nextRef} type="button" className={countable ? styles.secondRow : styles.action} onClick={onNext} onKeyDown={ignoreHeldEnter}>
         {t('session.next')}
       </button>
       {((askable && canAsk(availability)) || busy) && (
         <button
+          ref={askRef}
           type="button"
           className={styles.hintButton}
           disabled={busy || waiting}

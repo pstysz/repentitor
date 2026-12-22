@@ -445,7 +445,7 @@ test('the hint ladder shows first letters, then one letter per tap, then ends', 
     expect(screen.getByRole('img', { name: pattern })).toBeDefined();
   }
   expect(screen.queryByRole('button', { name: 'Next letter' })).toBeNull();
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: "I don't know" }).disabled).toBe(false);
+  expect(screen.getByRole('button', { name: "I don't know" }).getAttribute('aria-disabled')).toBeNull();
   expect(screen.getByText('Letter hints are used up.')).toBeDefined();
 });
 
@@ -973,7 +973,7 @@ test('Describe follows the last letter step, sends the card and shows the hint u
   await user.click(describeButton());
   expect(await screen.findByText('Something about living in a place.')).toBeDefined();
   expect(screen.getByText('Description')).toBeDefined();
-  expect(iDontKnow().disabled).toBe(false);
+  expect(iDontKnow().getAttribute('aria-disabled')).toBeNull();
   expect(model.request).toHaveBeenCalledTimes(1);
   expect(model.request).toHaveBeenCalledWith({ card: { type: 'gap', prompt: 'They ___ here for years.', answer: 'have lived' } });
   await user.type(field(), 'have lived{Enter}');
@@ -992,7 +992,7 @@ test('the loading text shows while the request is pending and Describe is disabl
   await throughLetters(user);
   await user.click(describeButton());
   expect(screen.getByText('Writing a description…')).toBeDefined();
-  expect(describeButton().disabled).toBe(true);
+  expect(describeButton().getAttribute('aria-disabled')).toBe('true');
   await act(async () => pending.resolve({ data: { hint: 'Done.' } }));
   expect(screen.getByText('Done.')).toBeDefined();
 });
@@ -1034,7 +1034,7 @@ test('a rejected call shows the failed text, ends the ladder and keeps the lette
   await user.click(describeButton());
   expect(await screen.findByText('No description this time.')).toBeDefined();
   expect(statusTexts().some((text) => text.includes('No description this time.'))).toBe(true);
-  expect(iDontKnow().disabled).toBe(false);
+  expect(iDontKnow().getAttribute('aria-disabled')).toBeNull();
   await user.type(field(), 'I often go there.{Enter}');
   expect(screen.getByRole('region', { name: 'Correct with first letters' })).toBeDefined();
   await user.click(screen.getByRole('button', { name: 'End' }));
@@ -1071,7 +1071,7 @@ test('a relearned card after a failed Describe offers I do not know in the same 
   await user.click(screen.getByRole('button', { name: 'Next' }));
   await throughLetters(user);
   expect(screen.queryByRole('button', { name: 'Describe' })).toBeNull();
-  expect(iDontKnow().disabled).toBe(false);
+  expect(iDontKnow().getAttribute('aria-disabled')).toBeNull();
   expect(model.request).toHaveBeenCalledTimes(1);
 });
 
@@ -1085,10 +1085,10 @@ test('a relearned card whose first Describe is still pending sends no second req
   await user.click(screen.getByRole('button', { name: 'Next' }));
   await throughLetters(user);
   expect(screen.queryByRole('button', { name: 'Describe' })).toBeNull();
-  expect(iDontKnow().disabled).toBe(false);
+  expect(iDontKnow().getAttribute('aria-disabled')).toBeNull();
   expect(model.request).toHaveBeenCalledTimes(1);
   await act(async () => pending.resolve({ data: { hint: 'Late text.' } }));
-  expect(describeButton().disabled).toBe(false);
+  expect(describeButton().getAttribute('aria-disabled')).toBeNull();
 });
 
 test('the used note does not show while a description is loading', async () => {
@@ -1159,7 +1159,7 @@ test('offline after the letter steps offers no Describe and says why', async () 
   await throughLetters(user);
   expect(screen.queryByRole('button', { name: 'Describe' })).toBeNull();
   expect(screen.getByText('Describe needs a connection.')).toBeDefined();
-  expect(iDontKnow().disabled).toBe(false);
+  expect(iDontKnow().getAttribute('aria-disabled')).toBeNull();
   expect(model.request).not.toHaveBeenCalled();
 });
 
@@ -1170,7 +1170,7 @@ test('a refusal without a retry time turns Describe off for the next card too', 
   await user.click(describeButton());
   expect(await screen.findByText('Describe is off until you reopen the app.')).toBeDefined();
   expect(screen.queryByText('No description this time.')).toBeNull();
-  expect(iDontKnow().disabled).toBe(false);
+  expect(iDontKnow().getAttribute('aria-disabled')).toBeNull();
   await user.type(field(), 'have lived{Enter}');
   await user.click(screen.getByRole('button', { name: 'Next' }));
   await throughLetters(user);
@@ -1179,20 +1179,24 @@ test('a refusal without a retry time turns Describe off for the next card too', 
   expect(model.request).toHaveBeenCalledTimes(1);
 });
 
-test('a refusal with a retry time shows the local time and keeps Describe disabled', async () => {
+test('a refusal with a retry time shows the local time and keeps the focus on Describe, which is off', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(Date.UTC(2026, 11, 2, 12, 0, 0));
   const retryAt = Date.UTC(2026, 11, 2, 13, 0, 0);
   const model = fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt })));
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }), false, undefined, model.port);
   await throughLetters(user);
-  await user.click(describeButton());
+  const button = describeButton();
+  await user.click(button);
   const note = await screen.findByText('Describe is back at 14:00.');
   expect(statusTexts()).toContain('Describe is back at 14:00.');
   expect(screen.queryByText('No description this time.')).toBeNull();
-  expect(describeButton().disabled).toBe(true);
+  expect(describeButton()).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
   expect(note.id).not.toBe('');
-  expect(describeButton().getAttribute('aria-describedby')).toBe(note.id);
+  expect(button.getAttribute('aria-describedby')).toBe(note.id);
 });
 
 test('Next during loading leaves the next card clean and caches the late result for the first', async () => {
@@ -1289,11 +1293,11 @@ test('a typed card with no letters reads Hint and its first tap sends the Descri
   const model = described('Say it loudly.');
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: bangLesson }) }), false, undefined, model.port);
   const first = screen.getByRole<HTMLButtonElement>('button', { name: 'Hint' });
-  expect(first.disabled).toBe(false);
+  expect(first.getAttribute('aria-disabled')).toBeNull();
   await user.click(first);
   expect(await screen.findByText('Say it loudly.')).toBeDefined();
   expect(model.request).toHaveBeenCalledTimes(1);
-  expect(iDontKnow().disabled).toBe(false);
+  expect(iDontKnow().getAttribute('aria-disabled')).toBeNull();
 });
 
 const translateAsk: Exercise = {
@@ -2199,4 +2203,101 @@ test("I don't know after a shown description records a wrong answer", async () =
   await user.click(iDontKnow());
   expect(screen.getByRole('region', { name: 'Not quite' }).textContent).toContain('They HAVE LIVED here for years.');
   expect(answerOutcomes(port)).toEqual(['wrong']);
+});
+
+test('a pending Describe keeps the focus on its button, which is off and sends no second request', async () => {
+  const pending = deferred<{ data: unknown }>();
+  const model = fakeModel(() => pending.promise);
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }), false, undefined, model.port);
+  await throughLetters(user);
+  const button = describeButton();
+  await user.click(button);
+  expect(describeButton()).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await user.click(button);
+  expect(model.request).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['a shown description', () => Promise.resolve({ data: { hint: 'Shown text.' } }), 'Shown text.'],
+  ['a failed description', () => Promise.reject(new FunctionsError('internal', 'x')), 'No description this time.'],
+  ['an off refusal', () => Promise.reject(new FunctionsError('resource-exhausted', 'x')), 'Describe is off until you reopen the app.'],
+])("the focus stays on the ladder button when it reads I don't know after %s", async (_case, request, text) => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port, false, undefined, fakeModel(request).port);
+  await throughLetters(user);
+  const button = describeButton();
+  await user.click(button);
+  await screen.findByText(text);
+  expect(iDontKnow()).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(document.activeElement).toBe(button);
+});
+
+test("the focus stays on the ladder button when it reads I don't know after a cached text", async () => {
+  const port = fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) });
+  const user = await startSession(port, false, undefined, described('Cached text.').port);
+  await toTheCachedDescribe(user);
+  const button = describeButton();
+  await user.click(button);
+  expect(iDontKnow()).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(document.activeElement).toBe(button);
+});
+
+test("the focus stays on the ladder button when it reads I don't know after the last letter with no model", async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
+  await throughLetters(user, 2);
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Next letter' });
+  await user.click(button);
+  expect(iDontKnow()).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(document.activeElement).toBe(button);
+});
+
+test('a card with no letters keeps the focus on Hint when its Describe is refused as off', async () => {
+  const model = fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: bangLesson }) }), false, undefined, model.port);
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Hint' });
+  await user.click(button);
+  await screen.findByText('Describe is off until you reopen the app.');
+  expect(screen.getByRole('button', { name: 'Hint' })).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+});
+
+const heldKeys = (name: string): boolean[] =>
+  ['Enter', 'Tab'].map((key) => fireEvent.keyDown(screen.getByRole('button', { name }), { key, repeat: true }));
+
+test("Hint, Next letter, Describe, I don't know and Next ignore a held Enter and let a held Tab through", async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }), false, undefined, described('Text.').port);
+  const ignored = [false, true];
+  expect(heldKeys('Hint')).toEqual(ignored);
+  await user.click(screen.getByRole('button', { name: 'Hint' }));
+  expect(heldKeys('Next letter')).toEqual(ignored);
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  await user.click(screen.getByRole('button', { name: 'Next letter' }));
+  expect(heldKeys('Describe')).toEqual(ignored);
+  await user.click(describeButton());
+  await screen.findByText('Text.');
+  expect(heldKeys("I don't know")).toEqual(ignored);
+  await user.type(field(), 'have lived{Enter}');
+  expect(heldKeys('Next')).toEqual(ignored);
+});
+
+test('a connection drop moves the focus to Next only from the Ask that it hides', async () => {
+  await answerCard(gapLesson, 'sleeps');
+  const more = screen.getByRole('button', { name: 'More' });
+  act(() => more.focus());
+  setOnline(false);
+  expect(noAsk()).toBeNull();
+  expect(document.activeElement).toBe(more);
+  setOnline(true);
+  act(() => askButton().focus());
+  setOnline(false);
+  expect(noAsk()).toBeNull();
+  expect(document.activeElement).toBe(nextButton());
 });
