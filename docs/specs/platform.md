@@ -704,9 +704,7 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 | Fact | Check | Fallback |
 |---|---|---|
 | Firebase names the job of a scheduled function `firebase-schedule-{function}-{region}` | The code builds the name `firebase-schedule-{function}-europe-west4`. An owner step confirms it with `gcloud scheduler jobs list` on production | The code lists the jobs and matches the function name |
-| `applicationDefault().getAccessToken()` of `firebase-admin` gives a token that the Cloud Scheduler API accepts | #976, on the scratch project | `google-auth-library` joins [Stack](../architecture.md#stack) |
 | A functions deploy keeps a paused job paused | Step 4 of the scratch steps, with one deploy before it | None needed. Every scheduled function exits in `hardStop` |
-| `createCustomToken()` works with the impersonated `admin-tools` credentials, and an App Check token from `createToken()` passes an enforced callable | #976, on the scratch project | Grant `admin-tools` Service Account Token Creator on itself. Otherwise an owner question |
 
 ## Handoffs
 
