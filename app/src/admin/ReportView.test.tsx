@@ -2,9 +2,10 @@ import { newIssueUrl } from '@repentitor/core/report/issue';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
+import * as styles from './admin.css.ts';
 import type { AdminPort, AdminReport } from './port.ts';
 import { ReportView } from './ReportView.tsx';
-import { adminReport, fakeAdminPort, mountAdmin } from './test-port.tsx';
+import { adminReport, fakeAdminPort, mountAdmin, watchEmptyStatuses } from './test-port.tsx';
 
 const text = { title: 'Report on L03 v1: accept', body: '## Steps to reproduce\n1. Open item `v1` of lesson `L03`.\n' };
 
@@ -57,6 +58,18 @@ test('Create issue is a disabled button while the text loads and when it fails',
   expect(await screen.findByText('The issue text could not be loaded.')).toBeDefined();
   expect((screen.getByRole('button', { name: 'Create issue' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole('link', { name: CREATE_LINK })).toBeNull();
+});
+
+test('a failed issue text read fills a mounted status region', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<never>((_done, fail) => (reject = fail));
+  mount({ issueText: vi.fn(() => pending) });
+  await screen.findByRole('button', { name: 'Create issue' });
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The issue text could not be loaded.');
+  expect(filled()[0]?.classList).toContain(styles.statusSlot);
 });
 
 test('Create issue shows a spinner while the text loads', async () => {

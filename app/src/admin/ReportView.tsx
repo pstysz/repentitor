@@ -126,11 +126,9 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
             <NewTabIcon />
           </button>
         )}
-        {text === 'failed' && (
-          <p role="status" className={form.help}>
-            {t('admin.reports.textFailed')}
-          </p>
-        )}
+        <div role="status" className={styles.statusSlot}>
+          {text === 'failed' && <p className={form.help}>{t('admin.reports.textFailed')}</p>}
+        </div>
       </div>
     </li>
   );
