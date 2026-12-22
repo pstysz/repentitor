@@ -212,6 +212,7 @@ export function ReportQueue(): JSX.Element | null {
       <ReportView
         report={selected}
         onBack={() => {
+          setRowless(false);
           setReturned(keyOf(selected));
           setSelected(null);
         }}

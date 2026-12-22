@@ -449,6 +449,19 @@ test('a rowless page that arrives after Back fills the region of Show older and 
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
 });
 
+test('Back after a rowless page arrived while a report was open shows no line and focuses the opened row', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await openFirstRow();
+  await act(async () => pending.resolve(page([], cursor())));
+  await back();
+  expect(screen.queryByText(OLDER_NONE)).toBeNull();
+  expect(olderButton().getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
+});
+
 test('a rowless page that arrives after the new read shows no line', async () => {
   const pending = deferred();
   mountAdmin(<ReportQueue />, paged(newest(), pending.promise, reread()));
