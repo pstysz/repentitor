@@ -1,12 +1,14 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
+import { tokens } from '../app/src/theme/tokens.generated.ts';
 import {
   answerTyped,
   type Insets,
   mainNav,
   newLearner,
   openRegistration,
+  openTranslationsCard,
   practiseExercises,
   projectId,
   setInsets,
@@ -84,6 +86,12 @@ const views = [
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 
+const focusRingOf = (link: Locator): Promise<{ visible: boolean; offset: string }> =>
+  link.evaluate((el) => {
+    el.focus();
+    return { visible: el.matches(':focus-visible'), offset: getComputedStyle(el).outlineOffset };
+  });
+
 test('the bars keep their content inside the safe area', async ({ page }) => {
   await newLearner(page, admin, 'safe.area@example.com');
   await page.goto('/#/training');
@@ -105,6 +113,11 @@ test('the bars keep their content inside the safe area', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height });
   expect(await boxOf(mainNav(page))).toEqual({ x: 0, y: 0, width: 104, height });
   expect(await boxOf(links.first())).toEqual({ x: 8, y: 16, width: 88, height: 72 });
+  await setInsets(page, { top: 0, bottom: 20, left: 0, right: 0 });
+  await page.reload();
+  await expect(heading(page)).toHaveText(en['view.training.title']);
+  expect(await boxOf(links.first())).toEqual({ x: 8, y: 16, width: 88, height: 72 });
+  expect(await focusRingOf(links.first())).toEqual({ visible: true, offset: '-3px' });
   await page.setViewportSize({ width, height });
 
   await setInsets(page, { top: 62, bottom: 34, left: 0, right: 0 });
@@ -279,4 +292,106 @@ test('the status strip keeps the band plate above each dialog scrim', async ({ p
     () => page.getByRole('button', { name: en['accountDeletion.keep'] }).click(),
     'account deletion dialog',
   );
+});
+
+const measured: Insets = { top: 0, bottom: 34, left: 0, right: 0 };
+const measuredHeight = 812;
+
+test('the bars follow the rule set at the measured insets', async ({ page }) => {
+  await page.setViewportSize({ width, height: measuredHeight });
+  await newLearner(page, admin, 'safe.area.measured@example.com');
+  await setInsets(page, measured);
+  await page.reload();
+  const safeBottom = measuredHeight - measured.bottom;
+
+  for (const [path, title] of views) {
+    await page.goto(path);
+    await expect(heading(page)).toHaveText(en[title]);
+    expect(await boxOf(page.locator('header')), `${title} band`).toEqual({ x: 0, y: 0, width, height: 48 });
+    const bar = await boxOf(mainNav(page));
+    expect({ x: bar.x, width: bar.width }, `${title} tab bar`).toEqual({ x: 0, width });
+    expect(bar.y + bar.height, `${title} tab bar bottom`).toBeCloseTo(measuredHeight, 0);
+    await expectNavInside(page, { left: 0, top: 0, right: width, bottom: safeBottom });
+    for (const link of await mainNav(page).getByRole('link').all()) {
+      const name = `${title} ${await link.textContent()}`;
+      const box = await boxOf(link);
+      const label = await labelBoxOf(link);
+      expect(box.y + box.height, `${name} link bottom`).toBeCloseTo(safeBottom, 0);
+      expect(box.height, `${name} link height`).toBeGreaterThanOrEqual(48);
+      const space = box.y + box.height - (label.y + label.height);
+      expect.soft(space, `${name} space below the label`).toBeGreaterThanOrEqual(0);
+      expect.soft(space, `${name} space below the label`).toBeLessThanOrEqual(3);
+    }
+  }
+
+  const link = mainNav(page).getByRole('link').first();
+  expect.soft(await focusRingOf(link), 'focus ring at the bottom inset').toEqual({ visible: true, offset: '0px' });
+  await setInsets(page, noInsets);
+  await page.reload();
+  await expect(heading(page)).toHaveText(en['view.profile.title']);
+  expect(await focusRingOf(link), 'focus ring without an inset').toEqual({ visible: true, offset: '-3px' });
+});
+
+test('the toast keeps its gap to the tab bar and the side insets', async ({ page }) => {
+  await page.setViewportSize({ width, height: measuredHeight });
+  await newLearner(page, admin, 'safe.area.toast@example.com');
+  const rounds: [string, Insets][] = [
+    ['measured', measured],
+    ['none', noInsets],
+    ['iphone', iphone],
+  ];
+  for (const [name, insets] of rounds) {
+    await setInsets(page, insets);
+    await page.reload();
+    await page.goto('/#/profile');
+    await expect(heading(page)).toHaveText(en['view.profile.title']);
+    const field = page.getByLabel(en['profile.displayName']);
+    await field.fill(`Learner ${name}`);
+    await page.getByRole('button', { name: en['profile.save'] }).click();
+    const toast = page.getByRole('region', { name: en['toast.label'] }).locator('div').filter({ hasText: en['profile.saved'] }).first();
+    await expect(toast).toBeVisible();
+    const box = await boxOf(toast);
+    expect((await boxOf(mainNav(page))).y - (box.y + box.height), `${name} toast gap`).toBeCloseTo(16, 0);
+    if (insets !== iphone) continue;
+    for (const [part, area] of [
+      ['toast', box],
+      ['display name field', await boxOf(field)],
+    ] as const) {
+      expect.soft(area.x, `${part} left`).toBeGreaterThanOrEqual(iphone.left);
+      expect.soft(area.x + area.width, `${part} right`).toBeLessThanOrEqual(width - iphone.right);
+    }
+  }
+});
+
+const coloursOf = async (page: Page, clip: Box): Promise<string[]> => {
+  const png = await page.screenshot({ clip, animations: 'disabled' });
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    if (context === null) throw new Error('no 2d context');
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    const colours = new Set<string>();
+    for (let i = 0; i < data.length; i += 4) {
+      colours.add(`#${Array.from(data.slice(i, i + 3), (value) => value.toString(16).padStart(2, '0')).join('')}`);
+    }
+    return [...colours];
+  }, png.toString('base64'));
+};
+
+test('the top strip takes the band plate, or the page ground without a band', async ({ page }) => {
+  const insets: Insets = { top: 62, bottom: 34, left: 0, right: 0 };
+  const strip = { x: 0, y: 0, width, height: insets.top };
+  await page.emulateMedia({ colorScheme: 'light' });
+  openRegistration();
+  await page.goto('/');
+  await setInsets(page, insets);
+  await page.reload();
+  await expect(page.getByRole('button', { name: en['signIn.google'] })).toBeVisible();
+  expect(await coloursOf(page, strip), 'strip without a band').toEqual([tokens.colors.light.bg]);
+
+  await newLearner(page, admin, 'safe.area.ground@example.com');
+  await openTranslationsCard(page);
+  expect(await coloursOf(page, strip), 'strip under a translations band').toEqual([tokens.colors.light['line-translations-plate']]);
 });

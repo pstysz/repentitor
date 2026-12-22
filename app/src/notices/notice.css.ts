@@ -1,8 +1,14 @@
 import { style, styleVariants } from '@vanilla-extract/css';
+import { tabHeight } from '../nav/nav.css.ts';
 import { hairline } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
+
+const sidePadding = {
+  paddingLeft: `max(${vars.space['space-4']}, env(safe-area-inset-left, 0px))`,
+  paddingRight: `max(${vars.space['space-4']}, env(safe-area-inset-right, 0px))`,
+};
 
 const base = style({
   display: 'flex',
@@ -62,7 +68,7 @@ export const actions = style({
 export const flashSlot = style({
   maxWidth: vars.layout['card-max'],
   margin: '0 auto',
-  paddingInline: vars.space['space-4'],
+  ...sidePadding,
   selectors: {
     '&:not(:empty)': { paddingTop: vars.space['space-6'] },
   },
@@ -71,13 +77,13 @@ export const flashSlot = style({
 export const toastViewport = style({
   position: 'fixed',
   insetInline: 0,
-  bottom: `calc(${vars.space['space-10']} + ${hairline} + ${vars.space['space-4']} + env(safe-area-inset-bottom, 0px))`,
+  bottom: `calc(${tabHeight} + ${hairline} + ${vars.space['space-4']} + env(safe-area-inset-bottom, 0px))`,
   display: 'flex',
   flexDirection: 'column',
   gap: vars.space['space-2'],
   maxWidth: vars.layout['card-max'],
   margin: '0 auto',
-  paddingInline: vars.space['space-4'],
+  ...sidePadding,
   pointerEvents: 'none',
   '@media': {
     [wide]: { left: vars.layout['rail-w'], bottom: `calc(${vars.space['space-4']} + env(safe-area-inset-bottom, 0px))` },

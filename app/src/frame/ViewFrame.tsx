@@ -40,7 +40,7 @@ export function ViewFrame({ title, back, line = 'items', roundel, action, wide =
       </header>
       {banner && <ServiceBanner wide={wide} />}
       <FlashSlot />
-      <div className={wide ? `${styles.column} ${styles.columnWide}` : styles.column}>{children}</div>
+      <div className={wide ? `${styles.insetColumn} ${styles.columnWide}` : styles.insetColumn}>{children}</div>
     </>
   );
 }

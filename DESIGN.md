@@ -470,9 +470,20 @@ Navigation has five tabs: Training, Review, Library, Progress and Profile. A tab
 
 ### Viewport
 
-The page and the body never scroll. The app root is the one scroll container. It starts below the top safe-area inset. The band stays at its top while the content below it scrolls. The page keeps the default iOS status bar style. The translucent style lets iOS 26 blur the band text under the status bar. The strip under the status bar takes the plate of the current band, or `bg` on a screen without a band. The body stays `bg`. While the on-screen keyboard is open, the app root takes the top and the height of the visible area. Below 1024 px the tab bar hides while the keyboard is open. The focused field and the action row of its view scroll into view above the keyboard. When both do not fit, the field stays in view.
+The page and the body never scroll. The app root is the one scroll container. It starts below the top safe-area inset. The band stays at its top while the content below it scrolls. The page keeps the default iOS status bar style. The translucent style lets iOS 26 blur the band text under the status bar. The strip under the status bar follows [Safe area](#safe-area). The body stays `bg`. While the on-screen keyboard is open, the app root takes the top and the height of the visible area. Below 1024 px the tab bar hides while the keyboard is open. The focused field and the action row of its view scroll into view above the keyboard. When both do not fit, the field stays in view.
 
 A change to the phone layout merges only with iOS Simulator screenshots of an iPhone Home Screen app with the keyboard open.
+
+### Safe area
+
+The layout follows one rule set for the safe-area insets.
+
+- **Bottom edge**: only the outermost bar at the bottom edge takes the bottom inset, once. That is the tab bar, or the action row in a training session.
+- **Full-width bars**: the band, the service banner and the tab bar take the side insets.
+- **Inner content**: each edge pads by its base space or the inset of that edge, whichever is larger. Dialogs follow this rule.
+- **Full height**: a full-height layout fills at least the full height of the app root. Only the rail falls back to `dvh`.
+- **Fixed overlays**: an overlay at the bottom edge, such as the toast, adds the bottom inset to its offset.
+- **Top strip**: the strip under the status bar takes the plate of the current band, or `bg` on a screen without a band.
 
 ## Elevation & Depth
 
@@ -501,7 +512,7 @@ Corners are small and square-shouldered. Controls use 4 px. Containers use 8 px.
 
 ### Line band
 
-The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 48 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. The band starts below the top safe-area inset. Its plate fills the status bar area, per [Viewport](#viewport). While the reload notice shows above it, the band stays sticky and the notice scrolls away.
+The header of every view. It fills with the plate of the current line, with its `-on` colour as text, at 48 px. In a training session it holds the lesson roundel, the card type as title, and End at the right edge as an outlined secondary button. Below 1024 px the roundel is short ("L1"). From 1024 px it shows the lesson name. Outside a session the band holds the view title, and a subview adds a back button. The lesson view band takes the grammar plate on the Grammar tab and the items plate otherwise. The band starts below the top safe-area inset. Its plate fills the status bar area, per [Safe area](#safe-area). While the reload notice shows above it, the band stays sticky and the notice scrolls away.
 
 ### Roundel
 
@@ -636,8 +647,8 @@ The view switch links sibling views in one 2 px `ink` frame with 48 px segments.
 
 ### Tabs and navigation
 
-- **Tab bar**: tabs at 64 px with an icon in a 56 by 32 px pill and a Small label. The active tab fills its pill with `line-items-soft` and sets icon and label in `line-items`.
-- **Safe area**: the tab bar pads its bottom by the bottom inset. Each side pads by its side inset, or by the bottom inset up to 12 px when that is larger.
+- **Tab bar**: tabs at 64 px with an icon in a 56 by 32 px pill and a Small label. The active tab fills its pill with `line-items-soft` and sets icon and label in `line-items`. The free space under the label counts toward the bottom inset, so a tab is up to 5.6 px shorter on a device with a bottom inset.
+- **Safe area**: per [Safe area](#safe-area). Each side pads by its side inset, or by the bottom inset up to 12 px when that is larger.
 - **Rail**: from 1024 px, 72 px tabs with 8 px corners on `surface`.
 - **Badge and dot**: a count badge in `badge` or a 10 px ink dot sits on the pill. The Profile tab carries the dot while a report has an answer the device has not seen. The dot also shows while Profile is the active tab. Only the count badge hides on its own destination.
 - **In-view tabs**: a scrolling row with a 3 px `ink` underline on the selected tab and a count pill. The row stays one scrolling row. It fades at an edge that has more tabs. On a phone only 2 of the 4 lesson tabs fit.
