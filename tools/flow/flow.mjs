@@ -14,7 +14,20 @@ import { doctor } from './doctor.mjs';
 import { freshness } from './fresh.mjs';
 import { init } from './init.mjs';
 import { judgeCall } from './judge.mjs';
-import { addLine, addOnce, endSpell, flushOutbox, judgeCandidates, judgeProposal, judgeUpkeep, loopWake, readOutbox, withConfig } from './loop.mjs';
+import {
+  addLine,
+  addOnce,
+  endSpell,
+  flushOutbox,
+  judgeCandidates,
+  judgeProposal,
+  judgeUpkeep,
+  loopWake,
+  RUNNER_FAILED,
+  readOutbox,
+  runnerWatch,
+  withConfig,
+} from './loop.mjs';
 import { ownerWatch } from './owner.mjs';
 import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
@@ -239,6 +252,10 @@ export class PrintedError extends Error {
     super(message);
     this.exitCode = exitCode;
   }
+}
+
+export class RunnerError extends Error {
+  exitCode = RUNNER_FAILED;
 }
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
@@ -2494,7 +2511,8 @@ export function loopCommand({ config, commonDir, configPath, read, adapters, wri
   if (running && isRunning(running.pid)) throw new Error(`loop already runs ${running.pid}`);
   writeState(stateRoot, LOOP, { pid: process.pid, at: new Date().toISOString() });
   const file = configPath === undefined ? undefined : resolve(configPath);
-  const call = withConfig(run, file);
+  const tabs = runnerWatch(run);
+  const call = withConfig(tabs.run, file);
   const { sh, write, repo } = loopTools(read, config, stateRoot);
   let box = readOutbox(readText(join(stateRoot, `${OUTBOX}.json`)));
   let unknown = false;
@@ -2512,7 +2530,7 @@ export function loopCommand({ config, commonDir, configPath, read, adapters, wri
   let failures = 0;
   for (;;) {
     unknown = false;
-    const failure = attempt(() => loopWake({ run, judge, forward, config: { file }, first }));
+    const failure = attempt(() => loopWake({ run: tabs.run, judge, forward, config: { file }, first }));
     if (failure !== undefined) {
       call(['note', 'flow-failed', '-', failure.command, failure.output]);
       failures += 1;
@@ -2523,6 +2541,7 @@ export function loopCommand({ config, commonDir, configPath, read, adapters, wri
       box = endSpell(box);
       failures = 0;
     }
+    box = addLine(box, tabs.endWake());
     box = deliverOutbox(box, {
       stateRoot,
       sessions: () => readSessions(adapters().sessions),
@@ -3364,6 +3383,6 @@ if (import.meta.main) {
   } catch (error) {
     if (error instanceof PrintedError) console.log(error.message);
     else console.error(error instanceof Error ? error.message : String(error));
-    process.exit(error instanceof PrintedError ? error.exitCode : 1);
+    process.exit(error instanceof PrintedError || error instanceof RunnerError ? error.exitCode : 1);
   }
 }

@@ -16,6 +16,7 @@ import {
   listSlots,
   listTabs,
   pausePath,
+  RunnerError,
   slotsDir,
   stopPath,
   tabsDir,
@@ -368,7 +369,9 @@ describe('start', () => {
         throw new Error('no tab');
       },
     });
-    expect(() => actions.start?.(['12', 'feat/12-a-b'], deps(repo, { runner }))).toThrow('no tab');
+    const run = () => actions.start?.(['12', 'feat/12-a-b'], deps(repo, { runner }));
+    expect(run).toThrow(RunnerError);
+    expect(run).toThrow('no tab');
     expect(repo.slot(12)).toBeUndefined();
     expect(listTabs(tabsDir(repo.commonDir, fixture.stateDir))).toEqual([]);
     expect(repo.log().filter((entry) => entry.action === 'release')).toEqual([]);
@@ -742,6 +745,19 @@ describe('respawn', () => {
     expect(repo.slot(7)).toMatchObject({ terminal: 't-new', number: 2, group: 'parent:5' });
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ group: { key: 'parent:5', name: 'parent:5' } }));
   });
+
+  it('counts no resume when the runner fails', () => {
+    const repo = flowRepo();
+    repo.hold(7, { terminal: 't-old' });
+    const runner = fakeRunner({
+      start: () => {
+        throw new Error('no tab');
+      },
+    });
+    expect(() => actions.respawn?.(['7'], deps(repo, { runner }))).toThrow(RunnerError);
+    expect(repo.slot(7)).not.toHaveProperty('resumes');
+    expect(repo.slot(7)).not.toHaveProperty('resumedAt');
+  });
 });
 
 describe('resume-claim', () => {
@@ -929,7 +945,9 @@ describe('resume-claim', () => {
         throw new Error('no tab');
       },
     });
-    expect(() => actions['resume-claim']?.(['12'], deps(repo, { tracker: repo.tracker, runner }))).toThrow('no tab');
+    const run = () => actions['resume-claim']?.(['12'], deps(repo, { tracker: repo.tracker, runner }));
+    expect(run).toThrow(RunnerError);
+    expect(run).toThrow('no tab');
     expect(repo.slot(12)).toBeUndefined();
     expect(listTabs(tabsDir(repo.commonDir, fixture.stateDir))).toEqual([]);
     expect(repo.log()).toEqual([]);
@@ -1032,7 +1050,9 @@ describe('resume-claim', () => {
           throw new Error('no tab');
         },
       });
-      expect(() => actions['resume-claim']?.(['12'], deps(repo, { tracker: repo.tracker, runner }))).toThrow('no tab');
+      const run = () => actions['resume-claim']?.(['12'], deps(repo, { tracker: repo.tracker, runner }));
+      expect(run).toThrow(RunnerError);
+      expect(run).toThrow('no tab');
       expect(repo.slot(12)).toBeUndefined();
       expect(findWait(repo.dir, 12)).toEqual(answered);
       expect(repo.log()).toEqual([]);
@@ -1179,6 +1199,17 @@ describe('open-milestone', () => {
     expect(() => flow(['open-milestone', '3', 'Stage', 'three'])).toThrow(`paused since ${pause.at}: main red`);
     expect(lines()).toEqual([]);
     expect(listTabs(tabsDir(commonDir, fixture.stateDir))).toEqual([]);
+  });
+
+  it('writes no tab record when the runner fails', () => {
+    const repo = flowRepo();
+    const runner = fakeRunner({
+      start: () => {
+        throw new Error('no tab');
+      },
+    });
+    expect(() => actions['open-milestone']?.(['3', 'Stage'], deps(repo, { runner }))).toThrow(RunnerError);
+    expect(listTabs(tabsDir(repo.commonDir, fixture.stateDir))).toEqual([]);
   });
 });
 

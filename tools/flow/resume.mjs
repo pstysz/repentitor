@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { changeSlot, clearStop, isRunning, listSlots, readGroups, readSessions, stateOf } from './flow.mjs';
+import { changeSlot, clearStop, isRunning, listSlots, RunnerError, readGroups, readSessions, stateOf } from './flow.mjs';
 
 /** @typedef {import('./flow.mjs').Slot} Slot */
 /** @typedef {ReturnType<import('./adapters/index.mjs').Sessions['list']>[number]} Session */
@@ -156,6 +156,19 @@ function releaseResume(dir, issue, now) {
 }
 
 /**
+ * @param {import('./adapters/index.mjs').Runner} runner
+ * @param {Parameters<import('./adapters/index.mjs').Runner['start']>[0]} worker
+ * @returns {ReturnType<import('./adapters/index.mjs').Runner['start']>}
+ */
+export function startTab(runner, worker) {
+  try {
+    return runner.start(worker);
+  } catch (error) {
+    throw new RunnerError(error instanceof Error ? error.message : String(error));
+  }
+}
+
+/**
  * @param {{ dir: string, mainRoot: string, runner: import('./adapters/index.mjs').Runner, now: number, args?: string[] }} options
  * @param {Slot} slot
  * @returns {boolean}
@@ -166,7 +179,7 @@ export function openTab({ dir, mainRoot, runner, now, args }, slot) {
   /** @type {string | undefined} */
   let terminal;
   try {
-    terminal = runner.start({
+    terminal = startTab(runner, {
       name,
       folder: mainRoot,
       prompt: `/flow:flow-resume ${slot.issue}${slot.answer === undefined ? '' : ` Owner answer to the stored question: ${slot.answer}`}`,

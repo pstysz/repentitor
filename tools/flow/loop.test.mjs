@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TICK_WORDS } from './commands.mjs';
 import {
   addLine,
@@ -11,6 +11,7 @@ import {
   LINE_HANDLERS,
   loopWake,
   readOutbox,
+  runnerWatch,
 } from './loop.mjs';
 
 /**
@@ -690,5 +691,83 @@ describe('outbox', () => {
     expect(readOutbox('not json')).toEqual(box());
     const state = addOnce(addLine(box(), 'ask 5 why'), 'unknown');
     expect(readOutbox(JSON.stringify(state))).toEqual(state);
+  });
+});
+
+describe('runnerWatch', () => {
+  const noTab = { status: 3, stdout: 'no tab' };
+  const opened = { status: 0, stdout: '' };
+
+  function watch() {
+    let result = opened;
+    const { run, endWake } = runnerWatch(() => result);
+    return {
+      call: (/** @type {string} */ command, /** @type {{ status: number, stdout: string }} */ reply) => {
+        result = reply;
+        run([command, '7']);
+      },
+      endWake,
+    };
+  }
+
+  it('passes the argv and the result through unchanged', () => {
+    const argv = ['start', '7', 'chore/7-x'];
+    const run = vi.fn(() => noTab);
+    expect(runnerWatch(run).run(argv)).toBe(noTab);
+    expect(run).toHaveBeenCalledWith(argv);
+  });
+
+  it('counts two failures inside one wake as one wake', () => {
+    const { call, endWake } = watch();
+    call('start', noTab);
+    call('respawn', noTab);
+    expect(endWake()).toBeUndefined();
+    call('start', noTab);
+    expect(endWake()).toBe('push runner failed no tab');
+  });
+
+  it.each(['start', 'resume-claim', 'respawn', 'open-milestone'])('counts %s with and without --config', (command) => {
+    const { run, endWake } = runnerWatch(() => noTab);
+    run([command, '7']);
+    expect(endWake()).toBeUndefined();
+    run(['--config', 'flow.json', command, '7']);
+    expect(endWake()).toBe('push runner failed no tab');
+  });
+
+  it('clears the failure on a success later in the same wake', () => {
+    const { call, endWake } = watch();
+    call('start', noTab);
+    call('start', opened);
+    expect(endWake()).toBeUndefined();
+    call('start', noTab);
+    expect(endWake()).toBeUndefined();
+  });
+
+  it('counts a failure after a success in the same wake as the first wake of a new spell', () => {
+    const { call, endWake } = watch();
+    call('start', noTab);
+    endWake();
+    call('start', opened);
+    call('start', noTab);
+    expect(endWake()).toBeUndefined();
+    call('start', noTab);
+    expect(endWake()).toBe('push runner failed no tab');
+  });
+
+  it('ignores an exit 3 of any other command', () => {
+    const { call, endWake } = watch();
+    call('nudge', noTab);
+    expect(endWake()).toBeUndefined();
+    call('start', noTab);
+    expect(endWake()).toBeUndefined();
+  });
+
+  it('collapses the whitespace runs of the error', () => {
+    const { call, endWake } = watch();
+    const reply = { status: 3, stdout: 'window hung\n  Command failed: x\n' };
+    call('start', reply);
+    endWake();
+    call('start', reply);
+    expect(endWake()).toBe('push runner failed window hung Command failed: x');
   });
 });
