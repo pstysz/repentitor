@@ -31,6 +31,9 @@ export const linkable = (issue: IssueState, now: number, windowMs: number): bool
   issue.state === 'open' ||
   (issue.state === 'closed' && issue.stateReason === 'completed' && typeof issue.closedAt === 'number' && now - issue.closedAt <= windowMs);
 
+export const shipped = (issue: IssueState, commitAt: number): boolean =>
+  issue.state === 'closed' && issue.stateReason === 'completed' && typeof issue.closedAt === 'number' && issue.closedAt <= commitAt;
+
 export type IssueSlots = { day: string; count: number };
 
 export const takeIssueSlot = (counter: IssueSlots | undefined, day: string, cap: number): IssueSlots | undefined => {

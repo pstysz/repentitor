@@ -45,6 +45,7 @@ describe('reportSchema', () => {
     ['a report without an answer', { ...created, userAnswer: null, verdict: null, snapshot: null }],
     ['a report with full handling', { ...resolved, handling }],
     ['a resolution with a code and an issue', { ...resolved, status: 'issued', resolution: { at: 1, by: 'code', code: 'issued', issue: 42 } }],
+    ['a shipped fix with its issue', { ...resolved, resolution: { at: 1, by: 'code', code: 'shipped', issue: 42 } }],
     ['an admin resolution', { ...resolved, status: 'rejected', resolution: { at: 1, by: 'admin', note: 'n' } }],
   ])('accepts %s', (_name, input) => {
     expect(reportSchema.parse(input)).toEqual(input);

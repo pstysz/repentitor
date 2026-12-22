@@ -916,6 +916,7 @@
   "report.code.failed": "This report could not be handled automatically.",
   "report.code.issued": "The app will get a fix for this.",
   "report.code.rejected": "The task stays as it is.",
+  "report.code.shipped": "The fix for this is in the app now.",
   "push.reminder.title": "Time to study",
   "push.reminder.body": "{streak, plural, =0 {} one {# day streak.} other {# day streak.}} {due, plural, =0 {No cards due.} one {# card due.} other {# cards due.}} {hard, plural, =0 {} one {# tricky task.} other {# tricky tasks.}}"
 }

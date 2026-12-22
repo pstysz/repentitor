@@ -192,6 +192,7 @@ describe('the reports view', () => {
     ['failed', 'This report could not be handled automatically.'],
     ['issued', 'The app will get a fix for this.'],
     ['rejected', 'The task stays as it is.'],
+    ['shipped', 'The fix for this is in the app now.'],
   ] as const)('the code %s renders its text', async (code, text) => {
     open([report({ id: 'r1', status: 'fixed', resolution: answered('2026-02-20T10:00:00Z', { code }) })]);
     expect(await screen.findByText(text)).toBeDefined();
@@ -201,6 +202,12 @@ describe('the reports view', () => {
     open([report({ id: 'r1', status: 'rejected', resolution: answered('2026-02-20T10:00:00Z', { code: 'rejected' }) })], { uiLanguage: 'pl' });
     expect(await screen.findByText('Zadanie zostaje bez zmian.')).toBeDefined();
     expect(screen.getByText('Bez zmian')).toBeDefined();
+  });
+
+  test('a shipped fix renders its chip and note in Polish', async () => {
+    open([report({ id: 'r1', status: 'fixed', resolution: answered('2026-02-20T10:00:00Z', { code: 'shipped' }) })], { uiLanguage: 'pl' });
+    expect(await screen.findByText('Poprawka jest już w aplikacji.')).toBeDefined();
+    expect(screen.getByText('Poprawione')).toBeDefined();
   });
 
   test('the note carries the native language', async () => {

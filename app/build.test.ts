@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -175,8 +176,10 @@ test('the inline script keeps the en loading text and lang en for an unsupported
   expect(bootPage(['de-DE'])).toEqual({ text: en['loading.text'], lang: 'en' });
 });
 
-test('the build writes version.json with the root package version', () => {
-  expect(JSON.parse(assetSource(output, 'version.json'))).toEqual({ version });
+test('the build writes version.json with the root package version and the commit time of HEAD in ms', () => {
+  const seconds = Number(execFileSync('git', ['show', '-s', '--format=%ct', 'HEAD'], { cwd: appRoot, encoding: 'utf8' }));
+  expect(seconds * 1000).toBeGreaterThan(Date.parse('2026-01-01T00:00:00+01:00'));
+  expect(JSON.parse(assetSource(output, 'version.json'))).toEqual({ version, commitAt: seconds * 1000 });
 });
 
 test('the loading placeholder takes its colours from the tokens', () => {

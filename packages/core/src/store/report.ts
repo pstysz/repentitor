@@ -50,7 +50,7 @@ export const reportSchema = z
           at: epochMs,
           by: z.enum(['model', 'code', 'admin']),
           note: z.string().exactOptional(),
-          code: z.enum(['missing', 'failed', 'issued', 'rejected']).exactOptional(),
+          code: z.enum(['missing', 'failed', 'issued', 'rejected', 'shipped']).exactOptional(),
           changed: z.array(z.string()).exactOptional(),
           issue: z.int().positive().exactOptional(),
         })

@@ -916,6 +916,7 @@
   "report.code.failed": "Nie udało się obsłużyć tego zgłoszenia automatycznie.",
   "report.code.issued": "Aplikacja dostanie poprawkę.",
   "report.code.rejected": "Zadanie zostaje bez zmian.",
+  "report.code.shipped": "Poprawka jest już w aplikacji.",
   "push.reminder.title": "Czas na naukę",
   "push.reminder.body": "{streak, plural, =0 {} one {Seria: # dzień.} few {Seria: # dni.} many {Seria: # dni.} other {Seria: # dnia.}} {due, plural, =0 {Brak kart do powtórki.} one {# karta do powtórki.} few {# karty do powtórki.} many {# kart do powtórki.} other {# karty do powtórki.}} {hard, plural, =0 {} one {# trudne zadanie.} few {# trudne zadania.} many {# trudnych zadań.} other {# trudnego zadania.}}"
 }
