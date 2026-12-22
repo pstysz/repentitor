@@ -8,7 +8,7 @@ import { createTmuxRunner } from './tmux.mjs';
  * @typedef {{ read: (command: string[], maxBuffer?: number) => string, write: (command: string[], cwd?: string) => string }} Exec
  * @typedef {{ key: string, name: string }} Group
  * @typedef {{ project: number, owner: string, field?: { id: string, options?: { id: string, name: string }[] }, singleSelect?: false }} BoardGap
- * @typedef {{ number: number, title: string, headRefName: string, createdAt: string }} PullRequest
+ * @typedef {{ number: number, title: string, headRefName: string, createdAt: string, failedChecks: string[], unfinished: boolean }} PullRequest
  * @typedef {{ id: number, attempt: number, status: string, createdAt: string, workflowName: string }} WorkflowRun
  * @typedef {{
  *   repository: () => { nameWithOwner: string, owner: string },

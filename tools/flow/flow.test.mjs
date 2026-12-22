@@ -1509,7 +1509,7 @@ describe('cli', () => {
               blockedBy: { nodes: [] },
             },
           ]),
-        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
+        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1641,7 +1641,7 @@ describe('cli', () => {
               projectItems: issue.projectItems ?? [],
             })),
           ),
-        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
+        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1876,7 +1876,7 @@ describe('cli', () => {
       const hour = 60 * 60 * 1000;
       const runsKey =
         'gh run list -R acme/widgets --workflow ship-flow --branch trunk --limit 20 --json databaseId,attempt,status,createdAt,workflowName';
-      const pullsKey = 'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt';
+      const pullsKey = 'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup';
       const viewKey = (/** @type {number} */ id) => `gh run view -R acme/widgets ${id} --json attempt,jobs`;
       const view = (/** @type {Record<string, string>} */ jobs, attempt = 1) =>
         JSON.stringify({ attempt, jobs: Object.entries(jobs).map(([name, conclusion]) => ({ name, conclusion })) });
@@ -1991,6 +1991,59 @@ describe('cli', () => {
         const before = facts();
         expect(flow(['tick'])).toBe('ask block main red');
         expect(facts()).toEqual(before);
+      });
+
+      describe('a pull request with a failed check', () => {
+        const releasePull = (/** @type {string} */ conclusion) => ({
+          number: 40,
+          title: 'Release',
+          headRefName: 'release-branch',
+          createdAt: new Date(Date.now() - 25 * hour).toISOString(),
+          statusCheckRollup: ['check', 'e2e'].map((name) => ({ name, workflowName: 'CI', status: 'COMPLETED', conclusion })),
+        });
+        const failedLine = 'pr #40 failed checks check, e2e: Release';
+        /** @param {string} text */
+        const pullLines = (text) => text.split('\n').filter((line) => line.startsWith('pr #'));
+        /** @param {string} commonDir */
+        const storedKeys = (commonDir) =>
+          JSON.parse(readFileSync(join(commonDir, stateDir, 'status-facts.json'), 'utf8')).ownerQueue.map(
+            (/** @type {{ key: string }} */ entry) => entry.key,
+          );
+
+        it('is named by status and left out of the stored queue', () => {
+          const { commonDir, flow } = queueRepo({ [pullsKey]: JSON.stringify([releasePull('FAILURE')]) }, {});
+          flow(['tick']);
+          expect(pullLines(flow(['status']))).toEqual([failedLine]);
+          expect(storedKeys(commonDir)).not.toContain('#40');
+        });
+
+        it('keeps its status line under an open block', () => {
+          const { commonDir, flow } = queueRepo({ [pullsKey]: JSON.stringify([releasePull('FAILURE')]) }, {});
+          flow(['tick']);
+          const block = { time: '2026-12-06T10:00:00.000+01:00', action: 'block', issue: null, reason: 'main red', evidence: '' };
+          appendFileSync(join(commonDir, stateDir, 'log.jsonl'), `${JSON.stringify(block)}\n`);
+          expect(flow(['tick'])).toBe('ask block main red');
+          expect(pullLines(flow(['status']))).toEqual([failedLine]);
+        });
+
+        it('loses its status line once the checks pass', () => {
+          let pull = releasePull('FAILURE');
+          const { commonDir, flow } = queueRepo({ [pullsKey]: () => JSON.stringify([pull]) }, {});
+          flow(['tick']);
+          pull = releasePull('SUCCESS');
+          flow(['tick']);
+          expect(pullLines(flow(['status']))).toEqual([]);
+          expect(storedKeys(commonDir)).toContain('#40');
+        });
+
+        it('comes after the parked lines and before the proposal lines', () => {
+          const scopes = [{ number: 15, title: 'Fifteen', labels: [fixture.labels.parked] }];
+          const { commonDir, flow } = queueRepo({ ...factsAnswers({ order: [], scopes }), [pullsKey]: JSON.stringify([releasePull('FAILURE')]) }, {});
+          flow(['tick']);
+          const proposal = { at: new Date().toISOString(), spell: 'x', value: [], unblock: [] };
+          writeFileSync(join(commonDir, stateDir, 'proposal.json'), JSON.stringify(proposal));
+          expect(flow(['status']).split('\n').slice(-4)).toEqual(['parked #15 Fifteen', failedLine, 'proposal value none', 'proposal unblock none']);
+        });
       });
 
       describe('owner queue text', () => {

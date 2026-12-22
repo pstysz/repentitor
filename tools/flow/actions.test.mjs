@@ -97,7 +97,7 @@ function flowRepo(answers = {}, write = undefined) {
   const table = {
     'git rev-parse --path-format=absolute --git-common-dir': commonDir,
     'claude agents --json': () => JSON.stringify(sessions),
-    'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
+    'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup': '[]',
     'git worktree list --porcelain': '',
     'git remote': 'upstream\n',
     'git remote get-url upstream': 'git@github-personal:o/r.git',

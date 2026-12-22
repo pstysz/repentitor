@@ -257,10 +257,82 @@ describe('createGithubTracker', () => {
     expect(fake({ [command]: '[{"state":"MERGED"}]' }).tracker.pullRequestState('chore/7-x')).toBe('MERGED');
   });
 
-  it('lists the open pull requests with their head branch and creation time', () => {
-    const command = 'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt';
-    const answer = [{ number: 9, title: 'Ship it', headRefName: 'chore/9-x', createdAt: '2026-12-08T07:03:12Z' }];
-    expect(fake({ [command]: JSON.stringify(answer) }).tracker.openPullRequests()).toEqual(answer);
+  describe('open pull requests', () => {
+    const command = 'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup';
+    const pull = { number: 9, title: 'Ship it', headRefName: 'chore/9-x', createdAt: '2026-12-08T07:03:12Z' };
+    const open = (/** @type {Record<string, unknown>} */ fields) =>
+      fake({ [command]: JSON.stringify([{ ...pull, ...fields }]) }).tracker.openPullRequests();
+    const checks = (/** @type {unknown[]} */ ...rollup) => open({ statusCheckRollup: rollup })[0];
+    const run = (/** @type {string} */ name, /** @type {string} */ conclusion, fields = {}) => ({
+      __typename: 'CheckRun',
+      name,
+      workflowName: 'ci',
+      status: conclusion === '' ? 'IN_PROGRESS' : 'COMPLETED',
+      conclusion,
+      startedAt: '2026-12-08T07:10:00Z',
+      ...fields,
+    });
+    const commitStatus = (/** @type {string} */ context, /** @type {string} */ state) => ({
+      __typename: 'StatusContext',
+      context,
+      state,
+      startedAt: '2026-12-08T07:10:00Z',
+    });
+
+    it('lists them with their head branch, creation time and check results and no raw rollup', () => {
+      expect(open({ statusCheckRollup: [run('check', 'SUCCESS')] })).toEqual([{ ...pull, failedChecks: [], unfinished: false }]);
+    });
+
+    it('names each failed check run and commit status', () => {
+      expect(checks(run('check', 'FAILURE'), run('e2e', 'CANCELLED'), commitStatus('ci/outside', 'ERROR'))?.failedChecks).toEqual([
+        'check',
+        'e2e',
+        'ci/outside',
+      ]);
+    });
+
+    it('counts a success, a neutral and a skipped result as neither failed nor unfinished', () => {
+      expect(checks(run('a', 'SUCCESS'), run('b', 'NEUTRAL'), run('c', 'SKIPPED'), commitStatus('d', 'SUCCESS'))).toMatchObject({
+        failedChecks: [],
+        unfinished: false,
+      });
+    });
+
+    it.each([
+      ['a running check run', run('check', '')],
+      ['a pending commit status', commitStatus('ci/outside', 'PENDING')],
+      ['an expected commit status', commitStatus('ci/outside', 'EXPECTED')],
+    ])('marks %s as unfinished', (_name, check) => {
+      expect(checks(check)).toMatchObject({ failedChecks: [], unfinished: true });
+    });
+
+    it('takes the newest run of a check in either order', () => {
+      const old = run('check', 'FAILURE', { startedAt: '2026-12-08T07:10:00Z' });
+      const rerun = run('check', 'SUCCESS', { startedAt: '2026-12-08T07:40:00Z' });
+      expect(checks(old, rerun)).toMatchObject({ failedChecks: [], unfinished: false });
+      expect(checks(rerun, old)).toMatchObject({ failedChecks: [], unfinished: false });
+    });
+
+    it('reads a check without a start time as the oldest run in either order', () => {
+      const unstarted = run('check', '', { startedAt: undefined });
+      const finished = run('check', 'FAILURE');
+      expect(checks(unstarted, finished)).toMatchObject({ failedChecks: ['check'], unfinished: false });
+      expect(checks(finished, unstarted)).toMatchObject({ failedChecks: ['check'], unfinished: false });
+      expect(checks(unstarted)).toMatchObject({ failedChecks: [], unfinished: true });
+    });
+
+    it('keeps one check name of two workflows as two checks', () => {
+      const red = run('build', 'FAILURE', { workflowName: 'preview', startedAt: '2026-12-08T07:10:00Z' });
+      const green = run('build', 'SUCCESS', { workflowName: 'ci', startedAt: '2026-12-08T07:40:00Z' });
+      expect(checks(red, green)?.failedChecks).toEqual(['build']);
+    });
+
+    it.each([
+      ['a null rollup', { statusCheckRollup: null }],
+      ['no rollup', {}],
+    ])('gives no failed and no unfinished check for %s', (_name, fields) => {
+      expect(open(fields)).toEqual([{ ...pull, failedChecks: [], unfinished: false }]);
+    });
   });
 
   it('lists the newest runs of a workflow on a branch', () => {
