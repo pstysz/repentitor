@@ -1,5 +1,5 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { type JSX, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type JSX, type RefObject, useEffect, useRef, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
@@ -9,37 +9,12 @@ import { ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
 import * as reports from '../views/reports.css.ts';
-import { useAdminPort } from './AdminData.tsx';
 import * as styles from './admin.css.ts';
-import type { AdminPort, AdminReport } from './port.ts';
+import { ShowOlder, usePages } from './pages.tsx';
+import type { AdminReport, Cursor } from './port.ts';
 import { ReportView } from './ReportView.tsx';
 
 type Rows = AdminReport[] | 'failed' | null;
-
-export function useReportRows(read: (port: AdminPort) => Promise<AdminReport[]>): { rows: Rows; reload: () => void } {
-  const port = useAdminPort();
-  const online = useOnline();
-  const [loaded, setLoaded] = useState<Rows>(null);
-  const start = useEffectEvent(read);
-
-  useEffect(() => {
-    if (port === undefined || !online || loaded !== null) return undefined;
-    let live = true;
-    start(port).then(
-      (rows) => {
-        if (live) setLoaded(rows);
-      },
-      () => {
-        if (live) setLoaded('failed');
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [port, online, loaded]);
-
-  return { rows: port === undefined ? 'failed' : loaded, reload: () => setLoaded(null) };
-}
 
 const keyOf = (report: AdminReport): string => `${report.uid}/${report.id}`;
 
@@ -136,33 +111,39 @@ function Item({
   );
 }
 
+function Failure({ text }: { text: 'admin.reports.failed' | 'admin.reports.olderFailed' }): JSX.Element {
+  const t = useT();
+  return (
+    <div role="status">
+      <p className={form.status}>
+        <span className={form.statusIcon}>
+          <OfflineIcon />
+        </span>
+        {t(text)}
+      </p>
+    </div>
+  );
+}
+
 export function ReportRows({
   rows,
   empty,
+  more = false,
   onSelect,
   focus,
 }: {
   rows: Rows;
   empty: string;
+  more?: boolean;
   onSelect?: ((report: AdminReport) => void) | undefined;
   focus?: Focus | undefined;
 }): JSX.Element | null {
   const t = useT();
   const online = useOnline();
-  if (rows === 'failed') {
-    return (
-      <div role="status">
-        <p className={form.status}>
-          <span className={form.statusIcon}>
-            <OfflineIcon />
-          </span>
-          {t('admin.reports.failed')}
-        </p>
-      </div>
-    );
-  }
+  if (rows === 'failed') return <Failure text="admin.reports.failed" />;
   if (rows === null) return online ? <Loading /> : null;
   if (rows.length === 0) {
+    if (more) return null;
     return (
       <p role="status" className={library.empty}>
         {empty}
@@ -187,11 +168,12 @@ export function ReportRows({
 
 export function ReportQueue(): JSX.Element | null {
   const t = useT();
-  const { rows, reload } = useReportRows((port) => port.reportQueue());
+  const { page, older, reload, showOlder } = usePages((port, ...after) => port.reportQueue(...after));
   const [selected, setSelected] = useState<AdminReport | null>(null);
   const [resolved, setResolved] = useState<string[]>([]);
   const [returned, setReturned] = useState<string | null>(null);
   const returnTarget = useRef<HTMLButtonElement>(null);
+  const opened = useRef(0);
 
   useEffect(() => {
     if (returned === null) return undefined;
@@ -199,6 +181,17 @@ export function ReportQueue(): JSX.Element | null {
     setReturned(null);
     return undefined;
   }, [returned]);
+
+  async function appendOlder(after: Cursor): Promise<void> {
+    const openedBefore = opened.current;
+    const first = await showOlder(after);
+    if (first !== undefined && opened.current === openedBefore) setReturned(keyOf(first));
+  }
+
+  function open(report: AdminReport): void {
+    opened.current += 1;
+    setSelected(report);
+  }
 
   if (selected !== null) {
     return (
@@ -216,13 +209,19 @@ export function ReportQueue(): JSX.Element | null {
       />
     );
   }
-  const open = Array.isArray(rows) ? rows.filter((report) => !resolved.includes(keyOf(report))) : rows;
+  const loaded = page !== null && page !== 'failed';
+  const rows = loaded ? page.entries.filter((report) => !resolved.includes(keyOf(report))) : page;
+  const next = loaded ? page.next : null;
   return (
-    <ReportRows
-      rows={open}
-      empty={t('admin.reports.empty')}
-      onSelect={setSelected}
-      focus={returned === null ? undefined : { key: returned, ref: returnTarget }}
-    />
+    <>
+      <ReportRows
+        rows={rows}
+        empty={t('admin.reports.empty')}
+        more={next !== null}
+        onSelect={open}
+        focus={returned === null ? undefined : { key: returned, ref: returnTarget }}
+      />
+      {next !== null && <ShowOlder older={older} error={<Failure text="admin.reports.olderFailed" />} onShow={() => void appendOlder(next)} />}
+    </>
   );
 }

@@ -3,7 +3,7 @@ import { learnerPath, platformConfigPath } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import type { Report } from '@repentitor/core/store/report';
 import { reportRetrySchedule } from '@repentitor/pipeline/tasks/report';
-import { type Firestore, getFirestore, type QueryDocumentSnapshot, type Timestamp } from 'firebase-admin/firestore';
+import { FieldPath, type Firestore, getFirestore, type Query, type QueryDocumentSnapshot, type Timestamp } from 'firebase-admin/firestore';
 import { write } from 'firebase-functions/logger';
 import { projectID } from 'firebase-functions/params';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -15,11 +15,16 @@ import { createLiveCommitAt } from './live.ts';
 
 const SCHEDULE = reportRetrySchedule(parameters);
 const RETRIED: Report['status'][] = ['open', 'limited', 'needs-code'];
+const PAGE_SIZE = 100;
 
 type Counts = { retried: number; skipped: number; failed: number };
 type Outcome = keyof Counts;
 
 const errorNameOf = (error: unknown): string => (error instanceof Error && error.name !== '' ? error.name : 'Error');
+
+const tally = (counts: Counts, outcomes: Outcome[]): void => {
+  for (const outcome of outcomes) counts[outcome] += 1;
+};
 
 export const createReportRetry = ({
   db,
@@ -27,12 +32,14 @@ export const createReportRetry = ({
   timeoutMs,
   commitAt,
   log,
+  pageSize = PAGE_SIZE,
 }: {
   db: Firestore;
   now: () => number;
   timeoutMs: number;
   commitAt: () => Promise<number>;
   log: LogWrite;
+  pageSize?: number | undefined;
 }): (() => Promise<Counts>) => {
   const retry = async (mirror: QueryDocumentSnapshot, at: number): Promise<Outcome> => {
     const { uid } = mirror.data() as { uid: string };
@@ -65,23 +72,34 @@ export const createReportRetry = ({
       return 'retried';
     });
 
-  const recheckIssued = async (at: number): Promise<Outcome[]> => {
+  const eachPage = async (query: Query, run: (docs: QueryDocumentSnapshot[]) => Promise<void>): Promise<void> => {
+    const ordered = query.orderBy(FieldPath.documentId()).limit(pageSize);
+    for (let last: QueryDocumentSnapshot | undefined, size = pageSize; size === pageSize; ) {
+      const page = await (last === undefined ? ordered : ordered.startAfter(last)).get();
+      await run(page.docs);
+      last = page.docs.at(-1);
+      size = page.size;
+    }
+  };
+
+  const recheckIssued = async (at: number, counts: Counts): Promise<void> => {
     try {
       const liveAt = await commitAt();
-      const found = await db.collectionGroup('reports').where('resolution.code', '==', 'issued').get();
-      const due = found.docs.filter((doc) => doc.ref.path.startsWith('learners/') && !checkedSince(doc.data() as Report, liveAt));
-      return await Promise.all(
-        due.map((doc) => {
-          const uid = doc.ref.parent.parent?.id as string;
-          return handOver(doc, uid, at, liveAt).catch((error): Outcome => {
-            log({ severity: 'ERROR', message: 'reportShippedFailed', uid, reportId: doc.id, errorName: errorNameOf(error) });
-            return 'failed';
-          });
-        }),
-      );
+      await eachPage(db.collectionGroup('reports').where('resolution.code', '==', 'issued'), async (docs) => {
+        const due = docs.filter((doc) => doc.ref.path.startsWith('learners/') && !checkedSince(doc.data() as Report, liveAt));
+        const outcomes = await Promise.all(
+          due.map((doc) => {
+            const uid = doc.ref.parent.parent?.id as string;
+            return handOver(doc, uid, at, liveAt).catch((error): Outcome => {
+              log({ severity: 'ERROR', message: 'reportShippedFailed', uid, reportId: doc.id, errorName: errorNameOf(error) });
+              return 'failed';
+            });
+          }),
+        );
+        tally(counts, outcomes);
+      });
     } catch (error) {
       log({ severity: 'ERROR', message: 'reportShippedQueryFailed', errorName: errorNameOf(error) });
-      return [];
     }
   };
 
@@ -89,9 +107,10 @@ export const createReportRetry = ({
     const counts: Counts = { retried: 0, skipped: 0, failed: 0 };
     if (serviceStateOf((await db.doc(platformConfigPath()).get()).data()) === 'normal') {
       const at = now();
-      const mirrors = await db.collection('platform/admin/reports').where('status', 'in', RETRIED).get();
-      const outcomes = await Promise.all(mirrors.docs.map((mirror) => retry(mirror, at).catch((): Outcome => 'failed')));
-      for (const outcome of [...outcomes, ...(await recheckIssued(at))]) counts[outcome] += 1;
+      await eachPage(db.collection('platform/admin/reports').where('status', 'in', RETRIED), async (mirrors) => {
+        tally(counts, await Promise.all(mirrors.map((mirror) => retry(mirror, at).catch((): Outcome => 'failed'))));
+      });
+      await recheckIssued(at, counts);
     }
     log({ severity: 'INFO', message: 'reportRetry', ...counts });
     return counts;

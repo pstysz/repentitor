@@ -120,6 +120,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 - A scheduled function runs once a day at the [report retry time](../parameters.md#project-limits).
 - It queries the mirrors in `platform/admin/reports` for status `open`, `limited` or `needs-code`. Each learner has at most the [open report cap](../parameters.md#project-limits), per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap).
+- It reads the mirrors in pages of 100, ordered by document id. It ends one page before it reads the next.
 - It skips a report with a live claim, an `open` report younger than the model call timeout and a mirror whose `learners/{uid}` is absent.
 - It sets `handling.retryAt` on each other report. The report trigger then runs [Report patch](#report-patch) for an `open` or `limited` report and the [Automatic issue](platform.md#automatic-issue) step for a `needs-code` report.
 - In `maintenance` it writes nothing. In `hardStop` Cloud Scheduler is paused, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
@@ -130,6 +131,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 The run also hands the `issued` reports to [Shipped fix](#shipped-fix):
 - After the mirrors it reads `commitAt` from the live `version.json`, per [Placeholder shell](delivery.md#placeholder-shell).
 - It queries the `reports` collection group for `resolution.code` `issued`. It keeps the paths under `learners/`, because `platform/admin/reports` has the same collection id.
+- It reads that query in pages of 100, ordered by document path. It ends one page before it reads the next.
 - It leaves out, without a count, a report with `handling.retryAt` at or after `commitAt` and after `resolution.at`. An older `retryAt` was set before the report turned `issued`, so it is no check.
 - In one transaction per report it sets `handling.retryAt`. A report without its learner, or no longer due, counts as `skipped` in the `reportRetry` line.
 - A failed handover logs `reportShippedFailed` with the uid, the report id and the error name.
@@ -221,6 +223,7 @@ Emulator tests with a fake GitHub client prove the shipped fix:
 - A later closed issue, a failed GitHub call and a failed `commitAt` read leave the report `issued` with no `handling.retryAt`.
 - A report that changed during the call, and a deleted learner, get no write. The same call twice writes once.
 - The daily retry checks an open issue once per `commitAt`. It also finds an issue closed long before `commitAt`.
+- The daily retry reads the `issued` reports in pages. A page with nothing due does not end the run. A failed later page keeps the earlier counts.
 - A `handling.retryAt` set at or before the time a report turned `issued` does not count as a check.
 - `maintenance` and `hardStop` write nothing. A failed group query or `commitAt` read still retries the mirrors.
 

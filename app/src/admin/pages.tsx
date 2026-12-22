@@ -1,0 +1,89 @@
+import { type JSX, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useT } from '../i18n/LanguageProvider.tsx';
+import { useOnline } from '../model/ModelCalls.tsx';
+import { spinner, textButton } from '../theme/button.css.ts';
+import { useAdminPort } from './AdminData.tsx';
+import * as styles from './admin.css.ts';
+import type { AdminPort, Cursor, Page } from './port.ts';
+
+type Older = 'idle' | 'busy' | 'failed';
+
+type Read<T> = (port: AdminPort, ...after: [Cursor?]) => Promise<Page<T>>;
+
+export function usePages<T>(read: Read<T>): {
+  page: Page<T> | 'failed' | null;
+  older: Older;
+  reload: () => void;
+  showOlder: (after: Cursor) => Promise<T | undefined>;
+} {
+  const port = useAdminPort();
+  const online = useOnline();
+  const [loaded, setLoaded] = useState<Page<T> | 'failed' | null>(null);
+  const [older, setOlder] = useState<Older>('idle');
+  const cursor = useRef<Cursor | null>(null);
+  const start = useEffectEvent(read);
+
+  useEffect(() => {
+    if (port === undefined || !online || loaded !== null) return undefined;
+    let live = true;
+    start(port).then(
+      (page) => {
+        if (!live) return;
+        cursor.current = page.next;
+        setLoaded(page);
+      },
+      () => {
+        if (live) setLoaded('failed');
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [port, online, loaded]);
+
+  function reload(): void {
+    cursor.current = null;
+    setLoaded(null);
+    setOlder('idle');
+  }
+
+  async function showOlder(after: Cursor): Promise<T | undefined> {
+    if (port === undefined) return undefined;
+    setOlder('busy');
+    try {
+      const page = await read(port, after);
+      if (cursor.current !== after) return undefined;
+      cursor.current = page.next;
+      setLoaded((current) =>
+        current === null || current === 'failed' ? current : { entries: [...current.entries, ...page.entries], next: page.next },
+      );
+      setOlder('idle');
+      return page.entries[0];
+    } catch {
+      if (cursor.current === after) setOlder('failed');
+      return undefined;
+    }
+  }
+
+  return { page: port === undefined ? 'failed' : loaded, older, reload, showOlder };
+}
+
+export function ShowOlder({ older, error, onShow }: { older: Older; error: ReactNode; onShow: () => void }): JSX.Element {
+  const t = useT();
+  const online = useOnline();
+  return (
+    <div className={styles.more}>
+      {older === 'failed' && error}
+      <button
+        type="button"
+        className={`${textButton} ${styles.older}`}
+        disabled={!online || older === 'busy'}
+        aria-busy={older === 'busy' ? true : undefined}
+        onClick={onShow}
+      >
+        {older === 'busy' && <span className={spinner} aria-hidden="true" />}
+        {t('admin.audit.older')}
+      </button>
+    </div>
+  );
+}

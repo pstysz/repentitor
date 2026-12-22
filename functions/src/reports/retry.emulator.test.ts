@@ -5,7 +5,7 @@ import type { LearnerUsage } from '@repentitor/core/store/usage';
 import type { MessagesApi } from '@repentitor/pipeline/client';
 import type { ReportAnswer } from '@repentitor/pipeline/tasks/report';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
-import { type DocumentSnapshot, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { type DocumentSnapshot, type Firestore, getFirestore, Query, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
 import type { GithubIssue } from './github.ts';
@@ -185,7 +185,18 @@ type Harness = ReturnType<typeof harness>;
 
 const log = vi.fn();
 const commitAt = vi.fn(async () => LIVE);
-const retry = () => createReportRetry({ db, now: () => clock, timeoutMs: LIMITS.callTimeoutMs, commitAt, log })();
+const retry = (pageSize?: number) => createReportRetry({ db, now: () => clock, timeoutMs: LIMITS.callTimeoutMs, commitAt, log, pageSize })();
+
+const spyPageSizes = (): number[] => {
+  const get = Query.prototype.get;
+  const sizes: number[] = [];
+  vi.spyOn(Query.prototype, 'get').mockImplementation(async function (this: Query) {
+    const snapshot = await get.call(this);
+    sizes.push(snapshot.size);
+    return snapshot;
+  });
+  return sizes;
+};
 
 const drain = async (h: Harness, from: DocumentSnapshot, id = REPORT_ID): Promise<void> => {
   let last = from;
@@ -373,6 +384,36 @@ describe('the daily report retry', () => {
     expect(retried).toHaveLength(1);
   });
 
+  test('pages through 101 waiting reports and retries all of them', { timeout: 60_000 }, async () => {
+    const ids = Array.from({ length: 101 }, (_, index) => `r${index + 1}`);
+    const batch = db.batch();
+    batch.set(learnerRef(), LEARNER);
+    for (const id of ids) {
+      batch.set(reportRef(id), reportOf());
+      batch.set(mirrorRef(id), { ...reportOf(), uid: UID });
+    }
+    await batch.commit();
+
+    const sizes = spyPageSizes();
+    const run = db.runTransaction.bind(db);
+    let inFlight = 0;
+    let peak = 0;
+    vi.spyOn(db, 'runTransaction').mockImplementation((async (update: Parameters<typeof run>[0]) => {
+      peak = Math.max(peak, ++inFlight);
+      try {
+        return await run(update);
+      } finally {
+        inFlight -= 1;
+      }
+    }) as typeof run);
+
+    expect(await retry()).toStrictEqual({ retried: 101, skipped: 0, failed: 0 });
+    expect(sizes).toStrictEqual([100, 1, 0]);
+    expect(peak).toBeLessThanOrEqual(100);
+    const reports = await db.getAll(...ids.map((id) => reportRef(id)));
+    expect(reports.filter((snapshot) => snapshot.data()?.handling?.retryAt === RETRY)).toHaveLength(101);
+  });
+
   test('a needs-code report gets retryAt and its issue is filed', async () => {
     await seed({ report: reportOf({ status: 'needs-code', createdAt: Timestamp.fromMillis(RETRY - MINUTE) }) });
     const h = harness();
@@ -485,6 +526,32 @@ describe('the report retry hands over the issued reports', () => {
     await seed({ learner: false, report: issuedReport(), mirror: null });
     expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
     expect(await retryAtOf()).toBeUndefined();
+  });
+
+  test('reads the issued reports in pages, also past a page with nothing due', async () => {
+    await seed({ id: 'r1', report: issuedReport(101, { retryAt: LIVE }), mirror: null });
+    await seed({ id: 'r2', report: issuedReport(102, { retryAt: LIVE }), mirror: null });
+    await seed({ id: 'r3', report: issuedReport(103), mirror: null });
+    const sizes = spyPageSizes();
+    expect(await retry(2)).toStrictEqual(ONE);
+    expect(sizes).toStrictEqual([0, 2, 1]);
+    expect(await retryAtOf('r3')).toBe(RETRY);
+  });
+
+  test('a failing later page keeps the counts of the earlier pages', async () => {
+    for (const id of ['r1', 'r2', 'r3']) await seed({ id, report: issuedReport(), mirror: null });
+    const get = Query.prototype.get;
+    let reads = 0;
+    vi.spyOn(Query.prototype, 'get').mockImplementation(async function (this: Query) {
+      if (++reads === 3) throw new TypeError('down');
+      return get.call(this);
+    });
+    const counts = { retried: 2, skipped: 0, failed: 0 };
+    expect(await retry(2)).toStrictEqual(counts);
+    expect(log.mock.calls).toStrictEqual([
+      [{ severity: 'ERROR', message: 'reportShippedQueryFailed', errorName: 'TypeError' }],
+      [{ severity: 'INFO', message: 'reportRetry', ...counts }],
+    ]);
   });
 
   test('a failed handover logs the ids and is counted', async () => {

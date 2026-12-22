@@ -314,6 +314,19 @@ The issue step does not match them, because no stored field identifies a bug acr
 The daily cap of [Automatic issue](specs/platform.md#automatic-issue) bounds the extra issues per day.
 The choice opens again when a day at that cap holds several issues of one bug.
 
+### Lost issue number
+
+A report can get a second issue when GitHub creates the first one and the step loses its number.
+The limit is in [Automatic issue](specs/platform.md#automatic-issue).
+The step does not search for the first issue:
+
+- GitHub documents no idempotency key for a new issue.
+- The issue text holds only ids and fixed words. So the same title can belong to the report of another learner, or to an older issue that the link rule refuses.
+- An exact search needs a marker of the report in the public issue text and one more GitHub call. The rules of the issue text allow no such marker.
+
+The cost is one extra issue per lost number.
+The choice opens again when a report gets a second issue this way.
+
 ### Shipped fix
 
 The report trigger marks an `issued` report `fixed` once the live version holds the fix, per [Shipped fix](specs/error-reports.md#shipped-fix).

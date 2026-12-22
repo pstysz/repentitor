@@ -303,7 +303,7 @@ The queue replaces the [Admin script](error-reports.md#admin-script) of the Erro
 
 The admin panel lists reports in two views. Neither scans a learner collection, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 
-- The queue view reads the mirrors in `platform/admin/reports`. They hold every report that is not final, per [Admin mirrors](data.md#admin-mirrors).
+- The queue view reads the newest 50 mirrors in `platform/admin/reports` ordered by `createdAt`, with a cursor for older pages. The mirrors hold every report that is not final, per [Admin mirrors](data.md#admin-mirrors).
 - A final report has no mirror. Its outcome stays in the report document.
 - The account view reads `reportSeq` of `learners/{uid}`. It then reads reports by path from `r{reportSeq}` downward, up to the [report list length](../parameters.md#project-limits).
 - Report ids have no gaps, per [Report counters](data.md#report-counters), and a learner never deletes a report. So the view needs no list query.
@@ -338,6 +338,12 @@ Rules:
 - Each GitHub call times out after 30 s, so the calls of one run end before the claim goes stale.
 - A report that `recordIssue` resolved during the call keeps the admin resolution.
 - A `fixed` report is no link candidate. So after a [shipped fix](error-reports.md#shipped-fix) a later report of the same bug gets a new issue, unless another `issued` report links it.
+
+Accepted limit, per [Lost issue number](../architecture.md#lost-issue-number):
+- When GitHub creates the issue and the step does not store its number, a later run can file a second issue. The causes are a lost or late create response, a failed Finish and an instance that ends before Finish.
+- When a later run files a second issue, the report links only to that one. No report names the first one.
+- Each further lost number adds one more issue.
+- After a lost response the place goes back, so `reportIssues` does not count the first issue. The day can then hold more new issues than the [report issues per day](../parameters.md#project-limits). After a failed Finish or an ended instance the place stays taken.
 
 Credential:
 - A GitHub App named `repentitor-reports` files the issues. It holds Issues read and write and the mandatory Metadata read, and it is installed on this repository only.
