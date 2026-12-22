@@ -240,6 +240,12 @@ test('an empty first read fills a mounted status region', async () => {
   expect(filled()[0]?.textContent).toBe('No open reports.');
 });
 
+test('the empty line of a first read has no tabindex', async () => {
+  mountAdmin(<ReportQueue />);
+  const line = await screen.findByText('No open reports.');
+  expect(line.hasAttribute('tabindex')).toBe(false);
+});
+
 test('a failed older page and a failed retry fill the same mounted status region', async () => {
   const firstTry = deferred();
   const retry = deferred();

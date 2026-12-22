@@ -148,7 +148,7 @@ export function ReportRows({
       <div role="status" className={styles.statusSlot}>
         {rows === 'failed' && <Failure text="admin.reports.failed" />}
         {list?.length === 0 && !more && (
-          <p ref={emptyRef} tabIndex={emptyRef === undefined ? undefined : -1} className={library.empty}>
+          <p ref={emptyRef} className={library.empty}>
             {empty}
           </p>
         )}
@@ -185,6 +185,7 @@ export function ReportQueue(): JSX.Element | null {
 
   useEffect(() => {
     if (returned === null) return undefined;
+    if (emptyLine.current !== null) emptyLine.current.tabIndex = -1;
     (returnTarget.current ?? emptyLine.current)?.focus();
     setReturned(null);
     return undefined;
