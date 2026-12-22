@@ -45,10 +45,11 @@ import type { AdminPort, AdminReport, AuditRow, Cursor, FailedSync, Page } from 
 export const PAGE_LENGTH = 50;
 
 async function readPage(db: Firestore, path: string, field: string, after: Cursor | undefined): Promise<Page<QueryDocumentSnapshot>> {
-  const ordered = [collection(db, path), orderBy(field, 'desc'), limit(PAGE_LENGTH)] as const;
+  const ordered = [collection(db, path), orderBy(field, 'desc'), limit(PAGE_LENGTH + 1)] as const;
   const snapshot = await getDocsFromServer(after ? query(...ordered, startAfter(after as unknown as QueryDocumentSnapshot)) : query(...ordered));
-  const last = snapshot.docs.at(-1);
-  return { entries: snapshot.docs, next: snapshot.size === PAGE_LENGTH && last ? (last as unknown as Cursor) : null };
+  const entries = snapshot.docs.slice(0, PAGE_LENGTH);
+  const last = entries.at(-1);
+  return { entries, next: snapshot.size > PAGE_LENGTH && last ? (last as unknown as Cursor) : null };
 }
 
 function rowOf(snapshot: QueryDocumentSnapshot): AuditRow {

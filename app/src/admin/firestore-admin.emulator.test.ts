@@ -342,6 +342,15 @@ describe('reportQueue', () => {
     expect(second.next).toBeNull();
   });
 
+  it('returns no cursor when the mirrors fill exactly one page', async () => {
+    for (let n = 1; n <= PAGE_LENGTH; n++) await seedMirror(`r${n}`, { createdAt: new Timestamp(BASE + n, 0) });
+
+    const { entries, next } = await portOf(adminDb()).reportQueue();
+
+    expect(entries).toHaveLength(PAGE_LENGTH);
+    expect(next).toBeNull();
+  });
+
   it('keeps the cursor when a mirror of a full page does not match the schema', async () => {
     await seedPage(10);
     const { entries, next } = await portOf(adminDb()).reportQueue();

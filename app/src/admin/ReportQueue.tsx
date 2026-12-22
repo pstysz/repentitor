@@ -111,7 +111,7 @@ function Item({
   );
 }
 
-function Failure(): JSX.Element {
+function Failure({ text }: { text: 'admin.reports.failed' | 'admin.reports.olderFailed' }): JSX.Element {
   const t = useT();
   return (
     <div role="status">
@@ -119,7 +119,7 @@ function Failure(): JSX.Element {
         <span className={form.statusIcon}>
           <OfflineIcon />
         </span>
-        {t('admin.reports.failed')}
+        {t(text)}
       </p>
     </div>
   );
@@ -140,7 +140,7 @@ export function ReportRows({
 }): JSX.Element | null {
   const t = useT();
   const online = useOnline();
-  if (rows === 'failed') return <Failure />;
+  if (rows === 'failed') return <Failure text="admin.reports.failed" />;
   if (rows === null) return online ? <Loading /> : null;
   if (rows.length === 0) {
     if (more) return null;
@@ -173,6 +173,7 @@ export function ReportQueue(): JSX.Element | null {
   const [resolved, setResolved] = useState<string[]>([]);
   const [returned, setReturned] = useState<string | null>(null);
   const returnTarget = useRef<HTMLButtonElement>(null);
+  const opened = useRef(0);
 
   useEffect(() => {
     if (returned === null) return undefined;
@@ -182,8 +183,14 @@ export function ReportQueue(): JSX.Element | null {
   }, [returned]);
 
   async function appendOlder(after: Cursor): Promise<void> {
+    const openedBefore = opened.current;
     const first = await showOlder(after);
-    if (first !== undefined) setReturned(keyOf(first));
+    if (first !== undefined && opened.current === openedBefore) setReturned(keyOf(first));
+  }
+
+  function open(report: AdminReport): void {
+    opened.current += 1;
+    setSelected(report);
   }
 
   if (selected !== null) {
@@ -211,10 +218,10 @@ export function ReportQueue(): JSX.Element | null {
         rows={rows}
         empty={t('admin.reports.empty')}
         more={next !== null}
-        onSelect={setSelected}
+        onSelect={open}
         focus={returned === null ? undefined : { key: returned, ref: returnTarget }}
       />
-      {next !== null && <ShowOlder older={older} error={<Failure />} onShow={() => void appendOlder(next)} />}
+      {next !== null && <ShowOlder older={older} error={<Failure text="admin.reports.olderFailed" />} onShow={() => void appendOlder(next)} />}
     </>
   );
 }

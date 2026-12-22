@@ -38,6 +38,8 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
+const OLDER_FAILED = 'Older reports could not be loaded. Select Show older to try again.';
+
 const olderButton = () => screen.getByRole('button', { name: 'Show older' }) as HTMLButtonElement;
 
 const queryOlderButton = () => screen.queryByRole('button', { name: 'Show older' });
@@ -206,7 +208,7 @@ test('a failed older page keeps the list, shows the load error and leaves Show o
   await screen.findByRole('list');
   await userEvent.click(olderButton());
   await act(async () => pending.reject(new Error('offline')));
-  expect(screen.getByText('The reports could not be loaded. Open them again when you are online.')).toBeDefined();
+  expect(screen.getByText(OLDER_FAILED)).toBeDefined();
   expect(rows()).toHaveLength(1);
   expect(olderButton().disabled).toBe(false);
 });
@@ -276,6 +278,18 @@ test('an older page that fails after the new read shows no error', async () => {
   await recordFirstRow();
   await screen.findByRole('list');
   await act(async () => pending.reject(new Error('offline')));
-  expect(screen.queryByText('The reports could not be loaded. Open them again when you are online.')).toBeNull();
+  expect(screen.queryByText(OLDER_FAILED)).toBeNull();
   expect(olderButton().disabled).toBe(false);
+});
+
+test('an older page that arrives after Back leaves the focus on the opened row', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await userEvent.click(screen.getByRole('button', { name: /L03 · v1/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Back to reports' }));
+  await act(async () => pending.resolve(page([limited, answered])));
+  expect(rows()).toHaveLength(3);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
 });
