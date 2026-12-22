@@ -242,6 +242,7 @@ beforeEach(async () => {
   log.mockClear();
   commitAt.mockReset();
   commitAt.mockImplementation(async () => LIVE);
+  await db.recursiveDelete(db.doc(platformUsagePath()));
   await setConfig('normal');
 });
 
