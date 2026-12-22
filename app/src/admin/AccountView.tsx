@@ -113,6 +113,7 @@ function LimitsSection({ account }: { account: AccountRow }): JSX.Element {
   useEffect(() => {
     if (port === undefined || !online) return undefined;
     let live = true;
+    setLimits((current) => (current === undefined ? null : current));
     port.limits().then(
       (found) => {
         if (live) setLimits(found);
@@ -130,11 +131,9 @@ function LimitsSection({ account }: { account: AccountRow }): JSX.Element {
     <section className={styles.sourcesSection}>
       <h3 className={dataHeading}>{t('admin.accounts.limits')}</h3>
       {limits === null && online && port !== undefined && <Loading />}
-      {limits === undefined && (
-        <p role="status" className={form.help}>
-          {t('admin.accounts.limits.unloaded')}
-        </p>
-      )}
+      <div role="status" className={admin.statusSlot}>
+        {limits === undefined && <p className={form.help}>{t('admin.accounts.limits.unloaded')}</p>}
+      </div>
       {limits !== undefined && limits !== null && <LimitFacts account={account} limits={limits} />}
     </section>
   );
@@ -392,6 +391,7 @@ function Sources({
   useEffect(() => {
     if (port === undefined || !online) return undefined;
     let live = true;
+    setSources((current) => (current === 'failed' ? null : current));
     port.accountSources(account.uid, account.sourceIds).then(
       (found) => {
         if (live) setSources(found);
@@ -411,11 +411,9 @@ function Sources({
       <h3 className={dataHeading}>{t('admin.accounts.sources')}</h3>
       {account.sourceIds.length === 0 && <p className={styles.sourceMeta}>{t('admin.accounts.noSources')}</p>}
       {shown === null && online && port !== undefined && account.sourceIds.length > 0 && <Loading />}
-      {sources === 'failed' && (
-        <p role="status" className={form.help}>
-          {t('admin.accounts.sourcesFailed')}
-        </p>
-      )}
+      <div role="status" className={admin.statusSlot}>
+        {sources === 'failed' && <p className={form.help}>{t('admin.accounts.sourcesFailed')}</p>}
+      </div>
       {Array.isArray(shown) && shown.length > 0 && (
         <ul className={styles.sources}>
           {shown.map((source) => (
