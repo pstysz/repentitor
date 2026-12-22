@@ -72,38 +72,15 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 4: App MVP
 
-- Goal: a learner signs up, onboards and trains on seeded content in the PWA.
-- Scope:
-  - Sign-up, onboarding, profile, `en` and `pl` UI, lessons, training and progress.
-    The [stage spec](specs/app-mvp.md) holds its mechanisms.
-  - Lesson search and the level 1 hint.
-  - Identity Platform with Google sign-in.
-  - The blocking sign-up function of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision), with registration closed.
-  - The `tools/` script of ADR 0006 that sets the `admin` claim on the operator's account.
-  - App Check with reCAPTCHA Enterprise in monitor mode, per the [ADR 0010 follow-up](adr/0010-app-check-and-consent.md#consequences).
-    Enforcement follows in the "Platform" stage as "Full App Check".
-  - The minimum age confirmation of [ADR 0011](adr/0011-privacy-and-data-rights.md#other-rules) at onboarding.
-  - A design step with mockups for owner review, before any view code.
-  - `DESIGN.md` with palette, type scale, spacing and named anti-patterns.
-  - Styling, router, accessible primitives and message catalog libraries, see [Stack](architecture.md#stack).
-  - PWA shell, offline cache, client error handler and performance monitoring.
-  - The offline follow-ups of [ADR 0004](adr/0004-react-vite-pwa.md#consequences): the count of unsynced answers, a sign-out warning with pending writes, a persistent storage request and the iOS instruction to add the app to the Home Screen.
-  - Telemetry counters: the onboarding funnel, sessions by training mode, answers by exercise type and outcome.
-    They also count hint use, "ask Claude" use and reports.
-  - Seeded content with a sync stub until the "Automation" stage.
-  - README screenshots and CI badge.
-  - The cookie and storage inventory of [ADR 0010](adr/0010-app-check-and-consent.md#consequences), with App Check and Performance Monitoring loaded.
-- Exit criteria: the owner approved the mockups, and `DESIGN.md` exists.
-  The cookie inventory is recorded, and it feeds issue #15.
-  It settles the [ADR 0010 follow-up](adr/0010-app-check-and-consent.md#consequences) before App Check and Performance Monitoring ship.
-  On the emulator, a Playwright path takes a fresh account that registration admits to a first exercise at phone width.
-  With registration closed, a new sign-up is rejected, and the operator's account signs in.
-  Offline training queues writes that sync on reconnect.
-  Sign-out with a queued write shows the warning before any data is cleared.
-  The operator's account holds the `admin` claim.
-  A Playwright test with CPU throttling shows a card meeting the reaction time of [Non-functional requirements](architecture.md#non-functional-requirements).
-  The final `/impeccable audit` leaves no open P0 or P1 finding.
-- Dependencies: the "Data" and "Delivery" stages.
+- Done: a learner signs in with Google, onboards and trains on lessons in the PWA, with an `en` and a `pl` UI.
+  The blocking sign-up function rejects a new account while registration is closed. The operator's account holds the `admin` claim.
+  Offline answers queue and sync on reconnect. Sign-out with a queued write shows a warning first.
+  App Check shipped in monitor mode. The client error handler, the Performance Monitoring opt-in and the telemetry counters are in place.
+  The owner approved the mockups, and `DESIGN.md` holds the design rules.
+- Recorded results: the mechanisms and exit checks in the [App MVP stage spec](specs/app-mvp.md).
+  The results of the exit checks are in #237 and the final design audit is in #1167. The mockup approval is in #220.
+  The cookie and storage inventory is in the [Storage inventory](specs/app-mvp.md#storage-inventory).
+  The issues of the stage are in its [milestone](https://github.com/pstysz/repentitor/milestone/22?closed=1).
 
 ## Stage 5: Delivery
 

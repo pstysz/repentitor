@@ -6,7 +6,7 @@ It turns the notes into vocabulary, corrections, grammar and exercises with spac
 
 ## Status
 The app is moving from a single-file claude.ai artifact to a standalone PWA on Firebase.
-Progress is tracked in the [milestones](https://github.com/pstysz/repentitor/milestones). This README stays minimal until the App MVP stage.
+Progress is tracked in the [milestones](https://github.com/pstysz/repentitor/milestones).
 
 ## Screenshots
 The screenshots come from the Firebase emulators with seeded synthetic content.
