@@ -302,6 +302,18 @@ The repository is public, so id-only text, repeat links, a daily cap and an untr
 
 A report the step cannot handle stays in the admin queue. The admin creates its issue by hand or rejects it.
 
+### Match across learners
+
+Reports of one bug from several learners get separate issues.
+The issue step does not match them, because no stored field identifies a bug across accounts:
+
+- One Doc links to one account, per the [link invariants](adr/0009-google-doc-access.md#link-invariants) of ADR 0009. So the same entry key can name other content in another account.
+- The reason and the item kind or exercise type fit many different bugs.
+- The diagnosis of the model is free text. A model that compares diagnoses can hide a new bug behind the issue of another one.
+
+The daily cap of [Automatic issue](specs/platform.md#automatic-issue) bounds the extra issues.
+The choice opens again when a day at that cap holds several issues of one bug.
+
 ## UI languages
 
 Every text shown in the UI lives in one catalog file per language in the repository.
