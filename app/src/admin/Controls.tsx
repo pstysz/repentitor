@@ -339,7 +339,7 @@ function ServiceStateRow({
           ))}
         </div>
         <p className={form.help}>{t('admin.controls.service.effect')}</p>
-        <div role="status" className={partial === undefined ? hidden : undefined}>
+        <div role="status" aria-live="polite" className={partial === undefined ? hidden : undefined}>
           {partial !== undefined && (
             <p className={form.status}>
               <span className={form.statusIcon}>

@@ -238,7 +238,7 @@ test('without a port the tab shows the failure', async () => {
   expect(await screen.findByText('The switches could not be loaded. Open the tab again when you are online.')).toBeDefined();
 });
 
-const stateGroup = async (): Promise<HTMLElement> => screen.findByRole('radiogroup', { name: 'Service state', hidden: true });
+const stateGroup = async (): Promise<HTMLElement> => screen.findByLabelText('Service state', { selector: '[role="radiogroup"]' });
 
 const segment = async (name: string): Promise<HTMLInputElement> =>
   within(await stateGroup()).getByRole<HTMLInputElement>('radio', { name, hidden: true });
@@ -411,6 +411,7 @@ test('a failed Scheduler step fills a status region that was mounted before it a
   expect(region?.classList).toContain(hidden);
   await userEvent.click(await segment('Hard stop'));
   await userEvent.click(await screen.findByRole('button', { name: 'Set hard stop' }));
+  expect(region?.closest('[aria-hidden="true"]')).toBeNull();
   await act(async () => fail());
   expect(region?.textContent).toMatch(/^Service state is Hard stop, but the scheduled jobs did not follow: unavailable\./);
   expect(region?.classList).not.toContain(hidden);
