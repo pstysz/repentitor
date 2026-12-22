@@ -10,7 +10,7 @@ import {
 import { SCHEMA_VERSION } from '@repentitor/core/store/version';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore, Transaction } from 'firebase-admin/firestore';
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createReminders } from './reminders.ts';
 
 type Send = Parameters<typeof createReminders>[0]['send'];
@@ -74,19 +74,25 @@ const hours = async () => (await db.collection(platformHealthHoursPath()).get())
 const daysOf = (from: number, to: number): Record<string, { n: number }> =>
   Object.fromEntries(Array.from({ length: to - from + 1 }, (_, index) => [String(from + index).padStart(2, '0'), { n: 1 }]));
 
+const reset = async (): Promise<void> => {
+  await Promise.all(['accounts', 'learners'].map((name) => db.recursiveDelete(db.collection(name))));
+  await db.doc(platformConfigPath()).delete();
+  await db.recursiveDelete(db.collection(platformHealthHoursPath()));
+};
+
 beforeAll(() => {
   app = initializeApp({ projectId: 'demo-repentitor' }, 'reminders-schedule');
   db = getFirestore(app);
 });
 
-afterEach(async () => {
+beforeEach(reset);
+
+afterEach(() => {
   vi.restoreAllMocks();
-  await Promise.all(['accounts', 'learners'].map((name) => db.recursiveDelete(db.collection(name))));
-  await db.doc(platformConfigPath()).delete();
-  await db.recursiveDelete(db.collection(platformHealthHoursPath()));
 });
 
 afterAll(async () => {
+  await reset();
   await deleteApp(app);
 });
 
@@ -303,6 +309,17 @@ describe('Study reminder job: a daily push', () => {
     expect(send).not.toHaveBeenCalled();
     expect((await accountOf('broken'))?.reminders.nextAt).toBeUndefined();
     expect(await hours()).toStrictEqual([]);
+  });
+});
+
+describe('platform/config left in the emulator by an earlier test file', () => {
+  beforeAll(async () => {
+    await db.doc(platformConfigPath()).set({ serviceState: 'maintenance' });
+  });
+
+  test('is removed before a test, so a due account gets the push', async () => {
+    await seed('due');
+    expect(await runWith()).toStrictEqual({ sent: 1, skipped: 0, failed: 0 });
   });
 });
 
