@@ -342,7 +342,16 @@ Credential:
 - A GitHub App named `repentitor-reports` files the issues. It holds Issues read and write and the mandatory Metadata read, and it is installed on this repository only.
 - Its client ID and private key are one JSON value of the secret `GITHUB_ISSUES_APP` in Secret Manager. The step reads it on the first GitHub call.
 - The step signs a JWT with `node:crypto`, reads the installation of the repository and requests an installation token. It reuses the token until shortly before it expires.
-- An issue of the App carries a bot author. The task flow does not start it until a separate trust rule lands.
+- An issue of the App carries a bot author. The task flow starts it, because `trustedBotId` of `flow.config.json` names the GitHub account of the App, per [Pick](task-flow.md#pick).
+
+Trust rule:
+- The rule rests on the id-only text of `issueText`. A change that adds learner or model text to it removes `trustedBotId` first.
+
+Residual gaps of the trust rule:
+- Leaked App key: its holder can file a free-text issue that starts by itself. A PR merges without an owner approval once the conditions of [flow:land-branch](../../.claude/skills/flow/skills/land-branch/SKILL.md) hold, per [Main session](../../AGENTS.md#main-session). So such text can reach an unattended merge, behind the plan judge, the branch review and green checks. The key is kept in Secret Manager. The stop is to uninstall the App or revoke its key. Removing `trustedBotId` stops new starts.
+- Later edit: a holder of the App key or anyone with write access can change the body. The author stays the bot. The briefs of planner, implementer and reviewer do not mark the body as untrusted.
+- Id-only condition: the trust holds only while `issueText` emits ids and fixed words. [issue.test.ts](../../packages/core/src/report/issue.test.ts) compares the whole text and [key.test.ts](../../packages/core/src/entry/key.test.ts) rejects bad key shapes. No test passes a free-text key to `issueText`. One token of up to 32 letters, digits, `_` and `-` remains.
+- Volume: new issues up to the [report issues per day](../parameters.md#project-limits) can each start a worker. `slotCap` bounds how many run at once.
 
 Steps outside the code:
 - Owner steps: create the App with the permissions above, install it on this repository only and create a private key. The owner hands the client ID and the key to the session and never writes them into a file of the repository.
