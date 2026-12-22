@@ -340,9 +340,9 @@ Rules:
 
 Accepted limit, per [Lost issue number](../architecture.md#lost-issue-number):
 - When GitHub creates the issue and the step does not store its number, a later run can file a second issue. The causes are a lost or late create response, a failed Finish and an instance that ends before Finish.
-- The report links only to the second issue. No report names the first one.
+- When a later run files a second issue, the report links only to that one. No report names the first one.
 - Each further lost number adds one more issue.
-- After a lost response the place goes back, so `reportIssues` does not count the first issue. After a failed Finish or an ended instance the place stays taken.
+- After a lost response the place goes back, so `reportIssues` does not count the first issue. The day can then hold more new issues than the [report issues per day](../parameters.md#project-limits). After a failed Finish or an ended instance the place stays taken.
 
 Credential:
 - A GitHub App named `repentitor-reports` files the issues. It holds Issues read and write and the mandatory Metadata read, and it is installed on this repository only.
