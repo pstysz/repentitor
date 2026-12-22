@@ -480,7 +480,7 @@ The layout follows one rule set for the safe-area insets.
 
 - **Bottom edge**: only the outermost bar at the bottom edge takes the bottom inset, once. That is the tab bar, or the action row in a training session.
 - **Full-width bars**: the band, the service banner and the tab bar take the side insets. The sign-in and storage consent pages do too.
-- **Inner content**: any other side pads by its base space or the side inset, whichever is larger. Dialogs do so on every edge.
+- **Inner content**: any other side, each dialog edge and the bottom of those pages pad by their base space or inset, whichever is larger.
 - **Full height**: a full-height layout fills at least the full height of the app root. Only the rail falls back to `dvh`.
 - **Fixed overlays**: an overlay at the bottom edge, such as the toast, adds the bottom inset to its offset.
 - **Top strip**: the strip under the status bar takes the plate of the current band, or `bg` on a screen without a band.
