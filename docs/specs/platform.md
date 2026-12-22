@@ -331,7 +331,7 @@ The issue step runs in the report trigger, per [Report lifecycle](error-reports.
 4. Finish. When the report is still `needs-code` with the same claim, the step sets status `issued` and `resolution {at, by: 'code', code: 'issued', issue}` and deletes the claim. It writes no audit entry. The report trigger then removes the mirror and lowers `openReports`.
 
 Rules:
-- The same bug is the same learner, the same `key` and the same normalised reason. Lesson and entry ids repeat across accounts, so a match across learners stays manual. No new collection holds a uid.
+- The same bug is the same learner, the same `key` and the same normalised reason. A report of another learner gets its own issue, per [Match across learners](../architecture.md#match-across-learners). No new collection holds a uid.
 - On an error the step clears the claim and logs `reportIssueFailed` with the uid, the report id and the error name. The report stays `needs-code`.
 - The [daily retry](error-reports.md#daily-retry) hands a `needs-code` report to the trigger. So the reports left by the cap, by a failure or by the day of the release get their issue on a later retry.
 - The step makes no model call and runs in every service state.
