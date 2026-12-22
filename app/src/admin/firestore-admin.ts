@@ -2,6 +2,7 @@ import { parseKey } from '@repentitor/core/entry/key';
 import { type AdminAction, listAccountsResult, regenerateLessonsResult } from '@repentitor/core/platform/admin-actions';
 import { issueText } from '@repentitor/core/report/issue';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
+import { learnerSchema } from '@repentitor/core/store/learner';
 import {
   learnerPath,
   lessonPath,
@@ -59,8 +60,8 @@ function rowOf(snapshot: QueryDocumentSnapshot): AuditRow {
 }
 
 function nativeLanguageOf(learner: DocumentSnapshot): string | undefined {
-  const language: unknown = learner.get('nativeLanguage');
-  return typeof language === 'string' ? language : undefined;
+  const parsed = learnerSchema.shape.nativeLanguage.safeParse(learner.get('nativeLanguage'));
+  return parsed.success ? parsed.data : undefined;
 }
 
 function reportOf(uid: string, id: string, data: DocumentData, nativeLanguage: string | undefined): AdminReport | undefined {

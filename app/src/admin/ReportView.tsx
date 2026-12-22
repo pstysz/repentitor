@@ -32,7 +32,7 @@ function Fact({ label, value, lang }: { label: string; value: string; lang?: str
   return (
     <div>
       <dt className={styles.factLabel}>{label}</dt>
-      <dd className={styles.factValue} lang={lang}>
+      <dd className={styles.factValue} lang={lang} dir="auto">
         {value}
       </dd>
     </div>
@@ -72,7 +72,7 @@ function Outcome({ report }: { report: AdminReport }): JSX.Element {
         )}
       </p>
       {resolution?.note !== undefined && (
-        <p className={styles.stepText} lang={report.nativeLanguage}>
+        <p className={styles.stepText} lang={report.nativeLanguage} dir="auto">
           {resolution.note}
         </p>
       )}

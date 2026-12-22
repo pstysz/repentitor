@@ -6,6 +6,7 @@ import { useTimeZone } from '../learner/LearnerData.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { ChevronIcon, OfflineIcon } from '../nav/icons.tsx';
+import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
 import * as reports from '../views/reports.css.ts';
@@ -82,18 +83,24 @@ function Item({
             {resolution.code !== undefined && <span className={reports.code}>{t(`report.code.${resolution.code}`)}</span>}
             {resolution.issue !== undefined && <span className={reports.code}>{t('admin.reports.issue', { number: resolution.issue })}</span>}
             {resolution.note !== undefined && (
-              <span className={reports.note} lang={report.nativeLanguage}>
+              <span className={reports.note} lang={report.nativeLanguage} dir="auto">
                 {resolution.note}
               </span>
             )}
           </span>
         )}
         <span className={styles.phoneDate}>{t('reports.sent', { date: date(report.createdAt) })}</span>
-        <span className={styles.date.sent}>{date(report.createdAt)}</span>
+        <span className={styles.date.sent}>
+          <span className={hidden}>{t('admin.reports.col.sent')} </span>
+          {date(report.createdAt)}
+        </span>
         {resolution !== undefined && (
           <>
             <span className={styles.phoneDate}>{t('reports.answered', { date: date(resolution.at) })}</span>
-            <span className={styles.date.answered}>{date(resolution.at)}</span>
+            <span className={styles.date.answered}>
+              <span className={hidden}>{t('admin.reports.col.answered')} </span>
+              {date(resolution.at)}
+            </span>
           </>
         )}
       </span>

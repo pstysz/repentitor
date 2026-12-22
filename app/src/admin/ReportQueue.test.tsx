@@ -88,6 +88,8 @@ test('the tab lists each row with the target, the status, the resolution and the
   expect(within(third).getByText('Try again tomorrow.')).toBeDefined();
   expect(within(third).getByText('Sent Dec 6')).toBeDefined();
   expect(within(third).getByText('Answered Dec 7')).toBeDefined();
+  expect(within(third).getByText('Sent')).toBeDefined();
+  expect(within(third).getByText('Answered')).toBeDefined();
   expect(within(first).queryByText(/^Answered/)).toBeNull();
 });
 
@@ -95,6 +97,7 @@ test('the resolution note of a row carries the native language of the learner', 
   mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: queueOf({ ...answered, nativeLanguage: 'de' }) }));
   await screen.findByRole('list');
   expect(screen.getByText('Try again tomorrow.').getAttribute('lang')).toBe('de');
+  expect(screen.getByText('Try again tomorrow.').getAttribute('dir')).toBe('auto');
 });
 
 test('a limited row has the warn chip', async () => {
@@ -149,8 +152,9 @@ test('a row opens the report view and Back returns to the list', async () => {
 test('the header row shows with rows', async () => {
   mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: queueOf(waiting) }));
   await screen.findByRole('list');
+  const head = screen.getByText('Resolution').closest('[aria-hidden="true"]') as HTMLElement;
   for (const column of ['Report', 'Status', 'Resolution', 'Sent', 'Answered']) {
-    expect(screen.getByText(column).closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(within(head).getByText(column)).toBeDefined();
   }
 });
 

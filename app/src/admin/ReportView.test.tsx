@@ -48,6 +48,7 @@ test('the report text of the learner and the model carries its language', () => 
   expect(screen.getByText('get up').getAttribute('lang')).toBe('en');
   expect(screen.getByText('The checker ignores the second answer.').getAttribute('lang')).toBe('en');
   expect(screen.getByText('The second answer is fine too.').getAttribute('lang')).toBe('de');
+  expect(screen.getByText('The second answer is fine too.').getAttribute('dir')).toBe('auto');
   expect(screen.getByText('My answer should be accepted').hasAttribute('lang')).toBe(false);
 });
 
@@ -228,6 +229,7 @@ test('the resolution note carries the native language of the learner', () => {
   const resolution = { at: Date.parse('2026-12-09T10:00:00Z'), code: 'rejected' as const, note: 'The task is correct.' };
   mount({}, adminReport({ status: 'rejected', nativeLanguage: 'de', resolution }));
   expect(screen.getByText('The task is correct.').getAttribute('lang')).toBe('de');
+  expect(screen.getByText('The task is correct.').getAttribute('dir')).toBe('auto');
 });
 
 test('a report that waits for the retry shows no actions', async () => {

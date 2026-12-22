@@ -181,6 +181,14 @@ it('reportQueue returns every entry when one learner read fails', async () => {
   expect(entries[2]).not.toHaveProperty('nativeLanguage');
 });
 
+it('reportQueue drops a native language that is no language tag', async () => {
+  serveQueue([mirror('u1', 'r1')], { 'learners/u1': 'not a tag' });
+
+  const { entries } = await port().reportQueue();
+
+  expect(entries[0]).not.toHaveProperty('nativeLanguage');
+});
+
 it('reportQueue returns an entry whose uid is no document id', async () => {
   serveQueue([mirror('a/b', 'r1')], {});
 
