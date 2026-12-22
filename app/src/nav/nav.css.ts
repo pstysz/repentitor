@@ -18,6 +18,10 @@ import {
 import { vars } from '../theme/theme.css.ts';
 
 const wide = '(min-width: 1024px)';
+const inset = 'env(safe-area-inset-bottom, 0px)';
+const freeSpace = `(${vars.space['space-10']} - ${vars.space['space-7']} - ${vars.space['space-1']} - ${vars.type.small.fontSize} * ${vars.type.small.lineHeight}) / 2`;
+const absorbed = `max(0px, min(${inset}, ${freeSpace}))`;
+export const tabHeight = `calc(${vars.space['space-10']} - ${absorbed})`;
 
 export const nav = style({
   order: 1,
@@ -67,19 +71,21 @@ export const tab = style({
   alignItems: 'center',
   justifyContent: 'center',
   gap: vars.space['space-1'],
-  minHeight: vars.space['space-10'],
+  boxSizing: 'border-box',
+  minHeight: tabHeight,
+  paddingTop: absorbed,
   color: vars.color['ink-2'],
   textDecoration: 'none',
   fontFamily: vars.type.small.fontFamily,
   fontSize: vars.type.small.fontSize,
   fontWeight: vars.type.small.fontWeight,
   lineHeight: vars.type.small.lineHeight,
-  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `-${focusRing}` },
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: `calc(min(${inset}, ${focusRing}) - ${focusRing})` },
   selectors: {
     '&[aria-current="page"]': { color: vars.color['line-items'] },
   },
   '@media': {
-    [wide]: { minHeight: railTabHeight, borderRadius: vars.radius.md },
+    [wide]: { minHeight: railTabHeight, paddingTop: 0, borderRadius: vars.radius.md, ':focus-visible': { outlineOffset: `-${focusRing}` } },
   },
 });
 

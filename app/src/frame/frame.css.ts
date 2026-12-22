@@ -129,7 +129,7 @@ export const back = style({
   ':focus-visible': { outline: `${focusRing} solid ${bandOn}`, outlineOffset: focusOffset },
 });
 
-export const column = style({
+const column = style({
   ...columnBox,
   display: 'flex',
   flexDirection: 'column',

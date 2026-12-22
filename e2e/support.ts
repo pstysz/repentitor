@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
-import { type APIRequestContext, expect, type Page } from '@playwright/test';
+import { type APIRequestContext, expect, type Locator, type Page } from '@playwright/test';
 import type { App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -121,6 +121,19 @@ export const answerChoice = async (page: Page, option: string): Promise<void> =>
 
 export const nextCard = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: en['session.next'] }).click();
+};
+
+export const openTranslationsCard = async (page: Page): Promise<Locator> => {
+  await practiseExercises(page, 'H01');
+  await answerTyped(page, 'at');
+  await nextCard(page);
+  await answerChoice(page, 'in');
+  await nextCard(page);
+  await answerTyped(page, 'See you on Friday.');
+  await nextCard(page);
+  const band = page.locator('header[data-line="translations"]');
+  await expect(band).toBeVisible();
+  return band;
 };
 
 export const reviewKeys = async (admin: App, uid: string): Promise<string[]> => {

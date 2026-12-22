@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import en from '../app/src/i18n/en.json' with { type: 'json' };
-import { answerChoice, answerTyped, newLearner, nextCard, practiseExercises, projectId, wipeEmulators } from './support.ts';
+import { newLearner, openTranslationsCard, projectId, wipeEmulators } from './support.ts';
 
 type Point = { x: number; y: number };
 
@@ -38,15 +38,7 @@ const hitsBand = (page: Page, point: Point): Promise<boolean> =>
 
 test('the top band paints above a scrolled translation card', async ({ page }) => {
   await newLearner(page, admin, 'top.band@example.com');
-  await practiseExercises(page, 'H01');
-  await answerTyped(page, 'at');
-  await nextCard(page);
-  await answerChoice(page, 'in');
-  await nextCard(page);
-  await answerTyped(page, 'See you on Friday.');
-  await nextCard(page);
-  const band = page.locator('header[data-line="translations"]');
-  await expect(band).toBeVisible();
+  const band = await openTranslationsCard(page);
 
   const dots = page.locator('ol[data-line] > li > span:empty:not(span:empty ~ span)');
   await expect(dots).toHaveCount(4);
