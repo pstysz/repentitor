@@ -1,5 +1,5 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { type IssueSlots, issueKeyOf, issueText, linkable, returnIssueSlot, takeIssueSlot } from '@repentitor/core/report/issue';
+import { awaitsIssue, type IssueSlots, issueKeyOf, issueText, linkable, returnIssueSlot, takeIssueSlot } from '@repentitor/core/report/issue';
 import { learnerPath, lessonPath, platformHealthPath } from '@repentitor/core/store/paths';
 import type { Report } from '@repentitor/core/store/report';
 import { utcDay } from '@repentitor/core/store/usage';
@@ -37,7 +37,7 @@ export const createReportIssue = ({
       const [snapshot, learner] = await tx.getAll(reportRef(uid, reportId), db.doc(learnerPath(uid)));
       const report = snapshot?.data() as Report | undefined;
       const at = now();
-      if (snapshot === undefined || report === undefined || report.status !== 'needs-code' || live(report, at) || !learner?.exists) return undefined;
+      if (snapshot === undefined || report === undefined || !awaitsIssue(report) || live(report, at) || !learner?.exists) return undefined;
       const { key, reason } = issueKeyOf(report);
       const found = await tx.get(db.collection(`${learnerPath(uid)}/reports`).where('key', '==', key));
       const siblings = found.docs

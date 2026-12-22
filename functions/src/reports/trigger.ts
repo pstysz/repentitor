@@ -1,5 +1,5 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
-import { REPOSITORY_URL } from '@repentitor/core/report/issue';
+import { awaitsIssue, REPOSITORY_URL } from '@repentitor/core/report/issue';
 import type { Learner } from '@repentitor/core/store/learner';
 import { adminReportPath, learnerPath } from '@repentitor/core/store/paths';
 import { FINAL_REPORT_STATUSES, type Report } from '@repentitor/core/store/report';
@@ -35,7 +35,7 @@ export const runsPatch = (before: Report | undefined, after: Report): boolean =>
 };
 
 export const runsIssue = (before: Report | undefined, after: Report): boolean =>
-  after.status === 'needs-code' && (before?.status !== 'needs-code' || retried(before, after));
+  awaitsIssue(after) && (before?.status !== 'needs-code' || retried(before, after));
 
 export const runsShipped = (before: Report | undefined, after: Report): boolean => after.status === 'issued' && retried(before, after);
 
