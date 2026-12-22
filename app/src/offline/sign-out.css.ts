@@ -31,7 +31,6 @@ export const trigger = style([
   destructive,
   {
     columnGap: googleGap,
-    selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
   },
 ]);
 

@@ -12,6 +12,7 @@ import { AlertIcon, ClockIcon, CrossIcon, DashedCircleIcon, LinkIcon, MinusIcon,
 import { useSources } from '../sync/SourcesContext.tsx';
 import { docUrl, formatRunTime, inProgress, progressEnds, type SectionChip, type Source } from '../sync/source.ts';
 import { secondary, spinner, textButton } from '../theme/button.css.ts';
+import { pressProps } from '../theme/press.ts';
 import { hidden } from '../training/session.css.ts';
 import * as form from './form.css.ts';
 import * as styles from './sync.css.ts';
@@ -216,10 +217,9 @@ function SourceBlock({ source, running, refreshable, disabled, busy, failed, des
           <button
             type="button"
             className={`${secondary} ${styles.refresh}`}
-            disabled={disabled || queued}
             aria-busy={busy ? true : undefined}
             aria-describedby={describedBy}
-            onClick={onRefresh}
+            {...pressProps(disabled || queued, onRefresh)}
           >
             {busy ? <span className={spinner} aria-hidden="true" /> : <RefreshIcon />}
             {t('sync.refresh')}
@@ -296,10 +296,9 @@ function LinkDoc({ config, call, storeGrant, online, docs, buttonRef }: LinkProp
         ref={buttonRef}
         type="button"
         className={`${secondary} ${styles.linkButton}`}
-        disabled={!online || busy}
         aria-busy={busy ? true : undefined}
         aria-describedby={online ? undefined : offlineId}
-        onClick={link}
+        {...pressProps(!online || busy, link)}
       >
         {busy && <span className={spinner} aria-hidden="true" />}
         {t(linked ? 'sync.linkAnotherDoc' : 'sync.linkDoc')}

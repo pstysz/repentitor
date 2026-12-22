@@ -45,6 +45,6 @@ export const failed = style({
   lineHeight: vars.type.body.lineHeight,
 });
 
-export const confirm = style({ columnGap: googleGap, selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } } });
+export const confirm = style({ columnGap: googleGap });
 
 export const cancel = style({ justifyContent: 'center' });

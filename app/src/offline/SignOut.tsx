@@ -5,6 +5,7 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { deviceStorage, useLearnerPort, useUnsyncedCount } from '../learner/LearnerData.tsx';
 import { usePush } from '../push/PushContext.tsx';
 import { destructive, primary, spinner } from '../theme/button.css.ts';
+import { pressProps } from '../theme/press.ts';
 import { SyncNote } from './SyncNote.tsx';
 import * as styles from './sign-out.css.ts';
 import { leave, reloadTab, SIGN_OUT_WAIT_MS, settlesWithin } from './sign-out.ts';
@@ -89,7 +90,7 @@ export function SignOut({ className = styles.wrapper }: { className?: string }):
   return (
     <div className={className}>
       <SyncNote />
-      <button type="button" className={styles.trigger} disabled={busy} aria-busy={busy || undefined} onClick={start}>
+      <button type="button" className={styles.trigger} aria-busy={busy || undefined} {...pressProps(busy, start)}>
         {busy && <span className={spinner} data-testid="spinner" aria-hidden="true" />}
         {t('signOut.button')}
       </button>

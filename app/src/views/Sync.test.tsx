@@ -227,7 +227,7 @@ describe('the result and the meta lines', () => {
     expect(item.textContent).toBe(`Unit a ${NEW_TAB}Not run yetRefresh`);
     expect(within(item).getByText('Not run yet').closest('[role="status"]')).not.toBeNull();
     expect(item.querySelector('[role="status"] svg')).not.toBeNull();
-    expect(refreshButton('Unit a').disabled).toBe(false);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBeNull();
   });
 
   test('a source with a young request that never ran shows Sync in progress, not Not run yet', () => {
@@ -263,7 +263,7 @@ describe('the queued state', () => {
 
   test('Refresh is disabled for a queued source', () => {
     open([queued()]);
-    expect(refreshButton('Unit a').disabled).toBe(true);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBe('true');
   });
 
   test('a queued source that has a last run still shows the queued state', () => {
@@ -315,7 +315,7 @@ describe('the notices', () => {
     openLink([source('a', finished({ result: 'failed', cause: 'readError', failedRuns: 1 }))]);
     fireEvent.click(within(block('Unit a')).getByRole('button', { name: 'Link the Doc again' }));
     expect(scrollIntoView.mock.contexts).toContain(linkButton('Link another Google Doc'));
-    expect(linkButton('Link another Google Doc').disabled).toBe(true);
+    expect(linkButton('Link another Google Doc').getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByText('Linking a Doc needs a connection.')).toBeDefined();
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
@@ -339,7 +339,7 @@ describe('the notices', () => {
     expect(within(item).getByText('Paused. Not on the schedule.')).toBeDefined();
     expect(within(item).queryByText('This Doc is empty', { selector: 'p' })).toBeNull();
     expect(within(item).queryByRole('button', { name: 'Link the Doc again' })).toBeNull();
-    expect(refreshButton('Unit a').disabled).toBe(false);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBeNull();
   });
 
   test('a paused source with the cause readError shows the button', () => {
@@ -403,26 +403,26 @@ describe('Refresh', () => {
     await act(async () => fireEvent.click(refreshButton('Unit a')));
     expect(model.port.callable).toHaveBeenCalledWith('refreshSync', 30_000);
     expect(model.request).toHaveBeenCalledExactlyOnceWith({ sourceId: 'a' });
-    expect(refreshButton('Unit a').disabled).toBe(true);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBe('true');
     expect(refreshButton('Unit a').getAttribute('aria-busy')).toBe('true');
-    expect(refreshButton('Unit b').disabled).toBe(false);
+    expect(refreshButton('Unit b').getAttribute('aria-disabled')).toBeNull();
     await act(async () => finish());
-    expect(refreshButton('Unit a').disabled).toBe(false);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBeNull();
     expect(refreshButton('Unit a').getAttribute('aria-busy')).toBeNull();
   });
 
   test('a young lease shows Sync in progress and disables only that source', () => {
     open([source('a', finished(), { lease: { runId: 'r', at: Date.now() - 1_000 } }), source('b', finished())]);
     expect(within(block('Unit a')).getByText('Sync in progress')).toBeDefined();
-    expect(refreshButton('Unit a').disabled).toBe(true);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBe('true');
     expect(within(block('Unit b')).queryByText('Sync in progress')).toBeNull();
-    expect(refreshButton('Unit b').disabled).toBe(false);
+    expect(refreshButton('Unit b').getAttribute('aria-disabled')).toBeNull();
   });
 
   test('a young request after the last run shows Sync in progress', () => {
     open([source('a', finished({ requestedAt: Timestamp.fromMillis(Date.now() - 1_000) }))]);
     expect(within(block('Unit a')).getByText('Sync in progress')).toBeDefined();
-    expect(refreshButton('Unit a').disabled).toBe(true);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBe('true');
   });
 
   test('a young request of a source that never ran shows Sync in progress and no run lines', () => {
@@ -435,22 +435,22 @@ describe('Refresh', () => {
   test('an old lease shows no progress', () => {
     open([source('a', finished(), { lease: { runId: 'r', at: Date.now() - SYNC_TIMEOUT_MS - 1_000 } })]);
     expect(within(block('Unit a')).queryByText('Sync in progress')).toBeNull();
-    expect(refreshButton('Unit a').disabled).toBe(false);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBeNull();
   });
 
   test('the in-progress state ends at the timeout', () => {
     vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     open([source('a', finished(), { lease: { runId: 'r', at: NOW - 1_000 } })]);
-    expect(refreshButton('Unit a').disabled).toBe(true);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBe('true');
     act(() => {
       vi.advanceTimersByTime(SYNC_TIMEOUT_MS - 1_001);
     });
-    expect(refreshButton('Unit a').disabled).toBe(true);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBe('true');
     act(() => {
       vi.advanceTimersByTime(2);
     });
     expect(within(block('Unit a')).queryByText('Sync in progress')).toBeNull();
-    expect(refreshButton('Unit a').disabled).toBe(false);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBeNull();
   });
 
   test('already-exists shows Sync in progress until the last run changes', async () => {
@@ -459,11 +459,11 @@ describe('Refresh', () => {
     mount(profile, model.port);
     await act(async () => fireEvent.click(refreshButton('Unit a')));
     expect(within(block('Unit a')).getByText('Sync in progress')).toBeDefined();
-    expect(refreshButton('Unit a').disabled).toBe(true);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBe('true');
     const listener = vi.mocked(profile.watchSources).mock.calls[0]?.[1];
     act(() => listener?.([source('a', finished({ lastRunAt: at(19, 0) }))]));
     expect(within(block('Unit a')).queryByText('Sync in progress')).toBeNull();
-    expect(refreshButton('Unit a').disabled).toBe(false);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBeNull();
   });
 
   test('unavailable shows the maintenance line and disables every Refresh', async () => {
@@ -472,8 +472,8 @@ describe('Refresh', () => {
     expect(screen.queryByText('Refresh is off while sync is off.')).toBeNull();
     await act(async () => fireEvent.click(refreshButton('Unit a')));
     expect(screen.getByText('Refresh is off while sync is off.')).toBeDefined();
-    expect(refreshButton('Unit a').disabled).toBe(true);
-    expect(refreshButton('Unit b').disabled).toBe(true);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBe('true');
+    expect(refreshButton('Unit b').getAttribute('aria-disabled')).toBe('true');
   });
 
   test('another error shows the failure under that source only', async () => {
@@ -482,15 +482,36 @@ describe('Refresh', () => {
     await act(async () => fireEvent.click(refreshButton('Unit a')));
     expect(within(block('Unit a')).getByText('Refresh did not start. Try again.')).toBeDefined();
     expect(within(block('Unit b')).queryByText('Refresh did not start. Try again.')).toBeNull();
-    expect(refreshButton('Unit a').disabled).toBe(false);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBeNull();
   });
 
   test('offline shows the connection line and disables every Refresh', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     open([source('a', finished()), source('b', finished())]);
     expect(screen.getByText('Refresh needs a connection.')).toBeDefined();
-    expect(refreshButton('Unit a').disabled).toBe(true);
-    expect(refreshButton('Unit b').disabled).toBe(true);
+    expect(refreshButton('Unit a').getAttribute('aria-disabled')).toBe('true');
+    expect(refreshButton('Unit b').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  test.each([
+    ['a failure', 'functions/failed-precondition', null],
+    ['already-exists', 'functions/already-exists', 'true'],
+  ])('it keeps focus and ignores presses during the call and after %s', async (_name, code, off) => {
+    let fail: () => void = () => undefined;
+    const model = fakeModel(() => new Promise((_resolve, reject) => (fail = () => reject({ code }))));
+    open([source('a', finished())], model.port);
+    const button = refreshButton('Unit a');
+    button.focus();
+    await act(async () => fireEvent.click(button));
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    await act(async () => fireEvent.click(button));
+    expect(model.request).toHaveBeenCalledOnce();
+    await act(async () => fail());
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe(off);
+    expect(document.activeElement).toBe(button);
   });
 
   test('without a model port no source shows Refresh', () => {
@@ -509,7 +530,7 @@ describe('the link button', () => {
     expect(list.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(list.contains(button)).toBe(false);
     expect(screen.queryByRole('button', { name: 'Link Google Doc' })).toBeNull();
-    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBeNull();
   });
 
   test('without a linked Doc it reads Link Google Doc and the view says No Doc linked yet', () => {
@@ -575,7 +596,7 @@ describe('the link button', () => {
     vi.mocked(preloadPicker).mockRejectedValue(new Error('offline'));
     openLink();
     await act(async () => undefined);
-    expect(linkButton().disabled).toBe(false);
+    expect(linkButton().getAttribute('aria-disabled')).toBeNull();
     expect(linkStatus().textContent).toBe('');
   });
 
@@ -651,7 +672,7 @@ describe('the link button', () => {
     await act(async () => fireEvent.click(linkButton()));
     expect(model.linkDoc).not.toHaveBeenCalled();
     expect(linkStatus().textContent).toBe('Google did not give the app access. Try again and allow access.');
-    expect(linkButton().disabled).toBe(false);
+    expect(linkButton().getAttribute('aria-disabled')).toBeNull();
   });
 
   test('a storeGrant answer without a token shows the failed message and calls no linkDoc', async () => {
@@ -668,13 +689,31 @@ describe('the link button', () => {
     const pending = deferred<{ data: unknown }>();
     openLink([], fakeModel(() => pending.promise).port);
     await act(async () => fireEvent.click(linkButton()));
-    expect(linkButton().disabled).toBe(true);
+    expect(linkButton().getAttribute('aria-disabled')).toBe('true');
     expect(linkButton().getAttribute('aria-busy')).toBe('true');
     expect(linkStatus().textContent).toBe('Linking the Doc…');
     await act(async () => pending.resolve({ data: { sourceId: 'key-1' } }));
-    expect(linkButton().disabled).toBe(false);
+    expect(linkButton().getAttribute('aria-disabled')).toBeNull();
     expect(linkButton().getAttribute('aria-busy')).toBeNull();
     expect(linkStatus().textContent).toBe('Doc linked.');
+  });
+
+  test('the button keeps focus and ignores presses during a link and after it fails', async () => {
+    vi.mocked(pickDoc).mockResolvedValue({ docId: 'doc-1', token: 'token-1' });
+    let fail: () => void = () => undefined;
+    const model = fakeModel(() => new Promise((_resolve, reject) => (fail = () => reject(new FunctionsError('internal', 'x')))));
+    openLink([], model.port);
+    const button = linkButton();
+    button.focus();
+    await act(async () => fireEvent.click(button));
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    await act(async () => fireEvent.click(button));
+    expect(pickDoc).toHaveBeenCalledOnce();
+    await act(async () => fail());
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    expect(document.activeElement).toBe(button);
   });
 
   test.each([
@@ -695,7 +734,7 @@ describe('the link button', () => {
     openLink([], fakeModel(() => Promise.reject(new FunctionsError(code, sdkMessage))).port);
     await act(async () => fireEvent.click(linkButton()));
     expect(linkStatus().textContent).toBe(text);
-    expect(linkButton().disabled).toBe(false);
+    expect(linkButton().getAttribute('aria-disabled')).toBeNull();
   });
 
   test('a cancelled pick calls nothing and shows nothing', async () => {
@@ -729,7 +768,7 @@ describe('the link button', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     openLink();
     const line = screen.getByText('Linking a Doc needs a connection.');
-    expect(linkButton().disabled).toBe(true);
+    expect(linkButton().getAttribute('aria-disabled')).toBe('true');
     expect(linkButton().getAttribute('aria-describedby')).toBe(line.id);
     expect(linkStatus().contains(line)).toBe(true);
     await act(async () => fireEvent.click(linkButton()));

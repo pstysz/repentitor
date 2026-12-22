@@ -226,14 +226,14 @@ describe('Own word form: Suggest with Claude', () => {
     type(example(), 'A dog barks.');
     type(note(), 'animal');
     type(variants()[2] as HTMLInputElement, 'pup');
-    expect(suggest().disabled).toBe(true);
+    expect(suggest().getAttribute('aria-disabled')).toBe('true');
     describes(screen.getByText('Nothing left to fill. Claude adds variants only when all three are empty.'));
   });
 
   test('the edit state shows the button and a full stored word disables it from the start', () => {
     open('#/library/words/w1', undefined, answering().port);
     expect(screen.getByRole('heading', { level: 1, name: 'Edit word' })).toBeDefined();
-    expect(suggest().disabled).toBe(true);
+    expect(suggest().getAttribute('aria-disabled')).toBe('true');
     describes(screen.getByText('Nothing left to fill. Claude adds variants only when all three are empty.'));
   });
 
@@ -278,12 +278,12 @@ describe('Own word form: Suggest with Claude', () => {
 
   test('the button is disabled while the native text is blank', () => {
     openNew(answering().port);
-    expect(suggest().disabled).toBe(true);
+    expect(suggest().getAttribute('aria-disabled')).toBe('true');
     describes(screen.getByText('Type the word first.'));
     type(native(), '   ');
-    expect(suggest().disabled).toBe(true);
+    expect(suggest().getAttribute('aria-disabled')).toBe('true');
     type(native(), 'pies');
-    expect(suggest().disabled).toBe(false);
+    expect(suggest().getAttribute('aria-disabled')).toBeNull();
     expect(screen.queryByText('Type the word first.')).toBeNull();
   });
 
@@ -292,7 +292,7 @@ describe('Own word form: Suggest with Claude', () => {
     openNew(fakeModel(() => pending.promise).port);
     type(native(), 'pies');
     await press();
-    expect(suggest().disabled).toBe(true);
+    expect(suggest().getAttribute('aria-disabled')).toBe('true');
     expect(suggest().getAttribute('aria-busy')).toBe('true');
     describes(screen.getByText('Writing a suggestion…'));
     await act(async () => pending.resolve({ data: suggested }));
@@ -304,7 +304,7 @@ describe('Own word form: Suggest with Claude', () => {
     openNew(fakeModel(() => Promise.reject(new FunctionsError('failed-precondition', 'x'))).port);
     type(native(), 'pies');
     await press();
-    expect(suggest().disabled).toBe(false);
+    expect(suggest().getAttribute('aria-disabled')).toBeNull();
     describes(screen.getByText('No suggestion this time. Try again later.'));
     expect(values()).toEqual(['', '', '', '', '', '']);
   });
@@ -333,12 +333,58 @@ describe('Own word form: Suggest with Claude', () => {
       openNew(fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt }))).port);
       type(native(), 'pies');
       await press();
-      expect(suggest().disabled).toBe(true);
+      expect(suggest().getAttribute('aria-disabled')).toBe('true');
       describes(screen.getByText('Word suggestion is back at 14:00.'));
       expect(screen.queryByText('No suggestion this time. Try again later.')).toBeNull();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  const pressFocused = async (request: () => Promise<{ data: unknown }>): Promise<{ button: HTMLButtonElement; model: ReturnType<typeof vi.fn> }> => {
+    const model = fakeModel(request);
+    openNew(model.port);
+    type(native(), 'pies');
+    const button = suggest();
+    button.focus();
+    await press();
+    return { button, model: model.request };
+  };
+
+  const statusOf = (text: string): HTMLElement => screen.getByText(text).closest('[role="status"]') as HTMLElement;
+
+  test('the button keeps focus and ignores presses during the call and in a wait', async () => {
+    let fail: () => void = () => undefined;
+    const retryAt = Date.now() + 60 * 60 * 1000;
+    const { button, model } = await pressFocused(
+      () => new Promise((_resolve, reject) => (fail = () => reject(new FunctionsError('resource-exhausted', 'x', { retryAt })))),
+    );
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    await press();
+    expect(model).toHaveBeenCalledOnce();
+    await act(async () => fail());
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+  });
+
+  test('a refusal without a retry time moves focus from the hidden button to the status line', async () => {
+    await pressFocused(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
+    expect(screen.queryByRole('button', { name: 'Suggest with Claude' })).toBeNull();
+    expect(document.activeElement).toBe(statusOf('Word suggestion is off until you reopen the app.'));
+  });
+
+  test('going offline during the call moves focus to the status line at once', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    await pressFocused(() => new Promise(() => undefined));
+    online.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(screen.queryByRole('button', { name: 'Suggest with Claude' })).toBeNull();
+    expect(document.activeElement).toBe(statusOf('Word suggestion needs a connection.'));
   });
 
   test('a field typed into during the call keeps the learner text', async () => {
@@ -356,12 +402,12 @@ describe('Own word form: Suggest with Claude', () => {
     openNew(answering().port);
     type(native(), 'pies');
     await press();
-    expect(suggest().disabled).toBe(true);
+    expect(suggest().getAttribute('aria-disabled')).toBe('true');
     describes(screen.getByText('Claude filled the empty fields. Check them before you save.'));
     expect(screen.queryByText('Nothing left to fill. Claude adds variants only when all three are empty.')).toBeNull();
     type(note(), 'animal, pet');
     expect(screen.queryByText('Claude filled the empty fields. Check them before you save.')).toBeNull();
-    expect(suggest().disabled).toBe(true);
+    expect(suggest().getAttribute('aria-disabled')).toBe('true');
     describes(screen.getByText('Nothing left to fill. Claude adds variants only when all three are empty.'));
   });
 
@@ -397,7 +443,7 @@ describe('Own word form: Suggest with Claude', () => {
     expect(values()).toEqual(['', '', '', '', '', '']);
     expect(screen.queryByText('Claude filled the empty fields. Check them before you save.')).toBeNull();
     expect(screen.queryByText('Writing a suggestion…')).toBeNull();
-    expect(suggest().disabled).toBe(false);
+    expect(suggest().getAttribute('aria-disabled')).toBeNull();
   });
 
   test('the failed line goes on the next change', async () => {
@@ -407,7 +453,7 @@ describe('Own word form: Suggest with Claude', () => {
     expect(screen.getByText('No suggestion this time. Try again later.')).toBeDefined();
     type(english(), 'dog');
     expect(screen.queryByText('No suggestion this time. Try again later.')).toBeNull();
-    expect(suggest().disabled).toBe(false);
+    expect(suggest().getAttribute('aria-disabled')).toBeNull();
   });
 
   test('a fill without variants keeps the button enabled with the done line', async () => {
@@ -415,7 +461,7 @@ describe('Own word form: Suggest with Claude', () => {
     type(native(), 'pies');
     await press();
     expect(variants().map((input) => input.value)).toEqual(['', '', '']);
-    expect(suggest().disabled).toBe(false);
+    expect(suggest().getAttribute('aria-disabled')).toBeNull();
     describes(screen.getByText('Claude filled the empty fields. Check them before you save.'));
   });
 });

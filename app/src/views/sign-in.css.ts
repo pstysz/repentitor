@@ -77,7 +77,6 @@ export const action = style({
   width: '100%',
   marginTop: vars.space['space-8'],
   columnGap: googleGap,
-  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
 });
 
 export const slot = style({

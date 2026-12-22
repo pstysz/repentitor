@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Source } from '../sync/source.ts';
@@ -431,7 +431,7 @@ test.each([
   const save = within(dialog()).getByRole('button', { name: 'Save limits' }) as HTMLButtonElement;
   expect(within(dialog()).queryByText('Enter a number above 0. Requests per day must be a whole number.')).toBeNull();
   await userEvent.type(field(name), value);
-  expect(save.disabled).toBe(true);
+  expect(save.getAttribute('aria-disabled')).toBe('true');
   const why = within(dialog()).getByText('Enter a number above 0. Requests per day must be a whole number.');
   expect(save.getAttribute('aria-describedby')).toBe(why.id);
   await userEvent.click(save);
@@ -523,7 +523,7 @@ test('a reservation above the month headroom shows the notice and keeps the Prim
   await runDry();
   const mark = (await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' })) as HTMLButtonElement;
   expect(within(dialog()).getByText("Above this learner's limit")).toBeDefined();
-  expect(mark.disabled).toBe(false);
+  expect(mark.getAttribute('aria-disabled')).toBeNull();
 });
 
 test('the headroom takes the override of the account into account', async () => {
@@ -541,7 +541,7 @@ test('unloaded global limits show the unloaded line in the marking state and kee
   const mark = (await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' })) as HTMLButtonElement;
   expect(within(dialog()).getByText('The global limits could not be loaded.')).toBeDefined();
   expect(within(dialog()).queryByText("Above this learner's limit")).toBeNull();
-  expect(mark.disabled).toBe(false);
+  expect(mark.getAttribute('aria-disabled')).toBeNull();
 });
 
 test('no lesson below the version shows the check line, disables the Primary and labels Cancel Close', async () => {
@@ -554,10 +554,52 @@ test('no lesson below the version shows the check line, disables the Primary and
   expect(within(dialog()).queryByText('Batch reservation, USD')).toBeNull();
   expect(within(dialog()).queryByRole('button', { name: /^Mark/ })).toBeNull();
   const primary = within(dialog()).getByRole('button', { name: 'Run dry run' }) as HTMLButtonElement;
-  expect(primary.disabled).toBe(true);
+  expect(primary.getAttribute('aria-disabled')).toBe('true');
   expect(within(dialog()).queryByRole('button', { name: 'Cancel' })).toBeNull();
   await userEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
   expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
+});
+
+async function pressDryRun(): Promise<{ port: AdminPort; button: HTMLButtonElement; finish: (result: typeof dryRun) => Promise<void> }> {
+  let resolve: (result: typeof dryRun) => void = () => undefined;
+  const port = await openRegenerate({
+    regenerateLessons: vi.fn(
+      () =>
+        new Promise<typeof dryRun>((done) => {
+          resolve = done;
+        }),
+    ),
+  });
+  const button = within(dialog()).getByRole<HTMLButtonElement>('button', { name: 'Run dry run' });
+  await vi.waitFor(() => expect(document.activeElement).toBe(button));
+  await act(async () => fireEvent.click(button));
+  return { port, button, finish: (result) => act(async () => resolve(result)) };
+}
+
+test('a dry run with no lesson keeps focus on the Primary, which ignores presses', async () => {
+  const { port, button, finish } = await pressDryRun();
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await act(async () => fireEvent.click(button));
+  expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
+  await finish({ below: 0, marked: 0, reservation: 0 });
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await act(async () => fireEvent.click(button));
+  expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
+});
+
+test('a dry run with lessons leaves focus on Mark, which ignores a held key', async () => {
+  const { port, finish } = await pressDryRun();
+  await finish(dryRun);
+  const mark = within(dialog()).getByRole('button', { name: 'Mark 10 lessons' });
+  expect(mark.getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(mark);
+  expect(fireEvent.keyDown(mark, { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(mark, { key: 'Enter' })).toBe(true);
   expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
 });
 

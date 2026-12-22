@@ -5,7 +5,7 @@ import { DAY } from '@repentitor/core/srs/time';
 import type { LessonDoc } from '@repentitor/core/store/lesson';
 import { progressPath } from '@repentitor/core/store/paths';
 import type { WordPage } from '@repentitor/core/store/words';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FunctionsError } from 'firebase/functions';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -153,7 +153,10 @@ const hardWrites = (port: LearnerPort, path: string): unknown[] =>
 
 async function enabled(name: string): Promise<HTMLButtonElement> {
   const button = screen.getByRole<HTMLButtonElement>('button', { name });
-  await waitFor(() => expect(button.disabled).toBe(false));
+  await waitFor(() => {
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+  });
   return button;
 }
 
@@ -468,7 +471,7 @@ describe('New sentences with Claude: up to 8 hard entries, generated cards for t
     open(exerciseData(), answering([{ ...generated, key: itemKey('L01', 'c1') }]).port);
     await press();
     expect(screen.getByText('No new sentences this time. Try again later.')).toBeDefined();
-    expect(sentences().disabled).toBe(false);
+    expect(sentences().getAttribute('aria-disabled')).toBeNull();
     expect(screen.queryByText('New sentence by Claude')).toBeNull();
   });
 
@@ -476,7 +479,7 @@ describe('New sentences with Claude: up to 8 hard entries, generated cards for t
     open(exerciseData(), answering([]).port);
     await press();
     expect(screen.getByText('No new sentences this time. Try again later.')).toBeDefined();
-    expect(sentences().disabled).toBe(false);
+    expect(sentences().getAttribute('aria-disabled')).toBeNull();
     expect(screen.getByRole('list', { name: 'Tricky' })).toBeDefined();
   });
 
@@ -484,7 +487,7 @@ describe('New sentences with Claude: up to 8 hard entries, generated cards for t
     const pending = deferred();
     open(exerciseData(), fakeModel(() => pending.promise).port);
     await press();
-    expect(sentences().disabled).toBe(true);
+    expect(sentences().getAttribute('aria-disabled')).toBe('true');
     expect(sentences().getAttribute('aria-busy')).toBe('true');
     expect(sentences().querySelector('[aria-hidden="true"]')).not.toBeNull();
     const line = screen.getByText('Writing new sentences…');
@@ -512,15 +515,58 @@ describe('New sentences with Claude: up to 8 hard entries, generated cards for t
     open(exerciseData(), fakeModel(() => Promise.reject(new FunctionsError('internal', 'x'))).port);
     await press();
     expect(screen.getByText('No new sentences this time. Try again later.')).toBeDefined();
-    expect(sentences().disabled).toBe(false);
+    expect(sentences().getAttribute('aria-disabled')).toBeNull();
   });
 
   test('the button is disabled with a line when no marked entry has a session card', async () => {
     open(dataOf({ exercises: { e1: reviewed(marked(NOW - DAY)) } }), answering([]).port);
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Not tricky Pracuję w domu.' }).disabled).toBe(false));
-    expect(sentences().disabled).toBe(true);
+    expect(sentences().getAttribute('aria-disabled')).toBe('true');
     const line = screen.getByText('New sentences need a tricky task you can practise.');
     expect(sentences().getAttribute('aria-describedby')).toBe(line.id);
+  });
+
+  const pressFocused = async (request: () => Promise<{ data: unknown }>): Promise<{ button: HTMLButtonElement; model: ReturnType<typeof vi.fn> }> => {
+    const model = fakeModel(request);
+    open(exerciseData(), model.port);
+    const button = await enabled('New sentences with Claude');
+    button.focus();
+    await act(async () => fireEvent.click(button));
+    return { button, model: model.request };
+  };
+
+  test('the button keeps focus and ignores presses during the call and in a wait', async () => {
+    let fail: () => void = () => undefined;
+    const retryAt = NOW + 60 * 60 * 1000;
+    const { button, model } = await pressFocused(
+      () => new Promise((_resolve, reject) => (fail = () => reject(new FunctionsError('resource-exhausted', 'x', { retryAt })))),
+    );
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    await act(async () => fireEvent.click(button));
+    expect(model).toHaveBeenCalledOnce();
+    await act(async () => fail());
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+  });
+
+  test('a refusal without a retry time moves focus from the hidden button to the lead', async () => {
+    await pressFocused(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
+    expect(screen.queryByRole('button', { name: 'New sentences with Claude' })).toBeNull();
+    expect(document.activeElement).toBe(lead());
+  });
+
+  test('going offline during the call moves focus to the lead at once', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    await pressFocused(() => new Promise(() => undefined));
+    online.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(screen.queryByRole('button', { name: 'New sentences with Claude' })).toBeNull();
+    expect(document.activeElement).toBe(lead());
   });
 
   test('the button is absent with an empty list', () => {
@@ -547,7 +593,7 @@ describe('New sentences with Claude: up to 8 hard entries, generated cards for t
     const retryAt = NOW + 60 * 60 * 1000;
     open(exerciseData(), fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt }))).port);
     await press();
-    expect(sentences().disabled).toBe(true);
+    expect(sentences().getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByText('New sentences are back at 13:00.')).toBeDefined();
     expect(screen.queryByText('No new sentences this time. Try again later.')).toBeNull();
   });

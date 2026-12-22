@@ -22,6 +22,7 @@ import { ArrowIcon, OfflineIcon } from '../nav/icons.tsx';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { localTime } from '../profile/reminders-text.ts';
 import { primary, secondary, spinner, textButton } from '../theme/button.css.ts';
+import { pressProps, useFocusFallback } from '../theme/press.ts';
 import { canAsk } from '../training/availability-note.ts';
 import { cardsOf, generatedCards, newSentenceEntries, type SentenceEntry, type SentenceItem } from '../training/cards.ts';
 import { hidden } from '../training/session.css.ts';
@@ -130,10 +131,12 @@ function NewSentences({
   entries,
   cards,
   onPractise,
+  leadRef,
 }: {
   entries: SentenceEntry[];
   cards: SessionCard[];
   onPractise: (set: SessionCard[]) => void;
+  leadRef: RefObject<HTMLParagraphElement | null>;
 }): JSX.Element {
   const t = useT();
   const timeZone = useTimeZone();
@@ -142,6 +145,7 @@ function NewSentences({
   const { availability, call } = useModel('newSentences');
   const [run, setRun] = useState<Run>('idle');
   const noteId = useId();
+  const buttonRef = useFocusFallback(leadRef);
   const unavailable = availability.status === 'offline' || availability.status === 'off';
   const key = statusKey(availability, run, entries.length === 0);
   const busy = run === 'busy';
@@ -182,10 +186,10 @@ function NewSentences({
           <button
             type="button"
             className={`${secondary} ${form.submit}`}
-            disabled={busy || availability.status === 'wait' || trainer === null || entries.length === 0}
+            ref={buttonRef}
             aria-busy={busy ? true : undefined}
             aria-describedby={key === null ? undefined : noteId}
-            onClick={generate}
+            {...pressProps(busy || availability.status === 'wait' || trainer === null || entries.length === 0, generate)}
           >
             {busy && <span className={spinner} aria-hidden="true" />}
             {t('tricky.sentences')}
@@ -246,7 +250,7 @@ function Lists({ data, onPractise }: { data: LearnerData; onPractise: (set: Sess
             {t('tricky.practise')}
             <ArrowIcon />
           </button>
-          <NewSentences entries={entries} cards={cards} onPractise={onPractise} />
+          <NewSentences entries={entries} cards={cards} onPractise={onPractise} leadRef={leadRef} />
           <ul aria-label={t('view.tricky.title')} className={library.list}>
             {marked.map((row) => (
               <TrickyRow key={row.task.key} row={row} at={row.at} leadRef={leadRef} statusId={statusId} />

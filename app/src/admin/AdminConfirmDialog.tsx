@@ -5,6 +5,7 @@ import { useOnline } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
 import * as sheet from '../offline/sign-out.css.ts';
 import { destructive, primary, spinner, textButton } from '../theme/button.css.ts';
+import { pressProps } from '../theme/press.ts';
 import * as form from '../views/form.css.ts';
 import * as styles from './admin-confirm.css.ts';
 
@@ -58,10 +59,9 @@ export function AdminConfirmDialog({
       type="button"
       ref={keep === undefined ? lead : undefined}
       className={`${keep === undefined ? primary : destructive} ${styles.confirm}`}
-      disabled={busy || !online || invalid !== undefined}
       aria-describedby={invalid}
       aria-busy={busy || undefined}
-      onClick={onConfirm}
+      {...pressProps(busy || !online || invalid !== undefined, onConfirm)}
     >
       {busy && <span className={spinner} aria-hidden="true" />}
       {busy ? busyVerb : verb}
