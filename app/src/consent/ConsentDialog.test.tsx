@@ -204,7 +204,7 @@ test('offline, Accept is disabled with the note', async () => {
   fireEvent.click(box());
   expect(accept().disabled).toBe(true);
   expect(dialog.textContent).toContain('Accepting needs a connection.');
-  expect(within(dialog).getByRole('button', { name: 'Sign out' }).hasAttribute('disabled')).toBe(false);
+  expect(within(dialog).getByRole('button', { name: 'Sign out' }).getAttribute('aria-disabled')).toBeNull();
 });
 
 test('Accept calls recordConsent with the versions and stays busy', async () => {

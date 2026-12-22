@@ -1,5 +1,5 @@
 import { newIssueUrl } from '@repentitor/core/report/issue';
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AdminPort, AdminReport } from './port.ts';
@@ -102,8 +102,10 @@ test('going offline in a dialog shows the offline line and disables the action',
   expect(within(dialog()).queryByText('The admin panel needs a connection.')).toBeNull();
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   await act(async () => window.dispatchEvent(new Event('offline')));
-  expect(within(dialog()).getByText('The admin panel needs a connection.')).toBeDefined();
-  expect((within(dialog()).getByRole('button', { name: 'Record issue' }) as HTMLButtonElement).disabled).toBe(true);
+  const line = within(dialog()).getByText('The admin panel needs a connection.');
+  const action = within(dialog()).getByRole('button', { name: 'Record issue' });
+  expect(action.getAttribute('aria-disabled')).toBe('true');
+  expect(action.getAttribute('aria-describedby')).toBe(line.id);
 });
 
 test('Cancel closes the record dialog and calls nothing', async () => {
@@ -124,7 +126,7 @@ test('a failed record shows the failed line and keeps the dialog open', async ()
   expect(await within(dialog()).findByText('The change failed: permission-denied. Nothing changed.')).toBeDefined();
   expect(port.recordIssue).toHaveBeenCalledTimes(1);
   expect(onDone).not.toHaveBeenCalled();
-  expect((within(dialog()).getByRole('button', { name: 'Record issue' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((within(dialog()).getByRole('button', { name: 'Record issue' }) as HTMLButtonElement).getAttribute('aria-disabled')).toBeNull();
 });
 
 test('Reject report opens the dialog with Keep report as the Primary and an optional note', async () => {
@@ -162,6 +164,30 @@ test('a failed rejection shows the failed line and keeps the dialog open', async
   await userEvent.click(within(dialog()).getByRole('button', { name: 'Reject report' }));
   expect(await within(dialog()).findByText('The change failed: permission-denied. Nothing changed.')).toBeDefined();
   expect(onDone).not.toHaveBeenCalled();
+});
+
+test('the reject action keeps focus and ignores presses during the call and after it fails', async () => {
+  let fail: () => void = () => undefined;
+  const rejectReport = vi.fn(
+    () =>
+      new Promise<void>((_resolve, reject) => {
+        fail = () => reject(denied);
+      }),
+  );
+  mount({ rejectReport });
+  await userEvent.click(screen.getByRole('button', { name: 'Reject report' }));
+  await vi.waitFor(() => expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Keep report' })));
+  const button = within(dialog()).getByRole<HTMLButtonElement>('button', { name: 'Reject report' });
+  button.focus();
+  await act(async () => fireEvent.click(button));
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await act(async () => fireEvent.click(button));
+  expect(rejectReport).toHaveBeenCalledOnce();
+  await act(async () => fail());
+  expect(button.getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(button);
 });
 
 test('a recorded report shows the issue and no actions', async () => {

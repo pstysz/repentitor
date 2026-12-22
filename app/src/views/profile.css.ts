@@ -89,7 +89,6 @@ export const useLevel = style({ marginTop: vars.space['space-3'] });
 export const suggest = style({
   columnGap: googleGap,
   marginTop: vars.space['space-4'],
-  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
 });
 
 export const statusAlone = style([status, { marginTop: vars.space['space-5'] }]);

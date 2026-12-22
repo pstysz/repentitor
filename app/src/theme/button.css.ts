@@ -33,8 +33,14 @@ export const secondary = style({
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
   ':disabled': { opacity: disabledOpacity, cursor: 'default' },
   selectors: {
-    '&:hover:not(:disabled)': { background: `color-mix(in srgb, ${vars.color.ink} ${hoverTint}, transparent)` },
-    '&:active:not(:disabled)': { transform: `translateY(${pressShift})` },
+    '&[aria-disabled="true"]': { cursor: 'default' },
+    '&[aria-disabled="true"]:not(:disabled, [aria-busy="true"])': {
+      color: `color-mix(in srgb, ${vars.color.ink} ${disabledOpacity * 100}%, transparent)`,
+      borderColor: `color-mix(in srgb, ${vars.color.ink} ${disabledOpacity * 100}%, transparent)`,
+      '@media': { '(forced-colors: active)': { color: 'GrayText', borderColor: 'GrayText' } },
+    },
+    '&:hover:not(:disabled, [aria-disabled="true"])': { background: `color-mix(in srgb, ${vars.color.ink} ${hoverTint}, transparent)` },
+    '&:active:not(:disabled, [aria-disabled="true"])': { transform: `translateY(${pressShift})` },
   },
 });
 
@@ -59,8 +65,14 @@ export const primary = style({
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
   ':disabled': { opacity: disabledOpacity, cursor: 'default' },
   selectors: {
-    '&:hover:not(:disabled)': { background: vars.color['line-items-primary-hover'] },
-    '&:active:not(:disabled)': { transform: `translateY(${pressShift})` },
+    '&[aria-disabled="true"]': { cursor: 'default' },
+    '&[aria-disabled="true"]:not(:disabled, [aria-busy="true"])': {
+      color: `color-mix(in srgb, ${vars.color['on-primary']} ${disabledOpacity * 100}%, ${vars.color.bg})`,
+      background: `color-mix(in srgb, ${vars.color['line-items-primary']} ${disabledOpacity * 100}%, transparent)`,
+      '@media': { '(forced-colors: active)': { color: 'GrayText' } },
+    },
+    '&:hover:not(:disabled, [aria-disabled="true"])': { background: vars.color['line-items-primary-hover'] },
+    '&:active:not(:disabled, [aria-disabled="true"])': { transform: `translateY(${pressShift})` },
   },
 });
 

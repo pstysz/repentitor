@@ -264,14 +264,14 @@ test('the sign-in view waits for the port readiness before enabling the button',
   mount({ ...auth, ready }, vi.fn());
   act(() => emit(null));
   expect(ready).toHaveBeenCalledOnce();
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' }).disabled).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' }).getAttribute('aria-disabled')).toBe('true');
   await act(async () => resolve());
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' }).disabled).toBe(false);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' }).getAttribute('aria-disabled')).toBeNull();
 });
 
 test('the sign-in view of a port without readiness is enabled at once', () => {
   const { auth, emit } = controlled();
   mount(auth, vi.fn());
   act(() => emit(null));
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' }).disabled).toBe(false);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in with Google' }).getAttribute('aria-disabled')).toBeNull();
 });

@@ -25,6 +25,7 @@ import { AlertIcon } from '../sync/icons.tsx';
 import { useSources } from '../sync/SourcesContext.tsx';
 import { formatRunTime, type Source } from '../sync/source.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
+import { ignoreHeldEnter, pressProps, useFocusFallback } from '../theme/press.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
 import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
@@ -98,6 +99,7 @@ function LevelSuggestionSection({ onUse }: { onUse: (level: Level) => void }): J
   const noteId = useId();
   const leadRef = useRef<HTMLParagraphElement>(null);
   const suggestion = data.levelSuggestion;
+  const buttonRef = useFocusFallback(leadRef);
   const noLessons = learner.status !== 'loading' && Object.keys(learner.data.lessons).length === 0;
   const hidden = availability.status === 'offline' || availability.status === 'off';
   const key = statusKey(availability, run, noLessons);
@@ -144,10 +146,10 @@ function LevelSuggestionSection({ onUse }: { onUse: (level: Level) => void }): J
         <button
           type="button"
           className={`${secondary} ${styles.suggest}`}
-          disabled={busy || availability.status === 'wait' || noLessons}
+          ref={buttonRef}
           aria-busy={busy ? true : undefined}
           aria-describedby={key === null ? undefined : noteId}
-          onClick={suggest}
+          {...pressProps(busy || availability.status === 'wait' || noLessons, suggest)}
         >
           {busy && <span className={spinner} aria-hidden="true" />}
           {t(suggestion === undefined ? 'profile.suggestion.suggest' : 'profile.suggestion.again')}
@@ -245,7 +247,13 @@ export function Profile(): JSX.Element {
     <ViewFrame title={t('view.profile.title')}>
       <form className={form.form} onSubmit={submit}>
         <ProfileFieldset values={values} onChange={(patch) => setEdits((current) => ({ ...current, ...patch }))} />
-        <button type="submit" className={`${primary} ${form.submit}`} disabled={!ready}>
+        <button
+          type="submit"
+          className={`${primary} ${form.submit}`}
+          aria-disabled={!ready || undefined}
+          onClick={ready ? undefined : (event) => event.preventDefault()}
+          onKeyDown={ignoreHeldEnter}
+        >
           {t('profile.save')}
         </button>
       </form>

@@ -6,11 +6,12 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { pageOfWord } from '../learner/apply.ts';
 import { useLatestLearnerData, useLearnerData, useTimeZone } from '../learner/LearnerData.tsx';
 import type { LearnerData } from '../learner/port.ts';
-import { type ModelAvailability, type ModelResult, useModel } from '../model/ModelCalls.tsx';
+import { type ModelAvailability, useModel } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { localTime } from '../profile/reminders-text.ts';
 import { spinner, textButton } from '../theme/button.css.ts';
+import { pressProps, useFocusFallback } from '../theme/press.ts';
 import { hidden } from '../training/session.css.ts';
 import * as form from './form.css.ts';
 import * as styles from './tricky.css.ts';
@@ -98,13 +99,6 @@ function describedByOf(availability: ModelAvailability, statusId: string, line: 
   return ids.filter((id) => id !== null).join(' ') || undefined;
 }
 
-function keepFocus(result: ModelResult<Explanation>, lead: HTMLElement | null): void {
-  const hides = (!result.ok && result.reason === 'off') || !navigator.onLine;
-  const active = document.activeElement;
-  const lost = active === document.body || active?.classList.contains(styles.explain) === true;
-  if (hides && lost) lead?.focus();
-}
-
 const keyedOf = (examples: readonly string[]): { example: string; key: string }[] => {
   const seen = new Map<string, number>();
   return examples.map((example) => {
@@ -149,6 +143,7 @@ export function Explain({ entryKey, title, titleLang, statusId, leadRef }: Expla
   const cache = useContext(ExplanationCache);
   const [run, setRun] = useState<Run>('idle');
   const lineId = useId();
+  const buttonRef = useFocusFallback(leadRef);
   if (cache === null) throw new Error('Explain needs an ExplanationsProvider');
   const found = learner.status === 'loading' ? null : entryOf(learner.data, entryKey);
   if (found === null) return null;
@@ -165,7 +160,6 @@ export function Explain({ entryKey, title, titleLang, statusId, leadRef }: Expla
     setRun('busy');
     const previous = shown === null ? null : { memo: shown.memo, compare: shown.compare, examples: shown.examples.slice(0, 3) };
     const result = await call<Explanation>({ target, entry, profile: { nativeLanguage: profile.nativeLanguage, level: profile.level }, previous });
-    keepFocus(result, leadRef.current);
     if (result.ok) {
       cache.set(entryKey, { explanation: result.data, base: currentOf(readLatest(), entryKey) });
       setRun('done');
@@ -182,10 +176,10 @@ export function Explain({ entryKey, title, titleLang, statusId, leadRef }: Expla
           <button
             type="button"
             className={`${textButton} ${styles.explain}`}
-            disabled={busy || availability.status === 'wait'}
+            ref={buttonRef}
             aria-busy={busy ? true : undefined}
             aria-describedby={describedBy}
-            onClick={explain}
+            {...pressProps(busy || availability.status === 'wait', explain)}
           >
             {busy && <span className={spinner} aria-hidden="true" />}
             {t(shown === null ? 'tricky.explain' : 'tricky.explain.again')}{' '}

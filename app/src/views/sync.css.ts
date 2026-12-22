@@ -39,7 +39,6 @@ export const link = styleVariants({
 
 export const linkButton = style({
   columnGap: googleGap,
-  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
 });
 
 export const linkMessage = style([status, { maxWidth: ruleMeasure, overflowWrap: 'anywhere' }]);
@@ -139,7 +138,6 @@ export const actions = style({ display: 'flex', flexDirection: 'column', alignIt
 
 export const refresh = style({
   columnGap: vars.space['space-2'],
-  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
 });
 
 export const sectionsLabel = style({ ...labelType, marginTop: afterGap('space-5'), color: vars.color['ink-2'] });

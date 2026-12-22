@@ -4,6 +4,7 @@ import { WithdrawConsent } from '../boot/WithdrawConsent.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { LegalLinks } from '../legal/LegalLinks.tsx';
 import { primary, spinner } from '../theme/button.css.ts';
+import { pressProps } from '../theme/press.ts';
 import * as styles from './sign-in.css.ts';
 
 function GoogleMark(): JSX.Element {
@@ -81,7 +82,7 @@ export function SignIn({
         <p className={styles.lead}>{t('signIn.lead')}</p>
         <p className={styles.description}>{t('signIn.description')}</p>
         <p className={styles.help}>{t('signIn.closed')}</p>
-        <button type="button" className={`${primary} ${styles.action}`} disabled={busy} aria-busy={busy || undefined} onClick={start}>
+        <button type="button" className={`${primary} ${styles.action}`} aria-busy={busy || undefined} {...pressProps(busy, start)}>
           {busy ? (
             <span className={styles.slot}>
               <span className={spinner} data-testid="spinner" aria-hidden="true" />

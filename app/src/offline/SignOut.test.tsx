@@ -87,7 +87,7 @@ test('Stay closes the dialog and signs nothing out', async () => {
   await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(auth.signOut).not.toHaveBeenCalled();
   expect(learner.close).not.toHaveBeenCalled();
-  expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
+  expect(signOutButton().getAttribute('aria-disabled')).toBeNull();
 });
 
 test('Sign out anyway signs out', async () => {
@@ -204,10 +204,33 @@ test('a second click does nothing while busy', async () => {
   await act(async () => fireEvent.click(signOutButton()));
   await act(async () => fireEvent.click(signOutButton()));
   expect(vi.mocked(learner.pendingWrites).mock.calls.length - before).toBe(1);
-  expect((signOutButton() as HTMLButtonElement).disabled).toBe(true);
+  expect(signOutButton().getAttribute('aria-disabled')).toBe('true');
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2000);
   });
+});
+
+test('Sign out keeps focus and ignores presses while it waits, and keeps focus after Stay', async () => {
+  pendWrites('3');
+  mount();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const button = signOutButton() as HTMLButtonElement;
+  button.focus();
+  const before = vi.mocked(learner.pendingWrites).mock.calls.length;
+  await act(async () => fireEvent.click(button));
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await act(async () => fireEvent.click(button));
+  expect(vi.mocked(learner.pendingWrites).mock.calls.length - before).toBe(1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+  vi.useRealTimers();
+  fireEvent.click(await screen.findByRole('button', { name: 'Stay' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await vi.waitFor(() => expect(document.activeElement).toBe(button));
+  expect(button.getAttribute('aria-disabled')).toBeNull();
 });
 
 test('Escape acts as Stay', async () => {
@@ -218,7 +241,7 @@ test('Escape acts as Stay', async () => {
   fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
   await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(auth.signOut).not.toHaveBeenCalled();
-  expect((signOutButton() as HTMLButtonElement).disabled).toBe(false);
+  expect(signOutButton().getAttribute('aria-disabled')).toBeNull();
 });
 
 test('a failed sign-out reloads the tab', async () => {

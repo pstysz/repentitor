@@ -324,10 +324,10 @@ describe('Explain differently on a marked row', () => {
     open(dataOf({ items: { v1: marked(1), c1: marked(2) } }), fakeModel(() => pending.promise).port);
     await press(explain('get up'));
     const button = explain('get up');
-    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.getAttribute('aria-busy')).toBe('true');
     describes(button, within(rowOf('get up')).getByText('Writing an explanation…'));
-    expect(explain('She WORKS here.').disabled).toBe(false);
+    expect(explain('She WORKS here.').getAttribute('aria-disabled')).toBeNull();
     await act(async () => pending.resolve({ data: fresh }));
     expect(screen.queryByText('Writing an explanation…')).toBeNull();
     expect(again('get up').getAttribute('aria-busy')).toBeNull();
@@ -337,7 +337,7 @@ describe('Explain differently on a marked row', () => {
     open(dataOf({ items: { v1: marked(1), c1: marked(2) } }), fakeModel(() => Promise.reject(new FunctionsError('failed-precondition', 'x'))).port);
     await press(explain('get up'));
     const button = explain('get up');
-    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBeNull();
     describes(button, within(rowOf('get up')).getByText('No explanation this time. Try again later.'));
     expect(within(rowOf('She WORKS here.')).queryByText('No explanation this time. Try again later.')).toBeNull();
   });
@@ -372,8 +372,8 @@ describe('Explain differently on a marked row', () => {
       fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt }))).port,
     );
     await press(explain('get up'));
-    expect(explain('get up').disabled).toBe(true);
-    expect(explain('She WORKS here.').disabled).toBe(true);
+    expect(explain('get up').getAttribute('aria-disabled')).toBe('true');
+    expect(explain('She WORKS here.').getAttribute('aria-disabled')).toBe('true');
     expect(screen.getAllByText('Explanations are back at 14:00.')).toHaveLength(1);
     const line = screen.getByText('Explanations are back at 14:00.');
     describes(explain('get up'), line);
@@ -415,6 +415,41 @@ describe('Explain differently on a marked row', () => {
     });
     expect(screen.queryByRole('button', { name: /^Explain/ })).toBeNull();
     await act(async () => pending.resolve());
+    expect(document.activeElement).toBe(screen.getByText(/^Tricky tasks come back at least every 7 days/));
+  });
+
+  test('the pressed button keeps focus and ignores presses during the call and in a wait', async () => {
+    const pending = deferred<void>();
+    const model = fakeModel(async () => {
+      await pending.promise;
+      throw new FunctionsError('resource-exhausted', 'x', { retryAt: NOW + 60 * 60 * 1000 });
+    });
+    open(dataOf({ items: { v1: marked(1) } }), model.port);
+    const button = explain('get up');
+    button.focus();
+    await press(button);
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    await press(button);
+    expect(model.request).toHaveBeenCalledOnce();
+    await act(async () => pending.resolve());
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+  });
+
+  test('going offline during the call moves focus to the lead at once', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    open(dataOf({ items: { v1: marked(1) } }), fakeModel(() => new Promise(() => undefined)).port);
+    const button = explain('get up');
+    button.focus();
+    await press(button);
+    online.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(screen.queryByRole('button', { name: /^Explain/ })).toBeNull();
     expect(document.activeElement).toBe(screen.getByText(/^Tricky tasks come back at least every 7 days/));
   });
 

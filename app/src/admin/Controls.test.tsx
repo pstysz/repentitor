@@ -1,6 +1,6 @@
 import type { SetTaskModelInput } from '@repentitor/core/platform/admin-actions';
 import type { ModelFeatures } from '@repentitor/core/store/platform-config';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
@@ -160,10 +160,39 @@ test('a failed call shows the code, keeps the dialog and leaves the switch', asy
   await userEvent.click(await screen.findByRole('button', { name: 'Close registration' }));
   const dialog = await screen.findByRole('alertdialog');
   expect(await within(dialog).findByText('The change failed: permission-denied. Nothing changed.')).toBeDefined();
-  expect(within(dialog).getByRole('button', { name: 'Close registration' }).hasAttribute('disabled')).toBe(false);
+  expect(within(dialog).getByRole('button', { name: 'Close registration' }).getAttribute('aria-disabled')).toBeNull();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect((await registrationSwitch()).getAttribute('aria-checked')).toBe('true');
+});
+
+test('the dialog Primary keeps focus, ignores presses during the call and ignores a held key after it', async () => {
+  let fail: () => void = () => undefined;
+  const port = portOf(status('open'), {
+    setRegistration: vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          fail = () => reject(new Error('boom'));
+        }),
+    ),
+  });
+  await open(port);
+  await userEvent.click(await registrationSwitch());
+  const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Close registration' });
+  await vi.waitFor(() => expect(document.activeElement).toBe(button));
+  await act(async () => fireEvent.click(button));
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await act(async () => fireEvent.click(button));
+  expect(port.setRegistration).toHaveBeenCalledOnce();
+  await act(async () => fail());
+  expect(button.getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(button);
+  expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+  expect(fireEvent.keyDown(button, { key: 'Tab', repeat: true })).toBe(true);
+  expect(fireEvent.keyDown(button, { key: 'ArrowDown', repeat: true })).toBe(true);
 });
 
 test('a failure without a code reads unknown', async () => {

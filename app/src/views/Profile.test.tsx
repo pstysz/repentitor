@@ -96,6 +96,14 @@ test('save sends only the changed fields', async () => {
   expect(port.setUiLanguage).not.toHaveBeenCalled();
 });
 
+test('an enabled Save ignores a repeated Enter and takes a plain one', () => {
+  open();
+  choose('CEFR level', 'B2');
+  expect(save().getAttribute('aria-disabled')).toBeNull();
+  expect(fireEvent.keyDown(save(), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(save(), { key: 'Enter' })).toBe(true);
+});
+
 test('a UI language other than the browser one is stored', async () => {
   open();
   choose('UI language', 'pl');
@@ -138,7 +146,7 @@ test('a UI language equal to the browser one is stored', async () => {
 
 test('an account without a UI language can save the shown one untouched', async () => {
   open(presentData);
-  expect(save().disabled).toBe(false);
+  expect(save().getAttribute('aria-disabled')).toBeNull();
   await act(async () => fireEvent.click(save()));
   expect(port.setUiLanguage).toHaveBeenCalledExactlyOnceWith('learner-1', 'en', undefined);
   expect(port.updateProfile).not.toHaveBeenCalled();
@@ -162,11 +170,11 @@ test('a stored native language outside the list stays selected', async () => {
 
 test('Save stays disabled with no change or a blank name', () => {
   open();
-  expect(save().disabled).toBe(true);
+  expect(save().getAttribute('aria-disabled')).toBe('true');
   choose('CEFR level', 'B2');
-  expect(save().disabled).toBe(false);
+  expect(save().getAttribute('aria-disabled')).toBeNull();
   choose('Display name', '   ');
-  expect(save().disabled).toBe(true);
+  expect(save().getAttribute('aria-disabled')).toBe('true');
 });
 
 test('more interests than the cap show the field error and send no write', async () => {
@@ -177,7 +185,7 @@ test('more interests than the cap show the field error and send no write', async
   expect(input.getAttribute('aria-invalid')).toBe('true');
   expect(input.getAttribute('aria-describedby')).toContain(error.id);
   expect(error.getAttribute('role')).toBeNull();
-  expect(save().disabled).toBe(true);
+  expect(save().getAttribute('aria-disabled')).toBe('true');
   await act(async () => fireEvent.submit(save().closest('form') as HTMLFormElement));
   expect(port.updateProfile).not.toHaveBeenCalled();
   expect(port.setUiLanguage).not.toHaveBeenCalled();
@@ -189,7 +197,7 @@ test('an interest over the length cap shows the field error and sends no write',
   const input = screen.getByLabelText<HTMLInputElement>('Interests');
   fireEvent.change(input, { target: { value: 'x'.repeat(51) } });
   expect(screen.getByText('Each interest can have at most 50 characters.')).toBeDefined();
-  expect(save().disabled).toBe(true);
+  expect(save().getAttribute('aria-disabled')).toBe('true');
   await act(async () => fireEvent.submit(save().closest('form') as HTMLFormElement));
   expect(port.updateProfile).not.toHaveBeenCalled();
 });
@@ -200,7 +208,7 @@ test('interests within the caps show no field error', () => {
   fireEvent.change(input, { target: { value: 'x'.repeat(50) } });
   expect(screen.queryByText(/at most/)).toBeNull();
   expect(input.getAttribute('aria-invalid')).toBeNull();
-  expect(save().disabled).toBe(false);
+  expect(save().getAttribute('aria-disabled')).toBeNull();
 });
 
 test('a save shows the saved toast', async () => {
@@ -238,7 +246,7 @@ test('an untouched field shows the newer snapshot', () => {
 
 test('Save stays disabled with no edit after a newer snapshot', () => {
   openThenUpdate();
-  expect(save().disabled).toBe(true);
+  expect(save().getAttribute('aria-disabled')).toBe('true');
 });
 
 test('a save after a newer snapshot sends only the edited field', async () => {
@@ -258,10 +266,36 @@ test('a save keeps the typed values until the snapshot of the write arrives', as
   await act(async () => fireEvent.click(save()));
   expect(screen.getByLabelText<HTMLInputElement>('Interests').value).toBe('travel, music');
   act(() => live.emit({ status: 'present', data: { ...withUi, interests: ['travel', 'music'] } }));
-  expect(save().disabled).toBe(true);
+  expect(save().getAttribute('aria-disabled')).toBe('true');
   await act(async () => finish());
   expect(screen.getByLabelText<HTMLInputElement>('Interests').value).toBe('travel, music');
-  expect(save().disabled).toBe(true);
+  expect(save().getAttribute('aria-disabled')).toBe('true');
+});
+
+test('Save keeps focus once its own write turns it off, and then ignores presses', async () => {
+  const live = liveProfile({ status: 'present', data: withUi });
+  mount(live.port);
+  choose('CEFR level', 'B2');
+  const button = save();
+  button.focus();
+  await act(async () => fireEvent.click(button));
+  act(() => live.emit({ status: 'present', data: { ...withUi, level: 'B2' } }));
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await act(async () => fireEvent.click(button));
+  expect(live.port.updateProfile).toHaveBeenCalledOnce();
+});
+
+test('a click on Save with a blank name is default-prevented and sends no write', async () => {
+  open();
+  choose('Display name', '   ');
+  let allowed = true;
+  await act(async () => {
+    allowed = fireEvent.click(save());
+  });
+  expect(allowed).toBe(false);
+  expect(port.updateProfile).not.toHaveBeenCalled();
 });
 
 test('Profile shows no Share performance data', () => {
@@ -438,7 +472,7 @@ test('the suggest button is busy during the call', async () => {
   openWithModel(fakeModel(() => pending.promise).port);
   await act(async () => fireEvent.click(suggestButton()));
   const line = screen.getByText('Reading your lessons…');
-  expect(suggestButton().disabled).toBe(true);
+  expect(suggestButton().getAttribute('aria-disabled')).toBe('true');
   expect(suggestButton().getAttribute('aria-busy')).toBe('true');
   expect(suggestButton().getAttribute('aria-describedby')).toBe(line.id);
   await act(async () => pending.resolve({ data: { level: 'B2', reason: 'r' } }));
@@ -451,7 +485,7 @@ test('a failed call shows the failed note and leaves the button enabled', async 
   await act(async () => fireEvent.click(suggestButton()));
   const line = screen.getByText('No suggestion this time. Try again later.');
   expect(screen.getAllByRole('status').some((region) => region.contains(line))).toBe(true);
-  expect(suggestButton().disabled).toBe(false);
+  expect(suggestButton().getAttribute('aria-disabled')).toBeNull();
   expect(suggestButton().getAttribute('aria-describedby')).toBe(line.id);
 });
 
@@ -484,12 +518,60 @@ test('a burst wait disables the suggest button with the local time', async () =>
     openWithModel(fakeModel(() => Promise.reject(new FunctionsError('resource-exhausted', 'x', { retryAt }))).port);
     await act(async () => fireEvent.click(suggestButton()));
     const line = screen.getByText('Level suggestion is back at 14:00.');
-    expect(suggestButton().disabled).toBe(true);
+    expect(suggestButton().getAttribute('aria-disabled')).toBe('true');
     expect(suggestButton().getAttribute('aria-describedby')).toBe(line.id);
     expect(screen.queryByText('No suggestion this time. Try again later.')).toBeNull();
   } finally {
     vi.useRealTimers();
   }
+});
+
+async function pressSuggestFocused(
+  request: () => Promise<{ data: unknown }>,
+): Promise<{ button: HTMLButtonElement; model: ReturnType<typeof vi.fn> }> {
+  const model = fakeModel(request);
+  openWithModel(model.port);
+  const button = suggestButton();
+  button.focus();
+  await act(async () => fireEvent.click(button));
+  return { button, model: model.request };
+}
+
+const suggestionLead = (): HTMLElement =>
+  screen.getByText(`Claude estimates your level from your last ${LEVEL_INPUT_LESSONS} lessons and their homework.`);
+
+test('the suggest button keeps focus and ignores presses during the call and in a wait', async () => {
+  let fail: () => void = () => undefined;
+  const retryAt = Date.now() + 60 * 60 * 1000;
+  const { button, model } = await pressSuggestFocused(
+    () => new Promise((_resolve, reject) => (fail = () => reject(new FunctionsError('resource-exhausted', 'x', { retryAt })))),
+  );
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await act(async () => fireEvent.click(button));
+  expect(model).toHaveBeenCalledOnce();
+  await act(async () => fail());
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+});
+
+test('a refusal without a retry time moves focus from the hidden suggest button to the lead', async () => {
+  await pressSuggestFocused(() => Promise.reject(new FunctionsError('resource-exhausted', 'x')));
+  expect(screen.queryByRole('button', { name: 'Suggest my level' })).toBeNull();
+  expect(document.activeElement).toBe(suggestionLead());
+});
+
+test('going offline during the call moves focus to the suggestion lead at once', async () => {
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  await pressSuggestFocused(() => new Promise(() => undefined));
+  online.mockReturnValue(false);
+  act(() => {
+    window.dispatchEvent(new Event('offline'));
+  });
+  expect(screen.queryByRole('button', { name: 'Suggest my level' })).toBeNull();
+  expect(document.activeElement).toBe(suggestionLead());
 });
 
 test('no suggestion offers Suggest my level and no card', () => {
@@ -565,12 +647,12 @@ test('Use this level drops a pending level edit of the form', async () => {
   const live = liveProfile({ status: 'present', data: withSuggestion });
   mount(live.port, undefined, { status: 'loading' }, idleModel());
   choose('CEFR level', 'C1');
-  expect(save().disabled).toBe(false);
+  expect(save().getAttribute('aria-disabled')).toBeNull();
   await act(async () => fireEvent.click(useButton()));
   expect(port.updateProfile).toHaveBeenCalledExactlyOnceWith('learner-1', { level: 'B2' });
   act(() => live.emit({ status: 'present', data: { ...withSuggestion, level: 'B2' } }));
   expect(screen.getByLabelText<HTMLSelectElement>('CEFR level').value).toBe('B2');
-  expect(save().disabled).toBe(true);
+  expect(save().getAttribute('aria-disabled')).toBe('true');
 });
 
 test('a rejected Use this level shows the error toast', async () => {
@@ -583,25 +665,25 @@ test('a rejected Use this level shows the error toast', async () => {
 test('learner data with no lessons disables the suggest button and says why', () => {
   openWithModel(idleModel(), withUi, learnerOf({}));
   const line = screen.getByText('A suggestion needs at least one lesson.');
-  expect(suggestButton().disabled).toBe(true);
+  expect(suggestButton().getAttribute('aria-disabled')).toBe('true');
   expect(suggestButton().getAttribute('aria-describedby')).toBe(line.id);
 });
 
 test('no lessons with a stored suggestion disables Suggest again', () => {
   openWithModel(idleModel(), withSuggestion, learnerOf({}));
-  expect(suggestButton('Suggest again').disabled).toBe(true);
+  expect(suggestButton('Suggest again').getAttribute('aria-disabled')).toBe('true');
   expect(screen.getByText('A suggestion needs at least one lesson.')).toBeDefined();
 });
 
 test('loading learner data keeps the suggest button enabled without the no-lessons line', () => {
   openWithModel(idleModel());
-  expect(suggestButton().disabled).toBe(false);
+  expect(suggestButton().getAttribute('aria-disabled')).toBeNull();
   expect(screen.queryByText('A suggestion needs at least one lesson.')).toBeNull();
 });
 
 test('homework alone enables the suggest button', () => {
   openWithModel(idleModel(), withUi, learnerOf({ H03: homework }));
-  expect(suggestButton().disabled).toBe(false);
+  expect(suggestButton().getAttribute('aria-disabled')).toBeNull();
   expect(screen.queryByText('A suggestion needs at least one lesson.')).toBeNull();
 });
 

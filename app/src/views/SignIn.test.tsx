@@ -69,9 +69,25 @@ test('the button is disabled while a sign-in runs', async () => {
   const { promise, resolve } = Promise.withResolvers<void>();
   render(<SignIn signIn={() => promise} />);
   fireEvent.click(button());
-  expect(button().disabled).toBe(true);
+  expect(button().getAttribute('aria-disabled')).toBe('true');
   await act(async () => resolve());
+  expect(button().getAttribute('aria-disabled')).toBeNull();
+});
+
+test('the button keeps focus and ignores presses while a sign-in runs and after it fails', async () => {
+  const { promise, reject } = Promise.withResolvers<void>();
+  const signIn = vi.fn(() => promise);
+  render(<SignIn signIn={signIn} />);
+  button().focus();
+  fireEvent.click(button());
   expect(button().disabled).toBe(false);
+  expect(button().getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button());
+  fireEvent.click(button());
+  expect(signIn).toHaveBeenCalledOnce();
+  await act(async () => reject(closed));
+  expect(button().getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(button());
 });
 
 test('the button shows the Google mark', () => {
@@ -119,11 +135,11 @@ test('the page shows the reCAPTCHA branding text', () => {
 test('the button stays disabled and busy until the readiness settles', async () => {
   const { promise, resolve } = Promise.withResolvers<void>();
   render(<SignIn signIn={async () => undefined} ready={() => promise} />);
-  expect(button().disabled).toBe(true);
+  expect(button().getAttribute('aria-disabled')).toBe('true');
   expect(button().getAttribute('aria-busy')).toBe('true');
   expect(screen.getByTestId('spinner')).toBeDefined();
   await act(async () => resolve());
-  expect(button().disabled).toBe(false);
+  expect(button().getAttribute('aria-disabled')).toBeNull();
   expect(button().hasAttribute('aria-busy')).toBe(false);
   expect(button().querySelector('svg')).not.toBeNull();
 });
@@ -131,10 +147,10 @@ test('the button stays disabled and busy until the readiness settles', async () 
 test('a readiness that rejects still enables the button', async () => {
   render(<SignIn signIn={async () => undefined} ready={() => Promise.reject(new Error('warm-up failed'))} />);
   await act(async () => undefined);
-  expect(button().disabled).toBe(false);
+  expect(button().getAttribute('aria-disabled')).toBeNull();
 });
 
 test('a button without a readiness is enabled at once', () => {
   render(<SignIn signIn={async () => undefined} />);
-  expect(button().disabled).toBe(false);
+  expect(button().getAttribute('aria-disabled')).toBeNull();
 });

@@ -28,4 +28,7 @@ export const paragraph = style([explanationType]);
 
 export const examples = style([explanationType, { paddingInlineStart: vars.space['space-5'] }]);
 
-export const explain = style({ columnGap: vars.space['space-2'], selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } } });
+export const explain = style({
+  columnGap: vars.space['space-2'],
+  selectors: { '&[aria-busy="true"][aria-disabled="true"]': { color: vars.color['ink-2'] } },
+});

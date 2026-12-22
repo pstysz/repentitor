@@ -13,6 +13,7 @@ import { nativeLanguageName } from '../profile/languages.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { localTime } from '../profile/reminders-text.ts';
 import { destructive, primary, secondary, spinner } from '../theme/button.css.ts';
+import { pressProps, useFocusFallback } from '../theme/press.ts';
 import * as form from './form.css.ts';
 import * as styles from './words.css.ts';
 
@@ -47,6 +48,8 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
   const { availability, call } = useModel('suggestWord');
   const [, navigate] = useLocation();
   const field = useId();
+  const statusRef = useRef<HTMLDivElement>(null);
+  const suggestRef = useFocusFallback(statusRef);
   const [native, setNative] = useState(initial.native);
   const liveNative = useRef(initial.native);
   const [en, setEn] = useState(initial.en);
@@ -130,17 +133,17 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
               <button
                 type="button"
                 className={`${secondary} ${form.submit}`}
-                disabled={busy || availability.status === 'wait' || word.native === '' || full}
+                ref={suggestRef}
                 aria-busy={busy ? true : undefined}
                 aria-describedby={key === null ? undefined : `${field}-suggest`}
-                onClick={suggest}
+                {...pressProps(busy || availability.status === 'wait' || word.native === '' || full, suggest)}
               >
                 {busy && <span className={spinner} aria-hidden="true" />}
                 {t('word.suggest')}
               </button>
             </div>
           )}
-          <div role="status">
+          <div ref={statusRef} tabIndex={-1} role="status">
             {key !== null && (
               <p id={`${field}-suggest`} className={form.status}>
                 {availability.status === 'offline' && (
