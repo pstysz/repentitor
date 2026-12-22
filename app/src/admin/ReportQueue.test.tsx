@@ -211,6 +211,7 @@ test('a failed older page keeps the list, shows the load error and leaves Show o
   expect(screen.getByText(OLDER_FAILED)).toBeDefined();
   expect(rows()).toHaveLength(1);
   expect(olderButton().disabled).toBe(false);
+  expect(document.activeElement).toBe(olderButton());
 });
 
 test('focus moves to the first new row after Show older', async () => {
@@ -229,6 +230,30 @@ test('a page with no entries and a cursor shows Show older and no empty line', a
   await userEvent.click(olderButton());
   expect(rows()).toHaveLength(2);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
+});
+
+test('an empty last older page moves the focus to the last row', async () => {
+  mountAdmin(<ReportQueue />, paged(newest(), Promise.resolve(page([]))));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  expect(queryOlderButton()).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
+});
+
+test('a last older page with only a recorded report moves the focus to the last row', async () => {
+  mountAdmin(<ReportQueue />, paged(newest(), reread(), Promise.resolve(page([waiting]))));
+  await screen.findByRole('list');
+  await recordFirstRow();
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  expect(rows()).toHaveLength(1);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
+});
+
+test('an empty last older page of a queue with no rows moves the focus to the empty line', async () => {
+  mountAdmin(<ReportQueue />, paged(Promise.resolve(page([], cursor())), Promise.resolve(page([]))));
+  await userEvent.click(await screen.findByRole('button', { name: 'Show older' }));
+  expect(document.activeElement).toBe(screen.getByText('No open reports.'));
 });
 
 test('appended pages stay after Back and the focus returns to the row', async () => {
