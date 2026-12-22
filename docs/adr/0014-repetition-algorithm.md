@@ -8,7 +8,7 @@ Date: 2026-11-23
 ## Context
 This ADR supersedes [ADR 0012](0012-repetition-algorithm.md).
 It changes the skip rule and, through #260, the hint rows. The owner decided in the #220 mockup review that a skip has no penalty.
-It stayed Proposed until the [Stage 4](../roadmap.md#stage-4-app-mvp) exit checks in #237, because #260 revised the hint rows in place.
+It stays Proposed until the [Stage 4](../roadmap.md#stage-4-app-mvp) exit, because #260 revises the hint rows in place.
 
 The repetition algorithm decides when each item, exercise and own word comes back.
 It fixes the shape of the entry state of ADR 0007, the legacy mapping and the box-based stats.

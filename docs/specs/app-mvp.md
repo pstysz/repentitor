@@ -311,7 +311,7 @@ The operator sets it up once:
 3. Leave enforcement off for Firestore in the console.
 4. Set the repository variable `RECAPTCHA_SITE_KEY` to the site key.
 
-- `clientError` sets `enforceAppCheck: false`. Functions enforcement is set in code.
+- `clientError` set `enforceAppCheck: false` in this stage. [Full App Check](platform.md#full-app-check) sets it to `true`. Functions enforcement is set in code.
 - The site key reaches the build from the repository variable `RECAPTCHA_SITE_KEY`.
 - The app loads the reCAPTCHA Enterprise script itself. When reCAPTCHA reports ready, it calls `initializeAppCheck` with `ReCaptchaEnterpriseProvider` and token auto-refresh.
 - A failed load retries on the next `online` event. Until then, requests go without an App Check token, which monitor mode accepts.
@@ -459,7 +459,7 @@ After a change of the manifest or the status bar style, remove the Home Screen a
 
 ## Exit checks
 
-Each [exit criterion](../roadmap.md#stage-4-app-mvp) has one check.
+The [App MVP stage](../roadmap.md#stage-4-app-mvp) closed with one check per exit criterion.
 This section runs the [Playwright paths](#playwright-paths) and records the results.
 
 | Criterion | Check |
