@@ -118,14 +118,14 @@ describe('report rules', () => {
     );
   });
 
-  it('lets the owner open a fifth report', async () => {
-    await seeded(4, 7);
-    await assertSucceeds(file(owner(), { counters: { openReports: 5, reportSeq: 8 }, reports: [[reportPath(OWNER, 8), report]] }));
+  it('lets the owner open a thirtieth report', async () => {
+    await seeded(29, 32);
+    await assertSucceeds(file(owner(), { counters: { openReports: 30, reportSeq: 33 }, reports: [[reportPath(OWNER, 33), report]] }));
   });
 
-  it('rejects a sixth open report', async () => {
-    await seeded(5, 8);
-    await assertFails(file(owner(), { counters: { openReports: 6, reportSeq: 9 }, reports: [[reportPath(OWNER, 9), report]] }));
+  it('rejects a thirty-first open report', async () => {
+    await seeded(30, 33);
+    await assertFails(file(owner(), { counters: { openReports: 31, reportSeq: 34 }, reports: [[reportPath(OWNER, 34), report]] }));
   });
 
   it('rejects a literal createdAt', async () => {

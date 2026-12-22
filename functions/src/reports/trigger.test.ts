@@ -1,6 +1,7 @@
-import { expect, test } from 'vitest';
+import type { Report } from '@repentitor/core/store/report';
+import { describe, expect, test } from 'vitest';
 import { CALL_TIMEOUT_MS } from '../model/call.ts';
-import { reportTrigger } from './trigger.ts';
+import { reportTrigger, runsIssue, runsPatch } from './trigger.ts';
 
 type Endpoint = {
   timeoutSeconds?: number;
@@ -24,6 +25,38 @@ test('the trigger retries a failed run', () => {
   expect(endpoint.eventTrigger?.retry).toBe(true);
 });
 
-test('the trigger holds the model key', () => {
-  expect(endpoint.secretEnvironmentVariables?.map((secret) => secret.key)).toEqual(['ANTHROPIC_API_KEY']);
+test('the trigger holds the model key and the GitHub App key', () => {
+  expect(endpoint.secretEnvironmentVariables?.map((secret) => secret.key)).toEqual(['ANTHROPIC_API_KEY', 'GITHUB_ISSUES_APP']);
+});
+
+const report = (status: Report['status'], handling?: Report['handling']) => ({ status, ...(handling && { handling }) }) as Report;
+
+describe('Report lifecycle step 5: which step runs', () => {
+  test.each([
+    ['a report that turns needs-code', report('open'), report('needs-code')],
+    ['a new needs-code report', undefined, report('needs-code')],
+    ['a changed retryAt on a needs-code report', report('needs-code', { retryAt: 1 }), report('needs-code', { retryAt: 2 })],
+    ['a first retryAt on a needs-code report', report('needs-code'), report('needs-code', { retryAt: 2 })],
+  ])('%s runs the issue step', (_name, before, after) => {
+    expect(runsIssue(before, after)).toBe(true);
+  });
+
+  test.each([
+    ['an update of a needs-code report without a retryAt change', report('needs-code'), report('needs-code', { claimedAt: 1 })],
+    ['an unchanged retryAt', report('needs-code', { retryAt: 1 }), report('needs-code', { retryAt: 1, claimedAt: 1 })],
+    ['a report that is not needs-code', report('open'), report('limited', { retryAt: 1 })],
+    ['a report that turns issued', report('needs-code'), report('issued')],
+  ])('%s does not run the issue step', (_name, before, after) => {
+    expect(runsIssue(before, after)).toBe(false);
+  });
+
+  test.each([
+    ['a changed retryAt on an open report', report('open'), report('open', { retryAt: 1 }), true],
+    ['a changed retryAt on a limited report', report('limited'), report('limited', { retryAt: 1 }), true],
+    ['a changed retryAt on a needs-code report', report('needs-code'), report('needs-code', { retryAt: 1 }), false],
+    ['a new open report', undefined, report('open'), true],
+    ['a report that turns needs-code', report('open'), report('needs-code'), false],
+  ])('%s: the patch runs is %s', (_name, before, after, expected) => {
+    expect(runsPatch(before, after)).toBe(expected);
+  });
 });

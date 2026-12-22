@@ -47,7 +47,7 @@ The Firebase terms can be accepted only in the console.
 | Attribute mapping | `google.subject=assertion.sub`, `attribute.repository_id=assertion.repository_id`, `attribute.ref=assertion.ref`, `attribute.workflow=assertion.workflow` |
 | Attribute condition | `assertion.repository_id == '<repository id>' && assertion.ref == 'refs/heads/main'` |
 | Preview service account `ci-preview` | `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer` |
-| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer`, `roles/cloudscheduler.admin`, the functions role, the custom role `firebaseDeployExtras`. On resources: `roles/iam.serviceAccountUser` on the runtime, App Engine default and Compute Engine default accounts, `roles/secretmanager.viewer` on the model key secret and on the `GOOGLE_OAUTH_CLIENT` secret |
+| Production service account `ci-deploy` | `roles/firebaserules.admin`, `roles/datastore.indexAdmin`, `roles/firebasehosting.admin`, `roles/serviceusage.apiKeysViewer`, `roles/serviceusage.serviceUsageConsumer`, `roles/cloudscheduler.admin`, the functions role, the custom role `firebaseDeployExtras`. On resources: `roles/iam.serviceAccountUser` on the runtime, App Engine default and Compute Engine default accounts, `roles/secretmanager.viewer` on the model key secret, on the `GOOGLE_OAUTH_CLIENT` secret and on the `GITHUB_ISSUES_APP` secret |
 
 - `firebase deploy` checks that the Firestore API is enabled before it deploys. `roles/serviceusage.serviceUsageConsumer` allows that check.
 - The deploy creates the Cloud Scheduler job of `reminders` with `roles/cloudscheduler.admin`, per [Reminder function](app-complete.md#reminder-function).
@@ -56,7 +56,7 @@ The Firebase terms can be accepted only in the console.
   firebase-tools sends the create request for the topic when it creates a Pub/Sub triggered function. It does so in `createV2Function` of `fabricator.js` only. An update never sends it. firebase-tools ignores only the answer "already exists". Without `pubsub.topics.create` that request fails even when the topic exists.
   Google checks the permission on the project, so a binding on the topic does not satisfy it. The grant lets `ci-deploy` create topics. It gives no right to read or publish.
   The owner chose this custom role over Cloud Run Admin and Firebase Authentication Admin on 2026-12-08.
-- firebase-tools reads the model key secret and the `GOOGLE_OAUTH_CLIENT` secret before a functions deploy. `roles/secretmanager.viewer` allows that read, per [Model calls](claude-integration.md#model-calls) and [Doc grant](claude-integration.md#doc-grant).
+- firebase-tools reads the model key secret, the `GOOGLE_OAUTH_CLIENT` secret and the `GITHUB_ISSUES_APP` secret before a functions deploy. `roles/secretmanager.viewer` allows that read, per [Model calls](claude-integration.md#model-calls), [Doc grant](claude-integration.md#doc-grant) and [Automatic issue](platform.md#automatic-issue).
 - The condition uses the numeric repository id, because a repository name can be claimed again.
 - Only code on `main` gets a token. A `pull_request` run carries `refs/pull/<n>/merge` and gets none.
 - GitHub Free has no environments for a private repository, so this condition is the only gate.

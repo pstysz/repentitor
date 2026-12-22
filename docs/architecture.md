@@ -61,14 +61,14 @@ C4Context
     System_Ext(docs, "Google Docs", "Lesson notes kept by a tutor")
     System_Ext(anthropic, "Anthropic API", "Claude models for analysis, generation and grading")
     System_Ext(fcm, "Firebase Cloud Messaging", "Push delivery")
-    System_Ext(github, "GitHub", "Issues from approved error reports")
+    System_Ext(github, "GitHub", "Issues from error reports that need code")
     Rel(learner, rep, "Trains, edits the profile, reports errors", "HTTPS")
     Rel(admin, rep, "Uses the admin panel", "HTTPS")
     Rel(rep, docs, "Reads shared Docs", "Docs API")
     Rel(rep, anthropic, "Model calls behind limits", "HTTPS")
     Rel(rep, fcm, "Sends reminders")
     Rel(fcm, learner, "Delivers push")
-    Rel(admin, github, "Submits sanitized issues from the admin panel", "HTTPS")
+    Rel(rep, github, "Files sanitized issues for reports that need code", "HTTPS")
 ```
 
 ## Containers
@@ -91,13 +91,13 @@ C4Container
         Container(budget, "Budget Pub/Sub topic", "Google Cloud Billing", "Budget threshold messages")
         Container(sched, "Cloud Scheduler", "Google Cloud", "Jobs of the scheduled functions")
         Container(tasks, "Cloud Tasks", "Google Cloud", "Sync runs and the delayed second pass of an account deletion")
-        Container(secrets, "Secret Manager", "Google Cloud", "Model API key, OAuth client")
+        Container(secrets, "Secret Manager", "Google Cloud", "Model API key, OAuth client, GitHub App key")
         Container(kms, "Cloud KMS", "Google Cloud", "Key that encrypts the Doc grants. ADR 0024")
         Container(ops, "Cloud Logging, Error Reporting, Cloud Monitoring", "Google Cloud", "Logs, error groups, alerts, uptime check")
     }
     Rel(learner, pwa, "Uses", "HTTPS")
     Rel(admin, pwa, "Uses the admin views", "HTTPS")
-    Rel(admin, github, "Submits sanitized issues from the admin panel", "HTTPS")
+    Rel(fn, github, "Files sanitized issues for reports that need code", "HTTPS")
     Rel(pwa, auth, "Signs in")
     Rel(pwa, appcheck, "Gets tokens")
     Rel(pwa, db, "Reads content, writes own settings, profile, progress and stats, creates reports", "SDK with local cache")
@@ -110,7 +110,7 @@ C4Container
     Rel(fn, tasks, "Enqueues sync runs and the second deletion pass")
     Rel(tasks, fn, "Dispatches sync runs and the second deletion pass")
     Rel(fn, db, "Writes content, usage, platform aggregates, admin mirrors, audit log", "Admin SDK")
-    Rel(fn, secrets, "Reads the key and the OAuth client")
+    Rel(fn, secrets, "Reads the model key, the OAuth client and the GitHub App key")
     Rel(fn, kms, "Encrypts and decrypts Doc grants")
     Rel(fn, anthropic, "Messages API with structured outputs")
     Rel(fn, docs, "Fetches linked Docs with the learner's grant", "Docs API")
@@ -140,10 +140,10 @@ The stage that builds a function sets its timeout and `maxInstances`. The values
 | Doc link | the callables `storeGrant` and `linkDoc`, per [ADR 0009](adr/0009-google-doc-access.md#link-check) and [Doc grant](specs/claude-integration.md#doc-grant). From Stage 8 `linkDoc` enqueues the first sync run | `doc-sync` | OAuth client, for `storeGrant` only | yes | refused in `hardStop` | set in [Stage 7](roadmap.md#stage-7-claude-integration) | [Stage 7](roadmap.md#stage-7-claude-integration) |
 | Reminders | scheduled at the [Reminder check](parameters.md#project-limits), per [ADR 0019](adr/0019-reminder-schedule.md) | runtime | none | no client call | no push in `maintenance`, paused in `hardStop` | set in [Stage 6](roadmap.md#stage-6-app-complete) | [Stage 6](roadmap.md#stage-6-app-complete) |
 | `dailySum`, the daily platform sum, with the release of [stale reservations](specs/platform.md#stale-reservations) | scheduled daily, per [Day boundary](specs/data.md#day-boundary) | runtime | none | no client call | paused in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 9](roadmap.md#stage-9-platform) |
-| Retry of `limited` reports and of `open` reports left by a service state or a failure | scheduled daily, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports). It hands each report to the report trigger, per the [Error reports stage spec](specs/error-reports.md#daily-retry) | runtime | none | no client call | no model call in `maintenance`, paused in `hardStop` | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
-| Report trigger | Firestore trigger on every write in `learners/{uid}/reports`, per [Error reports](#error-reports) and the [Error reports stage spec](specs/error-reports.md#report-lifecycle) | runtime | model key | no client call | no model call in `maintenance`. `hardStop` leaves new reports open | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
+| Retry of `limited` reports, of `open` reports left by a service state or a failure and of `needs-code` reports | scheduled daily, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports). It hands each report to the report trigger, per the [Error reports stage spec](specs/error-reports.md#daily-retry). A `needs-code` report goes to the [Automatic issue](specs/platform.md#automatic-issue) step | runtime | none | no client call | no model call in `maintenance`, paused in `hardStop` | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
+| Report trigger | Firestore trigger on every write in `learners/{uid}/reports`, per [Error reports](#error-reports) and the [Error reports stage spec](specs/error-reports.md#report-lifecycle) | runtime | model key, GitHub App key | no client call | no model call in `maintenance`. `hardStop` leaves new reports open. The issue step makes no model call and runs in every state | set in [Stage 15](roadmap.md#stage-15-error-reports) | [Stage 15](roadmap.md#stage-15-error-reports) |
 | Budget handler | Pub/Sub budget topic, per the [Platform stage spec](specs/platform.md#budget-handler) | runtime | none | no client call | raises the state | [Project limits](parameters.md#project-limits) | [Stage 9](roadmap.md#stage-9-platform) |
-| Admin functions: `setServiceState`, which sets the state and pauses or resumes the jobs of `SCHEDULED_FUNCTIONS`, `blockAccount`, `unblockAccount`, `setLimitOverride`, `regenerateLessons`, which marks older lessons for the next sync run, `setModelFeatures`, which sets the global switch for model features, `setTaskModel`, which sets the model of a task class, registration switch, `unlinkSource`, `listAccounts`, `recordIssue`, `rejectReport`, per [Error reports](#error-reports), `retrySync`, the sync retry that returns a source to the schedule, per [Sync runs](#sync-runs) | callable, `admin` claim of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none. No admin function holds a GitHub credential, per the [Report queue](specs/platform.md#queue-actions) | yes | allowed in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 9](roadmap.md#stage-9-platform) |
+| Admin functions: `setServiceState`, which sets the state and pauses or resumes the jobs of `SCHEDULED_FUNCTIONS`, `blockAccount`, `unblockAccount`, `setLimitOverride`, `regenerateLessons`, which marks older lessons for the next sync run, `setModelFeatures`, which sets the global switch for model features, `setTaskModel`, which sets the model of a task class, registration switch, `unlinkSource`, `listAccounts`, `recordIssue`, `rejectReport`, per [Error reports](#error-reports), `retrySync`, the sync retry that returns a source to the schedule, per [Sync runs](#sync-runs) | callable, `admin` claim of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) | runtime | none. Only the report trigger holds a GitHub credential, per [Automatic issue](specs/platform.md#automatic-issue) | yes | allowed in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 9](roadmap.md#stage-9-platform) |
 | Account deletion, `deleteAccount` | callable, per [ADR 0011](adr/0011-privacy-and-data-rights.md#deletion) | runtime | none | yes | allowed in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 9](roadmap.md#stage-9-platform) |
 | Second deletion pass, `deletionPass` | Cloud Tasks, delayed, per the [Platform stage spec](specs/platform.md#second-pass) | runtime | none | no client call | runs in every state. Cloud Tasks is not paused in `hardStop` | [Project limits](parameters.md#project-limits) | [Stage 9](roadmap.md#stage-9-platform) |
 | `onUserDeleted` safety net, `deletionSafetyNet` | Auth trigger, Preview release, per [ADR 0011](adr/0011-privacy-and-data-rights.md#deletion-outside-the-function) | runtime | none | no client call | runs in every state | [Project limits](parameters.md#project-limits) | [Stage 9](roadmap.md#stage-9-platform). Mechanism in the [Platform stage spec](specs/platform.md#safety-net-trigger) |
@@ -166,7 +166,7 @@ The versions of Node, TypeScript and the core libraries are in [parameters.md](p
 - Core: `ts-fsrs` for scheduling, per [ADR 0014](adr/0014-repetition-algorithm.md). zod for the lesson schema. Node at the version that `ts-fsrs` requires.
 - Firebase: Firestore, Auth with Identity Platform, App Check with reCAPTCHA Enterprise (per [ADR 0010](adr/0010-app-check-and-consent.md)), Hosting, Cloud Functions, FCM, Performance Monitoring.
 - Google Cloud: Cloud Logging, Error Reporting, Cloud Monitoring, Secret Manager, Cloud KMS, Cloud Scheduler, Cloud Tasks, Pub/Sub budget notifications.
-- APIs: the Claude API through `@anthropic-ai/sdk`, the Docs API through `@googleapis/docs`, the Drive API, Google Picker.
+- APIs: the Claude API through `@anthropic-ai/sdk`, the Docs API through `@googleapis/docs`, the Drive API, Google Picker, the GitHub REST API through `fetch`.
 - Build: npm workspaces, TypeScript strict with a shared `tsconfig.base.json`, Biome, knip.
 - Tests: Vitest with `@vitest/coverage-v8`, Testing Library with `user-event` and `jsdom`, `@firebase/rules-unit-testing`, Playwright, axe through `@axe-core/playwright`, Lighthouse CI with Lighthouse, Firebase emulators.
 - Delivery: GitHub Actions with Workload Identity Federation, gitleaks, commitlint, Dependabot, release-please.
@@ -177,7 +177,7 @@ The versions of Node, TypeScript and the core libraries are in [parameters.md](p
 - Sync: a schedule, the "Refresh" button or a Doc link starts it per source, per [Stage 8](roadmap.md#stage-8-automation).
   Core code splits and hashes the source. Only new or changed sections reach the model, see [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md).
 - Training: the client checks answers with core code and writes its own progress.
-- Reports: the learner creates a report document. A trigger applies a model patch to the content, see [Error reports](#error-reports).
+- Reports: the learner creates a report document. A trigger applies a model patch to the content and files the issue of a report that needs code, see [Error reports](#error-reports).
 - Reminders: a scheduled function sends push at the learner's time and days.
 - Admin actions take the path of [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision) and write the audit log.
 
@@ -295,11 +295,12 @@ Every limit, budget, threshold, service state and model rule is in [ADR 0008](ad
 A learner reports a wrong exercise or a bug as a document in `learners/{uid}/reports`.
 A Firestore trigger applies a model patch to the learner's content.
 The patch, its cost guard and the report cap are in [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports).
-A report that needs code goes to an admin approval queue.
-The admin creates a GitHub issue from `bug.md` or rejects the report.
-The issue carries only lesson and item ids, the category and the item kind or exercise type.
-Its content also follows the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
-Reason: the repository is public, so automatic issues would invite spam and expose learners.
+A function files the GitHub issue of a report that needs code, per [Automatic issue](specs/platform.md#automatic-issue).
+The issue carries only lesson and item ids, the category and the item kind or exercise type, per the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
+Reason: an admin queue does not scale to 100 learners with up to the [open report cap](parameters.md#project-limits) each, per the owner decision of 2026-12-21.
+The repository is public, so id-only text, repeat links, a daily cap and an untrusted bot author bound spam and learner exposure, per [Automatic issue](specs/platform.md#automatic-issue).
+
+A report the step cannot handle stays in the admin queue. The admin creates its issue by hand or rejects it.
 
 ## UI languages
 
@@ -356,7 +357,7 @@ Each row names a threat, the control that limits it and the risk that remains.
 | Prompt injection through a learner's Doc | Output is schema-validated before any write, per [ADR 0005](adr/0005-lesson-pipeline-code-and-claude-api.md#decision). The client never sends a model id, per [ADR 0008](adr/0008-claude-api-cost-guards.md#models). The prompt drops personal content, per [ADR 0011](adr/0011-privacy-and-data-rights.md#people-named-in-the-notes). | Text in a Doc can still shape the learner's own content within the schema. |
 | Doc hijack or a wrong Doc | The Picker check and the [link invariants](adr/0009-google-doc-access.md#link-invariants) of ADR 0009. The steps in the [Claude integration stage spec](specs/claude-integration.md#doc-link). | The link fails when the Google account email differs from the email the tutor added, per [ADR 0009](adr/0009-google-doc-access.md#consequences). A link holder who adds their own email as an editor passes the check. [ADR 0009](adr/0009-google-doc-access.md#consequences) accepts this. |
 | Admin account compromise | 2-step verification on the operator's Google account. Admin actions go only through functions that check the `admin` claim, per [ADR 0006](adr/0006-auth-open-signup-and-admin.md#decision). They write the audit log, per [Data flow](#data-flow). Recovery by the claim script of [Roles](#roles). | One admin account, per [Roles](#roles). The claim script impersonates the service account `admin-tools` through the operator's Google account, per the [App MVP stage spec](specs/app-mvp.md#admin-claim-script). Losing that account is recovered by Google account recovery. |
-| Secret leak | The model key in Secret Manager, per [Containers](#containers). CI deploys with no JSON key, and gitleaks runs in git hooks and CI, per [Repository and delivery](#repository-and-delivery). Secret scanning and push protection in [Stage 12](roadmap.md#stage-12-publish-the-repository). | No written response steps after a leak, see [Risks and open questions](#risks-and-open-questions). |
+| Secret leak | The model key and the GitHub App key in Secret Manager, per [Containers](#containers). CI deploys with no JSON key, and gitleaks runs in git hooks and CI, per [Repository and delivery](#repository-and-delivery). Secret scanning and push protection in [Stage 12](roadmap.md#stage-12-publish-the-repository). | No written response steps after a leak, see [Risks and open questions](#risks-and-open-questions). |
 | Personal data in logs | The [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) and the EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention). | Operator audit data stays in the `_Required` bucket in `global` for 400 days, per [ADR 0016](adr/0016-required-log-bucket-location.md#bounds). |
 | Public PR preview URLs | Previews run on the production project under its security rules, per [Environments](#environments). | See [Risks and open questions](#risks-and-open-questions). |
 

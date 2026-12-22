@@ -141,7 +141,7 @@ The exit check of the budget message and [Spend cap evaluation](#spend-cap-evalu
 
 1. Create the scratch project on Blaze. Its Scheduler jobs count on the billing account, per the Cloud Scheduler row of [Prices](../parameters.md#prices).
 2. Repeat steps 1 to 3 of [Sign-in and registration](app-mvp.md#sign-in-and-registration), steps 1 to 3 of [Admin claim script](app-mvp.md#admin-claim-script), the service accounts and grants of [Sync queue](automation.md#sync-queue) and [Model calls](claude-integration.md#model-calls), and the grants of this stage.
-3. Register one web app. Dummy values for the model key and `GOOGLE_OAUTH_CLIENT` let the deploy pass. No model call runs there.
+3. Register one web app. Dummy values for the model key, `GOOGLE_OAUTH_CLIENT` and `GITHUB_ISSUES_APP` let the deploy pass. No model call runs there.
 4. Deploy the rules and the functions with `--project` of the scratch project. Run the operator steps above with a 1 USD budget.
 5. Create one Auth account there with the Admin SDK and set its `admin` claim with `tools/set-admin.ts`.
 
@@ -313,11 +313,44 @@ The admin panel lists reports in two views. Neither scans a learner collection, 
 ### Queue actions
 
 - The code that builds the issue title and body moves to `packages/core/src/report/issue.ts` as the new `issueText`. The app builds the title and the body from the mirror and the lesson entry it reads by path.
+- The [Automatic issue](#automatic-issue) step files the issue of a `needs-code` report. The queue keeps the reports it could not handle, and the actions below stay for them.
 - "Create issue" opens the new issue page of the repository in a new tab, with the title, the body and the `bug` label in the URL. The operator submits it under the own GitHub login.
 - The admin then enters the issue number. `recordIssue {uid, reportId, issue}` sets status `issued` and `resolution.issue`.
 - `rejectReport {uid, reportId, note?}` sets status `rejected` with the admin note.
 - Both actions refuse a report in another status than `needs-code`. The audit entry holds no note.
-- No function holds a GitHub credential. The PR answers the credential row of [Risks and open questions](../architecture.md#risks-and-open-questions) and the issue function of [Functions](../architecture.md#functions).
+- No admin function holds a GitHub credential. Only the report trigger does, per [Automatic issue](#automatic-issue).
+
+### Automatic issue
+
+A function files the issue of a `needs-code` report with no admin step. The decision and its reason are in [Error reports](../architecture.md#error-reports).
+
+The issue step runs in the report trigger, per [Report lifecycle](error-reports.md#report-lifecycle):
+1. Claim. In a transaction the report must be `needs-code` with no claim younger than the call timeout, and `learners/{uid}` must exist. The step reads the learner's reports with the same `key`. The newest `issued` one with the same normalised reason is the link candidate. A same-key, same-reason report with a live claim ends the run with no claim, so two runs never both create. Otherwise the step sets `handling.claimedAt`.
+2. Link. With a candidate the step reads its issue. It links when the issue is open, or closed as `completed` within the [report issue link window](../parameters.md#project-limits). A `not_planned` or `duplicate` issue and a missing issue never match.
+3. Create. Without a link, the step reads the lesson that the report `key` names and builds `issueText` from the report and the lesson entry. Then a transaction on `platform/health` takes a place of the [report issues per day](../parameters.md#project-limits) in `reportIssues {day, count}` of the UTC day. A link does not count. At the cap the step clears the claim, logs `reportIssueCapped` and ends. Otherwise it creates the issue with the label `bug`. A failed create gives the place back while the counter still holds the day of the take.
+4. Finish. When the report is still `needs-code` with the same claim, the step sets status `issued` and `resolution {at, by: 'code', code: 'issued', issue}` and deletes the claim. It writes no audit entry. The report trigger then removes the mirror and lowers `openReports`.
+
+Rules:
+- The same bug is the same learner, the same `key` and the same normalised reason. Lesson and entry ids repeat across accounts, so a match across learners stays manual. No new collection holds a uid.
+- On an error the step clears the claim and logs `reportIssueFailed` with the uid, the report id and the error name. The report stays `needs-code`.
+- The [daily retry](error-reports.md#daily-retry) hands a `needs-code` report to the trigger. So the reports left by the cap, by a failure or by the day of the release get their issue on a later retry.
+- The step makes no model call and runs in every service state.
+- Each GitHub call times out after 30 s, so the calls of one run end before the claim goes stale.
+- A report that `recordIssue` resolved during the call keeps the admin resolution.
+
+Credential:
+- A GitHub App named `repentitor-reports` files the issues. It holds Issues read and write and the mandatory Metadata read, and it is installed on this repository only.
+- Its client ID and private key are one JSON value of the secret `GITHUB_ISSUES_APP` in Secret Manager. The step reads it on the first GitHub call.
+- The step signs a JWT with `node:crypto`, reads the installation of the repository and requests an installation token. It reuses the token until shortly before it expires.
+- An issue of the App carries a bot author. The task flow does not start it until a separate trust rule lands.
+
+Steps outside the code:
+- Owner steps: create the App with the permissions above, install it on this repository only and create a private key. The owner hands the client ID and the key to the session and never writes them into a file of the repository.
+- Operator steps, before the merge, because a release deploy fails while a declared secret is missing:
+  1. Create the secret `GITHUB_ISSUES_APP` with the replication of the model key secret.
+  2. Grant the runtime account `roles/secretmanager.secretAccessor` on it.
+  3. Grant `ci-deploy` `roles/secretmanager.viewer` on it, per [Delivery](delivery.md).
+  4. For each production report in `needs-code` whose bug already has a hand-written issue, run `recordIssue` with that issue number. Otherwise the first retry files a new issue for a fixed bug.
 
 ## Accounts
 
@@ -575,6 +608,9 @@ Unit tests prove the mechanisms of the stage:
 - Each refusal of [Registration guards](#registration-guards) holds at its edge. A cost of another month counts as 0.
 - The pool use counts settled cost of the day and every open pool reservation.
 - `issueText` holds no field outside the allowed list, as in the [Error reports tests](error-reports.md#tests).
+- The link rule links an open issue and an issue closed as `completed` inside the window. It never links one closed as `not_planned` or `duplicate`, one closed past the window or one with no close date.
+- The issue place counter returns the next count below the cap and nothing at the cap. A counter of another UTC day restarts at 1.
+- The GitHub client parses its secret on the first call, never when it is built. Its JWT verifies with a test key pair and holds the right claims. It reuses the installation token until shortly before expiry. A non-2xx answer throws an error with the status and no secret.
 - A day sums the hours on `CONSOLE_DAY_OFFSET`.
 - The month roll moves only the `signUps` day keys of the closed month and keeps the keys of the new month.
 - Every callable of `functions/src` passes `enforceAppCheck: true` to `onCall`.
@@ -597,6 +633,20 @@ Emulator tests prove the functions and the rules:
 - `regenerateLessons` marks only older lessons whose id a source holds, up to the size. A dry run counts the same lessons and writes nothing. A marked section is sent although its hash matches.
 - `syncSchedule` skips an account whose `lastRefreshTime` is older than the pause and enqueues the oldest deferred import.
 - The daily sum releases a stale reservation, keeps a batch reservation and writes `active` and `weekActive`.
+- The [Automatic issue](#automatic-issue) step, against a fake GitHub client:
+  - A `needs-code` report becomes `issued` with the issue number, and the counter rises by 1.
+  - A second report with the same key and reason links to the first issue and creates nothing.
+  - The same key with another reason, or another learner, gets a new issue.
+  - An issue closed as `completed` 2 days ago links. One closed 4 days ago, closed as `not_planned` or missing gets a new issue.
+  - At the cap the report stays `needs-code` with no claim and nothing is created.
+  - A failing create, or a secret that does not parse, leaves the report `needs-code` with no claim and the counter as before.
+  - The lesson of the issue text comes from the report `key`. A key that does not parse takes no place and creates nothing.
+  - A live claim, a report in another status and a same-key, same-reason report with a live claim end the run with no call.
+  - The same call run twice in sequence creates once.
+  - A report that `recordIssue` resolved during the call keeps the admin resolution.
+  - A report with `openReports` 1 reaches `issued` through the trigger with no admin call. `openReports` drops to 0, the mirror is gone and no audit entry exists.
+- A core unit test proves that a place goes back only while the counter holds the day of the take.
+- A GitHub client unit test proves that every call carries the timeout.
 
 Component tests prove the views:
 - Each tab renders its figures from fixtures. A tab hides from an account without the claim.
@@ -618,7 +668,7 @@ Each [exit criterion](../roadmap.md#stage-9-platform) has one check. The Exit ch
 | A limit override and a model change apply | The override and `setTaskModel` emulator tests pass. |
 | A closed switch rejects a sign-up | The switch emulator test passes. |
 | App Check rejects unattested calls | The `enforceAppCheck` unit test passes. In production, the operator opens a fresh browser profile, blocks the reCAPTCHA host in the developer tools and signs in. A fresh profile holds no cached App Check token, which would stay valid for the [App Check token TTL](../parameters.md#project-limits). Firestore reads and a callable fail, and they pass again without the block. |
-| The admin creates a sanitized issue from the queue | The `issueText` unit test passes. The operator files a report on the Test account that needs a code fix, creates its issue from the queue and finds only allowed fields in it. |
+| A code-fix report gets a sanitized issue with no admin step | The `issueText` unit test and the [Automatic issue](#automatic-issue) emulator tests pass. The operator files a code-fix report on the Test account and finds only allowed fields in its issue. |
 | A budget message triggers maintenance, the hard stop and a restore on a scratch project | The scratch steps below. |
 | The `hardStop` emulator test passes | The `hardStop` emulator test of [Tests](#tests) passes. |
 

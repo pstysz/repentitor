@@ -60,7 +60,7 @@ Neither check needs a lookup read.
 | `platform/config` | `serviceState`, switches, limits with the budget thresholds, the model, effort and `max_tokens` cap per task class, prices, policy and terms versions | none | |
 | `platform/usage` | a global `current` block: learner cost, admin cost, open reservations of learner calls, the import pool `day`, `cost` and `waiting`, `pool` on a first import reservation, sign-ups, hourly buckets of cost, admin cost, requests and failures | none | |
 | `platform/usage/months/{YYYY-MM}` | closed months: learner cost and admin cost, the sign-ups per UTC day, and the hourly buckets of the month | none | |
-| `platform/health` | `dailySumAt`, `imports`, `budget` (the ratio, the time and the `costIntervalStart` of the newest budget message, per [Budget handler](platform.md#budget-handler)) | none | |
+| `platform/health` | `dailySumAt`, `imports`, `budget` (the ratio, the time and the `costIntervalStart` of the newest budget message, per [Budget handler](platform.md#budget-handler)), `reportIssues` (the UTC day and the count of new report issues, per [Automatic issue](platform.md#automatic-issue)) | none | |
 | `platform/health/hours/{YYYY-MM-DDTHH}` | the counters of one UTC hour, per [Health tab](platform.md#health-tab): `errors`, `docs`, `sync` and `fcm` | none | |
 | `platform/stats/days/{YYYY-MM-DD}` | daily platform aggregate: `active`, the `telemetry` sums, and on the newest day `weekActive`, `modelLearners` and `funnel` | none | |
 | `platform/admin/reports/{uid}_{reportId}` | admin mirror of reports per [Admin mirrors](#admin-mirrors), with the `uid` | none | |
@@ -157,9 +157,9 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 
 - A report starts as `open`.
 - Over a limit it stays open as `limited`, per [Error reports](../adr/0008-claude-api-cost-guards.md#error-reports) of ADR 0008.
-- A report that needs a code fix waits in the admin queue as `needs-code`. It stays open.
+- A report that needs a code fix waits as `needs-code` for the [Automatic issue](platform.md#automatic-issue) step. It stays open.
 - The final statuses are `fixed`, `rejected` and `issued`.
-- `issued` means the admin turned a `needs-code` report into a GitHub issue.
+- `issued` means a function or the admin turned a `needs-code` report into a GitHub issue.
 
 ## Word pages, hard flags and level
 

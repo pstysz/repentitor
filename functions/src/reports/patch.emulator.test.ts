@@ -229,7 +229,7 @@ const harnessWith = ({ timeoutMs = LIMITS.callTimeoutMs, now = () => T, isAdmin 
     creationTime: async () => CREATED,
     write: (entry) => entries.push(entry),
   });
-  const trigger = createReportTrigger({ db, now: () => T, patch });
+  const trigger = createReportTrigger({ db, now: () => T, patch, issue: async () => undefined });
   return { stream, trigger, patch, entries };
 };
 

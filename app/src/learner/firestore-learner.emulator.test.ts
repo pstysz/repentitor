@@ -959,11 +959,11 @@ describe('write', () => {
       verdict: null,
       snapshot: null,
     };
-    await seed(learnerPath(UID), { ...profile, openReports: 4, reportSeq: 4 });
-    await port(client()).write(reportOps(UID, report, { openReports: 4, reportSeq: 4 }));
-    await seed(learnerPath(UID), { ...profile, openReports: 5, reportSeq: 5 });
+    await seed(learnerPath(UID), { ...profile, openReports: 29, reportSeq: 29 });
+    await port(client()).write(reportOps(UID, report, { openReports: 29, reportSeq: 29 }));
+    await seed(learnerPath(UID), { ...profile, openReports: 30, reportSeq: 30 });
 
-    await assertFails(port(client()).write(reportOps(UID, report, { openReports: 5, reportSeq: 5 })));
+    await assertFails(port(client()).write(reportOps(UID, report, { openReports: 30, reportSeq: 30 })));
   });
 
   it('pendingWrites resolves after the server acknowledges a write', async () => {

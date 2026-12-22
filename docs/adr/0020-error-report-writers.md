@@ -14,7 +14,7 @@ Functions write lesson content, so a model patch of a lesson entry fits ADR 0007
 The learner writes own words. Functions write only the `explanations` of a word page.
 So ADR 0007 gives a report on an own word no writer for its fix.
 
-The goal of the [Error reports stage](../roadmap.md#stage-15-error-reports) is that a report gets a content fix or reaches the admin.
+The goal of the [Error reports stage](../roadmap.md#stage-15-error-reports) is that a report gets a content fix or a GitHub issue.
 
 ## Options
 

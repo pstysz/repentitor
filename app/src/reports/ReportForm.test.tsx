@@ -192,10 +192,10 @@ describe('Report form: 6 reasons, default by verdict, comment, snapshot', () => 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  test('shows the cap notice and disables Send at 5 open reports', async () => {
-    mount({ answer: wrong, openReports: 5, reportSeq: 7 });
+  test('shows the cap notice and disables Send at 30 open reports', async () => {
+    mount({ answer: wrong, openReports: 30, reportSeq: 32 });
     await waitFor(() => expect(trainerReady).toBe(true));
-    const title = screen.getByText('You have 5 open reports');
+    const title = screen.getByText('You have 30 open reports');
     expect(screen.getByText('That is the most at one time. You can send a new report when one of them is closed.')).toBeDefined();
     expect(screen.queryAllByRole('radio')).toEqual([]);
     expect(screen.queryByRole('textbox', { name: 'Comment (optional)' })).toBeNull();

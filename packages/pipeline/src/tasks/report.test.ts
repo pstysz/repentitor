@@ -11,6 +11,8 @@ import {
   type ReportAnswer,
   reportAnswerSchema,
   reportFailureLimit,
+  reportIssueCap,
+  reportIssueWindowDays,
   reportJsonSchema,
   reportRequest,
   reportRetrySchedule,
@@ -157,8 +159,30 @@ describe('the parameters rows', () => {
     expect(reportFailureLimit(parameters)).toBe(1);
   });
 
+  test('the report issue cap is 10 a day', () => {
+    expect(reportIssueCap(parameters)).toBe(10);
+  });
+
+  test('the report issue link window is 3 days', () => {
+    expect(reportIssueWindowDays(parameters)).toBe(3);
+  });
+
   test.each([
     ['snapshotCap', snapshotCap, '| Report snapshot cap | 4,000 UTF-16 units', '| Report snapshot cap | many', 'Report snapshot cap'],
+    [
+      'reportIssueCap',
+      reportIssueCap,
+      '| Report issues per day | at most 10 new issues',
+      '| Report issues per day | ten new issues',
+      'Report issues per day',
+    ],
+    [
+      'reportIssueWindowDays',
+      reportIssueWindowDays,
+      '| Report issue link window | 3 days after',
+      '| Report issue link window | three days after',
+      'Report issue link window',
+    ],
     ['patchEntryCap', patchEntryCap, '| Patch entry cap | at most 5 replaced', '| Patch entry cap | five replaced', 'Patch entry cap'],
     ['reportFailureLimit', reportFailureLimit, '| Report failure limit | 1 paid', '| Report failure limit | one paid', 'Report failure limit'],
   ])('%s throws on an unreadable row', (_name, read, row, changed, label) => {

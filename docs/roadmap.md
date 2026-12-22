@@ -188,7 +188,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   After the second pass, a deleted account leaves no document with its uid.
   A limit override and a model change apply. A closed switch rejects a sign-up.
   App Check rejects unattested calls to Firestore and every function.
-  The admin creates a sanitized issue from the queue.
+  A code-fix report gets a sanitized GitHub issue with no admin step.
   On a scratch project, a budget message triggers maintenance mode, the hard stop and a restore.
   The `hardStop` emulator test of the [ADR 0008](adr/0008-claude-api-cost-guards.md#consequences) follow-ups passes.
 - Dependencies: the "Automation", "App complete" and "Error reports" stages.
@@ -267,15 +267,15 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
 
 ## Stage 15: Error reports
 
-- Goal: a learner's report gets a content fix or reaches the admin.
+- Goal: a learner's report gets a content fix or a GitHub issue.
 - Scope:
-  - The reports trigger and the approval queue for reports that need a code fix, per [Error reports](architecture.md#error-reports).
-  - The daily retry of `limited` reports, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports), and of `open` reports left by a service state or a failure, per the [Error reports stage spec](specs/error-reports.md#daily-retry).
+  - The reports trigger, the automatic GitHub issue for reports that need a code fix, and the queue for reports it cannot handle, per [Error reports](architecture.md#error-reports).
+  - The daily retry of `limited` reports, per [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports), and of `open` reports left by a service state or a failure, per the [Error reports stage spec](specs/error-reports.md#daily-retry). It also hands `needs-code` reports to the [Automatic issue](specs/platform.md#automatic-issue) step.
   - Thinking tokens and an effort setting for the report patch, measured as in the [Pipeline spike stage spec](specs/pipeline-spike.md#model-calls).
   - The admin approves or rejects a queued report. The admin panel of the "Platform" stage holds the actions, per [Queue actions](specs/platform.md#queue-actions).
   - The report answers indicator and the learner's report list with outcomes.
   - The [stage spec](specs/error-reports.md) holds its mechanisms.
-- Exit criteria: a content report gets a patch, and a code-fix report lands in the approval queue.
+- Exit criteria: a content report gets a patch, and a code-fix report gets its GitHub issue, or lands in the queue when the automatic step cannot handle it.
   The admin approves and rejects a queued report.
   A report over a limit stays open as `limited`, and the daily retry patches it once the limit allows.
 - Dependencies: the "App complete" and "Claude integration" stages.

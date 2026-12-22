@@ -80,7 +80,7 @@ service cloud.firestore {
         let open = request.resource.data.openReports;
         return seq == resource.data.reportSeq + 1
           && open == resource.data.openReports + 1
-          && open <= 5
+          && open <= 30
           && existsAfter(/databases/$(database)/documents/learners/$(uid)/reports/$('r' + string(seq)));
       }
 

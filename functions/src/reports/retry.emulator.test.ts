@@ -8,6 +8,7 @@ import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type DocumentSnapshot, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
+import { createReportIssue } from './issue.ts';
 import { createReportPatch } from './patch.ts';
 import { createReportRetry, reportRetry } from './retry.ts';
 import { createReportTrigger } from './trigger.ts';
@@ -160,7 +161,20 @@ const harness = () => {
     creationTime: async () => CREATED,
     write: () => undefined,
   });
-  return { stream, trigger: createReportTrigger({ db, now: () => clock, patch }) };
+  const github = {
+    createIssue: vi.fn(async (_issue: { title: string; body: string }) => 101),
+    getIssue: vi.fn(async (_number: number) => 'gone' as const),
+  };
+  const issue = createReportIssue({
+    db,
+    github,
+    now: () => clock,
+    timeoutMs: LIMITS.callTimeoutMs,
+    cap: 10,
+    windowMs: 3 * DAY,
+    log: () => undefined,
+  });
+  return { stream, github, trigger: createReportTrigger({ db, now: () => clock, patch, issue }) };
 };
 
 type Harness = ReturnType<typeof harness>;
@@ -220,6 +234,7 @@ afterEach(async () => {
     db.recursiveDelete(db.doc('platform/admin')),
     db.recursiveDelete(db.collection('usage')),
     db.recursiveDelete(db.doc(platformUsagePath())),
+    db.doc('platform/health').delete(),
   ]);
 });
 
@@ -351,10 +366,22 @@ describe('the daily report retry', () => {
     expect(retried).toHaveLength(1);
   });
 
-  test('a needs-code mirror is not queried', async () => {
-    await seed({ report: reportOf({ status: 'needs-code' }) });
-    expect(await retry()).toStrictEqual({ retried: 0, skipped: 0, failed: 0 });
-    expect((await report()).handling?.retryAt).toBeUndefined();
+  test('a needs-code report gets retryAt and its issue is filed', async () => {
+    await seed({ report: reportOf({ status: 'needs-code', createdAt: Timestamp.fromMillis(RETRY - MINUTE) }) });
+    const h = harness();
+    expect(await retryAndDrain(h)).toStrictEqual({ retried: 1, skipped: 0, failed: 0 });
+    expect(await retryAtOf()).toBe(RETRY);
+    expect(h.stream).not.toHaveBeenCalled();
+    expect(h.github.createIssue).toHaveBeenCalledTimes(1);
+    expect(await report()).toMatchObject({ status: 'issued', resolution: { by: 'code', code: 'issued', issue: 101 } });
+    expect(await counters()).toStrictEqual({ openReports: 0, answeredReports: 1 });
+    expect((await mirrorRef().get()).exists).toBe(false);
+  });
+
+  test('a needs-code report with a live claim is skipped', async () => {
+    await seed({ report: reportOf({ status: 'needs-code', handling: { claimedAt: RETRY - MINUTE } }) });
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
+    expect(await retryAtOf()).toBeUndefined();
   });
 
   test('the run logs the counts only', async () => {

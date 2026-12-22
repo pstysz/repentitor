@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import lessonSeed from '../../../../seed/L01.json' with { type: 'json' };
 import type { Report } from '../store/report.ts';
-import { issueText, newIssueUrl, REPOSITORY_URL } from './issue.ts';
+import { issueKeyOf, issueText, linkable, newIssueUrl, REPOSITORY_URL, returnIssueSlot, takeIssueSlot } from './issue.ts';
 
 const WORD_ID = 'Ab3_dE-fGh12';
 const SECRETS = [
@@ -61,7 +61,7 @@ describe('issueText', () => {
         'The entry works as the lesson intends.',
         '',
         '## Actual behaviour',
-        'A learner reported it with reason `nonsense`. The report is in the admin queue for a code fix.',
+        'A learner reported it with reason `nonsense`.',
         '',
         '## Acceptance criteria',
         '- [ ] The steps above no longer reproduce the bug.',
@@ -110,6 +110,85 @@ describe('issueText', () => {
     expect(text.body).not.toContain(WORD_ID);
     expect(text.body).not.toContain('2026-12');
     expectNoSecret(text);
+  });
+});
+
+describe('issueKeyOf', () => {
+  test('gives the key and the reason of the title', () => {
+    expect(issueKeyOf(reportOf({ reason: 'accept' }))).toStrictEqual({ key: 'L01:ex:L01-e01', reason: 'accept' });
+  });
+
+  test.each(['SECRET-REASON', 'Nonsense', ''])('the reason %j becomes other', (reason) => {
+    expect(issueKeyOf(reportOf({ reason }))).toStrictEqual({ key: 'L01:ex:L01-e01', reason: 'other' });
+  });
+
+  test('two reports with the same key and reason have the same title', () => {
+    const a = reportOf({ reason: 'SECRET-A' });
+    const b = reportOf({ reason: 'SECRET-B' });
+    expect(issueKeyOf(a)).toStrictEqual(issueKeyOf(b));
+    expect(issueText(a, lesson()).title).toBe(issueText(b, lesson()).title);
+  });
+});
+
+describe('linkable', () => {
+  const now = Date.UTC(2026, 11, 21, 12);
+  const day = 24 * 60 * 60 * 1000;
+  const windowMs = 3 * day;
+
+  test('an open issue links', () => {
+    expect(linkable({ state: 'open' }, now, windowMs)).toBe(true);
+  });
+
+  test.each([
+    ['inside the window', now - 2 * day, true],
+    ['at the edge of the window', now - windowMs, true],
+    ['just outside the window', now - windowMs - 1, false],
+  ])('an issue closed as completed %s', (_name, closedAt, expected) => {
+    expect(linkable({ state: 'closed', stateReason: 'completed', closedAt }, now, windowMs)).toBe(expected);
+  });
+
+  test.each(['not_planned', 'duplicate'])('an issue closed as %s never links', (stateReason) => {
+    expect(linkable({ state: 'closed', stateReason, closedAt: now - 1 }, now, windowMs)).toBe(false);
+  });
+
+  test.each([
+    ['a missing close time', { state: 'closed', stateReason: 'completed' }],
+    ['a missing reason', { state: 'closed', closedAt: now - 1 }],
+  ])('a closed issue with %s does not link', (_name, issue) => {
+    expect(linkable(issue, now, windowMs)).toBe(false);
+  });
+});
+
+describe('takeIssueSlot', () => {
+  test('starts a new day at 1', () => {
+    expect(takeIssueSlot(undefined, '2026-12-21', 10)).toStrictEqual({ day: '2026-12-21', count: 1 });
+    expect(takeIssueSlot({ day: '2026-12-20', count: 10 }, '2026-12-21', 10)).toStrictEqual({ day: '2026-12-21', count: 1 });
+  });
+
+  test('raises the count of the same day', () => {
+    expect(takeIssueSlot({ day: '2026-12-21', count: 9 }, '2026-12-21', 10)).toStrictEqual({ day: '2026-12-21', count: 10 });
+  });
+
+  test.each([10, 11])('gives no slot at a count of %i', (count) => {
+    expect(takeIssueSlot({ day: '2026-12-21', count }, '2026-12-21', 10)).toBeUndefined();
+  });
+
+  test('gives no slot at a cap of 0', () => {
+    expect(takeIssueSlot(undefined, '2026-12-21', 0)).toBeUndefined();
+  });
+});
+
+describe('returnIssueSlot', () => {
+  test('lowers the count of the day of the take by 1', () => {
+    expect(returnIssueSlot({ day: '2026-12-21', count: 3 }, '2026-12-21')).toStrictEqual({ day: '2026-12-21', count: 2 });
+  });
+
+  test.each([
+    ['a counter of another day', { day: '2026-12-22', count: 3 }],
+    ['a count of 0', { day: '2026-12-21', count: 0 }],
+    ['a missing counter', undefined],
+  ])('gives nothing for %s', (_name, counter) => {
+    expect(returnIssueSlot(counter, '2026-12-21')).toBeUndefined();
   });
 });
 

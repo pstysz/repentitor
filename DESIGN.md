@@ -748,7 +748,7 @@ A dialog titled "Report an error", at most 440 px wide. The verdict band More an
 - **Comment**: a textarea labelled "Comment (optional)", with an example as the placeholder.
 - **Snapshot note**: from the verdict band, a clip icon and a line in `ink-3`, "A snapshot of this card and your answer is attached."
 - **Actions**: "Send report" as the Primary, with the plain "Cancel" under it.
-- **Cap state**: a warn notice titled "You have 5 open reports" with the text "That is the most at one time. You can send a new report when one of them is closed." The reasons, the comment and the note hide. "Send report" is disabled and described by the notice. Cancel stays.
+- **Cap state**: a warn notice titled "You have 30 open reports" with the text "That is the most at one time. You can send a new report when one of them is closed." The reasons, the comment and the note hide. "Send report" is disabled and described by the notice. Cancel stays.
 
 ### Progress view
 

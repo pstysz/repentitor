@@ -60,7 +60,7 @@ describe('ruleConstants', () => {
     expect(ruleConstants().scalars).toEqual({
       pushTokenCap: 20,
       pushTokenMax: 32,
-      openReportCap: 5,
+      openReportCap: 30,
       nativeLanguageMax: 35,
       interestCap: 20,
       interestMax: 50,

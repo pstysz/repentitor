@@ -11,6 +11,8 @@ describe('platformHealthSchema', () => {
     ['an oldest deferred time', { imports: { oldestDeferredAt: 1_767_225_600_000 } }],
     ['an empty imports map', { dailySumAt: 1_767_225_600_000, imports: {} }],
     ['a budget reading', { budget }],
+    ['a report issue counter', { reportIssues: { day: '2026-12-21', count: 3 } }],
+    ['a report issue counter of 0', { reportIssues: { day: '2026-12-21', count: 0 } }],
   ])('accepts %s', (_name, input) => {
     expect(platformHealthSchema.parse(input)).toEqual(input);
   });
@@ -27,6 +29,11 @@ describe('platformHealthSchema', () => {
     ['a budget without a ratio', { budget: { at: budget.at, costIntervalStart: budget.costIntervalStart } }],
     ['a budget without a time', { budget: { ratio: budget.ratio, costIntervalStart: budget.costIntervalStart } }],
     ['a budget without a period start', { budget: { ratio: budget.ratio, at: budget.at } }],
+    ['a report issue counter with a bad day', { reportIssues: { day: '2026-02-30', count: 1 } }],
+    ['a report issue counter with a negative count', { reportIssues: { day: '2026-12-21', count: -1 } }],
+    ['a report issue counter with a fractional count', { reportIssues: { day: '2026-12-21', count: 1.5 } }],
+    ['a report issue counter without a day', { reportIssues: { count: 1 } }],
+    ['a report issue counter with another field', { reportIssues: { day: '2026-12-21', count: 1, uid: 'u1' } }],
   ])('rejects %s', (_name, input) => {
     expect(platformHealthSchema.safeParse(input).success).toBe(false);
   });
