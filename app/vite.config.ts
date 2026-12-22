@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
@@ -19,6 +20,11 @@ function readRootVersion(): string {
 
 const rootVersion = readRootVersion();
 
+function readCommitAt(): number {
+  const seconds = execFileSync('git', ['show', '-s', '--format=%ct', 'HEAD'], { cwd: new URL('.', import.meta.url), encoding: 'utf8' });
+  return Number(seconds) * 1000;
+}
+
 function versionPlugin(version: string): Plugin {
   return {
     name: 'version',
@@ -26,7 +32,7 @@ function versionPlugin(version: string): Plugin {
       return html.replaceAll('%APP_VERSION%', version);
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version }) });
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version, commitAt: readCommitAt() }) });
     },
   };
 }

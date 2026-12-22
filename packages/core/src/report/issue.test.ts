@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import lessonSeed from '../../../../seed/L01.json' with { type: 'json' };
 import type { Report } from '../store/report.ts';
-import { issueKeyOf, issueText, linkable, newIssueUrl, REPOSITORY_URL, returnIssueSlot, takeIssueSlot } from './issue.ts';
+import { issueKeyOf, issueText, linkable, newIssueUrl, REPOSITORY_URL, returnIssueSlot, shipped, takeIssueSlot } from './issue.ts';
 
 const WORD_ID = 'Ab3_dE-fGh12';
 const SECRETS = [
@@ -168,6 +168,28 @@ describe('linkable', () => {
     ['a missing reason', { state: 'closed', closedAt: now - 1 }],
   ])('a closed issue with %s does not link', (_name, issue) => {
     expect(linkable(issue, now, windowMs)).toBe(false);
+  });
+});
+
+describe('shipped', () => {
+  const commitAt = Date.parse('2026-12-21T17:00:00+01:00');
+  const completed = { state: 'closed', stateReason: 'completed', closedAt: commitAt };
+
+  test.each([
+    ['before the commit time', commitAt - 1],
+    ['at the commit time', commitAt],
+  ])('an issue closed as completed %s is shipped', (_name, closedAt) => {
+    expect(shipped({ ...completed, closedAt }, commitAt)).toBe(true);
+  });
+
+  test.each([
+    ['closed after the commit time', { ...completed, closedAt: commitAt + 1 }],
+    ['that is open', { ...completed, state: 'open' }],
+    ['closed as not_planned', { ...completed, stateReason: 'not_planned' }],
+    ['closed as duplicate', { ...completed, stateReason: 'duplicate' }],
+    ['with no close time', { ...completed, closedAt: null }],
+  ])('an issue %s is not shipped', (_name, issue) => {
+    expect(shipped(issue, commitAt)).toBe(false);
   });
 });
 

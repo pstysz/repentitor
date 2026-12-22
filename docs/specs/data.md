@@ -160,6 +160,7 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 - A report that needs a code fix waits as `needs-code` for the [Automatic issue](platform.md#automatic-issue) step. It stays open.
 - The final statuses are `fixed`, `rejected` and `issued`.
 - `issued` means a function or the admin turned a `needs-code` report into a GitHub issue.
+- An `issued` report becomes `fixed` once its fix ships, per [Shipped fix](error-reports.md#shipped-fix). Its place under the cap is already free.
 
 ## Word pages, hard flags and level
 
@@ -191,6 +192,7 @@ Maps that no query filters are exempt from indexing.
 - The content arrays and `explanations` in `lessons` are exempt too. `updatedAt` stays indexed.
 - The daily sum needs a collection-group index on `activeDays` in `stats`.
 - The queue of [First import pool](platform.md#first-import-pool) needs a collection-group index on `sync.deferredAt` in `sources`.
+- The [Daily retry](error-reports.md#daily-retry) needs a collection-group index on `resolution.code` in `reports`.
 
 ## Writes across devices
 

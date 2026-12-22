@@ -1,7 +1,7 @@
 import type { Report } from '@repentitor/core/store/report';
 import { describe, expect, test } from 'vitest';
 import { CALL_TIMEOUT_MS } from '../model/call.ts';
-import { reportTrigger, runsIssue, runsPatch } from './trigger.ts';
+import { reportTrigger, runsIssue, runsPatch, runsShipped } from './trigger.ts';
 
 type Endpoint = {
   timeoutSeconds?: number;
@@ -58,5 +58,23 @@ describe('Report lifecycle step 5: which step runs', () => {
     ['a report that turns needs-code', report('open'), report('needs-code'), false],
   ])('%s: the patch runs is %s', (_name, before, after, expected) => {
     expect(runsPatch(before, after)).toBe(expected);
+  });
+
+  test.each([
+    ['a first retryAt on an issued report', report('issued'), report('issued', { retryAt: 1 })],
+    ['a changed retryAt on an issued report', report('issued', { retryAt: 1 }), report('issued', { retryAt: 2 })],
+  ])('%s runs the shipped step', (_name, before, after) => {
+    expect(runsShipped(before, after)).toBe(true);
+  });
+
+  test.each([
+    ['the write that turns a report issued', report('needs-code'), report('issued')],
+    ['the write that turns a retried report issued', report('needs-code', { retryAt: 1 }), report('issued', { retryAt: 1 })],
+    ['an unchanged retryAt', report('issued', { retryAt: 1 }), report('issued', { retryAt: 1, answeredAt: 1 })],
+    ['a removed retryAt', report('issued', { retryAt: 1 }), report('issued')],
+    ['a changed retryAt on a needs-code report', report('needs-code'), report('needs-code', { retryAt: 1 })],
+    ['a changed retryAt on a fixed report', report('fixed'), report('fixed', { retryAt: 1 })],
+  ])('%s does not run the shipped step', (_name, before, after) => {
+    expect(runsShipped(before, after)).toBe(false);
   });
 });

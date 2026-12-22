@@ -337,6 +337,7 @@ Rules:
 - The step makes no model call and runs in every service state.
 - Each GitHub call times out after 30 s, so the calls of one run end before the claim goes stale.
 - A report that `recordIssue` resolved during the call keeps the admin resolution.
+- A `fixed` report is no link candidate. So after a [shipped fix](error-reports.md#shipped-fix) a later report of the same bug gets a new issue, unless another `issued` report links it.
 
 Accepted limit, per [Lost issue number](../architecture.md#lost-issue-number):
 - When GitHub creates the issue and the step does not store its number, a later run can file a second issue. The causes are a lost or late create response, a failed Finish and an instance that ends before Finish.

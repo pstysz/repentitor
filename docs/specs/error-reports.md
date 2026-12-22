@@ -33,7 +33,7 @@ Steps 3 and 4 read the current report in their transaction, never the event snap
 2. When `learners/{uid}` is absent, the run ends with no write, per [Producers and devices](platform.md#producers-and-devices).
 3. In one transaction, a report that is not final gets its mirror at `platform/admin/reports/{uid}_{reportId}`. A final report loses it.
 4. One transaction applies the finalisation below.
-5. A new report with status `open`, or an `open` or `limited` report whose `handling.retryAt` changed, runs [Report patch](#report-patch). A report that turns `needs-code`, or a `needs-code` report whose `handling.retryAt` changed, runs the [Automatic issue](platform.md#automatic-issue) step.
+5. A new report with status `open`, or an `open` or `limited` report whose `handling.retryAt` changed, runs [Report patch](#report-patch). A report that turns `needs-code`, or a `needs-code` report whose `handling.retryAt` changed, runs the [Automatic issue](platform.md#automatic-issue) step. An `issued` report that gets a new `handling.retryAt` runs [Shipped fix](#shipped-fix).
 
 Finalisation, in one transaction on the report and `learners/{uid}`:
 
@@ -55,7 +55,7 @@ Finalisation, in one transaction on the report and `learners/{uid}`:
 | `claudeVerdict` | `outcome`: `fix`, `no-change` or `needs-code`. `diagnosis`: a short English text for the admin |
 | `resolution` | `at`, `by`: `model`, `code` or `admin`, `note` in the learner's native language when a model or the admin wrote one, `code` for a note the app renders, the changed entry ids and `issue`, the GitHub issue number |
 
-- `resolution.code` is `missing` for a target that no longer exists, `failed` after the report failure limit, `issued` and `rejected`. The app renders each from its locale catalogs.
+- `resolution.code` is `missing` for a target that no longer exists, `failed` after the report failure limit, `issued`, `rejected` and `shipped` for a [shipped fix](#shipped-fix). The app renders each from its locale catalogs.
 - `reportSchema` in core replaces `z.unknown()` of `claudeVerdict` and `resolution` with these shapes and adds `handling`.
 
 ## Report patch
@@ -128,6 +128,30 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 - A `needs-code` report left by the daily cap or a GitHub failure gets its issue on the first retry after the cause ends.
 - The PR sets the timeout and `maxInstances` of the function and adds them to [parameters.md](../parameters.md).
 
+The run also hands the `issued` reports to [Shipped fix](#shipped-fix):
+- After the mirrors it reads `commitAt` from the live `version.json`, per [Placeholder shell](delivery.md#placeholder-shell).
+- It queries the `reports` collection group for `resolution.code` `issued`. It keeps the paths under `learners/`, because `platform/admin/reports` has the same collection id.
+- It reads that query in pages of 100, ordered by document path. It ends one page before it reads the next.
+- It leaves out, without a count, a report with `handling.retryAt` at or after `commitAt` and after `resolution.at`. An older `retryAt` was set before the report turned `issued`, so it is no check.
+- In one transaction per report it sets `handling.retryAt`. A report without its learner, or no longer due, counts as `skipped` in the `reportRetry` line.
+- A failed handover logs `reportShippedFailed` with the uid, the report id and the error name.
+- A failed query or `commitAt` read logs `reportShippedQueryFailed`. The mirrors are still retried.
+- The [production deploy](delivery.md#production-deploy) also runs the job. That run writes nothing outside `normal`, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
+
+## Shipped fix
+
+An `issued` report becomes `fixed` once the live version holds the fix of its issue. The report trigger runs these steps.
+
+1. A report that is not `issued`, or has no `resolution.issue`, ends the run.
+2. The step reads the GitHub issue. A missing, open or not-`completed` issue ends the run before the `commitAt` read. `handling.retryAt` stays, so the next check waits for a later commit to be live.
+3. The step reads `commitAt` from the live `version.json`.
+4. An issue closed after `commitAt` deletes `handling.retryAt`. So the next run checks again, which covers a stale CDN answer.
+5. Otherwise one transaction reads the report and `learners/{uid}` again. When the learner exists and the report is still `issued` with the same issue, it sets status `fixed` and `resolution {at, by: 'code', code: 'shipped', issue}`.
+
+- An error logs `reportShippedFailed` with the uid, the report id and the error name. It deletes `handling.retryAt`, so the next run checks again.
+- The new `resolution.at` raises `answeredReports`. `openReports` stays, because `handling.releasedAt` is set.
+- The step makes no model call.
+
 ## Admin script
 
 The admin panel of the "Platform" stage handles the queue, per [Queue actions](platform.md#queue-actions). The [Automatic issue](platform.md#automatic-issue) step files its issue.
@@ -171,6 +195,9 @@ Unit tests prove the mechanisms of the stage:
 - An own word patch changes only `en`, `example`, `note` and `accept`, and refuses a word that fails the word shape of `wordPageSchema`.
 - A `snapshot` over the cap is sent as `null`.
 - The issue title and body hold no field outside the allowed list. A `reason` outside `REPORT_REASONS` becomes `other`. An own word gives no id.
+- A fix counts as shipped only when its issue closed as `completed` at or before `commitAt`.
+- The build writes `commitAt` into `version.json`. The live read refuses an HTTP error and a missing value.
+- `deploy.yml` runs the job of `reportRetry` after the live version check and does not fail on it.
 
 Emulator tests prove Report lifecycle:
 - A final status written straight to a report lowers `openReports` once, raises `answeredReports` once and removes the mirror.
@@ -191,7 +218,16 @@ Emulator tests with a stubbed model client prove the patch and the retry:
 - The daily retry patches a `limited` report once the limit allows, and an `open` report left by `maintenance`.
 - The daily retry hands a `needs-code` report to the [Automatic issue](platform.md#automatic-issue) step, which files its issue.
 
-Component tests prove the report list: the dot, the counts, the new marks and the seen state.
+Emulator tests with a fake GitHub client prove the shipped fix:
+- Only the report of a shipped issue becomes `fixed`. `answeredReports` grows by 1 and `openReports` stays.
+- A later closed issue, a failed GitHub call and a failed `commitAt` read leave the report `issued` with no `handling.retryAt`.
+- A report that changed during the call, and a deleted learner, get no write. The same call twice writes once.
+- The daily retry checks an open issue once per `commitAt`. It also finds an issue closed long before `commitAt`.
+- The daily retry reads the `issued` reports in pages. A page with nothing due does not end the run. A failed later page keeps the earlier counts.
+- A `handling.retryAt` set at or before the time a report turned `issued` does not count as a check.
+- `maintenance` and `hardStop` write nothing. A failed group query or `commitAt` read still retries the mirrors.
+
+Component tests prove the report list: the dot, the counts, the new marks, the seen state and the code notes.
 
 ## Exit checks
 

@@ -1,5 +1,6 @@
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import deployWorkflow from '../../../.github/workflows/deploy.yml?raw';
 import { cloudScheduler, jobName, SCHEDULED_FUNCTIONS, SchedulerFailure } from './service-state.ts';
 
 const PROJECT = 'demo-project';
@@ -45,6 +46,21 @@ describe('SCHEDULED_FUNCTIONS', () => {
 describe('jobName', () => {
   test('builds the Firebase job resource name', () => {
     expect(jobName('p1', 'reminders')).toBe(`projects/p1/locations/${FUNCTIONS_REGION}/jobs/firebase-schedule-reminders-${FUNCTIONS_REGION}`);
+  });
+});
+
+describe('deploy.yml', () => {
+  test('after the live version check, job production runs the reportRetry job and never fails on it', () => {
+    const production = deployWorkflow.slice(deployWorkflow.indexOf('\n  production:\n'));
+    const steps = production.split('\n      - ');
+    const check = steps.findIndex((step) => step.startsWith('name: Check the live version\n'));
+    const recheck = steps.findIndex((step) => step.startsWith('name: Recheck the reports of shipped issues\n'));
+    const lines = steps[recheck]?.split('\n').map((line) => line.trim());
+
+    expect(check).toBeGreaterThan(0);
+    expect(recheck).toBeGreaterThan(check);
+    expect(lines).toEqual(expect.arrayContaining(['continue-on-error: true', 'timeout-minutes: 1']));
+    expect(steps[recheck]).toContain(`gcloud scheduler jobs run ${jobName('p1', 'reportRetry').split('/').at(-1)} --location=${FUNCTIONS_REGION} `);
   });
 });
 

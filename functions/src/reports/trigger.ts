@@ -7,13 +7,16 @@ import { reportIssueCap, reportIssueWindowDays } from '@repentitor/pipeline/task
 import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, type Transaction } from 'firebase-admin/firestore';
 import { write } from 'firebase-functions/logger';
+import { projectID } from 'firebase-functions/params';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import parameters from '../../../docs/parameters.md?raw';
 import { ALLOWLIST, CALL_TIMEOUT_MS, MODEL_KEY, messages } from '../model/call.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 import { createGithub, ISSUES_APP } from './github.ts';
 import { createReportIssue } from './issue.ts';
+import { createLiveCommitAt } from './live.ts';
 import { createReportPatch } from './patch.ts';
+import { createReportShipped } from './shipped.ts';
 
 const DAY_MS = 86_400_000;
 const ISSUE_CAP = reportIssueCap(parameters);
@@ -34,16 +37,20 @@ export const runsPatch = (before: Report | undefined, after: Report): boolean =>
 export const runsIssue = (before: Report | undefined, after: Report): boolean =>
   after.status === 'needs-code' && (before?.status !== 'needs-code' || retried(before, after));
 
+export const runsShipped = (before: Report | undefined, after: Report): boolean => after.status === 'issued' && retried(before, after);
+
 export const createReportTrigger = ({
   db,
   now,
   patch,
   issue,
+  shipped,
 }: {
   db: Firestore;
   now: () => number;
   patch: (uid: string, reportId: string) => Promise<void>;
   issue: (uid: string, reportId: string) => Promise<void>;
+  shipped: (uid: string, reportId: string) => Promise<void>;
 }) => {
   const attempt = async (step: (uid: string, reportId: string) => Promise<void>, message: string, uid: string, reportId: string) => {
     try {
@@ -101,6 +108,7 @@ export const createReportTrigger = ({
 
     if (runsPatch(before, after)) await attempt(patch, 'reportPatchFailed', uid, reportId);
     if (runsIssue(before, after)) await attempt(issue, 'reportIssueFailed', uid, reportId);
+    if (runsShipped(before, after)) await attempt(shipped, 'reportShippedFailed', uid, reportId);
   };
 };
 
@@ -132,7 +140,9 @@ export const reportTrigger = onDocumentWritten(
         windowMs: ISSUE_WINDOW_DAYS * DAY_MS,
         log: write,
       });
-      handler = createReportTrigger({ db, now: Date.now, patch, issue });
+      const commitAt = createLiveCommitAt({ fetch, project: projectID.value() });
+      const shipped = createReportShipped({ db, github, commitAt, now: Date.now, log: write });
+      handler = createReportTrigger({ db, now: Date.now, patch, issue, shipped });
     }
     const { before, after } = event.data ?? {};
     await handler(
