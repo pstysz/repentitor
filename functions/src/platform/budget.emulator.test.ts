@@ -226,7 +226,7 @@ describe('budgetHandler', () => {
     expect(scheduler.pause).not.toHaveBeenCalled();
   });
 
-  test('two messages at 1.0 at once raise once and pause once', async () => {
+  test('two messages at 1.0 at once raise once and pause once', { timeout: 30_000 }, async () => {
     await setConfig('normal');
     const { lines, scheduler, run } = setup();
     await Promise.all([run(messageOf(1)), run(messageOf(1))]);

@@ -111,6 +111,18 @@ describe('issueText', () => {
     expect(text.body).not.toContain('2026-12');
     expectNoSecret(text);
   });
+
+  test.each([
+    'free text',
+    'L01:free text',
+    'L01:ex:free text',
+    'own:free text',
+    'free text:ex:L01-e01',
+    'free text L01:ex:L01-e01',
+    'L01:ex:L01-e01\nfree text',
+  ])('the free-text key %j throws', (key) => {
+    expect(() => issueText(reportOf({ key }), lesson())).toThrow('not an entry key');
+  });
 });
 
 describe('issueKeyOf', () => {
