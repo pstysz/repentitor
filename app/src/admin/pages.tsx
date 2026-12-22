@@ -71,15 +71,16 @@ export function usePages<T>(read: Read<T>): {
 export function ShowOlder({ older, error, onShow }: { older: Older; error: ReactNode; onShow: () => void }): JSX.Element {
   const t = useT();
   const online = useOnline();
+  const off = !online || older === 'busy';
   return (
     <div className={styles.more}>
       {older === 'failed' && error}
       <button
         type="button"
         className={`${textButton} ${styles.older}`}
-        disabled={!online || older === 'busy'}
+        aria-disabled={off || undefined}
         aria-busy={older === 'busy' ? true : undefined}
-        onClick={onShow}
+        onClick={off ? undefined : onShow}
       >
         {older === 'busy' && <span className={spinner} aria-hidden="true" />}
         {t('admin.audit.older')}
