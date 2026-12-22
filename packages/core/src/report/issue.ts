@@ -25,8 +25,7 @@ export const issueKeyOf = (report: Pick<Report, 'key' | 'reason'>): { key: strin
   reason: reasonOf(report.reason),
 });
 
-export const awaitsIssue = (report: Pick<Report, 'status' | 'resolution'>): boolean =>
-  report.status === 'needs-code' && report.resolution?.code !== 'failed';
+export const awaitsIssue = (report: Pick<Report, 'status'>): boolean => report.status === 'needs-code';
 
 export type IssueState = { state: string; stateReason?: string | null; closedAt?: number | null };
 

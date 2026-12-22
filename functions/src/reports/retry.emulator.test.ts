@@ -433,22 +433,6 @@ describe('the daily report retry', () => {
     expect(await retryAtOf()).toBeUndefined();
   });
 
-  test('a stored needs-code report with code failed becomes rejected with no second answer', async () => {
-    const resolution = { at: DAY1, by: 'code', code: 'failed' };
-    await seed({ report: reportOf({ status: 'needs-code', resolution, handling: { failures: 1, answeredAt: DAY1 } }) });
-    await learnerRef().update({ answeredReports: 1 });
-    const h = harness();
-    expect(await retryAndDrain(h)).toStrictEqual({ retried: 1, skipped: 0, failed: 0 });
-    const current = await report();
-    expect(current.status).toBe('rejected');
-    expect(current.resolution).toStrictEqual(resolution);
-    expect(current.handling?.retryAt).toBeUndefined();
-    expect(await counters()).toStrictEqual({ openReports: 0, answeredReports: 1 });
-    expect((await mirrorRef().get()).exists).toBe(false);
-    expect(h.github.createIssue).not.toHaveBeenCalled();
-    expect(h.stream).not.toHaveBeenCalled();
-  });
-
   test('a report with one failed run is rejected at once and files no issue', async () => {
     clock = DAY1;
     await seed({ mirror: null });

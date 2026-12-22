@@ -204,18 +204,6 @@ describe('Automatic issue: the issue step', () => {
     expect(await counter()).toStrictEqual({ day: '2026-12-21', count: 3 });
   });
 
-  test('a report with code failed stays as it was, gets no issue and takes no slot', async () => {
-    const failed = { resolution: { at: NOW - DAY, by: 'code', code: 'failed' } };
-    await seed({ r1: reportOf(failed) });
-    const github = fake();
-    await step(github)(UID, 'r1');
-
-    expect(github.createIssue).not.toHaveBeenCalled();
-    expect(github.getIssue).not.toHaveBeenCalled();
-    expect(await report('r1')).toStrictEqual(reportOf(failed));
-    expect(await counter()).toBeUndefined();
-  });
-
   test('a throwing createIssue leaves the report needs-code with no claim, returns the slot and logs the error name only', async () => {
     await seed({ r1: reportOf() });
     await healthRef().set({ reportIssues: { day: '2026-12-21', count: 3 } });

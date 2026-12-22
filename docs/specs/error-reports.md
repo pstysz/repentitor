@@ -33,7 +33,7 @@ Steps 3 and 4 read the current report in their transaction, never the event snap
 2. When `learners/{uid}` is absent, the run ends with no write, per [Producers and devices](platform.md#producers-and-devices).
 3. In one transaction, a report that is not final gets its mirror at `platform/admin/reports/{uid}_{reportId}`. A final report loses it.
 4. One transaction applies the finalisation below.
-5. A new report with status `open`, or an `open` or `limited` report whose `handling.retryAt` changed, runs [Report patch](#report-patch). A report that turns `needs-code`, or a `needs-code` report whose `handling.retryAt` changed, runs the [Automatic issue](platform.md#automatic-issue) step. A report with `resolution.code` `failed` never runs that step. An `issued` report that gets a new `handling.retryAt` runs [Shipped fix](#shipped-fix).
+5. A new report with status `open`, or an `open` or `limited` report whose `handling.retryAt` changed, runs [Report patch](#report-patch). A report that turns `needs-code`, or a `needs-code` report whose `handling.retryAt` changed, runs the [Automatic issue](platform.md#automatic-issue) step. An `issued` report that gets a new `handling.retryAt` runs [Shipped fix](#shipped-fix).
 
 Finalisation, in one transaction on the report and `learners/{uid}`:
 
@@ -121,7 +121,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 - A scheduled function runs once a day at the [report retry time](../parameters.md#project-limits).
 - It queries the mirrors in `platform/admin/reports` for status `open`, `limited` or `needs-code`. Each learner has at most the [open report cap](../parameters.md#project-limits), per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap).
 - It reads the mirrors in pages of 100, ordered by document id. It ends one page before it reads the next.
-- It skips a report with a live claim, an `open` report younger than the model call timeout and a mirror whose `learners/{uid}` is absent. The retry sets a stored `needs-code` report with `resolution.code` `failed` to `rejected` and writes no other field. An earlier release left such reports.
+- It skips a report with a live claim, an `open` report younger than the model call timeout and a mirror whose `learners/{uid}` is absent.
 - It sets `handling.retryAt` on each other report. The report trigger then runs [Report patch](#report-patch) for an `open` or `limited` report and the [Automatic issue](platform.md#automatic-issue) step for a `needs-code` report.
 - In `maintenance` it writes nothing. In `hardStop` Cloud Scheduler is paused, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
 - So a report left `open` by a service state, a crash or a failed call gets a patch on the first retry after the cause ends.
@@ -217,7 +217,7 @@ Emulator tests with a stubbed model client prove the patch and the retry:
 - A lease on any source, or a batch record of any source that holds the lesson id, leaves the report `open` with no model call. Either one that appears during the model call drops the answer as a paid failure. No case changes the lesson.
 - The daily retry patches a `limited` report once the limit allows, and an `open` report left by `maintenance`.
 - The daily retry hands a `needs-code` report to the [Automatic issue](platform.md#automatic-issue) step, which files its issue.
-- A report with one failed run is `rejected` at once, frees its place and files no issue. The daily retry closes a stored `needs-code` report with `failed` and counts no second answer.
+- A report with one failed run is `rejected` at once, frees its place and files no issue.
 
 Emulator tests with a fake GitHub client prove the shipped fix:
 - Only the report of a shipped issue becomes `fixed`. `answeredReports` grows by 1 and `openReports` stays.
