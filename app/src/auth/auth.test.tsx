@@ -6,7 +6,10 @@ import { admin, signedIn, signedOut } from '../test-auth.ts';
 import { loadingLine } from '../theme/button.css.ts';
 import { AuthGate, type AuthPort, type AuthUser, Loading, useAdmin } from './auth.tsx';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 function controlled(isAdmin: () => Promise<boolean> = async () => false): {
   auth: AuthPort;
@@ -241,6 +244,23 @@ test('the loading status shows a decorative line and keeps its text for assistiv
   const line = status.querySelector(`.${loadingLine}`);
   expect(line?.getAttribute('aria-hidden')).toBe('true');
   expect(status.textContent).toBe('Loading…');
+});
+
+test('the loading status is mounted before assistive technology gets its text', () => {
+  vi.useFakeTimers();
+  render(
+    <LanguageProvider>
+      <Loading />
+    </LanguageProvider>,
+  );
+  const status = screen.getByRole('status');
+  const text = screen.getByText('Loading…');
+  expect(text.getAttribute('aria-hidden')).toBe('true');
+  act(() => vi.advanceTimersByTime(299));
+  expect(text.getAttribute('aria-hidden')).toBe('true');
+  act(() => vi.advanceTimersByTime(1));
+  expect(text.getAttribute('aria-hidden')).toBeNull();
+  expect(screen.getByRole('status')).toBe(status);
 });
 
 test('the full-screen loading status shows the same line', () => {

@@ -54,12 +54,21 @@ export function useAdmin(): boolean | undefined {
 const space = vars.space['space-4'];
 const fullScreenPadding = `${space} max(${space}, env(safe-area-inset-right, 0px)) ${space} max(${space}, env(safe-area-inset-left, 0px))`;
 
+const ANNOUNCE_AFTER_MS = 300;
+
 export function Loading({ fullScreen = false }: { fullScreen?: boolean }): JSX.Element {
   const t = useT();
+  const [announced, setAnnounced] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setAnnounced(true), ANNOUNCE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <p role="status" style={{ margin: 0, padding: fullScreen ? fullScreenPadding : space }}>
       <span className={loadingLine} aria-hidden="true" />
-      <span className={hidden}>{t('loading.text')}</span>
+      <span className={hidden} aria-hidden={announced ? undefined : true}>
+        {t('loading.text')}
+      </span>
     </p>
   );
 }
