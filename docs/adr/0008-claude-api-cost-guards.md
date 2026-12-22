@@ -311,3 +311,9 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
   - Documented lift behavior: services can take up to one hour to return to normal. A lifted cap does not trigger again in the period unless the amount is raised and `inputState` is set to `CONFIGURED`. While a cap is enforced, other updates of the budget fail.
   - Unproven: the enforcement, the pause scope and the lift time. Each needs a real overrun of 1 USD. The issue of this evaluation excludes real spend.
   - Consequence: the cap is a candidate backstop only for Cloud Run functions. Creating it needs no console. Its enforcement stays unproven. The hard stop B of this ADR does not depend on it.
+- 2026-12-22: The budget message steps of the [Platform stage exit checks](../specs/platform.md#exit-checks) ran on a scratch project. The Budget API refuses a spend cap budget that feeds `budget-notifications`.
+  - A spend cap needs project level notifications. The API answers `INVALID_ARGUMENT` "Spend Caps must have project level notifications enabled".
+  - A spend cap refuses a Pub/Sub topic: "Spend Caps cannot configure PubSub notification topics".
+  - The create call passed only with `notificationsRule.enableProjectLevelRecipients` true and no topic.
+  - Consequence: a spend cap budget publishes nothing to `budget-notifications`. So it cannot set `maintenance` or `hardStop` through the [Budget handler](#budget-handler). The budget that feeds the topic carries no spend cap.
+  - A spend cap would need a separate budget. The decision stays. Use of the cap in production still needs a superseding ADR.
