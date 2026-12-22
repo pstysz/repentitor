@@ -135,6 +135,7 @@ release-please runs in manifest mode with one root package.
 
 - `release-please-config.json`: package `.` with `release-type` `node`, `include-component-in-tag` `false`, `bump-minor-pre-major` `true` and `initial-version` `0.1.0`.
 - `exclude-paths` lists the directories `.claude` and `tools/flow`. Each entry is a directory prefix. A commit that changes only files under them bumps no version and adds no changelog entry, because the flow is no part of the app. A commit that touches any other file counts by its type.
+- A changelog line names each issue of a commit footer after the word "refs", also when the footer closes the issue. So the merge of a release PR closes no issue. The PR of the commit closes its own issue.
 - `.release-please-manifest.json` starts empty. `initial-version` makes the first release PR propose `0.1.0`, because release-please starts at `1.0.0` without it.
 - The first changelog collects the Conventional Commits of the whole history.
 - A tag is `v<version>`. The release PR title is `chore(main): release <version>`.
@@ -246,9 +247,10 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 - https://docs.github.com/en/actions/concepts/security/github_token (`GITHUB_TOKEN` events start no workflow)
 - https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments (no environments for private repositories on GitHub Free)
 - https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md (manifest config)
-- https://github.com/googleapis/release-please/blob/v17.6.0/src/strategies/base.ts (`initialReleaseVersion` returns `1.0.0` unless `initial-version` is set). release-please-action v5.0.0 bundles release-please 17.6.0
-- https://github.com/googleapis/release-please/blob/v17.6.0/src/updaters/node/package-json.ts (sets `version` without a check, so a missing key lands last)
-- https://github.com/googleapis/release-please/blob/v17.6.0/src/updaters/release-please-manifest.ts (keeps the indent of the old content. `{}` has none, so the updated manifest has no spaces)
+- https://github.com/googleapis/release-please/blob/v17.13.1/src/strategies/base.ts (`initialReleaseVersion` returns `1.0.0` unless `initial-version` is set). release-please-action v5.0.4 bundles release-please 17.13.1
+- https://github.com/googleapis/release-please/blob/v17.13.1/src/updaters/node/package-json.ts (sets `version` without a check, so a missing key lands last)
+- https://github.com/googleapis/release-please/blob/v17.13.1/src/updaters/release-please-manifest.ts (keeps the indent of the old content. `{}` has none, so the updated manifest has no spaces)
+- https://github.com/googleapis/release-please/blob/v17.13.1/src/changelog-notes/default.ts (replaces the closing keyword of the changelog template with "refs")
 - `node_modules/firebase-tools/lib/commands/hosting-channel-deploy.js` of version 15.36.0, read on 2026-11-18 (`--expires` at most 30 days, default 7 days, `--no-authorized-domains`)
 - `node_modules/firebase-tools/lib/deploy/index.js` and `lib/deploy/firestore/` of version 15.36.0, read on 2026-11-18 (target order firestore, functions, hosting, ruleset and indexes in the deploy phase, rules release in the release phase)
 - `node_modules/firebase-tools/lib/hosting/config.js`, `lib/commands/hosting-channel-deploy.js` and `lib/serve/hosting.js` of version 15.36.0, read on 2026-11-24 (one config without `site` or `target` falls back to the default site, an unmapped target throws, `--only <t>` becomes `hosting:<t>`, the emulator serves each config and gives the first one the configured port)
