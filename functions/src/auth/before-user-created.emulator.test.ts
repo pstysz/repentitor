@@ -32,6 +32,7 @@ beforeAll(() => {
 });
 
 afterAll(async () => {
+  await db.doc(platformUsagePath()).delete();
   await deleteApp(app);
 });
 
