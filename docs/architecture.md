@@ -304,7 +304,13 @@ A report the step cannot handle stays in the admin queue. The admin creates its 
 
 ### Failed patch
 
-A failed patch names no code bug, so its report gets no automatic issue. It stays in the admin queue.
+A failed patch names no code bug, so its report gets no automatic issue.
+At the [report failure limit](parameters.md#project-limits) the report becomes `rejected`, with no admin step.
+
+Reason: one admin action per failed report does not scale, and the report holds a place under the open report cap until then.
+A second paid run would raise the cost a learner can queue, per [Report cap](adr/0008-claude-api-cost-guards.md#report-cap).
+
+Cost: the content stays unpatched. The learner sees that the report could not be handled and can send it again.
 
 ### Match across learners
 
