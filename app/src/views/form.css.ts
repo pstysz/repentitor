@@ -103,7 +103,6 @@ export const checkbox = style({
 export const submit = style({
   width: '100%',
   columnGap: googleGap,
-  selectors: { '&[aria-busy="true"]:disabled': { opacity: 1 } },
 });
 
 export const status = style({

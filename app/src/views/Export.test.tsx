@@ -55,6 +55,8 @@ const download = (): HTMLButtonElement => allData().getByRole<HTMLButtonElement>
 
 const show = (): HTMLButtonElement => allData().getByRole<HTMLButtonElement>('button', { name: 'Show as text' });
 
+const off = (button: HTMLButtonElement): boolean => button.getAttribute('aria-disabled') === 'true';
+
 const press = async (button: HTMLButtonElement): Promise<void> => {
   await act(async () => fireEvent.click(button));
 };
@@ -117,7 +119,7 @@ describe('JSON backup export', () => {
     await press(download());
     expect(screen.getByText('Too many exports. Try again in an hour.')).toBeDefined();
     expect(saved).toHaveLength(0);
-    expect(download().disabled).toBe(false);
+    expect(off(download())).toBe(false);
   });
 
   test('another error shows the failed text', async () => {
@@ -132,8 +134,8 @@ describe('JSON backup export', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     open(answering().port);
     expect(screen.getByText('Export needs a connection.').querySelector('svg')).not.toBeNull();
-    expect(download().disabled).toBe(true);
-    expect(show().disabled).toBe(true);
+    expect(off(download())).toBe(true);
+    expect(off(show())).toBe(true);
     const reason = download().getAttribute('aria-describedby');
     expect(document.getElementById(reason ?? '')?.textContent).toBe('Export needs a connection.');
     expect(show().getAttribute('aria-describedby')).toBe(reason);
@@ -142,18 +144,18 @@ describe('JSON backup export', () => {
 
   test('going offline disables both buttons until the connection is back', () => {
     open(answering().port);
-    expect(download().disabled).toBe(false);
+    expect(off(download())).toBe(false);
     act(() => {
       vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
       window.dispatchEvent(new Event('offline'));
     });
-    expect(download().disabled).toBe(true);
-    expect(show().disabled).toBe(true);
+    expect(off(download())).toBe(true);
+    expect(off(show())).toBe(true);
     act(() => {
       vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
       window.dispatchEvent(new Event('online'));
     });
-    expect(download().disabled).toBe(false);
+    expect(off(download())).toBe(false);
     expect(screen.queryByText('Export needs a connection.')).toBeNull();
   });
 
@@ -161,11 +163,11 @@ describe('JSON backup export', () => {
     let finish: (value: { data: unknown }) => void = () => undefined;
     open(fakeModel(() => new Promise((resolve) => (finish = resolve))).port);
     await press(download());
-    expect(download().disabled).toBe(true);
+    expect(off(download())).toBe(true);
     expect(download().getAttribute('aria-busy')).toBe('true');
-    expect(show().disabled).toBe(true);
+    expect(off(show())).toBe(true);
     await act(async () => finish({ data: exported }));
-    expect(download().disabled).toBe(false);
+    expect(off(download())).toBe(false);
     expect(saved).toHaveLength(1);
   });
 
@@ -178,6 +180,42 @@ describe('JSON backup export', () => {
     expect(show().querySelector('[aria-hidden="true"]')).not.toBeNull();
     await act(async () => finish({ data: exported }));
     expect(show().querySelector('[aria-hidden="true"]')).toBeNull();
+  });
+
+  describe.each([
+    ['Download all my data', download, show],
+    ['Show as text', show, download],
+  ])('%s during its own call', (_name, button, other) => {
+    test.each(['success', 'failure'])('keeps the focus and sends one request up to a %s', async (outcome) => {
+      let finish: () => void = () => undefined;
+      const model = fakeModel(
+        () =>
+          new Promise((resolve, reject) => {
+            finish = () => (outcome === 'success' ? resolve({ data: exported }) : reject(new FunctionsError('internal', 'internal')));
+          }),
+      );
+      open(model.port);
+      button().focus();
+      await press(button());
+      await press(button());
+      expect(model.request).toHaveBeenCalledTimes(1);
+      expect(button().disabled).toBe(false);
+      expect(off(button())).toBe(true);
+      expect(document.activeElement).toBe(button());
+      expect(other().disabled).toBe(false);
+      expect(off(other())).toBe(true);
+      expect(other().getAttribute('aria-busy')).toBeNull();
+      await act(async () => finish());
+      expect(off(button())).toBe(false);
+      expect(off(other())).toBe(false);
+      expect(document.activeElement).toBe(button());
+    });
+
+    test('does not take a second press from a held Enter', () => {
+      open(answering().port);
+      expect(fireEvent.keyDown(button(), { key: 'Enter', repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(button(), { key: 'Tab', repeat: true })).toBe(true);
+    });
   });
 });
 

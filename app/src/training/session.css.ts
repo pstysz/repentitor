@@ -216,8 +216,8 @@ export const plain = style({
   letterSpacing: vars.type.button.letterSpacing,
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
   selectors: {
-    '&:hover:not(:disabled)': { background: vars.color['surface-2'] },
-    '&:active:not(:disabled)': { transform: `translateY(${pressShift})` },
+    '&:hover:not(:disabled, [aria-disabled="true"])': { background: vars.color['surface-2'] },
+    '&:active:not(:disabled, [aria-disabled="true"])': { transform: `translateY(${pressShift})` },
   },
 });
 
