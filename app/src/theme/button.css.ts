@@ -85,6 +85,7 @@ export const textButton = style({
     '&[aria-disabled="true"]': {
       color: `color-mix(in srgb, ${vars.color['ink-2']} ${disabledOpacity * 100}%, transparent)`,
       cursor: 'default',
+      '@media': { '(forced-colors: active)': { color: 'GrayText' } },
     },
     '&:hover:not(:disabled, [aria-disabled="true"])': { background: vars.color['surface-2'] },
     '&:active:not(:disabled, [aria-disabled="true"])': { transform: `translateY(${pressShift})` },
