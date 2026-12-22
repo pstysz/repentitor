@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { createAdapters } from './flow/adapters/index.mjs';
-import { cli, gitCommonDir, listSlots, readCommand, readOnlyExec, slotsDir, staleLookup } from './flow/flow.mjs';
+import { cli, gitCommonDir, listSlots, readCommand, readOnlyExec, retryingRead, slotsDir, staleLookup } from './flow/flow.mjs';
 import { authorProblem, boardProblem, branchProblem, claimProblem, parkedProblem } from './flow/start-issue.mjs';
 import { isMainModule } from './main-module.mjs';
 
@@ -355,9 +355,8 @@ export function waitingExitChecks({ roadmap, specs, milestones, issues }) {
  * @param {string[]} command
  * @returns {string}
  */
-function read(command) {
-  const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
-  return execFileSync(file, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+export function read(command) {
+  return retryingRead(command, undefined, 256 * 1024 * 1024);
 }
 
 export function fetchOrigin() {

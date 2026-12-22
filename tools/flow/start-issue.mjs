@@ -20,6 +20,7 @@ import {
   readSessions,
   refusalText,
   release,
+  retryingRead,
   slotNumber,
   slotsDir,
   staleLookup,
@@ -143,7 +144,7 @@ export function rootIo(root) {
   return {
     read: (command) => {
       console.error(`read: ${command.join(' ')}`);
-      return readCommand(command, root);
+      return retryingRead(command, root);
     },
     write: (command, cwd = root) => {
       const [file, ...args] = /** @type {[string, ...string[]]} */ (command);

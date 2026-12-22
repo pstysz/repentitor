@@ -1085,6 +1085,36 @@ export function readCommand(command, cwd, maxBuffer) {
   }).trim();
 }
 
+const SERVER_ERROR = /\bHTTP 5\d\d\b/;
+const READ_ATTEMPTS = 3;
+const READ_RETRY_MS = 2000;
+
+/**
+ * @param {string[]} command
+ * @param {string} [cwd]
+ * @param {number} [maxBuffer]
+ * @returns {string}
+ */
+export function retryingRead(command, cwd, maxBuffer) {
+  const [file, ...args] = /** @type {[string, ...string[]]} */ (command);
+  if (file !== 'gh') return readCommand(command, cwd, maxBuffer);
+  for (let attempt = 1; ; attempt += 1) {
+    const { status, stdout, stderr, error } = spawnSync(file, args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      ...(maxBuffer !== undefined && { maxBuffer }),
+    });
+    if (error) throw error;
+    if (status === 0) {
+      process.stderr.write(stderr);
+      return stdout.trim();
+    }
+    if (attempt === READ_ATTEMPTS || !SERVER_ERROR.test(stderr)) throw new Error(`${stderr.trim()}\nCommand failed: ${command.join(' ')}`.trim());
+    sleep(READ_RETRY_MS);
+  }
+}
+
 /**
  * @param {(command: string[]) => string} read
  * @returns {string}
@@ -2427,6 +2457,7 @@ function applyMarks(dir, stateRoot, { marks, waitDrops }, slots, time) {
 
 const SH_BUFFER = 256 * 1024 * 1024;
 const FAILURE_TEXT = 300;
+const FORWARD_AFTER = 3;
 
 /**
  * @param {Pick<Context, 'config' | 'commonDir' | 'root'>} context
@@ -2478,13 +2509,20 @@ export function loopCommand({ config, commonDir, configPath, read, adapters, wri
     else judgeProposal(deps, lines[0] ?? '');
   };
   let first = true;
+  let failures = 0;
   for (;;) {
     unknown = false;
     const failure = attempt(() => loopWake({ run, judge, forward, config: { file }, first }));
     if (failure !== undefined) {
       call(['note', 'flow-failed', '-', failure.command, failure.output]);
-      box = addOnce(box, `flow-failed ${failure.command} ${failure.output.replace(/\s+/g, ' ').slice(0, FAILURE_TEXT)}`);
-    } else if (!unknown) box = endSpell(box);
+      failures += 1;
+      if (!SERVER_ERROR.test(failure.output) || failures >= FORWARD_AFTER) {
+        box = addOnce(box, `flow-failed ${failure.command} ${failure.output.replace(/\s+/g, ' ').slice(0, FAILURE_TEXT)}`);
+      }
+    } else if (!unknown) {
+      box = endSpell(box);
+      failures = 0;
+    }
     box = deliverOutbox(box, {
       stateRoot,
       sessions: () => readSessions(adapters().sessions),
@@ -3263,7 +3301,7 @@ export function cli(argv, env, read, pollMs = WATCH_POLL_MS, write = undefined, 
   refuseGivenFlags(positionals, given, usage);
   const estimate = Number(issueArg);
   refuseBadEstimate(command, issueArg, estimate, usage);
-  const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => readCommand(words, root, maxBuffer));
+  const reader = read ?? ((/** @type {string[]} */ words, /** @type {number | undefined} */ maxBuffer) => retryingRead(words, root, maxBuffer));
   const writer = cliExec(reader, root, read !== undefined, write);
   const commonDir = gitCommonDir(reader);
   if (command === 'config')
