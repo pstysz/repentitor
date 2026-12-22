@@ -17,7 +17,7 @@ description: Use before writing a commit message, committing, or writing a PR ti
 
 ## Pull requests
 
-- PRs squash-merge. The PR title becomes the commit subject on `main`, and release-please reads only that subject.
+- PRs squash-merge. The PR title becomes the commit subject on `main`. release-please reads the whole commit message, which is the subject, the body and its footers.
 - The title follows the commit format. A breaking change has `!` before the colon.
 - The PR description becomes the commit body on `main`.
 - The description follows `.github/pull_request_template.md` and has at most 15 lines. A branch with an issue ends it with `Closes #N`, or with `Refs #N` when the issue stays open after the merge.
