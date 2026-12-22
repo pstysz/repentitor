@@ -5,16 +5,13 @@ import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { CheckIcon, OfflineIcon } from '../nav/icons.tsx';
-import { spinner, textButton } from '../theme/button.css.ts';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
-import { useAdminPort } from './AdminData.tsx';
 import * as styles from './admin.css.ts';
-import type { AuditPage, AuditRow, Cursor } from './port.ts';
+import { ShowOlder, usePages } from './pages.tsx';
+import type { AuditRow, Cursor } from './port.ts';
 
 const COLUMNS = ['at', 'action', 'actor', 'details', 'result'] as const;
-
-type Older = 'idle' | 'busy' | 'failed';
 
 function Mark({ children }: { children: ReactNode }): JSX.Element {
   return (
@@ -107,50 +104,22 @@ export function AuditLog(): JSX.Element | null {
   const t = useT();
   const language = useLanguage();
   const timeZone = useTimeZone();
-  const port = useAdminPort();
   const online = useOnline();
-  const [loaded, setLoaded] = useState<AuditPage | 'failed' | null>(null);
-  const [older, setOlder] = useState<Older>('idle');
+  const { page: loaded, older, showOlder } = usePages((port, ...after) => port.auditLog(...after));
   const [focusId, setFocusId] = useState<string | null>(null);
   const focusTarget = useRef<HTMLLIElement>(null);
   const format = useMemo(() => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone }), [language, timeZone]);
 
   useEffect(() => {
-    if (port === undefined || !online || loaded !== null) return undefined;
-    let live = true;
-    port.auditLog().then(
-      (page) => {
-        if (live) setLoaded(page);
-      },
-      () => {
-        if (live) setLoaded('failed');
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [port, online, loaded]);
-
-  useEffect(() => {
     if (focusId !== null) focusTarget.current?.focus();
   }, [focusId]);
 
-  async function showOlder(after: Cursor): Promise<void> {
-    if (port === undefined) return;
-    setOlder('busy');
-    try {
-      const page = await port.auditLog(after);
-      setLoaded((current) =>
-        current === null || current === 'failed' ? current : { entries: [...current.entries, ...page.entries], next: page.next },
-      );
-      setFocusId(page.entries[0]?.id ?? null);
-      setOlder('idle');
-    } catch {
-      setOlder('failed');
-    }
+  async function appendOlder(after: Cursor): Promise<void> {
+    const first = await showOlder(after);
+    if (first !== undefined) setFocusId(first.id);
   }
 
-  if (port === undefined || loaded === 'failed') return <Failure />;
+  if (loaded === 'failed') return <Failure />;
   if (loaded === null) return online ? <Loading /> : null;
   if (loaded.entries.length === 0) {
     return (
@@ -172,23 +141,7 @@ export function AuditLog(): JSX.Element | null {
           <Entry key={row.id} row={row} format={format} focusRef={row.id === focusId ? focusTarget : undefined} />
         ))}
       </ul>
-      {(next !== null || older === 'failed') && (
-        <div className={styles.more}>
-          {older === 'failed' && <Failure />}
-          {next !== null && (
-            <button
-              type="button"
-              className={`${textButton} ${styles.older}`}
-              disabled={!online || older === 'busy'}
-              aria-busy={older === 'busy' ? true : undefined}
-              onClick={() => void showOlder(next)}
-            >
-              {older === 'busy' && <span className={spinner} aria-hidden="true" />}
-              {t('admin.audit.older')}
-            </button>
-          )}
-        </div>
-      )}
+      {next !== null && <ShowOlder older={older} error={<Failure />} onShow={() => void appendOlder(next)} />}
     </>
   );
 }

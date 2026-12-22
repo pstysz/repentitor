@@ -58,7 +58,7 @@ export const fakeAdminPort = (over: Partial<AdminPort> = {}): AdminPort => ({
   setModelFeatures: vi.fn(async () => undefined),
   setTaskModel: vi.fn(async () => undefined),
   platformDays: vi.fn(async () => []),
-  reportQueue: vi.fn(async () => []),
+  reportQueue: vi.fn(async () => ({ entries: [], next: null })),
   accountReports: vi.fn(async () => []),
   issueText: vi.fn(async () => ({ title: 'Report on L03 v1: accept', body: '## Steps to reproduce\n1. Open item `v1` of lesson `L03`.\n' })),
   recordIssue: vi.fn(async () => undefined),

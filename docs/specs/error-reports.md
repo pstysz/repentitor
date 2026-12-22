@@ -120,6 +120,7 @@ The patch and its cost guard are in [Error reports](../adr/0008-claude-api-cost-
 
 - A scheduled function runs once a day at the [report retry time](../parameters.md#project-limits).
 - It queries the mirrors in `platform/admin/reports` for status `open`, `limited` or `needs-code`. Each learner has at most the [open report cap](../parameters.md#project-limits), per [Report cap](../adr/0008-claude-api-cost-guards.md#report-cap).
+- It reads the mirrors in pages of 100, ordered by document id. It ends one page before it reads the next.
 - It skips a report with a live claim, an `open` report younger than the model call timeout and a mirror whose `learners/{uid}` is absent.
 - It sets `handling.retryAt` on each other report. The report trigger then runs [Report patch](#report-patch) for an `open` or `limited` report and the [Automatic issue](platform.md#automatic-issue) step for a `needs-code` report.
 - In `maintenance` it writes nothing. In `hardStop` Cloud Scheduler is paused, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).

@@ -26,7 +26,9 @@ export type Cursor = { readonly [cursorBrand]: true };
 
 export type AuditRow = Omit<AuditEntry, 'at'> & { id: string; at: number };
 
-export type AuditPage = { entries: AuditRow[]; next: Cursor | null };
+export type Page<T> = { entries: T[]; next: Cursor | null };
+
+export type AuditPage = Page<AuditRow>;
 
 export type RegistrationStatus = { state: 'open' | 'closed'; refusal: RegistrationRefusal | undefined };
 
@@ -84,7 +86,7 @@ export type AdminPort = {
   setModelFeatures: (state: ModelFeatures) => Promise<void>;
   setTaskModel: (input: SetTaskModelInput) => Promise<void>;
   platformDays: (days: readonly string[]) => Promise<DayRow[]>;
-  reportQueue: () => Promise<AdminReport[]>;
+  reportQueue: (after?: Cursor) => Promise<Page<AdminReport>>;
   accountReports: (uid: string) => Promise<AdminReport[]>;
   issueText: (report: AdminReport) => Promise<{ title: string; body: string }>;
   recordIssue: (input: RecordIssueInput) => Promise<void>;
