@@ -3,7 +3,7 @@ import { LESSON_ID } from '../entry/key.ts';
 import { entryKey, epochMs, PAGE_ID, serverTime } from './ids.ts';
 import { fn, learner } from './writer.ts';
 
-export const OPEN_REPORT_CAP = 5;
+export const OPEN_REPORT_CAP = 30;
 
 export const REPORT_TEXT_MAX = {
   key: 64,

@@ -297,7 +297,7 @@ A Firestore trigger applies a model patch to the learner's content.
 The patch, its cost guard and the report cap are in [ADR 0008](adr/0008-claude-api-cost-guards.md#error-reports).
 A function files the GitHub issue of a report that needs code, per [Automatic issue](specs/platform.md#automatic-issue).
 The issue carries only lesson and item ids, the category and the item kind or exercise type, per the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
-Reason: an admin queue does not scale to 100 learners with 5 reports each, per the owner decision of 2026-12-21.
+Reason: an admin queue does not scale to 100 learners with up to the [open report cap](parameters.md#project-limits) each, per the owner decision of 2026-12-21.
 The repository is public, so these controls bound spam and learner exposure:
 - The text comes from ids and fixed values only.
 - A repeat of one learner on the same entry and reason links to the earlier issue.

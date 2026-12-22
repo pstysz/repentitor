@@ -317,3 +317,8 @@ It tests the counter items on the emulator and the spend cap on a scratch projec
   - The create call passed only with `notificationsRule.enableProjectLevelRecipients` true and no topic.
   - Consequence: a spend cap budget publishes nothing to `budget-notifications`. So it cannot set `maintenance` or `hardStop` through the [Budget handler](#budget-handler). The budget that feeds the topic carries no spend cap.
   - A spend cap would need a separate budget. The decision stays. Use of the cap in production still needs a superseding ADR.
+- 2026-12-22: The owner raised the open report cap of [Report cap](#report-cap) to 30, up from 5. The current value is in [Project limits](../parameters.md#project-limits).
+  - The cap bounds a learner's entries in the admin queue to 30. At 20, 75 and 100 learners that is at most 600, 2,250 and 3,000 entries.
+  - It bounds the cost a learner can queue to about 0.60 USD at the 0.02 USD patch estimate of this ADR, up from about 0.10 USD. The [measured patch cost](../parameters.md#measured-sizes) of 0.010 USD, a lower bound, gives about 0.30 USD.
+  - At 20, 75 and 100 learners with every learner at the cap, the queued cost is about 12, 45 and 60 USD at the estimate. The 75 and 100 learner figures exceed the 40 USD learner share, which stays the bound on spend.
+  - No model limit changes.

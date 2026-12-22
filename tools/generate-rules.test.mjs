@@ -104,7 +104,7 @@ describe('render', () => {
     const output = render(template, ruleConstants());
     expect(output).toContain("progress:required ['schemaVersion', 'updatedAt']\n");
     expect(output).toContain("statsSummary:required ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard']\n");
-    expect(output).toContain('openReportCap 5\n');
+    expect(output).toContain('openReportCap 30\n');
   });
 });
 
