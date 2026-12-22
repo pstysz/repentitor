@@ -44,6 +44,20 @@ test('a needs-code report shows the report and the steps', async () => {
   expect(screen.getByRole('button', { name: 'Reject report' })).toBeDefined();
 });
 
+test('the report text of the learner and the model carries its language', () => {
+  mount({}, adminReport({ nativeLanguage: 'de' }));
+  expect(screen.getByText('get up').getAttribute('lang')).toBe('en');
+  expect(screen.getByText('The checker ignores the second answer.').getAttribute('lang')).toBe('en');
+  expect(screen.getByText('The second answer is fine too.').getAttribute('lang')).toBe('de');
+  expect(screen.getByText('The second answer is fine too.').getAttribute('dir')).toBe('auto');
+  expect(screen.getByText('My answer should be accepted').hasAttribute('lang')).toBe(false);
+});
+
+test('the comment has no language when the native language is unknown', () => {
+  mount();
+  expect(screen.getByText('The second answer is fine too.').hasAttribute('lang')).toBe(false);
+});
+
 test('Create issue is a link to the new issue with the sanitized text', async () => {
   const { port } = mount();
   const link = await screen.findByRole('link', { name: CREATE_LINK });
@@ -234,6 +248,13 @@ test('a rejected report shows the rejection and its note', async () => {
   expect(screen.getByText('Rejected.')).toBeDefined();
   expect(screen.getByText('The task is correct.')).toBeDefined();
   expect(screen.queryByRole('button', { name: 'Reject report' })).toBeNull();
+});
+
+test('the resolution note carries the native language of the learner', () => {
+  const resolution = { at: Date.parse('2026-12-09T10:00:00Z'), code: 'rejected' as const, note: 'The task is correct.' };
+  mount({}, adminReport({ status: 'rejected', nativeLanguage: 'de', resolution }));
+  expect(screen.getByText('The task is correct.').getAttribute('lang')).toBe('de');
+  expect(screen.getByText('The task is correct.').getAttribute('dir')).toBe('auto');
 });
 
 test('a report that waits for the retry shows no actions', async () => {

@@ -49,6 +49,7 @@ export type AdminReport = {
   userAnswer: string | null;
   verdict: Report['verdict'];
   diagnosis?: string;
+  nativeLanguage?: string;
   resolution?: { at: number; code?: NonNullable<Report['resolution']>['code']; issue?: number; note?: string };
 };
 

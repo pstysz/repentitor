@@ -28,11 +28,13 @@ function useTarget(key: string): string {
   return entry.kind === 'own' ? t('admin.reports.own') : t('admin.reports.target', { lesson: entry.lessonId, entry: entry.id });
 }
 
-function Fact({ label, value }: { label: string; value: string }): JSX.Element {
+function Fact({ label, value, lang }: { label: string; value: string; lang?: string | undefined }): JSX.Element {
   return (
     <div>
       <dt className={styles.factLabel}>{label}</dt>
-      <dd className={styles.factValue}>{value}</dd>
+      <dd className={styles.factValue} lang={lang} dir="auto">
+        {value}
+      </dd>
     </div>
   );
 }
@@ -44,10 +46,10 @@ function Facts({ report }: { report: AdminReport }): JSX.Element {
   return (
     <dl className={styles.facts}>
       <Fact label={t('admin.reports.fact.reason')} value={t(`report.reason.${reason}`)} />
-      {report.comment !== '' && <Fact label={t('admin.reports.fact.comment')} value={report.comment} />}
-      {report.userAnswer !== null && <Fact label={t('admin.reports.fact.answer')} value={report.userAnswer} />}
+      {report.comment !== '' && <Fact label={t('admin.reports.fact.comment')} value={report.comment} lang={report.nativeLanguage} />}
+      {report.userAnswer !== null && <Fact label={t('admin.reports.fact.answer')} value={report.userAnswer} lang="en" />}
       {verdict !== null && <Fact label={t('admin.reports.fact.verdict')} value={t(`session.verdict.${verdict}`)} />}
-      {report.diagnosis !== undefined && <Fact label={t('admin.reports.fact.diagnosis')} value={report.diagnosis} />}
+      {report.diagnosis !== undefined && <Fact label={t('admin.reports.fact.diagnosis')} value={report.diagnosis} lang="en" />}
     </dl>
   );
 }
@@ -69,7 +71,11 @@ function Outcome({ report }: { report: AdminReport }): JSX.Element {
           t('admin.reports.notWaiting')
         )}
       </p>
-      {resolution?.note !== undefined && <p className={styles.stepText}>{resolution.note}</p>}
+      {resolution?.note !== undefined && (
+        <p className={styles.stepText} lang={report.nativeLanguage} dir="auto">
+          {resolution.note}
+        </p>
+      )}
       <p className={form.help}>{t('admin.reports.actionsOff')}</p>
     </div>
   );

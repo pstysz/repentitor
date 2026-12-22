@@ -2,6 +2,7 @@ import { parseKey } from '@repentitor/core/entry/key';
 import { type AdminAction, listAccountsResult, regenerateLessonsResult } from '@repentitor/core/platform/admin-actions';
 import { issueText } from '@repentitor/core/report/issue';
 import { auditEntrySchema } from '@repentitor/core/store/audit-log';
+import { learnerSchema } from '@repentitor/core/store/learner';
 import {
   learnerPath,
   lessonPath,
@@ -23,6 +24,7 @@ import { closedMonthSchema, platformUsageSchema, utcMonth } from '@repentitor/co
 import {
   collection,
   type DocumentData,
+  type DocumentSnapshot,
   doc,
   documentId,
   type Firestore,
@@ -57,7 +59,12 @@ function rowOf(snapshot: QueryDocumentSnapshot): AuditRow {
   return { ...entry, id: snapshot.id, at: (snapshot.get('at') as Timestamp).toMillis() };
 }
 
-function reportOf(uid: string, id: string, data: DocumentData): AdminReport | undefined {
+function nativeLanguageOf(learner: DocumentSnapshot): string | undefined {
+  const parsed = learnerSchema.shape.nativeLanguage.safeParse(learner.get('nativeLanguage'));
+  return parsed.success ? parsed.data : undefined;
+}
+
+function reportOf(uid: string, id: string, data: DocumentData, nativeLanguage: string | undefined): AdminReport | undefined {
   const parsed = reportSchema.safeParse(data);
   if (!parsed.success) return undefined;
   const report = parsed.data;
@@ -75,6 +82,7 @@ function reportOf(uid: string, id: string, data: DocumentData): AdminReport | un
     userAnswer: report.userAnswer,
     verdict: report.verdict,
     ...(claudeVerdict === undefined ? {} : { diagnosis: claudeVerdict.diagnosis }),
+    ...(nativeLanguage === undefined ? {} : { nativeLanguage }),
     ...(resolution === undefined
       ? {}
       : {
@@ -121,6 +129,7 @@ type AdminCall = (name: AdminAction | 'listAccounts' | 'deleteAccount', data: un
 const dataOf = (result: unknown): unknown => (typeof result === 'object' && result !== null && 'data' in result ? result.data : undefined);
 
 export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
+  const readNativeLanguage = async (uid: string): Promise<string | undefined> => nativeLanguageOf(await getDocFromServer(doc(db, learnerPath(uid))));
   return {
     auditLog: async (after) => {
       const { entries, next } = await readPage(db, 'auditLog', 'at', after);
@@ -168,13 +177,13 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
     },
     reportQueue: async (after) => {
       const { entries, next } = await readPage(db, 'platform/admin/reports', 'createdAt', after);
-      return {
-        entries: entries.flatMap((each) => {
-          const { uid, ...report } = each.data();
-          return reportOf(String(uid), each.id.slice(String(uid).length + 1), report) ?? [];
-        }),
-        next,
-      };
+      const mirrors = entries.map((each) => {
+        const { uid, ...report } = each.data();
+        return { uid: String(uid), id: each.id.slice(String(uid).length + 1), report };
+      });
+      const uids = [...new Set(mirrors.map(({ uid }) => uid))];
+      const languages = new Map(await Promise.all(uids.map(async (uid) => [uid, await readNativeLanguage(uid).catch(() => undefined)] as const)));
+      return { entries: mirrors.flatMap(({ uid, id, report }) => reportOf(uid, id, report, languages.get(uid)) ?? []), next };
     },
     accountReports: async (uid) => {
       const learner = await getDocFromServer(doc(db, learnerPath(uid)));
@@ -182,7 +191,8 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
       const newest = typeof seq === 'number' ? seq : 0;
       const numbers = Array.from({ length: Math.min(newest, REPORT_LIST_LENGTH) }, (_, index) => newest - index);
       const found = await Promise.all(numbers.map((number) => getDocFromServer(doc(db, reportPath(uid, number)))));
-      return found.flatMap((each) => (each.exists() ? (reportOf(uid, each.id, each.data()) ?? []) : []));
+      const language = nativeLanguageOf(learner);
+      return found.flatMap((each) => (each.exists() ? (reportOf(uid, each.id, each.data(), language) ?? []) : []));
     },
     issueText: async (report) => {
       const entry = parseKey(report.key);
