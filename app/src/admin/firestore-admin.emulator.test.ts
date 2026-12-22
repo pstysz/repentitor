@@ -21,7 +21,7 @@ import { utcDay, utcMonth } from '@repentitor/core/store/usage';
 import { type DocumentData, doc, type Firestore, setDoc, Timestamp } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REPORT_LIST_LENGTH } from '../profile/firestore-profile.ts';
-import { AUDIT_PAGE_LENGTH, firestoreAdminPort } from './firestore-admin.ts';
+import { firestoreAdminPort, PAGE_LENGTH } from './firestore-admin.ts';
 import type { AdminReport } from './port.ts';
 
 const BASE = 1_790_000_000;
@@ -59,11 +59,11 @@ const entry = (n: number, extra: DocumentData = {}) => ({
 
 describe('firestoreAdminPort', () => {
   it('returns the newest 50 entries first and the rest on the next page', async () => {
-    for (let n = 0; n <= AUDIT_PAGE_LENGTH; n++) await seed(`e${String(n).padStart(2, '0')}`, entry(n));
+    for (let n = 0; n <= PAGE_LENGTH; n++) await seed(`e${String(n).padStart(2, '0')}`, entry(n));
     const port = portOf(adminDb());
 
     const first = await port.auditLog();
-    expect(first.entries).toHaveLength(AUDIT_PAGE_LENGTH);
+    expect(first.entries).toHaveLength(PAGE_LENGTH);
     expect(first.entries[0]?.id).toBe('e50');
     expect(first.entries[0]?.at).toBe((BASE + 50) * 1000);
     expect(first.entries.at(-1)?.id).toBe('e01');
@@ -312,15 +312,42 @@ const row = (extra: Partial<AdminReport> = {}): AdminReport => ({
 });
 
 describe('reportQueue', () => {
+  const seedPage = async (broken?: number) => {
+    for (let n = 1; n <= PAGE_LENGTH + 1; n++)
+      await seedMirror(`r${n}`, { createdAt: new Timestamp(BASE + n, 0), ...(n === broken ? { extra: 'x' } : {}) });
+  };
+
   it('returns every mirror with uid and id, newest first', async () => {
     await seedMirror('r1', { createdAt: new Timestamp(BASE + 1, 0) });
     await seedMirror('r2', { createdAt: new Timestamp(BASE + 3, 0), status: 'needs-code' }, 'u2');
     await seedMirror('r3', { createdAt: new Timestamp(BASE + 2, 0) });
 
-    const queue = await portOf(adminDb()).reportQueue();
+    const { entries, next } = await portOf(adminDb()).reportQueue();
 
-    expect(queue.map(({ uid, id }) => `${uid}/${id}`)).toEqual(['u2/r2', 'u1/r3', 'u1/r1']);
-    expect(queue[0]).toEqual(row({ uid: 'u2', id: 'r2', status: 'needs-code', createdAt: (BASE + 3) * 1000 }));
+    expect(entries.map(({ uid, id }) => `${uid}/${id}`)).toEqual(['u2/r2', 'u1/r3', 'u1/r1']);
+    expect(entries[0]).toEqual(row({ uid: 'u2', id: 'r2', status: 'needs-code', createdAt: (BASE + 3) * 1000 }));
+    expect(next).toBeNull();
+  });
+
+  it('returns the newest 50 mirrors first and the rest on the next page', async () => {
+    await seedPage();
+    const port = portOf(adminDb());
+
+    const first = await port.reportQueue();
+    expect(first.entries.map(({ id }) => id)).toEqual(Array.from({ length: PAGE_LENGTH }, (_, index) => `r${PAGE_LENGTH + 1 - index}`));
+    expect(first.next).not.toBeNull();
+
+    const second = await port.reportQueue(first.next ?? undefined);
+    expect(second.entries.map(({ id }) => id)).toEqual(['r1']);
+    expect(second.next).toBeNull();
+  });
+
+  it('keeps the cursor when a mirror of a full page does not match the schema', async () => {
+    await seedPage(10);
+    const { entries, next } = await portOf(adminDb()).reportQueue();
+
+    expect(entries).toHaveLength(PAGE_LENGTH - 1);
+    expect(next).not.toBeNull();
   });
 
   it('returns the diagnosis and the resolution of a mirror', async () => {
@@ -329,19 +356,19 @@ describe('reportQueue', () => {
       resolution: { at: 5, by: 'code', code: 'missing', note: 'Needs a code fix.', issue: 12 },
     });
 
-    expect((await portOf(adminDb()).reportQueue())[0]).toEqual(
+    expect((await portOf(adminDb()).reportQueue()).entries[0]).toEqual(
       row({ diagnosis: 'The checker ignores case.', resolution: { at: 5, code: 'missing', issue: 12, note: 'Needs a code fix.' } }),
     );
   });
 
-  it('returns an empty list for an empty queue', async () => {
-    expect(await portOf(adminDb()).reportQueue()).toEqual([]);
+  it('returns an empty page for an empty queue', async () => {
+    expect(await portOf(adminDb()).reportQueue()).toEqual({ entries: [], next: null });
   });
 
   it('skips a mirror that does not match the schema', async () => {
     await seedMirror('r1', { extra: 'x' });
     await seedMirror('r2', { createdAt: new Timestamp(BASE + 1, 0) });
-    expect((await portOf(adminDb()).reportQueue()).map(({ id }) => id)).toEqual(['r2']);
+    expect((await portOf(adminDb()).reportQueue()).entries.map(({ id }) => id)).toEqual(['r2']);
   });
 
   it('is refused without the admin claim', async () => {

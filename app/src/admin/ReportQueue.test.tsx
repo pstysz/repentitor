@@ -2,6 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as styles from './admin.css.ts';
+import type { AdminPort, AdminReport, Cursor, Page } from './port.ts';
 import { ReportQueue } from './ReportQueue.tsx';
 import { adminReport, fakeAdminPort, mountAdmin } from './test-port.tsx';
 
@@ -21,8 +22,47 @@ afterEach(() => {
 
 const rows = (): HTMLElement[] => screen.getAllByRole('listitem');
 
+const cursor = (): Cursor => ({}) as unknown as Cursor;
+
+const page = (entries: AdminReport[], next: Cursor | null = null): Page<AdminReport> => ({ entries, next });
+
+const queueOf = (...entries: AdminReport[]) => vi.fn(async () => page(entries));
+
+const deferred = () => {
+  let resolve: (value: Page<AdminReport>) => void = () => undefined;
+  let reject: (error: Error) => void = () => undefined;
+  const promise = new Promise<Page<AdminReport>>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+};
+
+const olderButton = () => screen.getByRole('button', { name: 'Show older' }) as HTMLButtonElement;
+
+const queryOlderButton = () => screen.queryByRole('button', { name: 'Show older' });
+
+const paged = (...reads: Promise<Page<AdminReport>>[]): AdminPort => {
+  const reportQueue = vi.fn();
+  for (const read of reads) reportQueue.mockReturnValueOnce(read);
+  return fakeAdminPort({ reportQueue });
+};
+
+const newest = (next: Cursor = cursor()) => Promise.resolve(page([waiting], next));
+
+const older = () => Promise.resolve(page([limited, answered]));
+
+const reread = () => Promise.resolve(page([waiting, limited], cursor()));
+
+async function recordFirstRow(): Promise<void> {
+  await userEvent.click(screen.getByRole('button', { name: /L03 · v1/ }));
+  await userEvent.type(await screen.findByLabelText('Issue number'), '498');
+  await userEvent.click(screen.getByRole('button', { name: 'Record issue' }));
+  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Record issue' }));
+}
+
 test('the tab lists each row with the target, the status, the resolution and the dates', async () => {
-  const port = fakeAdminPort({ reportQueue: vi.fn(async () => [waiting, limited, answered]) });
+  const port = fakeAdminPort({ reportQueue: queueOf(waiting, limited, answered) });
   mountAdmin(<ReportQueue />, port);
   await screen.findByRole('list');
   expect(rows()).toHaveLength(3);
@@ -40,7 +80,7 @@ test('the tab lists each row with the target, the status, the resolution and the
 });
 
 test('a limited row has the warn chip', async () => {
-  mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: vi.fn(async () => [waiting, limited]) }));
+  mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: queueOf(waiting, limited) }));
   await screen.findByRole('list');
   const chip = within(rows()[1] as HTMLElement).getByText('Waiting');
   const plain = within(rows()[0] as HTMLElement).getByText('Needs an app fix');
@@ -69,7 +109,7 @@ test('offline starts no read', async () => {
 
 test('the read starts when the connection returns', async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-  const port = fakeAdminPort({ reportQueue: vi.fn(async () => [waiting]) });
+  const port = fakeAdminPort({ reportQueue: queueOf(waiting) });
   mountAdmin(<ReportQueue />, port);
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
   await act(async () => window.dispatchEvent(new Event('online')));
@@ -78,7 +118,7 @@ test('the read starts when the connection returns', async () => {
 });
 
 test('a row opens the report view and Back returns to the list', async () => {
-  mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: vi.fn(async () => [waiting]) }));
+  mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: queueOf(waiting) }));
   await userEvent.click(await screen.findByRole('button', { name: /L03 · v1/ }));
   expect(screen.getByRole('button', { name: 'Back to reports' })).toBeDefined();
   expect(screen.queryByRole('button', { name: /L03 · v1/ })).toBeNull();
@@ -89,7 +129,7 @@ test('a row opens the report view and Back returns to the list', async () => {
 });
 
 test('the header row shows with rows', async () => {
-  mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: vi.fn(async () => [waiting]) }));
+  mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: queueOf(waiting) }));
   await screen.findByRole('list');
   for (const column of ['Report', 'Status', 'Resolution', 'Sent', 'Answered']) {
     expect(screen.getByText(column).closest('[aria-hidden="true"]')).not.toBeNull();
@@ -103,7 +143,12 @@ test('the header row does not show with an empty queue', async () => {
 });
 
 test('a recorded report leaves the queue after the read repeats', async () => {
-  const port = fakeAdminPort({ reportQueue: vi.fn().mockResolvedValueOnce([waiting]).mockResolvedValueOnce([waiting]) });
+  const port = fakeAdminPort({
+    reportQueue: vi
+      .fn()
+      .mockResolvedValueOnce(page([waiting]))
+      .mockResolvedValueOnce(page([waiting])),
+  });
   mountAdmin(<ReportQueue />, port);
   await userEvent.click(await screen.findByRole('button', { name: /L03 · v1/ }));
   await userEvent.type(await screen.findByLabelText('Issue number'), '498');
@@ -112,4 +157,125 @@ test('a recorded report leaves the queue after the read repeats', async () => {
   expect(await screen.findByText('No open reports.')).toBeDefined();
   expect(port.recordIssue).toHaveBeenCalledWith({ uid: 'learner-1', reportId: '3', issue: 498 });
   expect(port.reportQueue).toHaveBeenCalledTimes(2);
+});
+
+test('Show older calls the port with the cursor, appends the page and goes away at the last page', async () => {
+  const next = cursor();
+  const port = paged(newest(next), older());
+  mountAdmin(<ReportQueue />, port);
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  expect(port.reportQueue).toHaveBeenLastCalledWith(next);
+  expect(rows()).toHaveLength(3);
+  expect(queryOlderButton()).toBeNull();
+});
+
+test('a queue without a cursor has no Show older', async () => {
+  mountAdmin(<ReportQueue />, fakeAdminPort({ reportQueue: queueOf(waiting) }));
+  await screen.findByRole('list');
+  expect(queryOlderButton()).toBeNull();
+});
+
+test('Show older is disabled and busy while it loads', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  expect(olderButton().querySelector('[aria-hidden="true"]')).toBeNull();
+  await userEvent.click(olderButton());
+  expect(olderButton().disabled).toBe(true);
+  expect(olderButton().getAttribute('aria-busy')).toBe('true');
+  expect(olderButton().querySelector('[aria-hidden="true"]')).not.toBeNull();
+  await act(async () => pending.resolve(page([limited])));
+  expect(queryOlderButton()).toBeNull();
+});
+
+test('offline disables Show older', async () => {
+  const port = paged(newest(), older());
+  mountAdmin(<ReportQueue />, port);
+  await screen.findByRole('list');
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(olderButton().disabled).toBe(true);
+  await userEvent.click(olderButton());
+  expect(port.reportQueue).toHaveBeenCalledTimes(1);
+});
+
+test('a failed older page keeps the list, shows the load error and leaves Show older enabled', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await act(async () => pending.reject(new Error('offline')));
+  expect(screen.getByText('The reports could not be loaded. Open them again when you are online.')).toBeDefined();
+  expect(rows()).toHaveLength(1);
+  expect(olderButton().disabled).toBe(false);
+});
+
+test('focus moves to the first new row after Show older', async () => {
+  mountAdmin(<ReportQueue />, paged(newest(), older()));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
+});
+
+test('a page with no entries and a cursor shows Show older and no empty line', async () => {
+  mountAdmin(<ReportQueue />, paged(Promise.resolve(page([], cursor())), older()));
+  expect(await screen.findByRole('button', { name: 'Show older' })).toBeDefined();
+  expect(screen.queryByText('No open reports.')).toBeNull();
+  expect(screen.queryByRole('list')).toBeNull();
+  expect(screen.queryByText('Resolution')).toBeNull();
+  await userEvent.click(olderButton());
+  expect(rows()).toHaveLength(2);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
+});
+
+test('appended pages stay after Back and the focus returns to the row', async () => {
+  const port = paged(newest(), older());
+  mountAdmin(<ReportQueue />, port);
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await userEvent.click(screen.getByRole('button', { name: /L04 · gap2/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Back to reports' }));
+  expect(rows()).toHaveLength(3);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /L04 · gap2/ }));
+  expect(port.reportQueue).toHaveBeenCalledTimes(2);
+});
+
+test('after a record the queue reads the first page again and hides the recorded report', async () => {
+  const port = paged(newest(), older(), reread());
+  mountAdmin(<ReportQueue />, port);
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await recordFirstRow();
+  await screen.findByRole('list');
+  expect(port.reportQueue).toHaveBeenCalledTimes(3);
+  expect(port.reportQueue).toHaveBeenLastCalledWith();
+  expect(rows()).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: /L03 · v1/ })).toBeNull();
+});
+
+test('an older page that arrives after the new read is dropped', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise, reread()));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await recordFirstRow();
+  await screen.findByRole('list');
+  expect(olderButton().disabled).toBe(false);
+  await act(async () => pending.resolve(page([limited, answered])));
+  expect(rows()).toHaveLength(1);
+  expect(olderButton().disabled).toBe(false);
+  expect(document.activeElement).toBe(document.body);
+});
+
+test('an older page that fails after the new read shows no error', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise, reread()));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await recordFirstRow();
+  await screen.findByRole('list');
+  await act(async () => pending.reject(new Error('offline')));
+  expect(screen.queryByText('The reports could not be loaded. Open them again when you are online.')).toBeNull();
+  expect(olderButton().disabled).toBe(false);
 });

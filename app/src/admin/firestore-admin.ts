@@ -40,9 +40,16 @@ import { z } from 'zod';
 import { REPORT_LIST_LENGTH } from '../profile/firestore-profile.ts';
 import { sourceOf } from '../sync/source.ts';
 import { hourWindow } from './health-figures.ts';
-import type { AdminPort, AdminReport, AuditRow, Cursor, FailedSync } from './port.ts';
+import type { AdminPort, AdminReport, AuditRow, Cursor, FailedSync, Page } from './port.ts';
 
-export const AUDIT_PAGE_LENGTH = 50;
+export const PAGE_LENGTH = 50;
+
+async function readPage(db: Firestore, path: string, field: string, after: Cursor | undefined): Promise<Page<QueryDocumentSnapshot>> {
+  const ordered = [collection(db, path), orderBy(field, 'desc'), limit(PAGE_LENGTH)] as const;
+  const snapshot = await getDocsFromServer(after ? query(...ordered, startAfter(after as unknown as QueryDocumentSnapshot)) : query(...ordered));
+  const last = snapshot.docs.at(-1);
+  return { entries: snapshot.docs, next: snapshot.size === PAGE_LENGTH && last ? (last as unknown as Cursor) : null };
+}
 
 function rowOf(snapshot: QueryDocumentSnapshot): AuditRow {
   const { at: _at, ...entry } = auditEntrySchema.parse(snapshot.data());
@@ -115,13 +122,8 @@ const dataOf = (result: unknown): unknown => (typeof result === 'object' && resu
 export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
   return {
     auditLog: async (after) => {
-      const ordered = [collection(db, 'auditLog'), orderBy('at', 'desc'), limit(AUDIT_PAGE_LENGTH)] as const;
-      const snapshot = await getDocsFromServer(after ? query(...ordered, startAfter(after as unknown as QueryDocumentSnapshot)) : query(...ordered));
-      const last = snapshot.docs.at(-1);
-      return {
-        entries: snapshot.docs.map(rowOf),
-        next: snapshot.size === AUDIT_PAGE_LENGTH && last ? (last as unknown as Cursor) : null,
-      };
+      const { entries, next } = await readPage(db, 'auditLog', 'at', after);
+      return { entries: entries.map(rowOf), next };
     },
     registration: async () => {
       const [config, usage] = await Promise.all([getDocFromServer(doc(db, platformConfigPath())), getDocFromServer(doc(db, platformUsagePath()))]);
@@ -163,12 +165,15 @@ export function firestoreAdminPort(db: Firestore, call: AdminCall): AdminPort {
         snapshot.exists() ? [{ ...platformDaySchema.parse(snapshot.data()), day: days[index] as string }] : [],
       );
     },
-    reportQueue: async () => {
-      const snapshot = await getDocsFromServer(query(collection(db, 'platform/admin/reports'), orderBy('createdAt', 'desc')));
-      return snapshot.docs.flatMap((each) => {
-        const { uid, ...report } = each.data();
-        return reportOf(String(uid), each.id.slice(String(uid).length + 1), report) ?? [];
-      });
+    reportQueue: async (after) => {
+      const { entries, next } = await readPage(db, 'platform/admin/reports', 'createdAt', after);
+      return {
+        entries: entries.flatMap((each) => {
+          const { uid, ...report } = each.data();
+          return reportOf(String(uid), each.id.slice(String(uid).length + 1), report) ?? [];
+        }),
+        next,
+      };
     },
     accountReports: async (uid) => {
       const learner = await getDocFromServer(doc(db, learnerPath(uid)));
