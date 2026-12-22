@@ -3,6 +3,7 @@ import { baseRemote } from '../config-command.mjs';
 import { UPKEEP_PREFIX } from '../upkeep.mjs';
 
 export const collaboratorRoles = ['OWNER', 'COLLABORATOR'];
+export const trustedBotRole = 'trusted-bot';
 
 export const PROJECT_ITEM_QUERY =
   'query($owner:String!,$name:String!,$number:Int!,$field:String!){repository(owner:$owner,name:$name){issue(number:$number){projectItems(first:20){nodes{id project{id title field(name:$field){... on ProjectV2SingleSelectField{id options{id name}}}}}}}}}';
@@ -97,9 +98,10 @@ export function repositoryOf(url) {
  * @param {import('./index.mjs').Exec} exec
  * @param {import('../config.mjs').FlowConfig['board']} board
  * @param {string} baseRef
+ * @param {number} [trustedBotId]
  * @returns {import('./index.mjs').Tracker}
  */
-export function createGithubTracker(exec, board, baseRef) {
+export function createGithubTracker(exec, board, baseRef, trustedBotId) {
   /** @param {string[]} command */
   const readJson = (command) => JSON.parse(exec.read(command));
   /** @type {{ nameWithOwner: string, owner: string } | undefined} */
@@ -203,13 +205,14 @@ export function createGithubTracker(exec, board, baseRef) {
         '--paginate',
         `repos/${repository().nameWithOwner}/issues?state=open&per_page=100`,
         '--jq',
-        '.[] | [.number, .author_association, (.pull_request != null)] | @tsv',
+        '.[] | [.number, .author_association, (.pull_request != null), .user.id, .user.type] | @tsv',
       ]);
       /** @type {Record<number, string>} */
       const roles = {};
       for (const line of lines.split('\n')) {
-        const [number, role, pullRequest] = line.split('\t');
-        if (number && role && pullRequest === 'false') roles[Number(number)] = role;
+        const [number, role, pullRequest, authorId, authorType] = line.split('\t');
+        const trustedBot = trustedBotId !== undefined && authorId === String(trustedBotId) && authorType === 'Bot';
+        if (number && role && pullRequest === 'false') roles[Number(number)] = trustedBot ? trustedBotRole : role;
       }
       return roles;
     },

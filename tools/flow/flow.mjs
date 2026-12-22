@@ -1912,7 +1912,7 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
   for (const number of outside) {
     const issue = tracker.issue(number);
     const problem =
-      authorProblem(tracker.authorRole(number)) ??
+      authorProblem(roles[number]) ??
       claimProblem(issue, '') ??
       blockerProblem(tracker.blockers(number)) ??
       branchProblem(number, refs) ??

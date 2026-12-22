@@ -119,7 +119,7 @@ describe('parkedProblem', () => {
 });
 
 describe('authorProblem', () => {
-  it.each(['OWNER', 'COLLABORATOR'])('passes the role %s', (role) => {
+  it.each(['OWNER', 'COLLABORATOR', 'trusted-bot'])('passes the role %s', (role) => {
     expect(authorProblem(role)).toBeNull();
   });
 

@@ -197,6 +197,11 @@
       "type": "object",
       "description": "Most slots that the issues of a tracker label hold at once, per label"
     },
+    "trustedBotId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Tracker account id of the one bot whose issues start without a collaborator author"
+    },
     "board": {
       "type": "object",
       "properties": {

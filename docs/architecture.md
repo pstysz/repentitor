@@ -298,7 +298,7 @@ The patch, its cost guard and the report cap are in [ADR 0008](adr/0008-claude-a
 A function files the GitHub issue of a report that needs code, per [Automatic issue](specs/platform.md#automatic-issue).
 The issue carries only lesson and item ids, the category and the item kind or exercise type, per the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
 Reason: an admin queue does not scale to 100 learners with up to the [open report cap](parameters.md#project-limits) each, per the owner decision of 2026-12-21.
-The repository is public, so id-only text, repeat links, a daily cap and an untrusted bot author bound spam and learner exposure, per [Automatic issue](specs/platform.md#automatic-issue).
+The repository is public, so id-only text, repeat links and a daily cap bound spam and learner exposure, per the trust rule of [Automatic issue](specs/platform.md#automatic-issue).
 
 A report the step cannot handle stays in the admin queue. The admin creates its issue by hand or rejects it.
 

@@ -1473,7 +1473,7 @@ describe('cli', () => {
 
     const repoView = { 'git remote': 'origin\n', 'git remote get-url origin': 'git@github-personal:acme/widgets.git' };
     const rolesKey =
-      'gh api --paginate repos/acme/widgets/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null)] | @tsv';
+      'gh api --paginate repos/acme/widgets/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null), .user.id, .user.type] | @tsv';
     const noBranches = { 'git branch --format=%(refname:short)': '', 'git branch -r --format=%(refname:short)': '' };
 
     /**
@@ -1586,10 +1586,10 @@ describe('cli', () => {
     /**
      * @typedef {{ body: string, authorAssociation: string }} CommentFixture
      * @typedef {{ number: number, title: string, labels?: string[], parent?: { number: number, title: string, state?: string }, blockedBy?: number[], blockerState?: string, assignees?: string[], body?: string, comments?: CommentFixture[], projectItems?: { title: string, status: { name: string } | null }[] }} ScopeFixture
-     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[], roles?: Record<number, string | null> }} facts
+     * @param {{ order?: number[], scopes?: ScopeFixture[], parents?: unknown[], skipped?: { number: number, title: string, cause: string }[], roles?: Record<number, string | null>, authors?: Record<number, [number, string]> }} facts
      * @returns {Record<string, string | (() => string)>}
      */
-    function factsAnswers({ order = [], scopes = [], parents = [], skipped, roles = {} }) {
+    function factsAnswers({ order = [], scopes = [], parents = [], skipped, roles = {}, authors = {} }) {
       const scopeOf = (/** @type {number} */ number) => scopes.find((issue) => issue.number === number);
       const view = (/** @type {number} */ number) => [
         `gh issue view -R acme/widgets ${number} --json title,state,assignees,labels,url,projectItems,parent`,
@@ -1617,7 +1617,7 @@ describe('cli', () => {
         ...Object.fromEntries([7, 8, 11, 12, ...scopes.map((issue) => issue.number)].map(role)),
         [rolesKey]: scopes
           .filter((issue) => roles[issue.number] !== null)
-          .map((issue) => `${issue.number}\t${roles[issue.number] ?? 'OWNER'}\tfalse`)
+          .map((issue) => [issue.number, roles[issue.number] ?? 'OWNER', false, ...(authors[issue.number] ?? [1, 'User'])].join('\t'))
           .join('\n'),
         ...Object.fromEntries([7, 8, 11, 12, ...scopes.map((issue) => issue.number)].map(noBlockers)),
         'make order --json': JSON.stringify({
@@ -2329,9 +2329,9 @@ describe('cli', () => {
 
       /**
        * @param {ScopeFixture[]} scopes
-       * @param {{ order?: number[], apply?: boolean, roles?: Record<number, string> }} [options]
+       * @param {{ order?: number[], apply?: boolean, roles?: Record<number, string>, authors?: Record<number, [number, string]> }} [options]
        */
-      function upkeepRepo(scopes, { order = [], apply = true, roles = {} } = {}) {
+      function upkeepRepo(scopes, { order = [], apply = true, roles = {}, authors = {} } = {}) {
         const current = scopes.map((issue) => ({
           ...issue,
           labels: [...(issue.labels ?? [])],
@@ -2349,7 +2349,7 @@ describe('cli', () => {
           control.during(line);
           return '';
         };
-        const answers = factsAnswers({ order, scopes: current, roles });
+        const answers = factsAnswers({ order, scopes: current, roles, authors });
         const listed = () => /** @type {string} */ (factsAnswers({ scopes: current })[scopesKey]);
         const repo = statusRepo({ ...answers, [scopesKey]: listed }, write);
         const stateRoot = join(repo.commonDir, stateDir);
@@ -2556,8 +2556,14 @@ describe('cli', () => {
         for (const [index] of files.entries()) expect(after[index]).not.toEqual(before[index]);
       });
 
-      it('a fix on an issue whose author is no collaborator makes no write and logs no upkeep entry', () => {
-        const { stateRoot, writes, flow } = upkeepRepo(fixable, { roles: { 9: 'NONE' } });
+      it.each(
+        /** @type {[string, Record<number, [number, string]>][]} */ ([
+          ['a user', {}],
+          ['the trusted bot', { 9: [700, 'Bot'] }],
+        ]),
+      )('a fix on an issue of %s outside the collaborators makes no write and logs no upkeep entry', (_author, authors) => {
+        const { repo, stateRoot, writes, flow } = upkeepRepo(fixable, { roles: { 9: 'NONE' }, authors });
+        writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...fixture, trustedBotId: 700 }));
         flow(['tick']);
         expect(writes).toEqual([]);
         expect(upkeepLog(stateRoot)).toEqual([]);
@@ -3407,6 +3413,50 @@ describe('cli', () => {
       const { flow } = statusRepo(factsAnswers({ order: [], scopes: [{ number: 12, title: 'Twelve' }] }));
       flow(['queue', 'add', '12']);
       expect(flow(['tick']).split('\n')).toContain('candidate 12 queued [] Twelve');
+    });
+
+    /**
+     * @param {Parameters<typeof factsAnswers>[0]} facts
+     * @param {Record<string, unknown>} [config]
+     */
+    function botRepo(facts, config = { trustedBotId: 700 }) {
+      const repo = statusRepo(factsAnswers({ scopes: [{ number: 12, title: 'Twelve' }], ...facts }));
+      writeFileSync(join(repo.repo, 'flow.config.json'), JSON.stringify({ ...fixture, ...config }));
+      return repo;
+    }
+
+    it('the cli tick prints a candidate line for an order-listed issue of the trusted bot and stores no skip', () => {
+      const { flow } = botRepo({ order: [12], roles: { 12: 'NONE' }, authors: { 12: [700, 'Bot'] } });
+      expect(flow(['tick']).split('\n')).toContainEqual(expect.stringMatching(/^candidate 12 /));
+      const { next } = JSON.parse(flow(['status', '--json']));
+      expect(next).toMatchObject({ issue: 12, reason: null });
+      expect(next).not.toHaveProperty('skipped');
+    });
+
+    it.each(['NONE', 'CONTRIBUTOR'])('the cli tick prints no candidate line for an order-listed issue of another bot with the role %s', (role) => {
+      const { flow } = botRepo({ order: [12], roles: { 12: role }, authors: { 12: [701, 'Bot'] } });
+      expect(flow(['tick']).split('\n')).not.toContainEqual(expect.stringMatching(/^candidate /));
+      expect(JSON.parse(flow(['status', '--json'])).next.skipped).toEqual([{ issue: 12, title: 'Twelve', cause: `author ${role}` }]);
+    });
+
+    it('the cli tick prints a candidate line for a queued issue of the trusted bot outside the order output', () => {
+      const { flow } = botRepo({ roles: { 12: 'NONE' }, authors: { 12: [700, 'Bot'] } });
+      flow(['queue', 'add', '12']);
+      expect(flow(['tick']).split('\n')).toContain('candidate 12 queued [] Twelve');
+    });
+
+    it('the cli tick prints the author reason for a queued issue of another bot outside the order output', () => {
+      const { flow } = botRepo({ roles: { 12: 'NONE' }, authors: { 12: [701, 'Bot'] } });
+      flow(['queue', 'add', '12']);
+      const lines = flow(['tick']).split('\n');
+      expect(lines).toContain('queued 12 author NONE');
+      expect(lines).not.toContainEqual(expect.stringMatching(/^candidate /));
+    });
+
+    it('the cli tick refuses the issue of a bot without trustedBotId', () => {
+      const { flow } = botRepo({ order: [12], roles: { 12: 'NONE' }, authors: { 12: [700, 'Bot'] } }, {});
+      expect(flow(['tick']).split('\n')).not.toContainEqual(expect.stringMatching(/^candidate /));
+      expect(JSON.parse(flow(['status', '--json'])).next.skipped).toEqual([{ issue: 12, title: 'Twelve', cause: 'author NONE' }]);
     });
 
     it('the cli tick reads an order output without skipped', () => {

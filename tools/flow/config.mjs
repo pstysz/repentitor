@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, ownerWaitMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, labelCaps?: Record<string, number>, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, workerModel?: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string }, ownerQueue: { pullRequestHours: number, digestHour: number, deployWorkflow?: string } }} FlowConfig */
+/** @typedef {{ slotCap: number, activeGroups: number, stateDir: string, adapters: { tracker: string, runner: string, sessions: string }, agents: { implementer: string, reviewer: string, planJudge: string }, stallMinutes: number, ownerWaitMinutes: number, idleWakeMinutes: number, orchestratorWindow: number, maxTurns: number, cost: { runLimit: number, dayLimit: number, timeZone: string, ledgers: string }, labels: { parked: string, question: string, priority: string, planning?: string, ownerSteps?: string }, labelCaps?: Record<string, number>, trustedBotId?: number, board: { statusField: string, inProgress: string }, baseRef: string, worktreeSetup: string, orderCommand: string, milestoneCommand: string, startCommand: string, workerModel?: string, gateCommand: string, installCommand: string, mainCheckCommand: string, lockfile: string, planDir: string, questionSkill: string, commitSkill: string, flowDir: string, loginWarnHours: number, herdr?: { spaceLabel: string }, ownerQueue: { pullRequestHours: number, digestHour: number, deployWorkflow?: string } }} FlowConfig */
 /** @typedef {'integer' | 'string' | 'relativePath' | 'timeZone' | 'labelMap' | string[]} KeyType */
 /** @typedef {{ key: string, type: KeyType, default?: number | string, defaultFrom?: string, optional?: boolean, min?: number, max?: number, scope: 'project' | 'user', description: string }} SchemaEntry */
 /** @typedef {'project' | 'user' | 'local'} LayerName */
@@ -91,6 +91,14 @@ export const SCHEMA = [
     optional: true,
     scope: 'project',
     description: 'Most slots that the issues of a tracker label hold at once, per label',
+  },
+  {
+    key: 'trustedBotId',
+    type: 'integer',
+    min: 1,
+    optional: true,
+    scope: 'project',
+    description: 'Tracker account id of the one bot whose issues start without a collaborator author',
   },
   { key: 'board.statusField', type: 'string', scope: 'project', description: 'Board field that holds the issue state' },
   { key: 'board.inProgress', type: 'string', scope: 'project', description: 'Board field value of a started issue' },
