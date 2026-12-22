@@ -116,14 +116,12 @@ function Item({
 function Failure({ text }: { text: 'admin.reports.failed' | 'admin.reports.olderFailed' }): JSX.Element {
   const t = useT();
   return (
-    <div role="status">
-      <p className={form.status}>
-        <span className={form.statusIcon}>
-          <OfflineIcon />
-        </span>
-        {t(text)}
-      </p>
-    </div>
+    <p className={form.status}>
+      <span className={form.statusIcon}>
+        <OfflineIcon />
+      </span>
+      {t(text)}
+    </p>
   );
 }
 
@@ -141,31 +139,35 @@ export function ReportRows({
   onSelect?: ((report: AdminReport) => void) | undefined;
   focus?: Focus | undefined;
   emptyRef?: RefObject<HTMLParagraphElement | null> | undefined;
-}): JSX.Element | null {
+}): JSX.Element {
   const t = useT();
   const online = useOnline();
-  if (rows === 'failed') return <Failure text="admin.reports.failed" />;
-  if (rows === null) return online ? <Loading /> : null;
-  if (rows.length === 0) {
-    if (more) return null;
-    return (
-      <p ref={emptyRef} tabIndex={emptyRef === undefined ? undefined : -1} role="status" className={library.empty}>
-        {empty}
-      </p>
-    );
-  }
+  const list = Array.isArray(rows) ? rows : undefined;
   return (
     <>
-      <div className={styles.reportHead} aria-hidden="true">
-        {COLUMNS.map((column) => (
-          <span key={column}>{t(`admin.reports.col.${column}`)}</span>
-        ))}
+      <div role="status" className={styles.statusSlot}>
+        {rows === 'failed' && <Failure text="admin.reports.failed" />}
+        {list?.length === 0 && !more && (
+          <p ref={emptyRef} className={library.empty}>
+            {empty}
+          </p>
+        )}
       </div>
-      <ul className={styles.reportList}>
-        {rows.map((report) => (
-          <Item key={keyOf(report)} report={report} onSelect={onSelect} focusRef={focus?.key === keyOf(report) ? focus.ref : undefined} />
-        ))}
-      </ul>
+      {rows === null && online && <Loading />}
+      {list !== undefined && list.length > 0 && (
+        <>
+          <div className={styles.reportHead} aria-hidden="true">
+            {COLUMNS.map((column) => (
+              <span key={column}>{t(`admin.reports.col.${column}`)}</span>
+            ))}
+          </div>
+          <ul className={styles.reportList}>
+            {list.map((report) => (
+              <Item key={keyOf(report)} report={report} onSelect={onSelect} focusRef={focus?.key === keyOf(report) ? focus.ref : undefined} />
+            ))}
+          </ul>
+        </>
+      )}
     </>
   );
 }
@@ -176,12 +178,14 @@ export function ReportQueue(): JSX.Element | null {
   const [selected, setSelected] = useState<AdminReport | null>(null);
   const [resolved, setResolved] = useState<string[]>([]);
   const [returned, setReturned] = useState<string | null>(null);
+  const [rowless, setRowless] = useState(false);
   const returnTarget = useRef<HTMLButtonElement>(null);
   const emptyLine = useRef<HTMLParagraphElement>(null);
   const opened = useRef(0);
 
   useEffect(() => {
     if (returned === null) return undefined;
+    if (emptyLine.current !== null) emptyLine.current.tabIndex = -1;
     (returnTarget.current ?? emptyLine.current)?.focus();
     setReturned(null);
     return undefined;
@@ -191,12 +195,15 @@ export function ReportQueue(): JSX.Element | null {
 
   async function appendOlder(after: Cursor): Promise<void> {
     const openedBefore = opened.current;
-    const first = (await showOlder(after)).find(visible);
-    if (opened.current === openedBefore) setReturned(first === undefined ? NO_ROW : keyOf(first));
+    setRowless(false);
+    const first = (await showOlder(after, (added) => setRowless(!added.some(visible)))).find(visible);
+    if (opened.current !== openedBefore) return;
+    setReturned(first === undefined ? NO_ROW : keyOf(first));
   }
 
   function open(report: AdminReport): void {
     opened.current += 1;
+    setRowless(false);
     setSelected(report);
   }
 
@@ -205,11 +212,13 @@ export function ReportQueue(): JSX.Element | null {
       <ReportView
         report={selected}
         onBack={() => {
+          setRowless(false);
           setReturned(keyOf(selected));
           setSelected(null);
         }}
         onDone={() => {
           setResolved((keys) => [...keys, keyOf(selected)]);
+          setRowless(false);
           setSelected(null);
           reload();
         }}
@@ -233,7 +242,14 @@ export function ReportQueue(): JSX.Element | null {
         focus={target === undefined ? undefined : { key: keyOf(target), ref: returnTarget }}
         emptyRef={emptyLine}
       />
-      {next !== null && <ShowOlder older={older} error={<Failure text="admin.reports.olderFailed" />} onShow={() => void appendOlder(next)} />}
+      {next !== null && (
+        <ShowOlder
+          older={older}
+          error={<Failure text="admin.reports.olderFailed" />}
+          note={rowless && <p className={form.status}>{t('admin.reports.olderNone')}</p>}
+          onShow={() => void appendOlder(next)}
+        />
+      )}
     </>
   );
 }

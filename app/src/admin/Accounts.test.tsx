@@ -1,10 +1,11 @@
+import type { AccountRow } from '@repentitor/core/platform/admin-actions';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Source } from '../sync/source.ts';
 import { Accounts } from './Accounts.tsx';
-import type { AdminPort } from './port.ts';
-import { accountRow, adminReport, fakeAdminPort, mountAdmin } from './test-port.tsx';
+import type { AdminPort, AdminReport } from './port.ts';
+import { accountRow, adminReport, fakeAdminPort, mountAdmin, watchEmptyStatuses } from './test-port.tsx';
 
 const FIRST = 'a'.repeat(64);
 const SECOND = 'b'.repeat(64);
@@ -101,6 +102,63 @@ test('a failed read shows the offline line', async () => {
   expect(await screen.findByText('The accounts could not be loaded. Open the tab again when you are online.')).toBeDefined();
 });
 
+test('a failed read fills a mounted status region', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((_done, fail) => (reject = fail));
+  mount({ listAccounts: vi.fn(() => pending) });
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
+});
+
+test('an empty read fills a mounted status region', async () => {
+  let resolve: (rows: AccountRow[]) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((done) => (resolve = done));
+  mount({ listAccounts: vi.fn(() => pending) });
+  await screen.findByText('Loading…');
+  const filled = watchEmptyStatuses();
+  await act(async () => resolve([]));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('No accounts.');
+});
+
+test('a read after a reconnect drops the failure line and a second failure fills a status region', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((_done, fail) => (reject = fail));
+  mount({ listAccounts: vi.fn().mockRejectedValueOnce(new Error('denied')).mockReturnValueOnce(pending) });
+  await screen.findByText('The accounts could not be loaded. Open the tab again when you are online.');
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  onLine.mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(screen.queryByText('The accounts could not be loaded. Open the tab again when you are online.')).toBeNull();
+  expect(screen.getByText('Loading…')).toBeDefined();
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
+});
+
+test('a failed re-read after Block fills a status region mounted with the open account', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((_done, fail) => (reject = fail));
+  const listAccounts = vi.fn().mockResolvedValueOnce([ann, bob]).mockReturnValueOnce(pending);
+  mount({ listAccounts });
+  await open(/ann@example.com/);
+  await screen.findByText('Week notes');
+  await userEvent.click(screen.getByRole('button', { name: 'Block account' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Block account' }));
+  await screen.findByText('Account blocked.');
+  expect(listAccounts).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('heading', { level: 2, name: 'ann@example.com' })).toBeDefined();
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
+});
+
 test('a row opens the account with its facts, sources and reports', async () => {
   const port = mount({ accountReports: vi.fn(async () => [adminReport()]) });
   await open(/ann@example.com/);
@@ -112,6 +170,18 @@ test('a row opens the account with its facts, sources and reports', async () => 
   expect(screen.getByText('Paused. Not on the schedule.')).toBeDefined();
   expect(port.accountReports).toHaveBeenCalledWith('learner-1');
   expect(await screen.findByText('L03 · v1')).toBeDefined();
+});
+
+test('a failed reports read of an open account fills a mounted status region', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AdminReport[]>((_done, fail) => (reject = fail));
+  mount({ accountReports: vi.fn(() => pending) });
+  await open(/ann@example.com/);
+  await screen.findByText('Week notes');
+  const filled = watchEmptyStatuses();
+  await act(async () => reject(new Error('denied')));
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('The reports could not be loaded. Open them again when you are online.');
 });
 
 test('the account view states Active as a word and Blocked as the chip', async () => {

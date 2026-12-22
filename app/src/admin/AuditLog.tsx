@@ -91,18 +91,16 @@ function Entry({ row, format, focusRef }: { row: AuditRow; format: Intl.DateTime
 function Failure(): JSX.Element {
   const t = useT();
   return (
-    <div role="status">
-      <p className={form.status}>
-        <span className={form.statusIcon}>
-          <OfflineIcon />
-        </span>
-        {t('admin.audit.failed')}
-      </p>
-    </div>
+    <p className={form.status}>
+      <span className={form.statusIcon}>
+        <OfflineIcon />
+      </span>
+      {t('admin.audit.failed')}
+    </p>
   );
 }
 
-export function AuditLog(): JSX.Element | null {
+export function AuditLog(): JSX.Element {
   const t = useT();
   const language = useLanguage();
   const timeZone = useTimeZone();
@@ -122,30 +120,31 @@ export function AuditLog(): JSX.Element | null {
     setFocusId(first?.id ?? NO_ROW);
   }
 
-  if (loaded === 'failed') return <Failure />;
-  if (loaded === null) return online ? <Loading /> : null;
-  if (loaded.entries.length === 0) {
-    return (
-      <p role="status" className={library.empty}>
-        {t('admin.audit.empty')}
-      </p>
-    );
-  }
-  const { next } = loaded;
-  const target = focusId === NO_ROW && next === null ? loaded.entries.at(-1)?.id : focusId;
+  const page = loaded === null || loaded === 'failed' ? undefined : loaded;
+  const next = page?.next ?? null;
+  const target = focusId === NO_ROW && next === null ? page?.entries.at(-1)?.id : focusId;
   return (
     <>
-      <div className={styles.head} aria-hidden="true">
-        {COLUMNS.map((column) => (
-          <span key={column}>{t(`admin.audit.col.${column}`)}</span>
-        ))}
+      <div role="status">
+        {loaded === 'failed' && <Failure />}
+        {page?.entries.length === 0 && <p className={library.empty}>{t('admin.audit.empty')}</p>}
       </div>
-      <ul className={styles.list}>
-        {loaded.entries.map((row) => (
-          <Entry key={row.id} row={row} format={format} focusRef={row.id === target ? focusTarget : undefined} />
-        ))}
-      </ul>
-      {next !== null && <ShowOlder older={older} error={<Failure />} onShow={() => void appendOlder(next)} />}
+      {loaded === null && online && <Loading />}
+      {page !== undefined && page.entries.length > 0 && (
+        <>
+          <div className={styles.head} aria-hidden="true">
+            {COLUMNS.map((column) => (
+              <span key={column}>{t(`admin.audit.col.${column}`)}</span>
+            ))}
+          </div>
+          <ul className={styles.list}>
+            {page.entries.map((row) => (
+              <Entry key={row.id} row={row} format={format} focusRef={row.id === target ? focusTarget : undefined} />
+            ))}
+          </ul>
+          {next !== null && <ShowOlder older={older} error={<Failure />} onShow={() => void appendOlder(next)} />}
+        </>
+      )}
     </>
   );
 }

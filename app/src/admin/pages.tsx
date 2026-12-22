@@ -16,7 +16,7 @@ export function usePages<T>(read: Read<T>): {
   page: Page<T> | 'failed' | null;
   older: Older;
   reload: () => void;
-  showOlder: (after: Cursor) => Promise<T[]>;
+  showOlder: (after: Cursor, onAppend?: (entries: T[]) => void) => Promise<T[]>;
 } {
   const port = useAdminPort();
   const online = useOnline();
@@ -49,7 +49,7 @@ export function usePages<T>(read: Read<T>): {
     setOlder('idle');
   }
 
-  async function showOlder(after: Cursor): Promise<T[]> {
+  async function showOlder(after: Cursor, onAppend?: (entries: T[]) => void): Promise<T[]> {
     if (port === undefined) return [];
     setOlder('busy');
     try {
@@ -60,6 +60,7 @@ export function usePages<T>(read: Read<T>): {
         current === null || current === 'failed' ? current : { entries: [...current.entries, ...page.entries], next: page.next },
       );
       setOlder('idle');
+      onAppend?.(page.entries);
       return page.entries;
     } catch {
       if (cursor.current === after) setOlder('failed');
@@ -70,13 +71,15 @@ export function usePages<T>(read: Read<T>): {
   return { page: port === undefined ? 'failed' : loaded, older, reload, showOlder };
 }
 
-export function ShowOlder({ older, error, onShow }: { older: Older; error: ReactNode; onShow: () => void }): JSX.Element {
+export function ShowOlder({ older, error, note, onShow }: { older: Older; error: ReactNode; note?: ReactNode; onShow: () => void }): JSX.Element {
   const t = useT();
   const online = useOnline();
   const off = !online || older === 'busy';
   return (
     <div className={styles.more}>
-      {older === 'failed' && error}
+      <div role="status" className={styles.statusSlot}>
+        {older === 'failed' ? error : note}
+      </div>
       <button
         type="button"
         className={`${textButton} ${styles.older}`}

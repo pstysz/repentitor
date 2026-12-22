@@ -1,6 +1,6 @@
 import type { AccountRow } from '@repentitor/core/platform/admin-actions';
 import { type Limits, TASK_CLASSES } from '@repentitor/core/store/platform-config';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 import { AuthGate } from '../auth/auth.tsx';
@@ -103,6 +103,11 @@ export const adminReport = (over: Partial<AdminReport> = {}): AdminReport => ({
   diagnosis: 'The checker ignores the second answer.',
   ...over,
 });
+
+export function watchEmptyStatuses(): () => HTMLElement[] {
+  const regions = screen.queryAllByRole('status').filter((region) => region.textContent === '');
+  return () => regions.filter((region) => region.isConnected && region.textContent !== '');
+}
 
 export function mountAdmin(ui: ReactNode, port: AdminPort | undefined = fakeAdminPort(), uiLanguage?: string): void {
   render(
