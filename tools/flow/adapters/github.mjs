@@ -55,6 +55,29 @@ function groupOf({ number, title, parent }) {
   return parent ? { key: `parent:${parent.number}`, name: parent.title } : { key: `issue:${number}`, name: title };
 }
 
+const PASSING_RESULTS = ['SUCCESS', 'NEUTRAL', 'SKIPPED'];
+const UNFINISHED_RESULTS = ['PENDING', 'EXPECTED'];
+
+/**
+ * @param {{ name?: string, context?: string, workflowName?: string, state?: string, conclusion?: string, startedAt?: string }[]} rollup
+ * @returns {{ failedChecks: string[], unfinished: boolean }}
+ */
+function checkResults(rollup) {
+  /** @type {Map<string, { name: string, startedAt: string, result: string }>} */
+  const newest = new Map();
+  for (const check of rollup) {
+    const name = check.name ?? check.context ?? '';
+    const key = `${check.workflowName ?? ''}/${name}`;
+    const startedAt = check.startedAt ?? '';
+    if (startedAt >= (newest.get(key)?.startedAt ?? '')) newest.set(key, { name, startedAt, result: check.state ?? (check.conclusion || 'PENDING') });
+  }
+  const checks = [...newest.values()];
+  return {
+    failedChecks: checks.filter(({ result }) => !PASSING_RESULTS.includes(result) && !UNFINISHED_RESULTS.includes(result)).map(({ name }) => name),
+    unfinished: checks.some(({ result }) => UNFINISHED_RESULTS.includes(result)),
+  };
+}
+
 /**
  * @param {string} url
  * @returns {{ nameWithOwner: string, owner: string }}
@@ -195,7 +218,22 @@ export function createGithubTracker(exec, board, baseRef) {
     pullRequestState: (branch) =>
       readJson(['gh', 'pr', 'list', '-R', repo(), '--head', branch, '--state', 'all', '--json', 'state', '--limit', '1'])[0]?.state ?? 'none',
     openPullRequests: () =>
-      readJson(['gh', 'pr', 'list', '-R', repo(), '--state', 'open', '--limit', '100', '--json', 'number,title,headRefName,createdAt']),
+      readJson([
+        'gh',
+        'pr',
+        'list',
+        '-R',
+        repo(),
+        '--state',
+        'open',
+        '--limit',
+        '100',
+        '--json',
+        'number,title,headRefName,createdAt,statusCheckRollup',
+      ]).map((/** @type {{ statusCheckRollup?: Parameters<typeof checkResults>[0] | null }} */ { statusCheckRollup, ...pull }) => ({
+        ...pull,
+        ...checkResults(statusCheckRollup ?? []),
+      })),
     workflowRuns: (workflow, branch) =>
       readJson([
         'gh',

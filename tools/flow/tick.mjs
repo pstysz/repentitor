@@ -54,7 +54,8 @@ import { age, liveSession, RESUME_GRACE_MS, sessionsKnown } from './resume.mjs';
  * @typedef {{ issue: number, title: string }} ParkedIssue
  * @typedef {{ runs: import('./adapters/index.mjs').WorkflowRun[], fresh: Record<string, Record<string, string>>, recheck: Record<number, { attempt: number, jobs: Record<string, string> }> }} DeployReads
  * @typedef {{ kind: 'deploy' | 'approval' | 'question' | 'action' | 'pr', key: string, number: number | null, since: string, blocks: number, action: string }} OwnerEntry
- * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], waitDrops: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[], approvals?: Approval[], parked?: ParkedIssue[], ownerQueue?: OwnerEntry[] }} TickPlan
+ * @typedef {{ number: number, title: string, checks: string[] }} FailedPull
+ * @typedef {{ lines: string[], marks: { issue: number, fields: Partial<Slot> }[], notices: Notices, log: LogEntry[], pick: PickKey | undefined, lift: boolean, dequeue: number[], waitDrops: number[], groups: Record<string, GroupEntry> | undefined, next?: NextPick, owner?: OwnerBlocker[], approvals?: Approval[], parked?: ParkedIssue[], ownerQueue?: OwnerEntry[], failedPulls?: FailedPull[] }} TickPlan
  * @typedef {{
  *   time: string,
  *   now: number,
@@ -971,9 +972,7 @@ function ownerBlockers({ scopes, slots, waits = [], assigned }, labels) {
     const free = ![...slots, ...waits].some((slot) => slot.issue === number);
     return (
       !has(labels.parked) &&
-      (has(labels.question) ||
-        (free && assigned.includes(number)) ||
-        (free && has(labels.ownerSteps) && (scopes[number]?.blockedBy ?? []).length === 0))
+      (has(labels.question) || (free && (assigned.includes(number) || has(labels.ownerSteps)) && (scopes[number]?.blockedBy ?? []).length === 0))
     );
   };
   return numbers
@@ -1083,7 +1082,7 @@ function actionText(issueLabels, labels) {
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
- * @returns {{ entries: OwnerEntry[], seen: Record<string, string>, deploy: ReturnType<typeof deployOutcome> | undefined }}
+ * @returns {{ entries: OwnerEntry[], failedPulls: FailedPull[], seen: Record<string, string>, deploy: ReturnType<typeof deployOutcome> | undefined }}
  */
 function ownerQueue(state, config, now) {
   const { labels, ownerQueue: settings } = config;
@@ -1117,8 +1116,12 @@ function ownerQueue(state, config, now) {
   for (const { issue } of blockers) add('action', issue, undefined, actionText(scopes[issue]?.labels ?? [], labels));
   const owned = new Set([...slots, ...waits].map((slot) => slot.branch));
   const wait = settings.pullRequestHours * 60 * 60 * 1000;
-  for (const pull of state.pullRequests)
-    if (!owned.has(pull.headRefName) && now - Date.parse(pull.createdAt) > wait)
+  const unowned = state.pullRequests.filter((pull) => !owned.has(pull.headRefName) && now - Date.parse(pull.createdAt) > wait);
+  const failedPulls = unowned
+    .filter((pull) => pull.failedChecks.length > 0)
+    .map(({ number, title, failedChecks }) => ({ number, title, checks: failedChecks }));
+  for (const pull of unowned)
+    if (pull.failedChecks.length === 0 && (!pull.unfinished || Object.hasOwn(seen, `#${pull.number}`)))
       add('pr', pull.number, pull.createdAt, 'merge or close the PR', pull.title);
   for (const [job, failure] of Object.entries(outcome?.failures ?? {})) {
     const key = `deploy:${job}`;
@@ -1139,7 +1142,7 @@ function ownerQueue(state, config, now) {
       a.key.localeCompare(b.key),
   );
   const seenNow = Object.fromEntries(entries.map(({ key }) => [key, first(key)]).sort(([a], [b]) => String(a).localeCompare(String(b))));
-  return { entries, seen: seenNow, deploy: outcome };
+  return { entries, failedPulls, seen: seenNow, deploy: outcome };
 }
 
 /**
@@ -1187,12 +1190,15 @@ function ownerPushes(entries, { ownerQueue: seen, ownerDigest }, { cost, ownerQu
   const day = calendarDay(out.now, cost.timeZone);
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: cost.timeZone, hour: 'numeric', hourCycle: 'h23' }).format(out.now));
   if (entries.length === 0 || ownerDigest === day || hour < settings.digestHour) return {};
-  const refs = entries.map((entry) => ownerRef(entry, out.now));
-  const digest = (/** @type {number} */ shown) =>
-    `digest ${refs.length} entries: ${refs.slice(0, shown).join(', ')}${shown < refs.length ? ` and ${refs.length - shown} more` : ''}`;
-  let shown = refs.length;
-  while (shown > 0 && `push owner ${digest(shown)}`.length >= PUSH_LIMIT) shown -= 1;
-  push(out, null, `owner ${digest(shown)}`, `${refs.length} entries in the owner queue`);
+  const parts = entries.map((entry) => `${ownerRef(entry, out.now)} ${entry.action}`);
+  const named = (/** @type {number} */ shown) => `digest ${parts.length} entries: ${parts.slice(0, shown).join('; ')}`;
+  const more = (/** @type {number} */ shown) => (shown < parts.length ? ` and ${parts.length - shown} more` : '');
+  let shown = parts.length;
+  while (shown > 1 && named(shown).length + more(shown).length > room) shown -= 1;
+  const text = named(shown);
+  const rest = more(shown);
+  const fitted = text.length + rest.length > room ? `${text.slice(0, room - rest.length - 3)}...` : text;
+  push(out, null, `owner ${fitted}${rest}`, `${parts.length} entries in the owner queue`);
   return { ownerDigest: day };
 }
 
@@ -1316,5 +1322,6 @@ export function planTick(state, config, now) {
     approvals: approvals(current, config.labels.planning),
     parked: parkedIssues(state, config.labels),
     ownerQueue: ownerPlan.entries,
+    failedPulls: ownerPlan.failedPulls,
   };
 }

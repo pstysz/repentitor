@@ -1297,6 +1297,7 @@ function status({ config, commonDir, dir, read, env, adapters, json }) {
     ...(facts?.owner ?? []).map(({ issue, title, blocks }) => `owner #${issue} blocks ${blocks.length} ${title}`.trimEnd()),
     ...(facts?.approvals ?? []).map(({ issue, title }) => `approval #${issue} ${title}`.trimEnd()),
     ...(facts?.parked ?? []).map(({ issue, title }) => `parked #${issue} ${title}`.trimEnd()),
+    ...(facts?.failedPulls ?? []).map(({ number, title, checks }) => `pr #${number} failed checks ${checks.join(', ')}: ${title}`),
     ...(proposal ? proposalParts(proposal) : []).map((part) => `proposal ${part}`),
   ].join('\n');
 }
@@ -1662,6 +1663,7 @@ const PROPOSAL_ENTRY = 'proposal entry needs a positive integer issue and a one-
  *   approvals?: import('./tick.mjs').Approval[],
  *   parked?: import('./tick.mjs').ParkedIssue[],
  *   ownerQueue?: import('./tick.mjs').OwnerEntry[],
+ *   failedPulls?: import('./tick.mjs').FailedPull[],
  *   issues: Record<string, { title: string | undefined, group: string }>,
  *   parents: { key: string, number: number, title: string | undefined, chain: { issue: number, title: string, state: string }[] }[],
  * }} StatusFacts
@@ -1738,9 +1740,10 @@ export function chainOrder(subIssues, scopes) {
  * @param {import('./tick.mjs').Approval[]} approvals
  * @param {import('./tick.mjs').ParkedIssue[]} parked
  * @param {import('./tick.mjs').OwnerEntry[]} ownerQueue
+ * @param {import('./tick.mjs').FailedPull[]} failedPulls
  * @returns {StatusFacts}
  */
-function statusFacts({ scopes, parents }, next, owner, now, approvals, parked, ownerQueue) {
+function statusFacts({ scopes, parents }, next, owner, now, approvals, parked, ownerQueue, failedPulls) {
   return {
     at: new Date(now).toISOString(),
     next,
@@ -1748,6 +1751,7 @@ function statusFacts({ scopes, parents }, next, owner, now, approvals, parked, o
     ...(approvals.length > 0 && { approvals }),
     ...(parked.length > 0 && { parked }),
     ...(ownerQueue.length > 0 && { ownerQueue }),
+    ...(failedPulls.length > 0 && { failedPulls }),
     issues: Object.fromEntries(
       Object.entries(scopes).map(([number, issue]) => [number, { title: issue.title, group: issue.group?.key ?? `issue:${number}` }]),
     ),
@@ -2334,6 +2338,18 @@ function ownerQueueFacts(stateRoot, entries) {
 }
 
 /**
+ * @param {string} stateRoot
+ * @param {import('./tick.mjs').FailedPull[] | undefined} pulls
+ * @returns {import('./tick.mjs').FailedPull[]}
+ */
+function failedPullFacts(stateRoot, pulls) {
+  if (pulls !== undefined) return pulls;
+  /** @type {StatusFacts | undefined} */
+  const stored = readJson(join(stateRoot, `${STATUS_FACTS}.json`));
+  return stored?.failedPulls ?? [];
+}
+
+/**
  * @param {string | undefined} text
  * @param {number} now
  * @returns {{ text: string, count: number }}
@@ -2630,6 +2646,7 @@ function tick(context) {
         approvalFacts(stateRoot, plan.approvals),
         parkedFacts(stateRoot, plan.parked),
         ownerQueueFacts(stateRoot, plan.ownerQueue),
+        failedPullFacts(stateRoot, plan.failedPulls),
       ),
     );
   }

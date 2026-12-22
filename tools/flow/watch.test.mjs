@@ -415,7 +415,7 @@ describe('cli watch', () => {
         url: '',
         projectItems: [],
       }),
-      'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt': '[]',
+      'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup': '[]',
       'git worktree list --porcelain': '',
       'git remote': 'upstream\n',
       'git remote get-url upstream': 'git@github-personal:o/r.git',
