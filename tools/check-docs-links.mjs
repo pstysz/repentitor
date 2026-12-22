@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainModule } from './main-module.mjs';
 
-const SKIPPED_DIRS = new Set(['node_modules', '.git', 'private', '.superpowers', 'coverage', '.tsbuild']);
+const SKIPPED_DIRS = new Set(['node_modules', '.git', 'private', '.superpowers', '.impeccable', 'coverage', '.tsbuild']);
 const SKIPPED_PATHS = new Set(['.claude/worktrees']);
 const BACKTICK_EXEMPT_PREFIX = 'docs/specs/';
 const BACKTICK_EXEMPT_FILES = new Set(['docs/roadmap.md']);
