@@ -631,21 +631,30 @@ test('no lesson below the version shows the check line, disables the Primary and
   expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
 });
 
-async function pressDryRun(): Promise<{ port: AdminPort; button: HTMLButtonElement; finish: (result: typeof dryRun) => Promise<void> }> {
+async function pressDryRun(): Promise<{
+  port: AdminPort;
+  button: HTMLButtonElement;
+  finish: (result: typeof dryRun) => Promise<void>;
+  fail: (error: Error) => Promise<void>;
+}> {
   let resolve: (result: typeof dryRun) => void = () => undefined;
+  let reject: (error: Error) => void = () => undefined;
   const port = await openRegenerate({
     regenerateLessons: vi.fn(
       () =>
-        new Promise<typeof dryRun>((done) => {
+        new Promise<typeof dryRun>((done, failed) => {
           resolve = done;
+          reject = failed;
         }),
     ),
   });
   const button = within(dialog()).getByRole<HTMLButtonElement>('button', { name: 'Run dry run' });
   await vi.waitFor(() => expect(document.activeElement).toBe(button));
   await act(async () => fireEvent.click(button));
-  return { port, button, finish: (result) => act(async () => resolve(result)) };
+  return { port, button, finish: (result) => act(async () => resolve(result)), fail: (error) => act(async () => reject(error)) };
 }
+
+const summaryBox = (): HTMLElement => within(dialog()).getByText('Lessons below the current version').closest('dl') as HTMLElement;
 
 test('a dry run with no lesson keeps focus on the Primary, which ignores presses', async () => {
   const { port, button, finish } = await pressDryRun();
@@ -662,15 +671,44 @@ test('a dry run with no lesson keeps focus on the Primary, which ignores presses
   expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
 });
 
-test('a dry run with lessons leaves focus on Mark, which ignores a held key', async () => {
+test('a dry run with lessons moves focus to the summary, and Tab reaches Mark, which ignores a held key', async () => {
   const { port, finish } = await pressDryRun();
   await finish(dryRun);
+  expect(document.activeElement).toBe(summaryBox());
+  await userEvent.keyboard('{Enter}');
+  expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
+  await userEvent.tab();
   const mark = within(dialog()).getByRole('button', { name: 'Mark 10 lessons' });
   expect(mark.getAttribute('aria-disabled')).toBeNull();
   expect(document.activeElement).toBe(mark);
   expect(fireEvent.keyDown(mark, { key: 'Enter', repeat: true })).toBe(false);
   expect(fireEvent.keyDown(mark, { key: 'Enter' })).toBe(true);
   expect(port.regenerateLessons).toHaveBeenCalledTimes(1);
+});
+
+test('a dry run with lessons pressed with the mouse moves focus to the summary', async () => {
+  await openRegenerate();
+  await runDry();
+  await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' });
+  expect(document.activeElement).toBe(summaryBox());
+});
+
+test('a failed dry run keeps focus on the Primary', async () => {
+  const { button, fail } = await pressDryRun();
+  await fail(denied);
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(button);
+});
+
+test('Escape on the summary closes the dialog and focus returns to Regenerate lessons', async () => {
+  await openRegenerate();
+  await runDry();
+  await within(dialog()).findByRole('button', { name: 'Mark 10 lessons' });
+  expect(document.activeElement).toBe(summaryBox());
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Regenerate lessons' })));
 });
 
 test('a failed dry run shows the code and keeps the dialog open', async () => {

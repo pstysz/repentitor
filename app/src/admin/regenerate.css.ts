@@ -1,5 +1,5 @@
 import { style } from '@vanilla-extract/css';
-import { hairline } from '../theme/constants.ts';
+import { focusOffset, focusRing, hairline } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 
 export const summary = style({
@@ -8,6 +8,7 @@ export const summary = style({
   background: vars.color.surface,
   border: `${hairline} solid ${vars.color.rule}`,
   borderRadius: vars.radius.md,
+  ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
 });
 
 export const row = style({
