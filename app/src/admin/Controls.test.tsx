@@ -191,6 +191,8 @@ test('the dialog Primary keeps focus, ignores presses during the call and ignore
   expect(document.activeElement).toBe(button);
   expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
   expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+  expect(fireEvent.keyDown(button, { key: 'Tab', repeat: true })).toBe(true);
+  expect(fireEvent.keyDown(button, { key: 'ArrowDown', repeat: true })).toBe(true);
 });
 
 test('a failure without a code reads unknown', async () => {

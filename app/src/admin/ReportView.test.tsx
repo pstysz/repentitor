@@ -102,8 +102,10 @@ test('going offline in a dialog shows the offline line and disables the action',
   expect(within(dialog()).queryByText('The admin panel needs a connection.')).toBeNull();
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   await act(async () => window.dispatchEvent(new Event('offline')));
-  expect(within(dialog()).getByText('The admin panel needs a connection.')).toBeDefined();
-  expect((within(dialog()).getByRole('button', { name: 'Record issue' }) as HTMLButtonElement).getAttribute('aria-disabled')).toBe('true');
+  const line = within(dialog()).getByText('The admin panel needs a connection.');
+  const action = within(dialog()).getByRole('button', { name: 'Record issue' });
+  expect(action.getAttribute('aria-disabled')).toBe('true');
+  expect(action.getAttribute('aria-describedby')).toBe(line.id);
 });
 
 test('Cancel closes the record dialog and calls nothing', async () => {

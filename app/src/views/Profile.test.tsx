@@ -96,6 +96,14 @@ test('save sends only the changed fields', async () => {
   expect(port.setUiLanguage).not.toHaveBeenCalled();
 });
 
+test('an enabled Save ignores a repeated Enter and takes a plain one', () => {
+  open();
+  choose('CEFR level', 'B2');
+  expect(save().getAttribute('aria-disabled')).toBeNull();
+  expect(fireEvent.keyDown(save(), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(save(), { key: 'Enter' })).toBe(true);
+});
+
 test('a UI language other than the browser one is stored', async () => {
   open();
   choose('UI language', 'pl');

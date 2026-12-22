@@ -606,7 +606,7 @@ Skip opens a dialog titled "Skip this card?". "Skip in this session" is the prim
 - **Text**: a quiet action in Label type, `ink-2`, 44 px. Restore of the Removed tasks view uses it.
 - **Destructive**: transparent with a 2 px `ink` outline, 44 px. Sign out, Sign out anyway and Remove this task use it. Never filled red.
 - **Icon**: a 44 px square, transparent.
-- **States**: hover fills `surface-2` or a 12 percent tint. Press shifts 1 px down. Disabled drops to 45 percent opacity. Focus is a 3 px `focus` ring at 3 px offset, in the band text colour inside the band. Loading shows a spinner. A button that its own press turns off keeps the focus and ignores presses. It dims its text, outline and fill to 45 percent, not its focus ring. In forced colors the dimmed text and outline take GrayText. A held key does not press it again. When a focused button hides, the focus moves to the lead or the status line of its view.
+- **States**: hover fills `surface-2` or a 12 percent tint. Press shifts 1 px down. Disabled drops to 45 percent opacity. Focus is a 3 px `focus` ring at 3 px offset, in the band text colour inside the band. Loading shows a spinner. A button that turns off and stays in the tab order keeps the focus and ignores presses. Off and not busy, it dims its text, outline and fill to 45 percent, not its focus ring. In forced colors the dimmed text and outline take GrayText. On a Primary, Secondary or Destructive button of this kind and on Explain, a held Enter does not press it again. When Explain, New sentences or a Suggest button hides while focused, the focus moves to the lead or the status line of its view.
 
 ### Fields
 

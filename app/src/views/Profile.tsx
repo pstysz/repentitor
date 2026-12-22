@@ -25,7 +25,7 @@ import { AlertIcon } from '../sync/icons.tsx';
 import { useSources } from '../sync/SourcesContext.tsx';
 import { formatRunTime, type Source } from '../sync/source.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
-import { pressProps, useFocusFallback } from '../theme/press.ts';
+import { ignoreHeldEnter, pressProps, useFocusFallback } from '../theme/press.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
 import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
@@ -252,6 +252,7 @@ export function Profile(): JSX.Element {
           className={`${primary} ${form.submit}`}
           aria-disabled={!ready || undefined}
           onClick={ready ? undefined : (event) => event.preventDefault()}
+          onKeyDown={ignoreHeldEnter}
         >
           {t('profile.save')}
         </button>

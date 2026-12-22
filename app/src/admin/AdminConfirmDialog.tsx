@@ -1,5 +1,5 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
-import { type JSX, type ReactNode, useRef } from 'react';
+import { type JSX, type ReactNode, useId, useRef } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
@@ -54,12 +54,14 @@ export function AdminConfirmDialog({
   const t = useT();
   const online = useOnline();
   const lead = useRef<HTMLButtonElement>(null);
+  const offlineId = useId();
+  const describedBy = [invalid, online ? undefined : offlineId].filter((id) => id !== undefined).join(' ');
   const action = (
     <button
       type="button"
       ref={keep === undefined ? lead : undefined}
       className={`${keep === undefined ? primary : destructive} ${styles.confirm}`}
-      aria-describedby={invalid}
+      aria-describedby={describedBy || undefined}
       aria-busy={busy || undefined}
       {...pressProps(busy || !online || invalid !== undefined, onConfirm)}
     >
@@ -84,7 +86,7 @@ export function AdminConfirmDialog({
             <div role="alert">{failure !== undefined && <p className={styles.failed}>{t('admin.confirm.failed', { code: failure })}</p>}</div>
             <div role="status">
               {!online && (
-                <p className={form.status}>
+                <p id={offlineId} className={form.status}>
                   <span className={form.statusIcon}>
                     <OfflineIcon />
                   </span>

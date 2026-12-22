@@ -6,12 +6,14 @@ type PressProps = {
   onKeyDown: (event: KeyboardEvent) => void;
 };
 
+export const ignoreHeldEnter = (event: KeyboardEvent): void => {
+  if (event.repeat && event.key === 'Enter') event.preventDefault();
+};
+
 export const pressProps = (off: boolean, press: () => void): PressProps => ({
   'aria-disabled': off || undefined,
   onClick: off ? undefined : press,
-  onKeyDown: (event) => {
-    if (event.repeat) event.preventDefault();
-  },
+  onKeyDown: ignoreHeldEnter,
 });
 
 export function useFocusFallback(target: RefObject<HTMLElement | null>): RefCallback<HTMLElement> {
