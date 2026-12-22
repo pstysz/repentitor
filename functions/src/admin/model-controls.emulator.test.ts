@@ -1,4 +1,4 @@
-import { platformConfigPath } from '@repentitor/core/store/paths';
+import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
 import { type Limits, type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import type { MessagesApi } from '@repentitor/pipeline/client';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
@@ -64,12 +64,14 @@ beforeEach(async () => {
   await db.recursiveDelete(db.collection('auditLog'));
   await db.recursiveDelete(db.collection('usage'));
   await db.doc(platformConfigPath()).delete();
+  await db.recursiveDelete(db.doc(platformUsagePath()));
 });
 
 afterAll(async () => {
   await db.recursiveDelete(db.collection('auditLog'));
   await db.recursiveDelete(db.collection('usage'));
   await db.doc(platformConfigPath()).delete();
+  await db.recursiveDelete(db.doc(platformUsagePath()));
   await deleteApp(app);
 });
 
