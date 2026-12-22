@@ -232,6 +232,21 @@ test('a failed older page keeps the list and shows the error', async () => {
   expect(screen.getByRole('button', { name: 'Show older' }).getAttribute('aria-disabled')).toBeNull();
 });
 
+test('the older-page failure line hides while offline and returns online', async () => {
+  const auditLog = vi.fn().mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline'));
+  open(fakeAdminPort({ auditLog }));
+  await view().findByRole('list');
+  await userEvent.click(olderButton());
+  const failure = 'Older audit entries could not be loaded. Select Show older to try again.';
+  expect(await screen.findByText(failure)).toBeDefined();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.queryByText(failure)).toBeNull();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(screen.getByText(failure)).toBeDefined();
+});
+
 test('a failed first read fills a mounted status region', async () => {
   const pending = deferred();
   open(fakeAdminPort({ auditLog: vi.fn().mockReturnValueOnce(pending.promise) }));
