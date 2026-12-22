@@ -25,6 +25,11 @@
       "fieldPath": "activeDays",
       "indexes": [{ "arrayConfig": "CONTAINS", "queryScope": "COLLECTION_GROUP" }]
     },
+    {
+      "collectionGroup": "reports",
+      "fieldPath": "resolution.code",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }]
+    },
     { "collectionGroup": "reviewLog", "fieldPath": "r", "indexes": [] },
     { "collectionGroup": "sources", "fieldPath": "sections", "indexes": [] },
     {

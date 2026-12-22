@@ -5,6 +5,7 @@ import { type DocumentReference, type Firestore, getFirestore, Timestamp } from 
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import type { Github, GithubIssue } from './github.ts';
 import { createReportIssue } from './issue.ts';
+import { createReportShipped } from './shipped.ts';
 import { createReportTrigger } from './trigger.ts';
 
 const UID = 'learner-1';
@@ -57,7 +58,12 @@ const noPatch = async () => undefined;
 
 const run = async (deleted = false) => {
   const current = (await reportRef().get()).data() as Report | undefined;
-  await createReportTrigger({ db, now: () => NOW, patch: noPatch, issue: noPatch })(UID, REPORT_ID, current, deleted ? undefined : current);
+  await createReportTrigger({ db, now: () => NOW, patch: noPatch, issue: noPatch, shipped: noPatch })(
+    UID,
+    REPORT_ID,
+    current,
+    deleted ? undefined : current,
+  );
 };
 
 const dataOf = async (ref: () => DocumentReference) => (await ref().get()).data();
@@ -175,7 +181,7 @@ describe('Report lifecycle step 5: the patch run', () => {
 
   const deliver = async (before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined) => {
     const patch = vi.fn(async (_uid: string, _reportId: string) => undefined);
-    await createReportTrigger({ db, now: () => NOW, patch, issue: noPatch })(
+    await createReportTrigger({ db, now: () => NOW, patch, issue: noPatch, shipped: noPatch })(
       UID,
       REPORT_ID,
       before as Report | undefined,
@@ -189,7 +195,7 @@ describe('Report lifecycle step 5: the patch run', () => {
     const patch = vi.fn(async () => {
       expect((await mirrorRef().get()).exists).toBe(true);
     });
-    await createReportTrigger({ db, now: () => NOW, patch, issue: noPatch })(UID, REPORT_ID, undefined, reportOf() as Report);
+    await createReportTrigger({ db, now: () => NOW, patch, issue: noPatch, shipped: noPatch })(UID, REPORT_ID, undefined, reportOf() as Report);
     expect(patch).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
   });
 
@@ -216,7 +222,7 @@ describe('Report lifecycle step 5: the patch run', () => {
       throw new Error('patch failed');
     });
     await expect(
-      createReportTrigger({ db, now: () => NOW, patch, issue: noPatch })(UID, REPORT_ID, undefined, reportOf() as Report),
+      createReportTrigger({ db, now: () => NOW, patch, issue: noPatch, shipped: noPatch })(UID, REPORT_ID, undefined, reportOf() as Report),
     ).resolves.toBeUndefined();
     expect(patch).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
   });
@@ -250,6 +256,7 @@ describe('Automatic issue: the trigger runs the issue step', () => {
       now: () => NOW,
       patch: noPatch,
       issue: issue ?? createReportIssue({ db, github: client, now: () => NOW, timeoutMs: 300_000, cap: 10, windowMs: 3 * 86_400_000, log: vi.fn() }),
+      shipped: noPatch,
     });
 
   const deliverTo = async (run: ReturnType<typeof trigger>, id: string, before: Record<string, unknown> | undefined) => {
@@ -296,7 +303,7 @@ describe('Automatic issue: the trigger runs the issue step', () => {
       throw new Error('issue failed');
     };
     const patch = vi.fn(async (_uid: string, _reportId: string) => undefined);
-    const run = createReportTrigger({ db, now: () => NOW, patch, issue: failing });
+    const run = createReportTrigger({ db, now: () => NOW, patch, issue: failing, shipped: noPatch });
 
     await seed({ report: needsCode() });
     await expect(run(UID, REPORT_ID, reportOf() as Report, needsCode() as Report)).resolves.toBeUndefined();
@@ -325,5 +332,43 @@ describe('Automatic issue: the trigger runs the issue step', () => {
     const issue = vi.fn(async (_uid: string, _reportId: string) => undefined);
     await deliverTo(trigger(github(), issue), REPORT_ID, needsCode());
     expect(issue).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
+  });
+});
+
+describe('Shipped fix: the trigger runs the shipped step', () => {
+  const issued = (handling: Record<string, unknown> = {}) =>
+    reportOf({
+      status: 'issued',
+      resolution: { at: ANSWERED_AT, by: 'code', code: 'issued', issue: 101 },
+      handling: { releasedAt: ANSWERED_AT, answeredAt: ANSWERED_AT, ...handling },
+    });
+
+  const triggerWith = (shipped: (uid: string, reportId: string) => Promise<void>) =>
+    createReportTrigger({ db, now: () => NOW, patch: noPatch, issue: noPatch, shipped });
+
+  test('a shipped fix raises answeredReports by 1 and keeps openReports', async () => {
+    await seed({ learner: { openReports: 1, reportSeq: 2, answeredReports: 1 }, report: issued({ retryAt: NOW }) });
+    const client: Github = {
+      createIssue: vi.fn(async () => 101),
+      getIssue: vi.fn(async () => ({ state: 'closed', stateReason: 'completed', closedAt: ANSWERED_AT })),
+    };
+    const run = triggerWith(createReportShipped({ db, github: client, commitAt: async () => REANSWERED_AT, now: () => NOW, log: vi.fn() }));
+
+    await run(UID, REPORT_ID, issued() as Report, (await dataOf(reportRef)) as Report);
+    const fixedReport = (await dataOf(reportRef)) as Report;
+    expect(fixedReport).toMatchObject({ status: 'fixed', resolution: { at: NOW, by: 'code', code: 'shipped', issue: 101 } });
+
+    await run(UID, REPORT_ID, issued({ retryAt: NOW }) as Report, fixedReport);
+    expect(await counters()).toStrictEqual({ openReports: 1, answeredReports: 2 });
+    expect((await mirrorRef().get()).exists).toBe(false);
+  });
+
+  test('a throwing shipped step does not fail the trigger run', async () => {
+    await seed({ report: issued({ retryAt: NOW }) });
+    const shipped = vi.fn(async () => {
+      throw new Error('shipped failed');
+    });
+    await expect(triggerWith(shipped)(UID, REPORT_ID, issued() as Report, issued({ retryAt: NOW }) as Report)).resolves.toBeUndefined();
+    expect(shipped).toHaveBeenCalledExactlyOnceWith(UID, REPORT_ID);
   });
 });

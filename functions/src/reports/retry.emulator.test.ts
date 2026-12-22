@@ -8,9 +8,11 @@ import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type DocumentSnapshot, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import lessonSeed from '../../../seed/L01.json' with { type: 'json' };
+import type { GithubIssue } from './github.ts';
 import { createReportIssue } from './issue.ts';
 import { createReportPatch } from './patch.ts';
 import { createReportRetry, reportRetry } from './retry.ts';
+import { createReportShipped } from './shipped.ts';
 import { createReportTrigger } from './trigger.ts';
 
 const MINUTE = 60_000;
@@ -28,6 +30,7 @@ const LIMITS: Limits = {
 const DAY1 = Date.parse('2026-12-08T10:00:00+01:00');
 const RETRY = Date.parse('2026-12-09T05:00:00+01:00');
 const CREATED = DAY1 - DAY;
+const LIVE = Date.parse('2026-12-08T18:00:00+01:00');
 const UID = 'learner-1';
 const REPORT_ID = 'r1';
 const MODEL = 'claude-sonnet-5-5';
@@ -163,8 +166,9 @@ const harness = () => {
   });
   const github = {
     createIssue: vi.fn(async (_issue: { title: string; body: string }) => 101),
-    getIssue: vi.fn(async (_number: number) => 'gone' as const),
+    getIssue: vi.fn(async (_number: number): Promise<GithubIssue | 'gone'> => 'gone'),
   };
+  const shipped = createReportShipped({ db, github, commitAt, now: () => clock, log: () => undefined });
   const issue = createReportIssue({
     db,
     github,
@@ -174,20 +178,21 @@ const harness = () => {
     windowMs: 3 * DAY,
     log: () => undefined,
   });
-  return { stream, github, trigger: createReportTrigger({ db, now: () => clock, patch, issue }) };
+  return { stream, github, trigger: createReportTrigger({ db, now: () => clock, patch, issue, shipped }) };
 };
 
 type Harness = ReturnType<typeof harness>;
 
 const log = vi.fn();
-const retry = () => createReportRetry({ db, now: () => clock, timeoutMs: LIMITS.callTimeoutMs, log })();
+const commitAt = vi.fn(async () => LIVE);
+const retry = () => createReportRetry({ db, now: () => clock, timeoutMs: LIMITS.callTimeoutMs, commitAt, log })();
 
-const drain = async (h: Harness, from: DocumentSnapshot): Promise<void> => {
+const drain = async (h: Harness, from: DocumentSnapshot, id = REPORT_ID): Promise<void> => {
   let last = from;
   for (let event = 0; event < 10; event++) {
-    const next = await reportRef().get();
+    const next = await reportRef(id).get();
     if (last.updateTime !== undefined && next.updateTime?.isEqual(last.updateTime)) return;
-    await h.trigger(UID, REPORT_ID, last.data() as Report | undefined, next.data() as Report | undefined);
+    await h.trigger(UID, id, last.data() as Report | undefined, next.data() as Report | undefined);
     last = next;
   }
   throw new Error('the trigger did not settle');
@@ -199,10 +204,10 @@ const create = async (h: Harness): Promise<void> => {
   await drain(h, start);
 };
 
-const retryAndDrain = async (h: Harness) => {
-  const before = await reportRef().get();
+const retryAndDrain = async (h: Harness, ids = [REPORT_ID]) => {
+  const before = await Promise.all(ids.map((id) => reportRef(id).get()));
   const counts = await retry();
-  await drain(h, before);
+  for (const [index, id] of ids.entries()) await drain(h, before[index] as DocumentSnapshot, id);
   return counts;
 };
 
@@ -224,6 +229,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   clock = RETRY;
   log.mockClear();
+  commitAt.mockReset();
+  commitAt.mockImplementation(async () => LIVE);
   await setConfig('normal');
 });
 
@@ -388,5 +395,117 @@ describe('the daily report retry', () => {
     await seed();
     await retry();
     expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'reportRetry', retried: 1, skipped: 0, failed: 0 });
+  });
+});
+
+describe('the report retry hands over the issued reports', () => {
+  const issuedReport = (issue = 101, handling: Record<string, unknown> = {}) =>
+    reportOf({
+      status: 'issued',
+      resolution: { at: DAY1, by: 'code', code: 'issued', issue },
+      handling: { releasedAt: DAY1, answeredAt: DAY1, ...handling },
+    });
+  const completed = (closedAt: number): GithubIssue => ({ state: 'closed', stateReason: 'completed', closedAt });
+  const OPEN: GithubIssue = { state: 'open', stateReason: null, closedAt: null };
+  const NONE = { retried: 0, skipped: 0, failed: 0 };
+  const ONE = { retried: 1, skipped: 0, failed: 0 };
+
+  test('the report of a shipped issue becomes fixed and the report of an open issue stays issued', async () => {
+    await seed({ id: 'r1', report: issuedReport(101), mirror: null });
+    await seed({ id: 'r2', report: issuedReport(102), mirror: null });
+    const h = harness();
+    h.github.getIssue.mockImplementation(async (number) => (number === 101 ? completed(LIVE - HOUR) : OPEN));
+
+    expect(await retryAndDrain(h, ['r1', 'r2'])).toStrictEqual({ retried: 2, skipped: 0, failed: 0 });
+
+    expect(await report('r1')).toMatchObject({ status: 'fixed', resolution: { at: RETRY, by: 'code', code: 'shipped', issue: 101 } });
+    expect(await report('r2')).toMatchObject({ status: 'issued', resolution: { code: 'issued', issue: 102 }, handling: { retryAt: RETRY } });
+    expect(await counters()).toStrictEqual({ openReports: 1, answeredReports: 1 });
+  });
+
+  test('an open issue gets one check per release', async () => {
+    await seed({ report: issuedReport(), mirror: null });
+    const h = harness();
+    h.github.getIssue.mockResolvedValue(OPEN);
+    expect(await retryAndDrain(h)).toStrictEqual(ONE);
+
+    clock = RETRY + DAY;
+    expect(await retryAndDrain(h)).toStrictEqual(NONE);
+    expect(h.github.getIssue).toHaveBeenCalledTimes(1);
+    expect(await retryAtOf()).toBe(RETRY);
+
+    commitAt.mockResolvedValue(RETRY + HOUR);
+    h.github.getIssue.mockResolvedValue(completed(RETRY + MINUTE));
+    expect(await retryAndDrain(h)).toStrictEqual(ONE);
+    expect(h.github.getIssue).toHaveBeenCalledTimes(2);
+    expect((await report()).status).toBe('fixed');
+  });
+
+  test('a report not checked since the live commit is checked, also when its issue closed before an earlier release', async () => {
+    await seed({ report: issuedReport(101, { retryAt: LIVE - 1 }), mirror: null });
+    const h = harness();
+    h.github.getIssue.mockResolvedValue(completed(LIVE - 7 * DAY));
+    expect(await retryAndDrain(h)).toStrictEqual(ONE);
+    expect((await report()).status).toBe('fixed');
+  });
+
+  test('a report checked at the live commit time is not checked again', async () => {
+    await seed({ report: issuedReport(101, { retryAt: LIVE }), mirror: null });
+    expect(await retry()).toStrictEqual(NONE);
+    expect(await retryAtOf()).toBe(LIVE);
+  });
+
+  test.each(['maintenance', 'hardStop'])('%s writes nothing and reads no commit time', async (state) => {
+    await seed({ report: issuedReport(), mirror: null });
+    await setConfig(state);
+    expect(await retry()).toStrictEqual(NONE);
+    expect(await dataOf(reportRef())).toEqual(issuedReport());
+    expect(commitAt).not.toHaveBeenCalled();
+  });
+
+  test('a mirror with the code issued gets no write', async () => {
+    await seed({ report: null, mirror: issuedReport() });
+    const before = await mirrorRef().get();
+    expect(await retry()).toStrictEqual(NONE);
+    expect((await mirrorRef().get()).updateTime?.toMillis()).toBe(before.updateTime?.toMillis());
+  });
+
+  test('a report without its learner is skipped', async () => {
+    await seed({ learner: false, report: issuedReport(), mirror: null });
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 1, failed: 0 });
+    expect(await retryAtOf()).toBeUndefined();
+  });
+
+  test('a failed handover logs the ids and is counted', async () => {
+    await seed({ report: issuedReport(), mirror: null });
+    vi.spyOn(db, 'runTransaction').mockRejectedValueOnce(new TypeError('aborted'));
+    expect(await retry()).toStrictEqual({ retried: 0, skipped: 0, failed: 1 });
+    expect(log).toHaveBeenCalledWith({
+      severity: 'ERROR',
+      message: 'reportShippedFailed',
+      uid: UID,
+      reportId: REPORT_ID,
+      errorName: 'TypeError',
+    });
+  });
+
+  test.each([
+    ['commit time read', () => commitAt.mockRejectedValue(new TypeError('down'))],
+    [
+      'group query',
+      () =>
+        vi.spyOn(db, 'collectionGroup').mockImplementation(() => {
+          throw new TypeError('no index');
+        }),
+    ],
+  ])('a failing %s logs one line and the mirrors are still retried', async (_name, fail) => {
+    await seed({ report: reportOf({ status: 'limited' }) });
+    fail();
+    expect(await retry()).toStrictEqual(ONE);
+    expect(await retryAtOf()).toBe(RETRY);
+    expect(log.mock.calls).toStrictEqual([
+      [{ severity: 'ERROR', message: 'reportShippedQueryFailed', errorName: 'TypeError' }],
+      [{ severity: 'INFO', message: 'reportRetry', ...ONE }],
+    ]);
   });
 });
