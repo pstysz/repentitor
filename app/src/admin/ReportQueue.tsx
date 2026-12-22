@@ -187,9 +187,11 @@ export function ReportQueue(): JSX.Element | null {
     return undefined;
   }, [returned]);
 
+  const visible = (report: AdminReport): boolean => !resolved.includes(keyOf(report));
+
   async function appendOlder(after: Cursor): Promise<void> {
     const openedBefore = opened.current;
-    const first = await showOlder(after);
+    const first = (await showOlder(after)).find(visible);
     if (opened.current === openedBefore) setReturned(first === undefined ? NO_ROW : keyOf(first));
   }
 
@@ -215,7 +217,7 @@ export function ReportQueue(): JSX.Element | null {
     );
   }
   const loaded = page !== null && page !== 'failed';
-  const rows = loaded ? page.entries.filter((report) => !resolved.includes(keyOf(report))) : page;
+  const rows = loaded ? page.entries.filter(visible) : page;
   const next = loaded ? page.next : null;
   const target =
     returned === null || !Array.isArray(rows)

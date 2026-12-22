@@ -250,6 +250,20 @@ test('a last older page with only a recorded report moves the focus to the last 
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
 });
 
+test.each([
+  { at: 'a last older page', next: null },
+  { at: 'an older page with a cursor', next: cursor() },
+])('$at that starts with a recorded report moves the focus to its first visible row', async ({ next }) => {
+  const later = adminReport({ id: '0', key: 'L05:v2' });
+  mountAdmin(<ReportQueue />, paged(newest(), reread(), Promise.resolve(page([waiting, answered, later], next))));
+  await screen.findByRole('list');
+  await recordFirstRow();
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  expect(rows()).toHaveLength(3);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /L04 · gap2/ }));
+});
+
 test('an empty last older page of a queue with no rows moves the focus to the empty line', async () => {
   mountAdmin(<ReportQueue />, paged(Promise.resolve(page([], cursor())), Promise.resolve(page([]))));
   await userEvent.click(await screen.findByRole('button', { name: 'Show older' }));
