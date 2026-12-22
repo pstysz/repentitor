@@ -157,7 +157,7 @@ The report cap and its bounds are in [ADR 0008](../adr/0008-claude-api-cost-guar
 
 - A report starts as `open`.
 - Over a limit it stays open as `limited`, per [Error reports](../adr/0008-claude-api-cost-guards.md#error-reports) of ADR 0008.
-- A report that needs a code fix waits as `needs-code` for the [Automatic issue](platform.md#automatic-issue) step. It stays open. A report with `resolution.code` `failed` waits for the admin.
+- A report that needs a code fix waits as `needs-code` for the [Automatic issue](platform.md#automatic-issue) step. It stays open. A report whose patch fails becomes `rejected`, per [Report patch](error-reports.md#report-patch).
 - The final statuses are `fixed`, `rejected` and `issued`.
 - `issued` means a function or the admin turned a `needs-code` report into a GitHub issue.
 - An `issued` report becomes `fixed` once its fix ships, per [Shipped fix](error-reports.md#shipped-fix). Its place under the cap is already free.

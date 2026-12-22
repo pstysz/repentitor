@@ -313,7 +313,7 @@ The admin panel lists reports in two views. Neither scans a learner collection, 
 ### Queue actions
 
 - The code that builds the issue title and body moves to `packages/core/src/report/issue.ts` as the new `issueText`. The app builds the title and the body from the mirror and the lesson entry it reads by path.
-- The [Automatic issue](#automatic-issue) step files the issue of a `needs-code` report without `resolution.code` `failed`. The queue keeps the `failed` reports and the reports the step could not handle. The actions below stay for them.
+- The [Automatic issue](#automatic-issue) step files the issue of a `needs-code` report without `resolution.code` `failed`. The queue keeps the reports the step could not handle. The actions below stay for them.
 - "Create issue" opens the new issue page of the repository in a new tab, with the title, the body and the `bug` label in the URL. The operator submits it under the own GitHub login.
 - The admin then enters the issue number. `recordIssue {uid, reportId, issue}` sets status `issued` and `resolution.issue`.
 - `rejectReport {uid, reportId, note?}` sets status `rejected` with the admin note.

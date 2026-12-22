@@ -114,7 +114,7 @@ export const createReportPatch = (deps: ReportPatchDeps) => {
     if (failures < FAILURE_LIMIT) return { 'handling.failures': failures };
     return {
       'handling.failures': failures,
-      status: 'needs-code',
+      status: 'rejected',
       claudeVerdict: { outcome: 'needs-code', diagnosis },
       resolution: { at: now(), by: 'code', code: 'failed' },
     };

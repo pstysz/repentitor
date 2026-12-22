@@ -270,7 +270,7 @@ const expectOpenWithoutClaim = async () => {
 };
 
 const failedResult = (diagnosis: string) => ({
-  status: 'needs-code',
+  status: 'rejected',
   claudeVerdict: { outcome: 'needs-code', diagnosis },
   resolution: { at: T, by: 'code', code: 'failed' },
 });
@@ -470,7 +470,7 @@ describe('Report patch with a stubbed model client', () => {
     await expectOpenWithoutClaim();
   });
 
-  test('a schema-invalid response is a paid failure that gives needs-code with failed', async () => {
+  test('a schema-invalid response is a paid failure that gives rejected with failed', async () => {
     await seed();
     const h = harness({ finalMessage: async () => message('{"outcome":"maybe"}') });
     await create(h);
@@ -478,11 +478,12 @@ describe('Report patch with a stubbed model client', () => {
     expect(current).toMatchObject(failedResult('schema'));
     expect(current.handling).toMatchObject({ failures: 1 });
     expect(current.handling?.claimedAt).toBeUndefined();
-    expect(await counters()).toStrictEqual({ openReports: 1, answeredReports: 1 });
+    expect(await counters()).toStrictEqual({ openReports: 0, answeredReports: 1 });
+    expect((await mirrorRef().get()).exists).toBe(false);
     expect((await dataOf(lessonRef))?.exercises).toEqual(lessonSeed.exercises);
   });
 
-  test('a call that fails after its response started is a paid failure that gives needs-code with failed', async () => {
+  test('a call that fails after its response started is a paid failure that gives rejected with failed', async () => {
     await seed();
     const h = harness({
       finalMessage: async () => {
