@@ -29,7 +29,7 @@ The handler is who acts. `process` is the loop process, `judge` is its model cal
 | `nudge <N> <reason>` | process | `flow nudge <N>` |
 | `ask <N> <reason>` | session | [Questions](#questions) |
 | `question <N>` | session | [Worker questions](#worker-questions) |
-| `push owner <line>` | session | one PushNotification `Owner: <line>` |
+| `push owner <line>` | session | one PushNotification in the language the owner writes in, with a short description, the number in parentheses and the next step, per [Owner pushes](#owner-pushes) |
 | `push <message>`, except `push owner <line>` | session | one PushNotification with the message |
 | `propose <n> free slots`, `propose <n> free slots \| skipped #<N> <reason> ...` | judge | [Proposal](#proposal). The loop forwards the proposal line as `push <line>`. After 2 refused proposals it forwards the `propose` line, and the session sends it as one PushNotification |
 | `close-parent <N> <reason>` | process | `flow close-parent <N>` |
@@ -95,6 +95,16 @@ The loop process starts what the judge cleared. It holds the rules in code.
 - Before the AskUserQuestion of an `ask <N>` line, send one PushNotification `#<N> needs you: <question header>` of under 200 characters. A question asked mid-turn sends no push by itself.
 - `push` lines go to PushNotification, one per line.
 - The owner answer decides the action on its issue. An action logs itself. An answer that leads to no action gets `flow note ask-answer <N> "<answer>"`. The action name differs from `answer`, which lifts a block. After the last owner answer, end the turn.
+
+## Owner pushes
+
+A `push owner` line is data for a message. Never send it as it is. An entry reads `<kind> <#N or -> <age> blocks <count> <action>`. A `digest` entry has no `blocks <count>`.
+
+- Write the message in the language the owner writes in.
+- For each entry, give a short description of the work in that language, then the number in parentheses, then the next step. An entry with `-` has no number.
+- Take the next step from the action text. For `assigned with no slot` it is to do the issue. For `job <job> failed` it is to open the named run.
+- A `digest` line gives one message. It describes the first entries in the order of the line. It ends with the count of the rest of the `<n>` entries.
+- Keep the message under 200 characters. Name fewer entries before you drop a next step.
 
 ## Worker questions
 
