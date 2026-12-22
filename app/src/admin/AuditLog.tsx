@@ -88,14 +88,14 @@ function Entry({ row, format, focusRef }: { row: AuditRow; format: Intl.DateTime
   );
 }
 
-function Failure(): JSX.Element {
+function Failure({ text }: { text: 'admin.audit.failed' | 'admin.audit.olderFailed' }): JSX.Element {
   const t = useT();
   return (
     <p className={form.status}>
       <span className={form.statusIcon}>
         <OfflineIcon />
       </span>
-      {t('admin.audit.failed')}
+      {t(text)}
     </p>
   );
 }
@@ -126,7 +126,7 @@ export function AuditLog(): JSX.Element {
   return (
     <>
       <div role="status">
-        {loaded === 'failed' && <Failure />}
+        {loaded === 'failed' && <Failure text="admin.audit.failed" />}
         {page?.entries.length === 0 && <p className={library.empty}>{t('admin.audit.empty')}</p>}
       </div>
       {loaded === null && online && <Loading />}
@@ -142,7 +142,7 @@ export function AuditLog(): JSX.Element {
               <Entry key={row.id} row={row} format={format} focusRef={row.id === target ? focusTarget : undefined} />
             ))}
           </ul>
-          {next !== null && <ShowOlder older={older} error={<Failure />} onShow={() => void appendOlder(next)} />}
+          {next !== null && <ShowOlder older={older} error={<Failure text="admin.audit.olderFailed" />} onShow={() => void appendOlder(next)} />}
         </>
       )}
     </>

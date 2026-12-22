@@ -238,6 +238,21 @@ test('a failed older page keeps the list, shows the load error and leaves Show o
   expect(document.activeElement).toBe(olderButton());
 });
 
+test('the older-page failure line hides while offline and returns online', async () => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await act(async () => pending.reject(new Error('offline')));
+  expect(screen.getByText(OLDER_FAILED)).toBeDefined();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.queryByText(OLDER_FAILED)).toBeNull();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(screen.getByText(OLDER_FAILED)).toBeDefined();
+});
+
 test('a failed first read fills a mounted status region', async () => {
   const pending = deferred();
   mountAdmin(<ReportQueue />, paged(pending.promise));
@@ -314,6 +329,19 @@ test('a rowless read with a cursor left fills the region of Show older and keeps
   expect(filled()[0]?.textContent).toBe(OLDER_NONE);
   expect(filled()[0]?.classList).toContain(styles.statusSlot);
   expect(document.activeElement).toBe(olderButton());
+});
+
+test('the line of a rowless read hides while offline and returns online', async () => {
+  mountAdmin(<ReportQueue />, paged(newest(), Promise.resolve(page([], cursor()))));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  expect(screen.getByText(OLDER_NONE)).toBeDefined();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.queryByText(OLDER_NONE)).toBeNull();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(screen.getByText(OLDER_NONE)).toBeDefined();
 });
 
 test('the line of a rowless read goes when the next read starts', async () => {

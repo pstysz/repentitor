@@ -68,6 +68,7 @@
   "admin.audit.older": "Show older",
   "admin.audit.empty": "No audit entries yet.",
   "admin.audit.failed": "The audit log could not be loaded. Open it again when you are online.",
+  "admin.audit.olderFailed": "Older audit entries could not be loaded. Select Show older to try again.",
   "admin.controls.service": "Service state",
   "admin.controls.service.failed": "The service state could not be loaded. Open the tab again when you are online.",
   "admin.controls.service.state.normal": "Normal",

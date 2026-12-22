@@ -78,7 +78,7 @@ export function ShowOlder({ older, error, note, onShow }: { older: Older; error:
   return (
     <div className={styles.more}>
       <div role="status" className={styles.statusSlot}>
-        {older === 'failed' ? error : note}
+        {online && (older === 'failed' ? error : note)}
       </div>
       <button
         type="button"
