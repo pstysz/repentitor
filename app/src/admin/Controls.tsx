@@ -9,6 +9,7 @@ import { CheckIcon, OfflineIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { useToast } from '../notices/toast.tsx';
 import type { ServiceState } from '../service/ServiceState.tsx';
+import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import { dataHeading } from '../views/profile.css.ts';
 import * as settings from '../views/settings.css.ts';
@@ -24,14 +25,12 @@ function Failure({
 }): JSX.Element {
   const t = useT();
   return (
-    <div role="status">
-      <p className={form.status}>
-        <span className={form.statusIcon}>
-          <OfflineIcon />
-        </span>
-        {t(message)}
-      </p>
-    </div>
+    <p className={form.status}>
+      <span className={form.statusIcon}>
+        <OfflineIcon />
+      </span>
+      {t(message)}
+    </p>
   );
 }
 
@@ -340,16 +339,16 @@ function ServiceStateRow({
           ))}
         </div>
         <p className={form.help}>{t('admin.controls.service.effect')}</p>
-        {partial !== undefined && (
-          <div role="status">
+        <div role="status" aria-live="polite" className={partial === undefined ? hidden : undefined}>
+          {partial !== undefined && (
             <p className={form.status}>
               <span className={form.statusIcon}>
                 <OfflineIcon />
               </span>
               {t('admin.controls.service.partial', { state: label(status.state), code: partial })}
             </p>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       <AdminConfirmDialog
         open={target !== null}
@@ -380,13 +379,8 @@ function ModelsSection({
   return (
     <section>
       <h2 className={dataHeading}>{t('admin.controls.models')}</h2>
-      {models === 'failed' ? (
-        <Failure message="admin.controls.models.failed" />
-      ) : models === null ? (
-        online && <Loading />
-      ) : (
-        <ModelRows controls={models} onChange={onChange} />
-      )}
+      <div role="status">{models === 'failed' && <Failure message="admin.controls.models.failed" />}</div>
+      {models !== 'failed' && (models === null ? online && <Loading /> : <ModelRows controls={models} onChange={onChange} />)}
     </section>
   );
 }
@@ -508,6 +502,9 @@ export function Controls(): JSX.Element {
     toast(t('admin.controls.service.done', { state: t(`admin.controls.service.state.${state}`) }));
   }
 
+  const serviceFailed = port === undefined || service === 'failed';
+  const registrationFailed = port === undefined || loaded === 'failed';
+
   return (
     <div className={styles.controls}>
       {typeof service === 'object' && service?.state === 'hardStop' && (
@@ -517,23 +514,14 @@ export function Controls(): JSX.Element {
       )}
       <section>
         <h2 className={dataHeading}>{t('admin.controls.service')}</h2>
-        {port === undefined || service === 'failed' ? (
-          <Failure message="admin.controls.service.failed" />
-        ) : service === null ? (
-          online && <Loading />
-        ) : (
-          <ServiceStateRow status={service} partial={partial} onChange={changeService} />
-        )}
+        <div role="status">{serviceFailed && <Failure message="admin.controls.service.failed" />}</div>
+        {!serviceFailed &&
+          (service === null ? online && <Loading /> : <ServiceStateRow status={service} partial={partial} onChange={changeService} />)}
       </section>
       <section>
         <h2 className={dataHeading}>{t('admin.controls.switches')}</h2>
-        {port === undefined || loaded === 'failed' ? (
-          <Failure />
-        ) : loaded === null ? (
-          online && <Loading />
-        ) : (
-          <RegistrationRow status={loaded} onChange={change} />
-        )}
+        <div role="status">{registrationFailed && <Failure />}</div>
+        {!registrationFailed && (loaded === null ? online && <Loading /> : <RegistrationRow status={loaded} onChange={change} />)}
         {models !== null && models !== 'failed' && <ModelFeaturesRow features={models.features} onChange={changeFeatures} />}
       </section>
       <ModelsSection models={port === undefined ? 'failed' : models} onChange={changeModel} />

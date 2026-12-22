@@ -7,6 +7,7 @@ import { App } from '../App.tsx';
 import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+import { hidden } from '../training/session.css.ts';
 import type { AdminPort, RegistrationStatus, ServiceStateStatus } from './port.ts';
 import { fakeAdminPort, fakeModelControls } from './test-port.tsx';
 
@@ -237,7 +238,7 @@ test('without a port the tab shows the failure', async () => {
   expect(await screen.findByText('The switches could not be loaded. Open the tab again when you are online.')).toBeDefined();
 });
 
-const stateGroup = async (): Promise<HTMLElement> => screen.findByRole('radiogroup', { name: 'Service state', hidden: true });
+const stateGroup = async (): Promise<HTMLElement> => screen.findByLabelText('Service state', { selector: '[role="radiogroup"]' });
 
 const segment = async (name: string): Promise<HTMLInputElement> =>
   within(await stateGroup()).getByRole<HTMLInputElement>('radio', { name, hidden: true });
@@ -366,6 +367,54 @@ test('offline disables the service state switch', async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   await act(async () => window.dispatchEvent(new Event('offline')));
   expect((await segment('Maintenance')).hasAttribute('disabled')).toBe(true);
+});
+
+test.each([
+  ['Service state', 'serviceState', 'The service state could not be loaded. Open the tab again when you are online.'],
+  ['Switches', 'registration', 'The switches could not be loaded. Open the tab again when you are online.'],
+  ['Models', 'models', 'The Claude features switch and the models could not be loaded. Open the tab again when you are online.'],
+] as const)('a failed read in the %s section fills a status region that was mounted before it', async (heading, read, text) => {
+  let fail: (error: Error) => void = () => undefined;
+  const pending = new Promise<never>((_, reject) => {
+    fail = reject;
+  });
+  await open(portOf(status('open'), { [read]: vi.fn(() => pending) }));
+  const section = (await screen.findByRole('heading', { name: heading })).closest('section') as HTMLElement;
+  const region = within(section)
+    .getAllByRole('status')
+    .find((node) => node.textContent === '');
+  expect(region).toBeDefined();
+  await act(async () => fail(new Error('denied')));
+  expect(region?.textContent).toBe(text);
+});
+
+test('a failed Scheduler step fills a status region that was mounted before it and took no space', async () => {
+  let service = serviceOf('normal');
+  let fail: () => void = () => undefined;
+  const port = portOf(status('open'), {
+    serviceState: vi.fn(async () => service),
+    setServiceState: vi.fn(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = () => {
+            service = serviceOf('hardStop', { actor: 'admin', at: SET_AT });
+            reject(Object.assign(new Error('SCHEDULER_FAILED'), { code: 'functions/unavailable' }));
+          };
+        }),
+    ),
+  });
+  await open(port);
+  await stateGroup();
+  const region = screen.getByText(/^Hard stop also pauses the scheduled jobs/).nextElementSibling;
+  expect(region?.getAttribute('role')).toBe('status');
+  expect(region?.textContent).toBe('');
+  expect(region?.classList).toContain(hidden);
+  await userEvent.click(await segment('Hard stop'));
+  await userEvent.click(await screen.findByRole('button', { name: 'Set hard stop' }));
+  expect(region?.closest('[aria-hidden="true"]')).toBeNull();
+  await act(async () => fail());
+  expect(region?.textContent).toMatch(/^Service state is Hard stop, but the scheduled jobs did not follow: unavailable\./);
+  expect(region?.classList).not.toContain(hidden);
 });
 
 const featuresSwitch = async (): Promise<HTMLElement> => screen.findByRole('switch', { name: 'Claude features', hidden: true });
