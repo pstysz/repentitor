@@ -20,7 +20,7 @@ Read a file when the task touches its subject.
 - `app`: PWA
 - `functions`: Cloud Functions (Claude API proxy, reminders, admin actions)
 - `firestore.rules`, `firebase.json`, `.firebaserc`
-- `firestore.indexes.json` (planned)
+- `firestore.indexes.json`
 - `seed/`: synthetic lesson JSON (schemaVersion 1) and a profile fixture. `tools/`: admin scripts.
 - `.claude/rules/`: path-scoped rules. They load only when matching files are touched. A rule links to the doc that holds the fact and never copies it.
 - `.claude/`: Claude Code reads settings, rules and plugins from the main checkout. A branch change there applies after the merge and a restart of each open session.
