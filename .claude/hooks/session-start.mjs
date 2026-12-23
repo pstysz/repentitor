@@ -23,7 +23,6 @@ function git({ cwd, env, exec }, ...args) {
   }
 }
 
-// The hooks of one event run in parallel, so GH_TOKEN from gh-token.sh is not set yet.
 // The token comes from the account that owns the origin remote.
 /**
  * @param {Context} ctx

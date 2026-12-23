@@ -424,9 +424,17 @@ The models, in the order of `MODELS` in the script:
 - Command: `npm run screenshots:ios -- --url <base>`. Run it as an unsandboxed call, because `simctl` fails inside the Claude Code Bash sandbox.
 - `<base>` is the URL of a local build or of the review site. The review site host stays out of git.
 - `--view <name>=<path>` adds a view and can repeat. The default view is `start=/`.
-- Each model uses its own device, named `<model> screenshots`, created on first use. One device boots at a time.
+- Each model uses its own device, named `<model> screenshots`.
 - The PNG files go to `.superpowers/ios-screens`, which git ignores. `--out <dir>` changes the folder.
 - Screenshots of the review site can show production data, so they never go to `docs/screenshots/`.
+
+### Simulator limits
+
+- At most one simulator is booted on the machine, across all sessions.
+- Check for a booted device before a boot. Wait while another session uses one.
+- Use only the devices of the three models above.
+- Only the script creates a device, and only a missing one of these three.
+- Never turn on VoiceOver in a simulator.
 
 ### Probe of 2026-12-16
 

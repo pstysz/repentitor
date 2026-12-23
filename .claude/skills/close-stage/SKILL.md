@@ -17,7 +17,7 @@ Do this before any agent starts:
    - Steps 1 to 4 do not run again once the stage section is shrunk on `origin/main`.
    - Step 2 covers the criteria that were not met, and those whose proof changed in `git diff <last checked commit> origin/main`.
    - Step 6 does not run again after a table is approved.
-   - An approved table is final. First apply each row that is not applied yet. For a finding row, search the open and closed issues and create its issue only when none covers it. Then step 7 shows only backlog issues created after that table that need a milestone or a close. Without such a row it asks nothing.
+   - An approved table is final. First apply each row that is not applied yet. For a finding row with a milestone, search the open and closed issues and create its issue only when none covers it. Then step 7 shows only backlog issues created after that table that need a milestone or a close. Without such a row it asks nothing.
 
 ## Steps
 
@@ -27,5 +27,5 @@ Do this before any agent starts:
 4. Once every criterion is met, shrink the stage section in `docs/roadmap.md` to its outcome and links, per the stage rules there. This goes in a docs PR.
 5. Check the milestone's cleanup issues whose trigger is the stage close.
 6. Run `ponytail-audit` in a new `general-purpose` agent that makes no edits.
-7. Read the backlog: `gh issue list --state open --search no:milestone --limit 500 --json number,title,labels`. Show the owner a table with one row per backlog issue and per audit finding. Each row proposes one action: the milestone of a stage whose exit criterion it blocks, the backlog, or close. A finding proposed for close gets no issue. One question that follows `ask-owner` approves the table. Post the table and the answer as a close record. After the approval, apply each row: create an issue for a finding with its milestone or none, set the milestone of a backlog issue with `gh issue edit <N> --milestone "<title>"` and close a backlog issue with `gh issue close <N>`. Harness work stays without a milestone, per the stage rules.
+7. Read the backlog: `gh issue list --state open --search no:milestone --limit 500 --json number,title,labels`. Show the owner a table with one row per backlog issue and per audit finding. The row of a backlog issue proposes one action: the milestone of a stage whose exit criterion it blocks, the backlog, or close. The row of a finding proposes the milestone of a stage whose exit criterion it blocks, or close. A finding proposed for close gets no issue. One question that follows `ask-owner` approves the table. Post the table and the answer as a close record. After the approval, apply each row: create an issue with its milestone for a finding that has one, set the milestone of a backlog issue with `gh issue edit <N> --milestone "<title>"` and close a backlog issue with `gh issue close <N>`. Harness work stays without a milestone, per the stage rules.
 8. Close the milestone only when it holds no open issue: `gh api -X PATCH repos/<owner>/<repo>/milestones/<number> -f state=closed`. A milestone with an open issue stays open and the skill ends here.

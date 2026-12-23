@@ -28,7 +28,7 @@ CI deploys with no key, per [Workload Identity Federation](delivery.md#workload-
 | Credential | Step | Check |
 |---|---|---|
 | Model API keys | Create a new key in the Anthropic console. Add it as a new version of the model key secret of the [Claude integration stage spec](claude-integration.md). A function reads a new version only after a redeploy. No deployed function reads the key before #708, so delete every older key in the console and disable the older secret versions at once, per the owner decision of 2026-12-07 on #174 | The console lists one key. #708 checks that a model call in production succeeds |
-| GitHub token that the `SessionStart` hook exports | The owner revokes the token that `gh auth token -u <owner>` prints, where `<owner>` is the owner of the `origin` remote. For an OAuth sign-in that is the GitHub CLI grant under Applications in the account settings. For a personal access token it is that token. Then the owner runs `gh auth login` | `gh auth status` succeeds. The account settings list no older grant or token |
+| GitHub CLI token of the account that owns the `origin` remote | The owner revokes it in the settings of that account. For an OAuth sign-in that is the GitHub CLI grant under Applications. For a personal access token it is that token. Then the owner runs `gh auth login` | `gh auth status` succeeds. The account settings list no older grant or token |
 | Private key of the release GitHub App | Generate a new key in the App settings. Run `gh secret set RELEASE_APP_PRIVATE_KEY < <pem file>`, with the file outside the repository, and delete the file. After the next `release-please` job is green, delete the old key in the App settings | The next `release-please` job is green. The App settings list one key |
 | Service account keys | For each account of `gcloud iam service-accounts list`, run `gcloud iam service-accounts keys list --iam-account=<email> --managed-by=user`. Delete each key found | Every list is empty |
 | `.env*` files | The operator lists the `.env*` files of the main checkout and of each worktree. Each key in them is rotated, or the file is deleted | The operator's comment on #4 |
@@ -44,7 +44,7 @@ The owner runs these right before the switch, in this order.
 2. Run `node tools/scan-github-text.mjs` and fix every finding.
    A fix by edit also deletes the old revision from the edit history. A workflow run with a finding is deleted.
 
-The same sitting holds the GitHub token row of [Key rotation](#key-rotation). The `SessionStart` hook exports the token once per session, so each running session restarts after the revoke.
+The same sitting holds the GitHub token row of [Key rotation](#key-rotation).
 
 The scan reads no release notes. release-please builds them from commit messages, which the scan reads.
 

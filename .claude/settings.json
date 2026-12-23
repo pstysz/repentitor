@@ -33,6 +33,9 @@
       "Bash(git *clean -*X*)",
       "Bash(gh *repo delete*)",
       "Bash(gh *repo edit*--visibility*)",
+      "Bash(*gh auth *token*)",
+      "Bash(*gh auth status* -t*)",
+      "Bash(*gh auth status* -at*)",
       "Bash(rm * private*)",
       "Bash(* .env*)",
       "Bash(*/.env*)",
@@ -74,10 +77,6 @@
     "SessionStart": [
       {
         "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/gh-token.sh\"; exit 0"
-          },
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.mjs\"; exit 0"
