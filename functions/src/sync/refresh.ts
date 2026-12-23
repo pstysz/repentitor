@@ -54,7 +54,12 @@ export const createRefreshSync =
       if (leased || requested) throw new HttpsError('already-exists', 'SYNC_IN_PROGRESS');
       tx.update(ref, { 'sync.requestedAt': FieldValue.serverTimestamp() });
     });
-    await enqueue({ uid: caller.uid, sourceId, trigger: 'refresh' });
+    try {
+      await enqueue({ uid: caller.uid, sourceId, trigger: 'refresh' });
+    } catch (error) {
+      await ref.update({ 'sync.requestedAt': FieldValue.delete() });
+      throw error;
+    }
   };
 
 let handler: ReturnType<typeof createRefreshSync> | undefined;

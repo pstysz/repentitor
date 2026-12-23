@@ -204,11 +204,16 @@ describe('the refreshSync callable on the emulator', () => {
     expect(tasks).toHaveLength(1);
   });
 
-  test('a rejected enqueue rejects the call and leaves requestedAt written', async () => {
-    await seedSource(linked());
+  test('a rejected enqueue rejects the call, removes requestedAt and lets the next call start a run', async () => {
+    const lastRunAt = at(NOW - 60 * MINUTE);
+    const sync = { title: 'Notes', result: 'ok', lastRunAt };
+    await seedSource(linked({ sync }));
     await expect(refreshWith(true)(CALLER, INPUT)).rejects.toThrow('enqueue refused');
+    expect(seen[0]).toBeInstanceOf(Timestamp);
     expect(tasks).toStrictEqual([]);
-    expect((await sourceOf())?.sync).toMatchObject({ requestedAt: expect.any(Timestamp) });
+    expect((await sourceOf())?.sync).toStrictEqual(sync);
+    await expect(refresh()).resolves.toBeUndefined();
+    expect(tasks).toStrictEqual([{ uid: A, sourceId: KEY, trigger: 'refresh' }]);
   });
 
   test('a call without a caller returns UNAUTHENTICATED', async () => {
