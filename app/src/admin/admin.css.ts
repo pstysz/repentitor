@@ -361,6 +361,7 @@ export const factValue = style({
   fontWeight: vars.type.body.fontWeight,
   lineHeight: vars.type.body.lineHeight,
   overflowWrap: 'anywhere',
+  whiteSpace: 'pre-wrap',
 });
 
 export const steps = style({

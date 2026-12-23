@@ -103,6 +103,86 @@ test('the Create issue button has no description while the text loads', async ()
   expect(screen.getByRole('button', { name: 'Create issue' }).getAttribute('aria-describedby')).toBeNull();
 });
 
+const retryButton = (): HTMLButtonElement => screen.getByRole('button', { name: 'Retry' });
+
+test('a failed issue text read can be retried in the view', async () => {
+  const issueText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(text);
+  mount({ issueText });
+  const line = await screen.findByText('The issue text could not be loaded.');
+  expect(retryButton().getAttribute('aria-describedby')).toBe(line.id);
+  await userEvent.click(retryButton());
+  const link = await screen.findByRole('link', { name: CREATE_LINK });
+  expect(issueText).toHaveBeenCalledTimes(2);
+  expect(link.getAttribute('href')).toBe(newIssueUrl(text));
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.queryByText('The issue text could not be loaded.')).toBeNull();
+  expect(document.activeElement).toBe(link);
+});
+
+test('Retry keeps focus and ignores presses while the text loads again', async () => {
+  let fail: () => void = () => undefined;
+  const issueText = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockImplementation(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = () => reject(new Error('denied'));
+        }),
+    );
+  mount({ issueText });
+  await screen.findByText('The issue text could not be loaded.');
+  const button = retryButton();
+  await userEvent.click(button);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  expect(screen.getByRole('button', { name: 'Create issue' }).getAttribute('aria-busy')).toBe('true');
+  await userEvent.click(button);
+  expect(issueText).toHaveBeenCalledTimes(2);
+  await act(async () => fail());
+  expect(screen.getByText('The issue text could not be loaded.')).toBeDefined();
+  expect(button.getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(button);
+});
+
+test('Retry leaves the focus where the admin moved it', async () => {
+  let load: () => void = () => undefined;
+  const issueText = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          load = () => resolve(text);
+        }),
+    );
+  mount({ issueText });
+  await screen.findByText('The issue text could not be loaded.');
+  await userEvent.click(retryButton());
+  await userEvent.click(screen.getByLabelText('Issue number'));
+  await act(async () => load());
+  expect(screen.getByRole('link', { name: CREATE_LINK })).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByLabelText('Issue number'));
+});
+
+test('offline disables Retry', async () => {
+  mount({ issueText: vi.fn().mockRejectedValue(new Error('denied')) });
+  await screen.findByText('The issue text could not be loaded.');
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(retryButton().disabled).toBe(true);
+});
+
+test('a needs-code report shows its resolution note', () => {
+  const resolution = { at: Date.parse('2026-12-09T10:00:00Z'), note: 'The app must accept both answers.' };
+  mount({}, adminReport({ nativeLanguage: 'de', resolution }));
+  const note = screen.getByText('The app must accept both answers.');
+  expect(note.getAttribute('lang')).toBe('de');
+  expect(note.getAttribute('dir')).toBe('auto');
+  expect(screen.getByText('Resolution')).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Reject report' })).toBeDefined();
+});
+
 test('Record issue stays disabled until the field holds a positive integer', async () => {
   mount();
   const record = (): HTMLButtonElement => screen.getByRole('button', { name: 'Record issue' });

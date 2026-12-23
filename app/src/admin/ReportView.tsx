@@ -51,6 +51,9 @@ function Facts({ report }: { report: AdminReport }): JSX.Element {
       {report.userAnswer !== null && <Fact label={t('admin.reports.fact.answer')} value={report.userAnswer} lang="en" />}
       {verdict !== null && <Fact label={t('admin.reports.fact.verdict')} value={t(`session.verdict.${verdict}`)} />}
       {report.diagnosis !== undefined && <Fact label={t('admin.reports.fact.diagnosis')} value={report.diagnosis} lang="en" />}
+      {report.status === 'needs-code' && report.resolution?.note !== undefined && (
+        <Fact label={t('admin.reports.col.resolution')} value={report.resolution.note} lang={report.nativeLanguage} />
+      )}
     </dl>
   );
 }
@@ -87,15 +90,21 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
   const online = useOnline();
   const port = useAdminPort();
   const id = useId();
-  const [text, setText] = useState<Text | 'failed' | null>(null);
+  const [text, setText] = useState<Text | 'failed' | 'retrying' | null>(null);
   const [opened, setOpened] = useState(false);
+  const retry = useRef<HTMLButtonElement>(null);
+  const link = useRef<HTMLAnchorElement>(null);
+  const focusLink = useRef(false);
+  const pending = text === null || text === 'retrying';
 
   useEffect(() => {
-    if (!online || port === undefined || text !== null) return undefined;
+    if (!online || port === undefined || !pending) return undefined;
     let live = true;
     port.issueText(report).then(
       (found) => {
-        if (live) setText(found);
+        if (!live) return;
+        focusLink.current = retry.current !== null && document.activeElement === retry.current;
+        setText(found);
       },
       () => {
         if (live) setText('failed');
@@ -104,9 +113,13 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
     return () => {
       live = false;
     };
-  }, [online, port, report, text]);
+  }, [online, port, report, pending]);
 
-  const loading = online && port !== undefined && text === null;
+  useEffect(() => {
+    if (typeof text === 'object' && focusLink.current) link.current?.focus();
+  }, [text]);
+
+  const loading = online && port !== undefined && pending;
 
   return (
     <li className={styles.step}>
@@ -118,6 +131,7 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
         <p className={styles.stepText}>{t('admin.reports.step.createText')}</p>
         {online && typeof text === 'object' && text !== null ? (
           <a
+            ref={link}
             className={`${secondary} ${styles.create}`}
             href={newIssueUrl(text)}
             target="_blank"
@@ -147,6 +161,19 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
             </p>
           )}
         </div>
+        {(text === 'failed' || text === 'retrying') && (
+          <button
+            ref={retry}
+            type="button"
+            className={textButton}
+            disabled={!online}
+            aria-disabled={text === 'retrying' || undefined}
+            aria-describedby={text === 'failed' ? `${id}-failed` : undefined}
+            onClick={() => setText('retrying')}
+          >
+            {t('admin.health.retry')}
+          </button>
+        )}
       </div>
     </li>
   );
