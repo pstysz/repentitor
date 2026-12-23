@@ -594,6 +594,27 @@ describe('refreshLessons', () => {
     expect(dataOf(states).stats['2026-11']?.days?.['30']).toMatchObject({ n: 2, ok: 2, ms: 900 });
   });
 
+  it('reads the month that began while the lessons read ran', async () => {
+    let at = '2026-11-30T23:59:00+01:00';
+    const { port, states, next } = watching(client(), memoryMarkStore(), at, manualNet(false), () => Date.parse(at));
+    await next('fresh');
+    const server = await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore');
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    const known: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set(), words: new Set() };
+    vi.mocked(getDocsFromServer).mockImplementationOnce(async (ref) => {
+      const lessons = await server.getDocsFromServer(ref);
+      at = '2026-12-01T00:00:30+01:00';
+      await port.write(flushOps({ uid: UID, day: '2026-12-01', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known }));
+      return lessons;
+    });
+    const fresh = next('fresh');
+
+    port.refreshLessons();
+    await fresh;
+
+    expect(dataOf(states).stats['2026-12']?.days?.['01']).toMatchObject({ n: 2, ok: 2, ms: 900 });
+  });
+
   const eagerStart = async () => {
     const app = initializeApp({ projectId: 'demo-repentitor', apiKey: 'demo-key' }, 'eager-cache');
     const db = initializeFirestore(app, { localCache: memoryLocalCache({ garbageCollector: memoryEagerGarbageCollector() }) });

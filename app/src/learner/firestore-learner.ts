@@ -124,9 +124,9 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     emit: (state: LearnerState) => void,
   ): Promise<Raws | undefined> {
     try {
-      const current = dayKey(now(), timeZone).slice(0, 7);
       const previous = marks.read(uid);
       const read = await refresh(`${learnerPath(uid)}/lessons`, last.lessons, previous.lessons);
+      const current = dayKey(now(), timeZone).slice(0, 7);
       const movedOn = previous.statsMonth !== undefined && previous.statsMonth > loadedMonth;
       const stats = await refreshStats(uid, last.stats, movedOn ? { ...previous, statsMonth: loadedMonth } : previous, current);
       marks.write(uid, { ...marks.read(uid), ...(read.mark && { lessons: read.mark }) });
