@@ -596,6 +596,11 @@ const expectLang = (node: HTMLElement, lang: string, text: string): void => {
   expect(holder.textContent).toBe(text);
 };
 
+const expectNative = (node: HTMLElement, text: string): void => {
+  expectLang(node, 'pl', text);
+  expect(node.closest('[lang]')?.getAttribute('dir')).toBe('auto');
+};
+
 const titleLang = (row: HTMLElement): HTMLElement => row.querySelector('[lang]') as HTMLElement;
 
 test('an expanded correction row with a wrong sentence marks the language of its parts', async () => {
@@ -605,9 +610,9 @@ test('an expanded correction row with a wrong sentence marks the language of its
   await user.click(row);
   expect(titleLang(row).getAttribute('lang')).toBe('en');
   expect(titleLang(row).textContent).toBe('She WORKS in an office.');
-  expectLang(within(row).getByText('Ona pracuje w biurze.'), 'pl', 'Ona pracuje w biurze.');
+  expectNative(within(row).getByText('Ona pracuje w biurze.'), 'Ona pracuje w biurze.');
   expectLang(screen.getByText('She work in an office.'), 'en', 'She work in an office.');
-  expectLang(screen.getByText('Third person adds -s.'), 'pl', 'Third person adds -s.');
+  expectNative(screen.getByText('Third person adds -s.'), 'Third person adds -s.');
 });
 
 test('an expanded correction row with a context marks the example as English', async () => {
@@ -626,7 +631,7 @@ test('an expanded vocabulary row marks the language of its parts', async () => {
   await user.click(row);
   expect(titleLang(row).getAttribute('lang')).toBe('en');
   expect(titleLang(row).textContent).toBe('wake up');
-  expectLang(within(row).getByText('obudzić się'), 'pl', 'obudzić się');
+  expectNative(within(row).getByText('obudzić się'), 'obudzić się');
   expectLang(screen.getByText('I wake up at six.'), 'en', 'I wake up at six.');
 });
 
@@ -636,7 +641,7 @@ test('a vocabulary row with a note marks the note as native', async () => {
   openAt('#/lesson/L01', fakeLearner({ status: 'fresh', data: data({ L01: noted }) }));
   await user.click(screen.getByRole('tab', { name: /Vocabulary/ }));
   await user.click(rowButton(/wake up/));
-  expectLang(screen.getByText('Phrasal verb.'), 'pl', 'Phrasal verb.');
+  expectNative(screen.getByText('Phrasal verb.'), 'Phrasal verb.');
 });
 
 test('an exercise row marks the title language by type and the task and note as native', async () => {
@@ -648,11 +653,12 @@ test('an exercise row marks the title language by type and the task and note as 
   expect(titleLang(gap).getAttribute('lang')).toBe('en');
   expect(titleLang(gap).textContent).toBe('She ___ at nine.');
   expect(titleLang(translate).getAttribute('lang')).toBe('pl');
+  expect(titleLang(translate).getAttribute('dir')).toBe('auto');
   expect(titleLang(translate).textContent).toBe('Pracuję w domu.');
   expect(within(gap).getByText('last wrong').closest('[lang]')).toBeNull();
   await user.click(gap);
-  expectLang(screen.getByText('Fill the gap with the verb.'), 'pl', 'Fill the gap with the verb.');
-  expectLang(screen.getByText('Routines take the present simple.'), 'pl', 'Routines take the present simple.');
+  expectNative(screen.getByText('Fill the gap with the verb.'), 'Fill the gap with the verb.');
+  expectNative(screen.getByText('Routines take the present simple.'), 'Routines take the present simple.');
 });
 
 test('a grammar card marks the title and rule as native and the examples as English', async () => {
@@ -660,8 +666,10 @@ test('a grammar card marks the title and rule as native and the examples as Engl
   openAt('#/lesson/H01', fresh());
   await user.click(screen.getByRole('tab', { name: /Grammar/ }));
   const panel = within(screen.getByRole('tabpanel'));
-  expect(panel.getByRole('heading', { name: 'Third person singular' }).getAttribute('lang')).toBe('pl');
-  expectLang(panel.getByText('Add -s to the verb after he, she and it.'), 'pl', 'Add -s to the verb after he, she and it.');
+  const heading = panel.getByRole('heading', { name: 'Third person singular' });
+  expect(heading.getAttribute('lang')).toBe('pl');
+  expect(heading.getAttribute('dir')).toBe('auto');
+  expectNative(panel.getByText('Add -s to the verb after he, she and it.'), 'Add -s to the verb after he, she and it.');
   expectLang(panel.getByText('WORKS'), 'en', 'She WORKS here.');
   expectLang(panel.getByText('WORK'), 'en', 'She WORK here.');
   expect(panel.getByText('Tutor').closest('section')?.contains(panel.getByText('Tutor').closest('[lang]'))).toBe(false);
@@ -669,6 +677,6 @@ test('a grammar card marks the title and rule as native and the examples as Engl
 
 test('the lesson topic is native and the lesson title has no language', () => {
   openAt('#/lesson/L01', fresh());
-  expectLang(screen.getByText('Present simple'), 'pl', 'Present simple');
+  expectNative(screen.getByText('Present simple'), 'Present simple');
   expect(screen.getByRole('heading', { level: 1, name: 'Lesson 1 daily routine' }).hasAttribute('lang')).toBe(false);
 });

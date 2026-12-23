@@ -129,6 +129,7 @@ test('Training shows the latest lesson card', () => {
   expect(within(card).getByText('Lesson 3')).toBeDefined();
   const topic = within(card).getByText('Future plans');
   expect(topic.getAttribute('lang')).toBe('pl');
+  expect(topic.getAttribute('dir')).toBe('auto');
   expect(topic.parentElement?.textContent).toBe('Future plans · Jan 12');
   const counts = within(card)
     .getAllByRole('listitem')

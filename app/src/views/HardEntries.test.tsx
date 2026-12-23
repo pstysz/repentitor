@@ -211,14 +211,16 @@ describe('Hard entries view: Practise tricky, the list by marked time, the mista
       }),
     );
     const [exercise, fix, vocabulary] = trickyRows() as [HTMLElement, HTMLElement, HTMLElement];
-    const langs = (row: HTMLElement): (string | null | undefined)[] => [
-      row.querySelector('span span')?.getAttribute('lang'),
-      row.querySelector('button span')?.getAttribute('lang'),
+    const marks = (row: HTMLElement, attribute: 'lang' | 'dir'): (string | null | undefined)[] => [
+      row.querySelector('span span')?.getAttribute(attribute),
+      row.querySelector('button span')?.getAttribute(attribute),
     ];
-    expect(langs(vocabulary)).toEqual(['en', 'en']);
+    expect(marks(vocabulary, 'lang')).toEqual(['en', 'en']);
     expect(within(vocabulary).getByText('wstawać').getAttribute('lang')).toBe('pl');
-    expect(langs(fix)).toEqual(['en', 'en']);
-    expect(langs(exercise)).toEqual(['pl', 'pl']);
+    expect(within(vocabulary).getByText('wstawać').getAttribute('dir')).toBe('auto');
+    expect(marks(fix, 'lang')).toEqual(['en', 'en']);
+    expect(marks(exercise, 'lang')).toEqual(['pl', 'pl']);
+    expect(marks(exercise, 'dir')).toEqual(['auto', 'auto']);
     expect(within(exercise).getAllByText('Pracuję w domu.')).toHaveLength(2);
   });
 

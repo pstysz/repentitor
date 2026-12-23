@@ -11,7 +11,7 @@ type Props = { text: string; lang: string; words: number; className?: string };
 export function Prompt({ text, lang, words, className = styles.prompt }: Props): JSX.Element {
   let start = 0;
   return (
-    <p lang={lang} className={className}>
+    <p lang={lang} dir="auto" className={className}>
       {text.split(GAP).map((part, index) => {
         const key = start;
         start += part.length + GAP.length;

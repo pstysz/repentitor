@@ -187,7 +187,9 @@ const describes = (button: HTMLButtonElement, line: HTMLElement): void => {
 
 const shows = (row: HTMLElement, explanation: { memo: string; compare: string; examples: string[] }): void => {
   expect(within(row).getByText(explanation.memo).getAttribute('lang')).toBe('pl');
+  expect(within(row).getByText(explanation.memo).getAttribute('dir')).toBe('auto');
   expect(within(row).getByText(explanation.compare).getAttribute('lang')).toBe('pl');
+  expect(within(row).getByText(explanation.compare).getAttribute('dir')).toBe('auto');
   const list = within(row)
     .getByText(explanation.examples[0] as string)
     .closest('ul') as HTMLElement;
@@ -317,6 +319,7 @@ describe('Explain differently on a marked row', () => {
   test('the hidden suffix of a native title is marked with the native language', () => {
     open(dataOf({ exercises: { e1: marked(1) } }), answering().port);
     expect(within(explain('Pracuję w domu.')).getByText('Pracuję w domu.').getAttribute('lang')).toBe('pl');
+    expect(within(explain('Pracuję w domu.')).getByText('Pracuję w domu.').getAttribute('dir')).toBe('auto');
   });
 
   test('busy disables only that row with the busy line and keeps another row enabled', async () => {

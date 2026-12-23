@@ -120,6 +120,7 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
               className={form.input}
               type="text"
               lang={profile.nativeLanguage}
+              dir="auto"
               required
               value={native}
               onChange={change((value) => {
@@ -183,7 +184,14 @@ function WordForm({ id, initial }: { id: string | null; initial: Fields }): JSX.
           <label className={form.label} htmlFor={`${field}-note`}>
             {t('word.note')}
           </label>
-          <textarea id={`${field}-note`} className={styles.textarea} lang={profile.nativeLanguage} value={note} onChange={change(setNote)} />
+          <textarea
+            id={`${field}-note`}
+            className={styles.textarea}
+            lang={profile.nativeLanguage}
+            dir="auto"
+            value={note}
+            onChange={change(setNote)}
+          />
         </div>
         <fieldset className={styles.group} aria-describedby={`${field}-accept-help`}>
           <legend id={`${field}-accept`} className={`${form.label} ${styles.legend}`}>

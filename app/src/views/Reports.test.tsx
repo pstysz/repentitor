@@ -160,12 +160,15 @@ describe('the reports view', () => {
     open([report({ id: 'r1', key: 'H02:ex:e01' })]);
     const title = await screen.findByText('Pracuję w domu.');
     expect(title.getAttribute('lang')).toBe('pl');
+    expect(title.getAttribute('dir')).toBe('auto');
     expect(within(items()[0] as HTMLElement).getByText('Homework 2 · Exercise')).toBeDefined();
   });
 
   test('a snapshot with only a native field shows it with the native language mark', async () => {
     open([report({ id: 'r1', key: 'H02:ex:gone', snapshot: { native: 'Idę do domu.' } })]);
-    expect((await screen.findByText('Idę do domu.')).getAttribute('lang')).toBe('pl');
+    const title = await screen.findByText('Idę do domu.');
+    expect(title.getAttribute('lang')).toBe('pl');
+    expect(title.getAttribute('dir')).toBe('auto');
   });
 
   test.each([
@@ -214,6 +217,7 @@ describe('the reports view', () => {
     open(fixtures());
     const note = await screen.findByText('Dodałem tę odpowiedź.');
     expect(note.getAttribute('lang')).toBe('pl');
+    expect(note.getAttribute('dir')).toBe('auto');
   });
 
   test('the filing and answer dates render in Europe/Berlin', async () => {

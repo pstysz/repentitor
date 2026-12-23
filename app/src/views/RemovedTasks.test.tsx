@@ -100,11 +100,14 @@ test('a row marks the language of its title, its native text and the hidden titl
   const [exercise, vocabulary] = rows() as [HTMLElement, HTMLElement];
   const [nativeTitle, nativeHidden] = within(exercise).getAllByText('Pracuję w domu.');
   expect(nativeTitle?.getAttribute('lang')).toBe('pl');
+  expect(nativeTitle?.getAttribute('dir')).toBe('auto');
   expect(nativeHidden?.getAttribute('lang')).toBe('pl');
+  expect(nativeHidden?.getAttribute('dir')).toBe('auto');
   const [title, hidden] = within(vocabulary).getAllByText('wake up');
   expect(title?.getAttribute('lang')).toBe('en');
   expect(hidden?.getAttribute('lang')).toBe('en');
   expect(within(vocabulary).getByText('obudzić się').getAttribute('lang')).toBe('pl');
+  expect(within(vocabulary).getByText('obudzić się').getAttribute('dir')).toBe('auto');
 });
 
 test('Restore names the task for a screen reader, deletes the mark and drops the row', async () => {

@@ -41,7 +41,7 @@ function CheckContent({ box, uncountable }: { box: CheckBox; uncountable: boolea
         <>
           <p className={styles.checkLabel}>{t(`session.check.verdict.${box.check.verdict}`)}</p>
           {box.check.explanation && (
-            <p lang={native} className={styles.explain}>
+            <p lang={native} dir="auto" className={styles.explain}>
               {box.check.explanation}
             </p>
           )}
@@ -163,7 +163,7 @@ export function VerdictBand({ card, outcome, hinted, check, state, suggestion }:
         </span>
       </p>
       {card.explain && (
-        <p lang={native} className={styles.explain}>
+        <p lang={native} dir="auto" className={styles.explain}>
           {card.explain}
         </p>
       )}

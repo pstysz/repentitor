@@ -188,8 +188,14 @@ function Cue({ card, native }: { card: SessionCard; native: string }): JSX.Eleme
   const cue = shownCue(card);
   if (!cue) return null;
   return (
-    <p lang={native} className={styles.cue}>
-      {card.cueIsMeaning && <span lang={language}>{t('session.cue.lead')} </span>}
+    <p lang={native} dir="auto" className={styles.cue}>
+      {card.cueIsMeaning && (
+        <>
+          <span lang={language} dir="auto">
+            {t('session.cue.lead')}
+          </span>{' '}
+        </>
+      )}
       {cue}
     </p>
   );

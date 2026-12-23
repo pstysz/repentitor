@@ -54,7 +54,7 @@ function ReportItem({ row, data, seen }: { row: ReportRow; data: LearnerData; se
   const date = (at: number): string => formatRemovalDate(at, timeZone, language);
   return (
     <li className={styles.row}>
-      <span className={library.title} lang={title === null ? undefined : title.native ? profile.nativeLanguage : 'en'}>
+      <span className={library.title} lang={title === null ? undefined : title.native ? profile.nativeLanguage : 'en'} dir="auto">
         {title === null ? t('reports.gone') : title.text}
       </span>
       <span className={styles.chips}>
@@ -63,7 +63,7 @@ function ReportItem({ row, data, seen }: { row: ReportRow; data: LearnerData; se
       </span>
       {resolution?.code !== undefined && <span className={styles.code}>{t(`report.code.${resolution.code}`)}</span>}
       {resolution?.note !== undefined && (
-        <span className={styles.note} lang={profile.nativeLanguage}>
+        <span className={styles.note} lang={profile.nativeLanguage} dir="auto">
           {resolution.note}
         </span>
       )}

@@ -78,6 +78,7 @@ test('a homework row shows the Homework chip', () => {
   expect(within(l03 as HTMLElement).queryByText('Homework')).toBeNull();
   const topic = within(l03 as HTMLElement).getByText('Future plans');
   expect(topic.getAttribute('lang')).toBe('pl');
+  expect(topic.getAttribute('dir')).toBe('auto');
   expect(topic.parentElement?.textContent).toBe('Future plans · Jan 12');
   expect(
     within(h01 as HTMLElement)

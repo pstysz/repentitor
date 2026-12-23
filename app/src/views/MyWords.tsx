@@ -46,7 +46,7 @@ function WordRow({ id, word }: Entry): JSX.Element {
           <span className={english ? library.title : `${library.title} ${styles.missing}`} lang={english ? 'en' : undefined}>
             {english ? word.en : t('words.noEnglish')}
           </span>
-          <span className={library.sub} lang={native}>
+          <span className={library.sub} lang={native} dir="auto">
             {word.native}
           </span>
           <span className={styles.metaLine}>
