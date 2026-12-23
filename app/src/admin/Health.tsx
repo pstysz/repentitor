@@ -167,9 +167,9 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
           {t('admin.health.retry')}
         </button>
         {retried && (
-          <p id={retriedId} className={form.help}>
+          <span id={retriedId} className={form.help}>
             {t('admin.health.retry.set')}
-          </p>
+          </span>
         )}
       </span>
       <AdminConfirmDialog
