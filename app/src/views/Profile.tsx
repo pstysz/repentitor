@@ -169,6 +169,41 @@ function LevelSuggestionSection({ onUse }: { onUse: (level: Level) => void }): J
   );
 }
 
+type SaveProps = { idPrefix: string; values: ProfileValues; ready: boolean; unchanged: boolean };
+
+function SaveButton({ idPrefix, values, ready, unchanged }: SaveProps): JSX.Element {
+  const t = useT();
+  const errors = profileErrors(idPrefix, values);
+  const emptyId = values.displayName === '' ? `${idPrefix}-name-empty` : undefined;
+  const unchangedId = unchanged ? `${idPrefix}-unchanged` : undefined;
+  const describedBy = [errors.nameId, emptyId, errors.interestsId, unchangedId].filter(Boolean).join(' ');
+
+  return (
+    <div className={form.field}>
+      <button
+        type="submit"
+        className={`${primary} ${form.submit}`}
+        aria-disabled={!ready || undefined}
+        aria-describedby={describedBy || undefined}
+        onClick={ready ? undefined : (event) => event.preventDefault()}
+        onKeyDown={ignoreHeldEnter}
+      >
+        {t('profile.save')}
+      </button>
+      {emptyId !== undefined && (
+        <p id={emptyId} className={form.error}>
+          {t('profile.displayName.empty')}
+        </p>
+      )}
+      {unchangedId !== undefined && (
+        <p id={unchangedId} hidden>
+          {t('profile.save.unchanged')}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Profile(): JSX.Element {
   const t = useT();
   const language = useLanguage();
@@ -203,8 +238,6 @@ export function Profile(): JSX.Element {
       : null;
   const uiChanged = uiLanguage !== data.uiLanguage;
   const ready = changed !== null && (Object.keys(changed).length > 0 || uiChanged);
-  const errors = profileErrors(id, values);
-  const reasons = [errors.nameId, values.displayName === '' && `${id}-unnamed`, errors.interestsId];
 
   const { reminders } = data;
   const fresh = newAnswers(data.answeredReports, useSeen(uid, data.answeredReports));
@@ -248,19 +281,7 @@ export function Profile(): JSX.Element {
     <ViewFrame title={t('view.profile.title')}>
       <form className={form.form} onSubmit={submit}>
         <ProfileFieldset idPrefix={id} values={values} onChange={(patch) => setEdits((current) => ({ ...current, ...patch }))} />
-        <button
-          type="submit"
-          className={`${primary} ${form.submit}`}
-          aria-disabled={!ready || undefined}
-          aria-describedby={reasons.filter(Boolean).join(' ') || undefined}
-          onClick={ready ? undefined : (event) => event.preventDefault()}
-          onKeyDown={ignoreHeldEnter}
-        >
-          {t('profile.save')}
-        </button>
-        <p id={`${id}-unnamed`} hidden>
-          {t('profile.displayName')} {t('word.required')}
-        </p>
+        <SaveButton idPrefix={id} values={values} ready={ready} unchanged={changed !== null && !ready} />
       </form>
       <LevelSuggestionSection onUse={applySuggestion} />
       <section className={styles.dataSection}>
