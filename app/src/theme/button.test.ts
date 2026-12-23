@@ -4,7 +4,7 @@ import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import type { Rolldown } from 'vite';
 import { build } from 'vite';
 import { beforeAll, expect, test } from 'vitest';
-import { spinnerStroke } from './constants.ts';
+import { controlBorder, spinnerStroke } from './constants.ts';
 
 let css = '';
 let forcedColorsCss = '';
@@ -41,6 +41,22 @@ test.each([
   const selectors = dimRules(source());
   expect(selectors).toHaveLength(1);
   expect(selectors[0]).toMatch(/\[aria-disabled="true"\]:not\([^)]*\[aria-busy="true"\]\)$/);
+});
+
+const primaryBase = (source: string) => /\.button_primary__\w+\s*\{([^}]*)\}/.exec(source)?.[1] ?? '';
+
+test('forced colors draw a boundary around a primary button', () => {
+  expect(primaryBase(forcedColorsCss)).toContain(`border: ${controlBorder} solid`);
+});
+
+test('forced colors gray the boundary of an off primary button that is not busy', () => {
+  const [, selector, body] = /\.button_primary__\w+(\[aria-disabled="true"\]:not\([^)]*\))\s*\{([^}]*)\}/.exec(forcedColorsCss) ?? [];
+  expect(selector).toContain('[aria-busy="true"]');
+  expect(body).toContain('border-color: GrayText');
+});
+
+test('a primary button has no border in the page colors', () => {
+  expect(primaryBase(css.replace(forcedColorsBlock, ''))).toContain('border: none');
 });
 
 test('a busy text button keeps the default cursor', () => {
