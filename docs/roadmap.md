@@ -206,6 +206,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   The operator has reviewed the privacy policy and the terms.
   The operator has accepted the Google and Anthropic data processing terms.
   A test model call shows the same cost in the admin panel and in the Anthropic console.
+  The [security review](specs/public-launch.md#security-review) of the stage spec has no open critical or high finding, and each medium finding is fixed or accepted by the operator.
 - Dependencies: the "Platform" and "Cutover" stages.
 
 ## Stage 12: Publish the repository
