@@ -829,6 +829,8 @@
   "session.hint.next": "Next letter",
   "session.hint.giveUp": "I don't know",
   "session.hint.letters": "Letters",
+  "session.hint.blanks": "{count, plural, one {# blank} other {# blanks}}",
+  "session.hint.wordBreak": "next word",
   "session.hint.used": "Letter hints are used up.",
   "session.hint.noLetters": "No word to add. Change the word order or the form.",
   "session.hint.describe": "Describe",
