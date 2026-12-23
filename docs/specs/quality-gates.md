@@ -157,12 +157,12 @@ Script `npm run test:lighthouse` builds the app and the functions as `test:e2e` 
 
 Each [exit criterion](../roadmap.md#stage-13-quality-gates) has one check.
 
-| Criterion | Check |
-|---|---|
-| Smoke paths, axe checks and installability pass in CI | Job `e2e` is green in a `workflow_dispatch` run of `Gates` on `main`. Its report lists the installability path. |
-| A PR that breaks a smoke path fails | A draft PR that removes the verdict of a typed answer fails job `e2e`. It closes unmerged. |
-| A PR that breaks accessibility fails | A draft PR that removes the label of the answer field fails job `e2e` with an axe violation. It closes unmerged. |
-| A PR that breaks installability fails | A draft PR that removes the 512 px icon from the manifest fails job `e2e`. It closes unmerged. |
+| Criterion | Check | Run |
+|---|---|---|
+| Smoke paths, axe checks and installability pass in CI | Job `e2e` is green in a `workflow_dispatch` run of `Gates` on `main`. Its report lists the installability path. | [run 51186602440](https://github.com/pstysz/repentitor/actions/runs/51186602440) |
+| A PR that breaks a smoke path fails | A draft PR that removes the verdict of a typed answer fails job `e2e`. It closes unmerged. | [run 51295042971](https://github.com/pstysz/repentitor/actions/runs/51295042971) |
+| A PR that breaks accessibility fails | A draft PR that removes the label of the answer field fails job `e2e` with an axe violation. It closes unmerged. | [run 51295500361](https://github.com/pstysz/repentitor/actions/runs/51295500361) |
+| A PR that breaks installability fails | A draft PR that removes the 512 px icon from the manifest fails job `e2e`. It closes unmerged. | [run 51295955531](https://github.com/pstysz/repentitor/actions/runs/51295955531) |
 
 The Exit checks PR records each run URL in this table.
 
