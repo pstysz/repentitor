@@ -1,4 +1,4 @@
-import { type JSX, type ReactNode, useEffect, useState } from 'react';
+import { type JSX, type ReactNode, useEffect, useId, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
@@ -18,6 +18,7 @@ import { useAdminPort } from './AdminData.tsx';
 import { BarList } from './BarList.tsx';
 import * as styles from './health.css.ts';
 import { type ApiFigures, type HealthFigures, healthFiguresOf } from './health-figures.ts';
+import { offlineLineId } from './pages.tsx';
 import type { FailedSync, HealthInput } from './port.ts';
 import { useRun } from './ReportView.tsx';
 
@@ -122,6 +123,7 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
   const language = useLanguage();
   const timeZone = useTimeZone();
   const [open, setOpen] = useState(false);
+  const retriedId = useId();
   const { busy, failure, dismiss, run } = useRun(() => setOpen(false));
   const { uid, sourceId, cause } = row;
   return (
@@ -159,10 +161,16 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
           type="button"
           className={secondary}
           aria-label={t('admin.health.retry.label', { source: sourceId })}
+          aria-describedby={online ? (retried ? retriedId : undefined) : offlineLineId}
           {...pressProps(retried || !online || port === undefined, () => setOpen(true))}
         >
           {t('admin.health.retry')}
         </button>
+        {retried && (
+          <p id={retriedId} className={form.help}>
+            {t('admin.health.retry.set')}
+          </p>
+        )}
       </span>
       <AdminConfirmDialog
         open={open}
