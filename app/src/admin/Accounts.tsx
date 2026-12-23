@@ -143,7 +143,7 @@ export function Accounts(): JSX.Element {
 
   useEffect(() => {
     if (selected === null || rows === null || account !== undefined) return;
-    restingFocus.current = null;
+    restingFocus.current = document.body;
     chosen.current = null;
     setReturned(selected);
     setSelected(null);

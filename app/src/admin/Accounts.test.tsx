@@ -428,6 +428,16 @@ test.each([
   expect(document.activeElement).toBe(outsideButton());
 });
 
+test('a re-read that drops the open account leaves a focus moved outside the view', async () => {
+  const listAccounts = vi.fn().mockResolvedValueOnce([ann, bob]).mockResolvedValueOnce([ann]);
+  mountAdmin(withOutside, fakeAdminPort({ listAccounts }));
+  await open(/bob@example.com/);
+  act(() => outsideButton().focus());
+  await reconnect();
+  expect(screen.queryByRole('heading', { level: 2, name: 'bob@example.com' })).toBeNull();
+  expect(document.activeElement).toBe(outsideButton());
+});
+
 test.each([
   { before: 'a first opening', earlier: async () => undefined },
   {
