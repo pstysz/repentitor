@@ -27,7 +27,7 @@ Each section below that has repository files ships in one PR.
 
 - #15 is the Cookie check issue. `/create-issues 11` edits its body to the operator review of [Cookie check](#cookie-check) and adds its blockers.
 - The Order of work names no issue of another milestone. Auth domain, Consent screen and Cookie check name their waits in their sections.
-- Auth domain holds two PRs and operator steps. Processor terms, Consent screen, Cookie check and Cost monitoring hold operator steps only. Each step list ends with a check and a record on its issue.
+- Auth domain holds two PRs and operator steps. Security review holds one PR for its section and tests, then one PR per fix subject. Processor terms, Consent screen, Cookie check and Cost monitoring hold operator steps only. Each step list ends with a check and a record on its issue.
 - Handoffs, Tests and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the issue its row names.
 
 ## Legal pages
@@ -421,7 +421,7 @@ The class follows the impact on the assets of the [Threat model](#threat-model).
 |---|---|---|
 | Critical | A stranger reads or writes data of another account, gains the admin right, runs code or reads a secret, with no precondition | Fixed, covered by a regression test where one is possible, and live in production before Open registration |
 | High | The same with a realistic precondition. Spend past the cost guards with no bound. Personal data that survives deletion | The rule of a critical finding |
-| Medium | Limited impact, a hard precondition, or a missing second control while a first one holds | Fixed and merged before Open registration. The fix goes live with the next version. The operator may accept the risk with a reason only when the fix needs more than one PR or changes an ADR |
+| Medium | Limited impact, a hard precondition, or a missing second control while a first one holds | Each medium finding is fixed and merged before Open registration. The fix goes live with the next version. An acceptance with a reason stays the operator's. The worker asks for one only when the fix needs more than one PR or changes an ADR |
 | Low | Hardening with no shown attack path | Recorded. It does not block |
 
 ### Findings and records
@@ -492,7 +492,7 @@ The Platform stage builds what this stage uses. The [Platform stage spec](platfo
 - Component tests of the banner, the refusal state and the way back, of the withdrawal controls in Settings and the sign-in view, and of the reload of another tab on a `storage` event.
 - `e2e/storage-consent.spec.ts` runs with no stored answer. A first launch shows the banner, makes no emulator request and holds no `firebase*` database. A refusal holds the same. Accept creates `firebase-heartbeat-database`, which is the positive control. A withdrawal in Settings deletes it and shows the banner. `playwright.config.ts` seeds an accept for the other specs.
 - `e2e/closed-registration.spec.ts` and `newLearner` of `e2e/support.ts` check both onboarding checkboxes by label.
-- `test/rules/isolation.test.ts` holds one row per Firestore collection. An anonymous caller and a second learner are refused a get, a list, a create, an update and a delete in each collection, on the first learner's documents and on the platform documents. One case fails when a path builder of `packages/core/src/store/paths.ts` has no row.
+- `test/rules/isolation.test.ts` holds one row per Firestore collection. An anonymous caller and a second learner are refused a get, a list, a create, an update and a delete in each collection, on the first learner's documents and on the platform documents, except the get of `platform/config` by the second learner. A signed-in account reads that document by design, and `test/rules/function-only.test.ts` holds the case. One case fails when a path builder of `packages/core/src/store/paths.ts` has no row.
 - `functions/src/callers.emulator.test.ts` holds one row per callable. Every callable refuses a request without `auth`. Every admin callable refuses a learner and writes no audit log entry. Its object cases call a callable with an object of another account. Each call is refused and leaves the object as it was. One case fails when a callable export of `functions/src/index.ts` has no row.
 
 ## Exit checks
