@@ -128,6 +128,7 @@ const line = {
     borderRadius: vars.radius.pill,
     animation: `${slide} ${spinnerPeriod} ease-in-out infinite`,
   },
+  '@media': { '(forced-colors: active)': { '::after': { borderTop: `${spinnerStroke} solid` } } },
 } satisfies ComplexStyleRule;
 
 export const spinner = style({ ...line, width: spinnerSize });
