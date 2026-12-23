@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import { DOC_LINK_KEY } from '@repentitor/core/store/ids';
 import { sourcePath } from '@repentitor/core/store/paths';
@@ -39,7 +40,7 @@ export const createRefreshSync =
     if (serviceStateOf(await readConfig(db)) !== 'normal') throw unavailable();
     if (!DOC_LINK_KEY.test(sourceId)) throw new HttpsError('failed-precondition', 'NO_SOURCE');
     const ref = db.doc(sourcePath(caller.uid, sourceId));
-    await db.runTransaction(async (tx) => {
+    const lastRunAtBefore = await db.runTransaction(async (tx) => {
       const source = await tx.get(ref);
       if (typeof source.get('docId') !== 'string') throw new HttpsError('failed-precondition', 'NO_SOURCE');
       const at = now();
@@ -53,11 +54,19 @@ export const createRefreshSync =
         at - requestedAt.toMillis() < timeoutMs;
       if (leased || requested) throw new HttpsError('already-exists', 'SYNC_IN_PROGRESS');
       tx.update(ref, { 'sync.requestedAt': FieldValue.serverTimestamp() });
+      return lastRunAt;
     });
     try {
       await enqueue({ uid: caller.uid, sourceId, trigger: 'refresh' });
     } catch (error) {
-      await ref.update({ 'sync.requestedAt': FieldValue.delete() });
+      await db
+        .runTransaction(async (tx) => {
+          const source = await tx.get(ref);
+          if (source.exists && isDeepStrictEqual(source.get('sync.lastRunAt'), lastRunAtBefore)) {
+            tx.update(ref, { 'sync.requestedAt': FieldValue.delete() });
+          }
+        })
+        .catch(() => undefined);
       throw error;
     }
   };
