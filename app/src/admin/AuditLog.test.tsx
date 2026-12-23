@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
@@ -308,6 +308,14 @@ test.each([
   await act(async () => settle(pending));
   expect(olderButton().getAttribute('aria-disabled')).toBeNull();
   expect(document.activeElement).toBe(olderButton());
+});
+
+test('Show older cancels a repeated Enter, lets a repeated Tab through and accepts a single Enter', async () => {
+  open(pages(first, second));
+  await view().findByRole('list');
+  expect(fireEvent.keyDown(olderButton(), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(olderButton(), { key: 'Tab', repeat: true })).toBe(true);
+  expect(fireEvent.keyDown(olderButton(), { key: 'Enter' })).toBe(true);
 });
 
 test('an empty log says so', async () => {

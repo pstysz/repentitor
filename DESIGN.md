@@ -589,6 +589,8 @@ A Hint button sits in the action row of every card except choice. Its label foll
 | At 50 percent of the letters | Describe | A description with the answer masked. Stage 7. |
 | End | I don't know | The answer, in the verdict band of a wrong answer. |
 
+It is one button, so the focus stays on it from step to step.
+
 Hints show as rows under the field, a label in `ink-2` and a pattern of letter slots. A blank slot has a 3 px underline. The ladder replaces the single hint. Its logic lands in #260. Before stage 7 it ends at 50 percent of the letters.
 
 "I don't know" is enabled and counts as a wrong answer. The card returns in the redo round. It sends no model request and offers no check of the answer.
@@ -606,7 +608,7 @@ Skip opens a dialog titled "Skip this card?". "Skip in this session" is the prim
 - **Text**: a quiet action in Label type, `ink-2`, 44 px. Restore of the Removed tasks view uses it.
 - **Destructive**: transparent with a 2 px `ink` outline, 44 px. Sign out, Sign out anyway and Remove this task use it. Never filled red.
 - **Icon**: a 44 px square, transparent.
-- **States**: hover fills `surface-2` or a 12 percent tint. Press shifts 1 px down. Disabled drops to 45 percent opacity. Focus is a 3 px `focus` ring at 3 px offset, in the band text colour inside the band. Loading shows a spinner. A button that turns off and stays in the tab order keeps the focus and ignores presses. Off and not busy, it dims its text, outline and fill to 45 percent, not its focus ring. In forced colors the dimmed text and outline take GrayText. On a Primary, Secondary or Destructive button of this kind and on Explain, a held Enter does not press it again. When Explain, New sentences or a Suggest button hides while focused, the focus moves to the lead or the status line of its view.
+- **States**: hover fills `surface-2` or a 12 percent tint. Press shifts 1 px down. Disabled drops to 45 percent opacity. Focus is a 3 px `focus` ring at 3 px offset, in the band text colour inside the band. Loading shows a spinner. A button that turns off and stays in the tab order keeps the focus and ignores presses. Off and not busy, it dims its text, outline and fill to 45 percent, not its focus ring. In forced colors the dimmed text and outline take GrayText. On a Primary, Secondary or Destructive button of this kind, on Explain, on Show older and on "Show as text", a held Enter does not press it again. When Explain, New sentences or a Suggest button hides while focused, the focus moves to the lead or the status line of its view. When "Is my version OK too?" hides while focused, the focus moves to Next.
 
 ### Fields
 
@@ -1022,6 +1024,7 @@ The dialog of lesson regeneration shows a dry run before it marks anything.
 - **Result**: a summary box on `surface` with a 1 px `rule` and 8 px corners. Each row holds a label in `ink-2` and a value in Title type, with a 1 px `rule` between rows. The rows are "Lessons below the current version", "Lessons to mark, newest first" and "Batch reservation" in USD. A text says that the dry run wrote nothing. The Primary reads "Mark 12 lessons".
 - **Above a limit**: a `warn` Notice titled "Above this learner's limit" follows the box. It says that the run drops the marks it cannot reserve. The Primary stays enabled.
 - **None**: a check line "No lesson is below the current prompt version." The Primary is disabled and Cancel reads "Close".
+- **Focus**: after a dry run that finds lessons it moves to the summary box, for pointer and keyboard. Tab then reaches the Primary. With no lesson or after a failure it stays on the Primary.
 
 ### Charts
 

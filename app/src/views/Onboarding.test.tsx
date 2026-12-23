@@ -52,6 +52,10 @@ function start(): HTMLButtonElement {
   return screen.getByRole<HTMLButtonElement>('button', { name: 'Start' });
 }
 
+function off(): boolean {
+  return start().getAttribute('aria-disabled') === 'true';
+}
+
 function choose(label: string, value: string): void {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
@@ -74,18 +78,18 @@ test('the age box is required', () => {
 test('Start stays disabled until the age box is checked', () => {
   choose('CEFR level', 'B1');
   fireEvent.click(consentBox());
-  expect(start().disabled).toBe(true);
+  expect(off()).toBe(true);
   fireEvent.click(screen.getByRole('checkbox', { name: 'I am 16 or older.' }));
-  expect(start().disabled).toBe(false);
+  expect(off()).toBe(false);
 });
 
 test('Start stays disabled without a level or a name', () => {
   fireEvent.click(screen.getByRole('checkbox', { name: 'I am 16 or older.' }));
   fireEvent.click(consentBox());
-  expect(start().disabled).toBe(true);
+  expect(off()).toBe(true);
   choose('CEFR level', 'B1');
   choose('Display name', '   ');
-  expect(start().disabled).toBe(true);
+  expect(off()).toBe(true);
 });
 
 test('the display name starts as the first word of the Google name', () => {
@@ -119,7 +123,7 @@ test('more interests than the cap show the field error and disable Start', async
   fireEvent.change(screen.getByLabelText('Interests'), { target: { value: Array.from({ length: 21 }, (_, index) => `item ${index}`).join(', ') } });
   expect(screen.getByText('Enter at most 20 interests.')).toBeDefined();
   expect(screen.getByLabelText('Interests').getAttribute('aria-invalid')).toBe('true');
-  expect(start().disabled).toBe(true);
+  expect(off()).toBe(true);
   await act(async () => fireEvent.submit(start().closest('form') as HTMLFormElement));
   expect(port.onboard).not.toHaveBeenCalled();
 });
@@ -128,7 +132,7 @@ test('an interest over the length cap shows the field error and disables Start',
   fillForm();
   fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'x'.repeat(51) } });
   expect(screen.getByText('Each interest can have at most 50 characters.')).toBeDefined();
-  expect(start().disabled).toBe(true);
+  expect(off()).toBe(true);
 });
 
 test('a UI language other than the browser one is stored', async () => {
@@ -138,15 +142,22 @@ test('a UI language other than the browser one is stored', async () => {
   expect(vi.mocked(port.onboard).mock.calls[0]?.[1].uiLanguage).toBe('pl');
 });
 
-test('a second click while saving sends nothing', () => {
-  vi.mocked(port.onboard).mockReturnValue(new Promise(() => undefined));
+test('a second click while saving sends nothing and Start keeps the focus up to a rejected save', async () => {
+  let fail: (reason: Error) => void = () => undefined;
+  vi.mocked(port.onboard).mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
   fillForm();
+  start().focus();
   fireEvent.click(start());
   fireEvent.click(start());
   expect(port.onboard).toHaveBeenCalledOnce();
-  expect(start().disabled).toBe(true);
+  expect(start().disabled).toBe(false);
+  expect(off()).toBe(true);
+  expect(document.activeElement).toBe(start());
   expect(start().getAttribute('aria-busy')).toBe('true');
   expect(start().contains(screen.getByTestId('spinner'))).toBe(true);
+  await act(async () => fail(new Error('denied')));
+  expect(off()).toBe(false);
+  expect(document.activeElement).toBe(start());
 });
 
 test('a rejected save shows the error and enables Start again', async () => {
@@ -154,7 +165,21 @@ test('a rejected save shows the error and enables Start again', async () => {
   fillForm();
   await act(async () => fireEvent.click(start()));
   expect(screen.getByRole('alert').textContent).toBe('Your profile was not saved. Try again.');
+  expect(off()).toBe(false);
+});
+
+test('a click on Start with a missing field saves nothing', () => {
+  fillForm();
+  choose('Display name', '   ');
   expect(start().disabled).toBe(false);
+  expect(off()).toBe(true);
+  expect(fireEvent.click(start())).toBe(false);
+  expect(port.onboard).not.toHaveBeenCalled();
+});
+
+test('a held Enter does not press Start again', () => {
+  expect(fireEvent.keyDown(start(), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(start(), { key: 'Tab', repeat: true })).toBe(true);
 });
 
 test('the consent box is required', () => {
@@ -164,9 +189,9 @@ test('the consent box is required', () => {
 test('Start stays disabled until the consent box is checked', () => {
   choose('CEFR level', 'B1');
   fireEvent.click(screen.getByRole('checkbox', { name: 'I am 16 or older.' }));
-  expect(start().disabled).toBe(true);
+  expect(off()).toBe(true);
   fireEvent.click(consentBox());
-  expect(start().disabled).toBe(false);
+  expect(off()).toBe(false);
 });
 
 function consentLinks(box: HTMLElement): { text: string | null; href: string | null }[] {

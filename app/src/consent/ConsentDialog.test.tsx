@@ -69,6 +69,10 @@ function accept(): HTMLButtonElement {
   return screen.getByRole<HTMLButtonElement>('button', { name: 'Accept' });
 }
 
+function off(): boolean {
+  return accept().getAttribute('aria-disabled') === 'true';
+}
+
 function box(): HTMLInputElement {
   return screen.getByRole<HTMLInputElement>('checkbox', { name: 'I accept the terms of service and I have read the privacy policy.' });
 }
@@ -192,9 +196,9 @@ test('Sign out opens the unsynced warning over the consent dialog', async () => 
 test('Accept stays disabled until the box is checked', async () => {
   mount(present);
   await consentDialog();
-  expect(accept().disabled).toBe(true);
+  expect(off()).toBe(true);
   fireEvent.click(box());
-  expect(accept().disabled).toBe(false);
+  expect(off()).toBe(false);
 });
 
 test('offline, Accept is disabled with the note', async () => {
@@ -202,7 +206,7 @@ test('offline, Accept is disabled with the note', async () => {
   mount(present);
   const dialog = await consentDialog();
   fireEvent.click(box());
-  expect(accept().disabled).toBe(true);
+  expect(off()).toBe(true);
   expect(dialog.textContent).toContain('Accepting needs a connection.');
   expect(within(dialog).getByRole('button', { name: 'Sign out' }).getAttribute('aria-disabled')).toBeNull();
 });
@@ -214,7 +218,7 @@ test('Accept calls recordConsent with the versions and stays busy', async () => 
   await act(async () => fireEvent.click(accept()));
   expect(model.callable).toHaveBeenCalledWith('recordConsent', RECORD_CONSENT_TIMEOUT_MS);
   expect(record).toHaveBeenCalledWith(versions);
-  expect(accept().disabled).toBe(true);
+  expect(off()).toBe(true);
   expect(accept().getAttribute('aria-busy')).toBe('true');
 });
 
@@ -225,7 +229,33 @@ test('a rejected call shows the error and re-enables Accept', async () => {
   fireEvent.click(box());
   await act(async () => fireEvent.click(accept()));
   expect(screen.getByRole('alert').textContent).toBe('Your acceptance was not saved. Try again.');
+  expect(off()).toBe(false);
+});
+
+test('a busy Accept keeps the focus, sends nothing more and keeps it after a rejected call', async () => {
+  let fail: (reason: Error) => void = () => undefined;
+  record.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)));
+  mount(present);
+  await consentDialog();
+  fireEvent.click(box());
+  act(() => accept().focus());
+  expect(document.activeElement).toBe(accept());
+  await act(async () => fireEvent.click(accept()));
+  await act(async () => fireEvent.click(accept()));
+  expect(record).toHaveBeenCalledOnce();
   expect(accept().disabled).toBe(false);
+  expect(off()).toBe(true);
+  expect(document.activeElement).toBe(accept());
+  await act(async () => fail(new Error('refused')));
+  expect(off()).toBe(false);
+  expect(document.activeElement).toBe(accept());
+});
+
+test('a held Enter does not press Accept again', async () => {
+  mount(present);
+  await consentDialog();
+  expect(fireEvent.keyDown(accept(), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(accept(), { key: 'Tab', repeat: true })).toBe(true);
 });
 
 test('the dialog closes when the account shows the key', async () => {

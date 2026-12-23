@@ -2,6 +2,7 @@ import { type JSX, type ReactNode, useEffect, useEffectEvent, useRef, useState }
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { spinner, textButton } from '../theme/button.css.ts';
+import { pressProps } from '../theme/press.ts';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './admin.css.ts';
 import type { AdminPort, Cursor, Page } from './port.ts';
@@ -83,10 +84,9 @@ export function ShowOlder({ older, error, note, onShow }: { older: Older; error:
       <button
         type="button"
         className={`${textButton} ${styles.older}`}
-        aria-disabled={off || undefined}
+        {...pressProps(off, onShow)}
         aria-busy={older === 'busy' ? true : undefined}
         aria-describedby={online ? undefined : offlineLineId}
-        onClick={off ? undefined : onShow}
       >
         {older === 'busy' && <span className={spinner} aria-hidden="true" />}
         {t('admin.audit.older')}

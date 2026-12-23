@@ -9,6 +9,7 @@ import { SignOut } from '../offline/SignOut.tsx';
 import * as dialog from '../offline/sign-out.css.ts';
 import { useProfile } from '../profile/ProfileGate.tsx';
 import { primary, spinner } from '../theme/button.css.ts';
+import { pressProps } from '../theme/press.ts';
 import * as form from '../views/form.css.ts';
 import * as signIn from '../views/sign-in.css.ts';
 import * as styles from './consent.css.ts';
@@ -82,10 +83,9 @@ export function ConsentDialog(): JSX.Element {
               <button
                 type="button"
                 className={`${primary} ${form.submit}`}
-                disabled={!checked || !online || record === null || busy}
+                {...pressProps(!checked || !online || record === null || busy, accept)}
                 aria-busy={busy || undefined}
                 aria-describedby={online ? undefined : `${id}-offline`}
-                onClick={accept}
               >
                 {busy && <span className={spinner} aria-hidden="true" />}
                 {t('consent.accept')}

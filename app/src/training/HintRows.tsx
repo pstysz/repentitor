@@ -1,8 +1,9 @@
 import type { HintStep } from '@repentitor/core/hint/ladder';
-import { type JSX, type KeyboardEvent, useState } from 'react';
+import { type JSX, useLayoutEffect, useRef } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import type { ModelAvailability } from '../model/ModelCalls.tsx';
 import { spinner } from '../theme/button.css.ts';
+import { pressProps } from '../theme/press.ts';
 import { canAsk, useAvailabilityNote } from './availability-note.ts';
 import * as styles from './session.css.ts';
 
@@ -22,53 +23,50 @@ type HintButtonProps = {
   onGiveUp: () => void;
 };
 
-export function HintButton({ shown, total, availability, description, spent, noteId, onTap, onDescribe, onGiveUp }: HintButtonProps): JSX.Element {
-  const t = useT();
-  if (shown < total) {
-    return (
-      <button type="button" className={styles.hintButton} onClick={onTap}>
-        {t(shown === 0 ? 'session.hint.start' : 'session.hint.next')}
-      </button>
-    );
-  }
-  const waiting = availability.status === 'wait';
-  if (description === undefined && !spent && canAsk(availability)) {
-    return (
-      <button type="button" className={styles.hintButton} disabled={waiting} aria-describedby={waiting ? noteId : undefined} onClick={onDescribe}>
-        {t(shown === 0 ? 'session.hint.start' : 'session.hint.describe')}
-      </button>
-    );
-  }
-  if (description?.status === 'loading') {
-    return (
-      <button type="button" className={styles.hintButton} disabled aria-busy="true">
-        <span className={spinner} aria-hidden="true" />
-        {t('session.hint.describe')}
-      </button>
-    );
-  }
-  if (description === undefined && shown === 0 && !spent) {
-    return (
-      <button type="button" className={styles.hintButton} disabled>
-        {t('session.hint.start')}
-      </button>
-    );
-  }
-  return <GiveUpButton onGiveUp={onGiveUp} />;
+type Phase = 'letters' | 'describe' | 'loading' | 'none' | 'ended';
+
+function phaseOf({ shown, total, availability, description, spent }: HintButtonProps): Phase {
+  if (shown < total) return 'letters';
+  if (description === undefined && !spent && canAsk(availability)) return 'describe';
+  if (description?.status === 'loading') return 'loading';
+  if (description === undefined && shown === 0 && !spent) return 'none';
+  return 'ended';
 }
 
-function GiveUpButton({ onGiveUp }: { onGiveUp: () => void }): JSX.Element {
+export function HintButton(props: HintButtonProps): JSX.Element {
+  const { shown, availability, noteId, onTap, onDescribe, onGiveUp } = props;
   const t = useT();
-  const [shownAt] = useState(Date.now);
-  const onClick = (): void => {
-    if (Date.now() - shownAt >= GIVE_UP_GUARD_MS) onGiveUp();
+  const phase = phaseOf(props);
+  const waiting = phase === 'describe' && availability.status === 'wait';
+  const lastPhase = useRef(phase);
+  const guardedFrom = useRef(0);
+  useLayoutEffect(() => {
+    guardedFrom.current = phase === 'ended' || lastPhase.current === 'ended' ? Date.now() : 0;
+    lastPhase.current = phase;
+  }, [phase]);
+  const press = (): void => {
+    if (phase === 'letters') onTap();
+    else if (Date.now() - guardedFrom.current < GIVE_UP_GUARD_MS) return;
+    else if (phase === 'describe') onDescribe();
+    else onGiveUp();
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (event.repeat) event.preventDefault();
-  };
+  const label = {
+    letters: shown === 0 ? 'session.hint.start' : 'session.hint.next',
+    describe: shown === 0 ? 'session.hint.start' : 'session.hint.describe',
+    loading: 'session.hint.describe',
+    none: 'session.hint.start',
+    ended: 'session.hint.giveUp',
+  } as const;
   return (
-    <button type="button" className={styles.hintButton} onClick={onClick} onKeyDown={onKeyDown}>
-      {t('session.hint.giveUp')}
+    <button
+      type="button"
+      className={styles.hintButton}
+      aria-busy={phase === 'loading' || undefined}
+      aria-describedby={waiting || phase === 'none' ? noteId : undefined}
+      {...pressProps(waiting || phase === 'loading' || phase === 'none', press)}
+    >
+      {phase === 'loading' && <span className={spinner} aria-hidden="true" />}
+      {t(label[phase])}
     </button>
   );
 }

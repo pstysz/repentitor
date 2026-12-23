@@ -8,6 +8,7 @@ import { cleanName, firstWord, interestsProblem, MIN_AGE, newAccount, newLearner
 import { defaultNativeLanguage } from '../profile/languages.ts';
 import type { ProfilePort } from '../profile/port.ts';
 import { primary, spinner } from '../theme/button.css.ts';
+import { ignoreHeldEnter } from '../theme/press.ts';
 import * as form from './form.css.ts';
 import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
 import * as styles from './sign-in.css.ts';
@@ -77,7 +78,14 @@ export function Onboarding({ uid, name, port }: { uid: string; name: string | nu
             />
             <ConsentLabel />
           </label>
-          <button type="submit" className={`${primary} ${form.submit}`} disabled={!ready} aria-busy={saving || undefined}>
+          <button
+            type="submit"
+            className={`${primary} ${form.submit}`}
+            aria-disabled={!ready || undefined}
+            aria-busy={saving || undefined}
+            onClick={ready ? undefined : (event) => event.preventDefault()}
+            onKeyDown={ignoreHeldEnter}
+          >
             {saving && <span className={spinner} data-testid="spinner" aria-hidden="true" />}
             {t('onboarding.submit')}
           </button>

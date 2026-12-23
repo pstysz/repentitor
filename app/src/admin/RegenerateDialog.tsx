@@ -1,5 +1,5 @@
 import type { AccountRow, RegenerateLessonsResult } from '@repentitor/core/platform/admin-actions';
-import { type JSX, useId, useState } from 'react';
+import { type JSX, useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { CheckIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
@@ -43,6 +43,11 @@ export function RegenerateDialog({ account, open, formatUsd, onClose, onDone }: 
   const none = dry !== undefined && dry.result.below === 0;
   const marking = dry !== undefined && !none;
   const count = dry?.result.marked ?? 0;
+  const summary = useRef<HTMLDListElement>(null);
+
+  useEffect(() => {
+    if (marking) summary.current?.focus();
+  }, [marking]);
 
   const dryRun = async (): Promise<void> => {
     if (port === undefined) throw new Error('not ready');
@@ -89,7 +94,7 @@ export function RegenerateDialog({ account, open, formatUsd, onClose, onDone }: 
         )}
         {marking && (
           <>
-            <dl className={styles.summary}>
+            <dl ref={summary} tabIndex={-1} className={styles.summary}>
               <Row label={t('admin.accounts.regenerate.below')} value={String(dry.result.below)} />
               <Row label={t('admin.accounts.regenerate.marked')} value={String(dry.result.marked)} />
               <Row label={t('admin.accounts.regenerate.reservation')} value={formatUsd(dry.result.reservation)} />

@@ -3,6 +3,7 @@ import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { FlagIcon, StarIcon, StarOffIcon } from '../nav/icons.tsx';
 import { textButton } from '../theme/button.css.ts';
+import { ignoreHeldEnter } from '../theme/press.ts';
 import { chip } from './chip.css.ts';
 import { formatRemovalDate } from './lessons.ts';
 import * as styles from './task-row.css.ts';
@@ -65,7 +66,7 @@ export function TaskRow({
             className={removal.at === null ? styles.removeButton : styles.restoreButton}
             disabled={!removal.ready}
             onClick={removal.at === null ? removal.onRemove : removal.onRestore}
-            onKeyDown={(event) => event.repeat && event.preventDefault()}
+            onKeyDown={ignoreHeldEnter}
           >
             {t(removal.at === null ? 'lesson.remove' : 'lesson.restore')}
           </button>

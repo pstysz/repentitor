@@ -10,6 +10,7 @@ import { sortedLessons } from '../lessons/lessons.ts';
 import { useCallable } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
 import { primary, secondary, spinner, textButton } from '../theme/button.css.ts';
+import { ignoreHeldEnter, pressProps } from '../theme/press.ts';
 import { plain } from '../training/session.css.ts';
 import * as styles from './export.css.ts';
 import * as form from './form.css.ts';
@@ -142,6 +143,7 @@ function AnkiSection(): JSX.Element {
             aria-expanded={shown}
             aria-controls={shown ? `${id}-text` : undefined}
             onClick={() => setShown(!shown)}
+            onKeyDown={ignoreHeldEnter}
           >
             {t('export.show')}
           </button>
@@ -220,10 +222,9 @@ export function Export(): JSX.Element {
         <button
           type="button"
           className={`${primary} ${form.submit}`}
-          disabled={disabled}
+          {...pressProps(disabled, download)}
           aria-busy={busy === 'download' ? true : undefined}
           aria-describedby={online ? undefined : `${id}-offline`}
-          onClick={download}
         >
           {busy === 'download' && <span className={spinner} aria-hidden="true" />}
           {t('export.all.download')}
@@ -231,12 +232,11 @@ export function Export(): JSX.Element {
         <button
           type="button"
           className={`${plain} ${styles.toggle}`}
-          disabled={disabled}
+          {...pressProps(disabled, toggle)}
           aria-busy={busy === 'show' ? true : undefined}
           aria-describedby={online ? undefined : `${id}-offline`}
           aria-expanded={shown}
           aria-controls={shown ? `${id}-text` : undefined}
-          onClick={toggle}
         >
           {busy === 'show' && <span className={spinner} aria-hidden="true" />}
           {t('export.show')}
