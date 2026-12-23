@@ -2,6 +2,7 @@ import { newIssueUrl } from '@repentitor/core/report/issue';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
+import { spinner } from '../theme/button.css.ts';
 import * as styles from './admin.css.ts';
 import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AdminReport } from './port.ts';
@@ -146,6 +147,34 @@ test('Retry keeps focus and ignores presses while the text loads again', async (
   expect(screen.getByText('The issue text could not be loaded.')).toBeDefined();
   expect(button.getAttribute('aria-disabled')).toBeNull();
   expect(document.activeElement).toBe(button);
+});
+
+test('Retry is busy with a spinner only while it retries online', async () => {
+  let fail: () => void = () => undefined;
+  const issueText = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockImplementation(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = () => reject(new Error('denied'));
+        }),
+    );
+  mount({ issueText });
+  await screen.findByText('The issue text could not be loaded.');
+  const button = retryButton();
+  const busy = (): [string | null, boolean] => [button.getAttribute('aria-busy'), button.querySelector(`.${spinner}`) !== null];
+  expect(busy()).toEqual([null, false]);
+  await userEvent.click(button);
+  expect(busy()).toEqual(['true', true]);
+  await act(async () => fail());
+  expect(busy()).toEqual([null, false]);
+  await userEvent.click(button);
+  expect(busy()).toEqual(['true', true]);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(busy()).toEqual([null, false]);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
 });
 
 test('Retry leaves the focus where the admin moved it', async () => {

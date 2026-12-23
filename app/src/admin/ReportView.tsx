@@ -96,6 +96,7 @@ function TextStatus({ ref, text, failedId, onRetry }: TextStatusProps): JSX.Elem
   const online = useOnline();
   const failed = text === 'failed';
   const retrying = text === 'retrying';
+  const busy = online && retrying;
   return (
     <>
       <div role="status" className={styles.statusSlot}>
@@ -104,16 +105,18 @@ function TextStatus({ ref, text, failedId, onRetry }: TextStatusProps): JSX.Elem
             {t('admin.reports.textFailed')}
           </p>
         )}
-        {online && retrying && <p className={form.help}>{t('admin.reports.textLoading')}</p>}
+        {busy && <p className={form.help}>{t('admin.reports.textLoading')}</p>}
       </div>
       {(failed || retrying) && (
         <button
           ref={ref}
           type="button"
-          className={textButton}
+          className={`${textButton} ${styles.create}`}
           {...pressProps(!online || retrying, onRetry)}
+          aria-busy={busy || undefined}
           aria-describedby={online ? (failed ? failedId : undefined) : offlineLineId}
         >
+          {busy && <span className={spinner} aria-hidden="true" />}
           {t('admin.health.retry')}
         </button>
       )}
