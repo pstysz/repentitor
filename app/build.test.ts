@@ -40,7 +40,7 @@ function chunkCode(result: Rolldown.RolldownOutput): string {
   return result.output.flatMap((item) => (item.type === 'chunk' ? [item.code] : [])).join('\n');
 }
 
-const buildEnvNames = ['LEGAL_CONTROLLER_NAME', 'LEGAL_CONTACT_EMAIL', 'VITE_FCM_VAPID_KEY'] as const;
+const buildEnvNames = ['LEGAL_CONTROLLER_NAME', 'LEGAL_CONTACT_EMAIL', 'VITE_FCM_VAPID_KEY', 'NODE_ENV'] as const;
 const testVapidKey = 'test-vapid-key-for-the-build';
 
 beforeAll(async () => {
@@ -48,6 +48,7 @@ beforeAll(async () => {
   process.env.LEGAL_CONTROLLER_NAME = 'Test Controller';
   process.env.LEGAL_CONTACT_EMAIL = 'contact@example.com';
   process.env.VITE_FCM_VAPID_KEY = testVapidKey;
+  process.env.NODE_ENV = 'production';
   try {
     output = await buildTo(outDir);
   } finally {
