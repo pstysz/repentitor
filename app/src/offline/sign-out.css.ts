@@ -54,6 +54,8 @@ export const dialog = style({
   gap: vars.space['space-4'],
   width: '100%',
   maxWidth: dialogMax,
+  maxHeight: '100%',
+  overflowY: 'auto',
   padding: vars.space['space-6'],
   background: vars.color.raised,
   color: vars.color.ink,
