@@ -275,7 +275,7 @@ Each alert sends an email to the operator. The policies live as files in `tools/
 - `tools/alerts/apply.ts --project <id> --channel <id> --host <domain>` creates or updates each log metric with `gcloud logging metrics` and each policy with `gcloud monitoring policies`. It finds a policy by its display name.
 - The channel id is a flag. No tracked file holds it or the operator's email.
 - Operator steps: create the email notification channel once in Cloud Monitoring, then run the script.
-- A log match policy sends at most one notification in 5 minutes, per the [log match notification limits](../parameters.md#vendor-limits). So the three silent failure cases of an exit check run at least 10 minutes apart.
+- A log match policy sends at most one notification in 5 minutes, per the [log match notification limits](../parameters.md#vendor-limits).
 - Cost: the [alerting price](../parameters.md#prices) applies no sooner than 2027-09-01. Two log metrics stay within its free log metric volume.
 
 ## Backups
@@ -400,7 +400,7 @@ Each [exit criterion](../roadmap.md#stage-8-automation) has one check. The table
 
 ## Open checks
 
-Each fact below is unconfirmed. The PR or check that first depends on it runs the check.
+Each fact below is unconfirmed unless its row holds a result. The PR or check that first depends on it runs the check.
 
 | Fact | Check | Fallback |
 |---|---|---|
@@ -417,7 +417,7 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 - Stage 9 adds the admin retry of a paused source, Health with the failed syncs of the mirror and the first import pool with its deferred queue. Until then a first import reserves with no pool check, and the month limit and the learner share still apply. Registration is closed in Release A.
 - Stage 9 pauses `syncSchedule` in `hardStop` with the other jobs, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
 - Stage 9 adds the inactive learner pause of the [Pipeline spike](pipeline-spike.md#inactive-learners), per the owner's decision on #438.
-- Stage 10 records the link day. The operator's Doc was linked on 2026-12-16, ahead of steps 5 and 6 of [Cutover](../migration.md#cutover).
+- Stage 10 records the link day. The operator's Doc was linked on 2026-12-16, ahead of steps 5 and 6 of [Cutover](../migration.md#cutover). #899 owns both steps.
 
 ## Sources
 

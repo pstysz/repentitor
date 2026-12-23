@@ -103,6 +103,8 @@ Step 7:
 
 ### Link day
 
+The operator's Doc was linked on 2026-12-16, ahead of the link day. Scheduled runs have written its changed sections since, per [Exit checks](automation.md#exit-checks). #899 owns what follows for step 5.
+
 Before the day:
 - The "Automation" stage is deployed.
 - The [Open checks](#open-checks) of the link day are done.
