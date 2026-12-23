@@ -25,6 +25,7 @@ import {
   enableNetwork,
   type Firestore,
   getDoc,
+  getDocFromServer,
   getDocs,
   getDocsFromCache,
   getDocsFromServer,
@@ -41,6 +42,11 @@ import { firestoreLearnerPort, type Net } from './firestore-learner.ts';
 import type { MarkStore } from './marks.ts';
 import type { LearnerState } from './port.ts';
 import { answerOps, flushOps, type Known, type ReportFields, removalOps, reportOps, summaryOp } from './writes.ts';
+
+vi.mock('firebase/firestore', async (importOriginal) => {
+  const original = await importOriginal<typeof import('firebase/firestore')>();
+  return { ...original, getDocFromServer: vi.fn(original.getDocFromServer), getDocsFromServer: vi.fn(original.getDocsFromServer) };
+});
 
 const UID = 'u1';
 const BERLIN = 'Europe/Berlin';
@@ -114,10 +120,10 @@ const start = (db: Firestore, marks: MarkStore, at: string, zone = BERLIN) =>
     });
   });
 
-const watching = (db: Firestore, marks: MarkStore, at: string, net: Net) => {
+const watching = (db: Firestore, marks: MarkStore, at: string, net: Net, now = () => Date.parse(at)) => {
   const states: LearnerState[] = [];
   const waiting: { status: LearnerState['status']; resolve: () => void }[] = [];
-  const port = firestoreLearnerPort(db, marks, () => Date.parse(at), net);
+  const port = firestoreLearnerPort(db, marks, now, net);
   const stop = port.watch(UID, BERLIN, (state) => {
     states.push(state);
     for (const each of waiting.filter(({ status }) => status === state.status)) each.resolve();
@@ -546,6 +552,46 @@ describe('refreshLessons', () => {
     const { stats } = dataOf(states);
     expect(Object.keys(stats)).toEqual(['2026-11']);
     expect(stats['2026-11']?.days?.['26']).toMatchObject({ n: 2 + stored.length, ok: 2, ms: 900 });
+  });
+
+  it('keeps the day counters written while the lessons read ran', async () => {
+    const { port, states, next } = await freshStart();
+    const server = await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore');
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    const known: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set(), words: new Set() };
+    vi.mocked(getDocFromServer).mockClear();
+    vi.mocked(getDocsFromServer).mockImplementationOnce(async (ref) => {
+      const lessons = await server.getDocsFromServer(ref);
+      await Promise.all(vi.mocked(getDocFromServer).mock.results.map((result) => result.value));
+      await port.write(flushOps({ uid: UID, day: '2026-11-26', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known }));
+      return lessons;
+    });
+    const fresh = next('fresh');
+
+    port.refreshLessons();
+    await fresh;
+
+    expect(dataOf(states).stats['2026-11']?.days?.['26']).toMatchObject({ n: 2, ok: 2, ms: 900 });
+  });
+
+  it('keeps the counters of the month this tab read after another tab moved the stats month', async () => {
+    await seed(statsMonthPath(UID, '2026-11'), month(['2026-11-15']));
+    const marks = memoryMarkStore();
+    let at = '2026-11-30T23:30:00+01:00';
+    const { port, states, next } = watching(client(), marks, at, manualNet(false), () => Date.parse(at));
+    await next('fresh');
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    const known: Known = { progress: new Set(), months: new Set(['2026-11']), logDays: new Set(), removed: new Set(), words: new Set() };
+    await port.write(flushOps({ uid: UID, day: '2026-11-30', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known }));
+    await start(client(), marks, '2026-12-01T00:30:00+01:00');
+    expect(marks.read(UID).statsMonth).toBe('2026-12');
+    at = '2026-12-01T00:35:00+01:00';
+    const fresh = next('fresh');
+
+    port.refreshLessons();
+    await fresh;
+
+    expect(dataOf(states).stats['2026-11']?.days?.['30']).toMatchObject({ n: 2, ok: 2, ms: 900 });
   });
 
   const eagerStart = async () => {
