@@ -7,6 +7,7 @@ import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { adminUid, type Copy, compare, copyOf, type Plan, planResync, statesOf, writeResync } from './resync.ts';
 
 const USAGE = 'usage: node tools/source-seed/resync-cli.ts --project <project> (--dry-run | --write --expect <n> --before <file> | --compare <file>)';
+const NOTHING_LEFT = 'No target was left in the transaction. An earlier attempt may have written. The before file is kept. Check with a dry run.';
 
 interface Deps {
   connect(project: string): { db: Firestore; auth: Pick<Auth, 'listUsers'> };
@@ -78,8 +79,13 @@ const run = async (db: Firestore, uid: string, mode: Mode, deps: Deps): Promise<
   writeFileSync(mode.before, JSON.stringify(await copyOf(db, uid, plan.targets, Date.now())), { flag: 'wx' });
   print({ writeAt: new Date().toISOString() });
   const result = await writeResync(db, uid, plan.targets);
-  if (!result.written) rmSync(mode.before);
-  return result.refusal === null ? print(result) : refuse(result.refusal);
+  if (result.refusal !== null) {
+    rmSync(mode.before);
+    return refuse(result.refusal);
+  }
+  print(result);
+  if (!result.written) deps.log(NOTHING_LEFT);
+  return 0;
 };
 
 export async function main(argv: string[], deps: Deps): Promise<number> {

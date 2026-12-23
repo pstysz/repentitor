@@ -454,4 +454,24 @@ describe('the resync CLI', () => {
     expect(lines.at(-1)).toBe('the linked source holds a lease');
     expect(existsSync(file)).toBe(false);
   });
+
+  test('a write whose retried transaction finds no target keeps the before file', async () => {
+    const { uid, key } = await resyncFixture();
+    const retrying = {
+      doc: db.doc.bind(db),
+      collection: db.collection.bind(db),
+      runTransaction: async (body: Parameters<Firestore['runTransaction']>[0]) => {
+        await db.runTransaction(body);
+        return db.runTransaction(body);
+      },
+    } as unknown as Firestore;
+    const file = join(folder, 'retried.json');
+    const { run, lines } = cliOf(uid, () => retrying);
+    expect(await run('--write', '--expect', '2', '--before', file)).toBe(0);
+    expect(existsSync(file)).toBe(true);
+    expect(lines.at(-1)).toBe(
+      'No target was left in the transaction. An earlier attempt may have written. The before file is kept. Check with a dry run.',
+    );
+    expect((await dataOf(sourcePath(uid, key)))?.sections).toMatchObject({ L01: { hash: 'legacy' }, H01: { hash: 'legacy' } });
+  });
 });
