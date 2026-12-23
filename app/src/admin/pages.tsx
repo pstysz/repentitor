@@ -3,6 +3,7 @@ import { useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { spinner, textButton } from '../theme/button.css.ts';
 import { pressProps } from '../theme/press.ts';
+import { hidden } from '../training/session.css.ts';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './admin.css.ts';
 import type { AdminPort, Cursor, Page } from './port.ts';
@@ -83,12 +84,14 @@ export function ShowOlder({
   older,
   error,
   note,
+  held,
   onShow,
   buttonRef,
 }: {
   older: Older;
   error: ReactNode;
   note?: ReactNode;
+  held?: boolean;
   onShow: () => void;
   buttonRef?: RefObject<HTMLButtonElement | null>;
 }): JSX.Element {
@@ -97,8 +100,8 @@ export function ShowOlder({
   const off = !online || older === 'busy';
   return (
     <div className={styles.more}>
-      <div role="status" className={styles.statusSlot}>
-        {online && (older === 'failed' ? error : note)}
+      <div role="status" className={older === 'busy' ? `${styles.statusSlot} ${hidden}` : styles.statusSlot}>
+        {online && (older === 'failed' ? error : older === 'busy' ? <p aria-hidden={held || undefined}>{t('admin.audit.older.busy')}</p> : note)}
       </div>
       <button
         ref={buttonRef}
