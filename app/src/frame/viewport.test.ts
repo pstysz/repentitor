@@ -192,6 +192,67 @@ test('leaves the marked row of the view behind a dialog that holds the focused f
   expect(row.scrollIntoView).not.toHaveBeenCalled();
 });
 
+const form = (role: string, count: number): { inputs: HTMLInputElement[]; order: string[] } => {
+  const order: string[] = [];
+  const track = (element: HTMLElement, name: string): void => {
+    Object.assign(element, { scrollIntoView: () => order.push(name) });
+  };
+  const container = document.createElement(role === 'main' ? 'main' : 'div');
+  if (role !== 'main') container.setAttribute('role', role);
+  const inputs = Array.from({ length: count }, (_, index) => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.id = `field-${index + 1}`;
+    label.htmlFor = input.id;
+    track(label, `label ${index + 1}`);
+    track(input, `field ${index + 1}`);
+    container.append(label, input);
+    return input;
+  });
+  const row = document.createElement('div');
+  row.dataset.reveal = '';
+  track(row, 'row');
+  container.append(row);
+  document.body.append(container);
+  return { inputs, order };
+};
+
+test.each(['dialog', 'alertdialog'])('lets the action row of a %s yield to the fields around the focused one and to its label', (role) => {
+  cleanup = pinViewport(win);
+  const { inputs, order } = form(role, 3);
+  openKeyboard();
+  vi.advanceTimersByTime(600);
+  order.length = 0;
+  inputs[1]?.focus();
+  vi.advanceTimersByTime(20);
+  expect(order).toEqual(['row', 'label 1', 'field 1', 'label 3', 'field 3', 'label 2', 'field 2']);
+});
+
+test.each([
+  [0, ['row', 'label 2', 'field 2', 'label 1', 'field 1']],
+  [2, ['row', 'label 2', 'field 2', 'label 3', 'field 3']],
+])('reveals the one neighbour of the dialog field at index %i', (index, expected) => {
+  cleanup = pinViewport(win);
+  const { inputs, order } = form('dialog', 3);
+  openKeyboard();
+  vi.advanceTimersByTime(600);
+  order.length = 0;
+  inputs[index]?.focus();
+  vi.advanceTimersByTime(20);
+  expect(order).toEqual(expected);
+});
+
+test('leaves the labels and the other fields of a view outside a dialog', () => {
+  cleanup = pinViewport(win);
+  const { inputs, order } = form('main', 3);
+  openKeyboard();
+  vi.advanceTimersByTime(600);
+  order.length = 0;
+  inputs[1]?.focus();
+  vi.advanceTimersByTime(20);
+  expect(order).toEqual(['row', 'field 2']);
+});
+
 test('scrolls nothing on later viewport events once the keyboard has settled', () => {
   cleanup = pinViewport(win);
   const { input, row } = view(true);
