@@ -135,7 +135,11 @@ export function Accounts(): JSX.Element {
   const emptyLine = useRef<HTMLParagraphElement>(null);
   const failureLine = useRef<HTMLParagraphElement>(null);
   const restingFocus = useRef<Element | null>(null);
+  const chosen = useRef<string | null>(null);
   const deleted = returned !== null && !rows?.some((each) => each.uid === returned);
+  const list = failed || rows === null ? undefined : rows;
+  const account = rows?.find((each) => each.uid === selected);
+  const focused = deleted ? (list?.find((each) => each.uid === chosen.current) ?? list?.[0])?.uid : returned;
 
   useEffect(() => {
     if (returned === null) return undefined;
@@ -154,9 +158,10 @@ export function Accounts(): JSX.Element {
     return undefined;
   }, [returned, deleted, reading, failed]);
 
-  const list = failed || rows === null ? undefined : rows;
-  const account = rows?.find((each) => each.uid === selected);
-  const focused = deleted ? list?.[0]?.uid : returned;
+  useEffect(() => {
+    if (deleted && focused) chosen.current = focused;
+  }, [deleted, focused]);
+
   return (
     <>
       <div role="status">
@@ -180,6 +185,7 @@ export function Accounts(): JSX.Element {
           account={account}
           onBack={() => {
             restingFocus.current = null;
+            chosen.current = null;
             setReturned(account.uid);
             setSelected(null);
           }}
@@ -195,7 +201,15 @@ export function Accounts(): JSX.Element {
           </div>
           <ul className={admin.reportList}>
             {list.map((each) => (
-              <Item key={each.uid} account={each} onSelect={setSelected} focusRef={each.uid === focused ? returnTarget : undefined} />
+              <Item
+                key={each.uid}
+                account={each}
+                onSelect={(uid) => {
+                  setReturned(null);
+                  setSelected(uid);
+                }}
+                focusRef={each.uid === focused ? returnTarget : undefined}
+              />
             ))}
           </ul>
         </>

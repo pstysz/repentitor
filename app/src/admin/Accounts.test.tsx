@@ -350,6 +350,54 @@ test('after Delete the focus follows the reads repeated on reconnect until the r
   expect(document.activeElement).toBe(bobRow());
 });
 
+const carol = accountRow({ uid: 'learner-3', email: 'carol@example.com' });
+const dan = accountRow({ uid: 'learner-4', email: 'dan@example.com' });
+
+const carolRow = (): HTMLElement => screen.getByRole('button', { name: /carol@example.com/ });
+
+test('opening another account after Delete stops the focus following the re-read', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  await open(/bob@example.com/);
+  act(() => (document.activeElement as HTMLElement).blur());
+  expect(document.activeElement).toBe(document.body);
+  await reread.reject();
+  expect(screen.getByText(readFailure)).toBeDefined();
+  expect(document.activeElement).toBe(document.body);
+});
+
+test('after Delete the focus stays on the chosen row when the re-read lists a new row ahead of it', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  expect(document.activeElement).toBe(bobRow());
+  await reread.resolve([carol, bob]);
+  expect(document.activeElement).toBe(bobRow());
+});
+
+test('after Delete the focus moves to the new first row when the re-read drops the chosen row', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  expect(document.activeElement).toBe(bobRow());
+  await reread.resolve([carol]);
+  expect(document.activeElement).toBe(carolRow());
+});
+
+test('a later Delete moves the focus to the first row and not to the row chosen by an earlier one', async () => {
+  const reread = heldReread([ann, bob, dan]);
+  reread.listAccounts.mockResolvedValue([carol, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  await reread.resolve([carol, bob, dan]);
+  expect(document.activeElement).toBe(bobRow());
+  await open(/dan@example.com/);
+  await confirm('Delete account');
+  await screen.findByRole('list');
+  expect(document.activeElement).toBe(carolRow());
+});
+
 const withOutside = (
   <>
     <button type="button">Outside</button>
