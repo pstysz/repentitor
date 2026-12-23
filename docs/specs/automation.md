@@ -76,7 +76,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 2. In `maintenance` or `hardStop` the callable returns `unavailable`.
 3. It reads the source of that `sourceId`. Without that source or its Doc link it returns `failed-precondition`.
 4. A run of that source in progress returns `already-exists`. A run is in progress while the lease of that source is younger than the `syncSource` timeout, or while its `sync.requestedAt` is newer than its `sync.lastRunAt` and younger than that timeout.
-5. It writes `sync.requestedAt` on that source with the server time and enqueues a `refresh` task for it.
+5. It writes `sync.requestedAt` on that source with the server time and enqueues a `refresh` task for it. A failed queue call removes that `sync.requestedAt`, unless a run finished since, and returns the error. If the task exists after all, the lease stops a concurrent second run.
 6. It returns at once. The sync view follows the run through the source document, per [Sync view](#sync-view).
 
 - "Refresh" runs a paused source. A run that does not fail returns it to the schedule, per [Run failures](#run-failures).
