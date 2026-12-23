@@ -319,12 +319,12 @@ The tool restores one live account from a restored database. It follows the rest
 Production checks that need a second account run on a test learner, per the owner's decision on #438. The [Exit checks](#exit-checks) of this stage need no steps on it.
 
 1. The operator's second Google account of the [Doc link proof](claude-integration.md#doc-link-proof) is the test learner.
-2. `node tools/registration.ts open --project <id>`. The test learner signs up and onboards. `node tools/registration.ts closed --project <id>` follows within minutes.
+2. The operator opens registration in the Controls tab of the admin panel. The test learner signs up and onboards. The operator closes registration there within minutes.
 3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. Each section holds at least the [short section threshold](../parameters.md#project-limits) of text. The account links it from `/sync`, which the Linked Docs row of Profile opens.
 
-- While registration is open, any Google account can sign up. The daily account cap arrives in Stage 9.
+- While registration is open, any Google account can sign up. The daily account cap of [Registration guards](platform.md#registration-guards) still applies.
 - The first import and one changed section cost about 0.20 to 0.33 USD, at the section cost of [Measured sizes](../parameters.md#measured-sizes).
-- The test data stays until account deletion ships in Stage 9.
+- The test data stays until the [Exit checks](public-launch.md#exit-checks) of the Public launch stage delete the test account.
 
 ## Doc grant proof
 

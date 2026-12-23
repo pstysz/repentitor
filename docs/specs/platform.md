@@ -179,7 +179,6 @@ The registration close, the daily account cap and the switch are in [Registratio
 - The guard's month roll closes `signUps` into `platform/usage/months/{YYYY-MM}` with the month, as in [Usage buckets](#usage-buckets). The roll closes only the day keys of the closed month, and keys of the new month stay in `current.signUps`.
 - `setRegistration {open|closed}` is an admin action on `switches.registration`. The Controls tab shows the switch and whether the close or the cap refuses sign-ups now.
 - `tools/platform-config.ts` writes the registration close and the account cap to `limits`.
-- `tools/registration.ts` writes the switch without an audit entry. A cleanup issue removes it after this section ships. The [Test account](automation.md#test-account) steps then use the Controls tab.
 
 ## Model controls
 

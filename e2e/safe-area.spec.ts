@@ -164,7 +164,7 @@ const expectCentred = (box: Box, name: string, area: Pick<Area, 'top' | 'bottom'
 const scrollToEnd = (page: Page): Promise<void> => page.locator('#root').evaluate((el) => el.scrollTo(0, el.scrollHeight));
 
 test('sign-in and onboarding stay inside the safe area', async ({ page }) => {
-  openRegistration();
+  await openRegistration(admin);
   await page.goto('/');
   const signIn = page.getByRole('button', { name: en['signIn.google'] });
   await expect(signIn).toBeVisible();
@@ -401,7 +401,7 @@ test('the top strip takes the band plate, or the page ground without a band', as
   const insets: Insets = { top: 62, bottom: 34, left: 0, right: 0 };
   const strip = { x: 0, y: 0, width, height: insets.top };
   await page.emulateMedia({ colorScheme: 'light' });
-  openRegistration();
+  await openRegistration(admin);
   await page.goto('/');
   await setInsets(page, insets);
   await page.reload();

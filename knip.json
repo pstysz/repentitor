@@ -17,7 +17,6 @@
         "legal-versions.ts",
         "pipeline/cli.ts",
         "platform-config.ts",
-        "registration.ts",
         "restore-learner/cli.ts",
         "seed-content.ts",
         "set-admin.ts",
