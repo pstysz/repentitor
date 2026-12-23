@@ -3,6 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as styles from './admin.css.ts';
+import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AdminReport } from './port.ts';
 import { ReportView } from './ReportView.tsx';
 import { adminReport, fakeAdminPort, mountAdmin, watchEmptyStatuses } from './test-port.tsx';
@@ -105,6 +106,8 @@ test('the Create issue button has no description while the text loads', async ()
 
 const retryButton = (): HTMLButtonElement => screen.getByRole('button', { name: 'Retry' });
 
+const LOADING = 'Loading the issue text…';
+
 test('a failed issue text read can be retried in the view', async () => {
   const issueText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(text);
   mount({ issueText });
@@ -166,11 +169,45 @@ test('Retry leaves the focus where the admin moved it', async () => {
 });
 
 test('offline disables Retry', async () => {
-  mount({ issueText: vi.fn().mockRejectedValue(new Error('denied')) });
+  const issueText = vi.fn().mockRejectedValue(new Error('denied'));
+  mount({ issueText });
   await screen.findByText('The issue text could not be loaded.');
+  const button = retryButton();
+  button.focus();
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   await act(async () => window.dispatchEvent(new Event('offline')));
-  expect(retryButton().disabled).toBe(true);
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(button.getAttribute('aria-describedby')).toBe(offlineLineId);
+  expect(document.activeElement).toBe(button);
+  await userEvent.click(button);
+  expect(issueText).toHaveBeenCalledOnce();
+});
+
+test('Retry announces the load in the status region, only while it retries online', async () => {
+  const issueText = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockImplementation(() => new Promise<never>(() => undefined));
+  mount({ issueText });
+  expect(screen.queryByText(LOADING)).toBeNull();
+  const region = (await screen.findByText('The issue text could not be loaded.')).closest('[role="status"]');
+  await userEvent.click(retryButton());
+  expect(screen.getByText(LOADING).closest('[role="status"]')).toBe(region);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.queryByText(LOADING)).toBeNull();
+});
+
+test('Retry and Create issue cancel a held Enter and accept a single one', async () => {
+  mount({ issueText: vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(text) });
+  await screen.findByText('The issue text could not be loaded.');
+  expect(fireEvent.keyDown(retryButton(), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(retryButton(), { key: 'Enter' })).toBe(true);
+  await userEvent.click(retryButton());
+  const link = await screen.findByRole('link', { name: CREATE_LINK });
+  expect(fireEvent.keyDown(link, { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(link, { key: 'Enter' })).toBe(true);
 });
 
 test('a needs-code report shows its resolution note', () => {
@@ -179,7 +216,7 @@ test('a needs-code report shows its resolution note', () => {
   const note = screen.getByText('The app must accept both answers.');
   expect(note.getAttribute('lang')).toBe('de');
   expect(note.getAttribute('dir')).toBe('auto');
-  expect(screen.getByText('Resolution')).toBeDefined();
+  expect(screen.getByText('Note for the learner')).toBeDefined();
   expect(screen.getByRole('button', { name: 'Reject report' })).toBeDefined();
 });
 
