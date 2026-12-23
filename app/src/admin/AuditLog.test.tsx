@@ -275,16 +275,20 @@ test('a failed older page and a failed retry fill the same mounted status region
   const auditLog = vi.fn().mockResolvedValueOnce(first).mockReturnValueOnce(firstTry.promise).mockReturnValueOnce(retry.promise);
   open(fakeAdminPort({ auditLog }));
   await view().findByRole('list');
-  await userEvent.click(olderButton());
   const filled = watchEmptyStatuses();
+  await userEvent.click(olderButton());
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe('Loading older…');
   await act(async () => firstTry.reject(new Error('offline')));
   expect(filled()).toHaveLength(1);
   const region = filled()[0] as HTMLElement;
+  expect(region.textContent).toBe('Older audit entries could not be loaded. Select Show older to try again.');
   await userEvent.click(olderButton());
-  expect(region.textContent).toBe('');
+  expect(region.textContent).toBe('Loading older…');
   expect(region.classList).toContain(styles.statusSlot);
   await act(async () => retry.reject(new Error('offline')));
   expect(filled()).toEqual([region]);
+  expect(region.textContent).toBe('Older audit entries could not be loaded. Select Show older to try again.');
 });
 
 test.each([

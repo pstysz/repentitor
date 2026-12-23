@@ -342,6 +342,7 @@ export function ReportQueue(): JSX.Element | null {
               </p>
             )
           }
+          held={held}
           onShow={() => void appendOlder(next)}
         />
       )}

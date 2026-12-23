@@ -66,6 +66,7 @@
   "admin.audit.result.pending": "Pending",
   "admin.audit.result.failed": "Failed: {code}",
   "admin.audit.older": "Show older",
+  "admin.audit.older.busy": "Loading older…",
   "admin.audit.empty": "No audit entries yet.",
   "admin.audit.failed": "The audit log could not be loaded. Open it again when you are online.",
   "admin.audit.olderFailed": "Older audit entries could not be loaded. Select Show older to try again.",

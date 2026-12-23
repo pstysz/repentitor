@@ -42,6 +42,7 @@ const deferred = () => {
 
 const OLDER_FAILED = 'Older reports could not be loaded. Select Show older to try again.';
 const OLDER_NONE = 'No reports were added. Select Show older to keep looking.';
+const OLDER_BUSY = 'Loading older…';
 
 const olderButton = () => screen.getByRole('button', { name: 'Show older' }) as HTMLButtonElement;
 
@@ -388,14 +389,16 @@ test('a failed older page and a failed retry fill the same mounted status region
   const retry = deferred();
   mountAdmin(<ReportQueue />, paged(newest(), firstTry.promise, retry.promise));
   await screen.findByRole('list');
-  await userEvent.click(olderButton());
   const filled = watchEmptyStatuses();
+  await userEvent.click(olderButton());
+  expect(filled()).toHaveLength(1);
+  expect(filled()[0]?.textContent).toBe(OLDER_BUSY);
   await act(async () => firstTry.reject(new Error('offline')));
   expect(filled()).toHaveLength(1);
   const region = filled()[0] as HTMLElement;
   expect(region.textContent).toBe(OLDER_FAILED);
   await userEvent.click(olderButton());
-  expect(region.textContent).toBe('');
+  expect(region.textContent).toBe(OLDER_BUSY);
   expect(region.classList).toContain(styles.statusSlot);
   await act(async () => retry.reject(new Error('offline')));
   expect(filled()).toEqual([region]);
@@ -426,8 +429,8 @@ test('a rowless read with a cursor left fills the region of Show older and keeps
   const pending = deferred();
   mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
   await screen.findByRole('list');
-  await userEvent.click(olderButton());
   const filled = watchEmptyStatuses();
+  await userEvent.click(olderButton());
   await act(async () => pending.resolve(page([], cursor())));
   expect(filled()).toHaveLength(1);
   expect(filled()[0]?.textContent).toBe(OLDER_NONE);
@@ -584,11 +587,14 @@ test('a rowless page that arrives after Back fills the region of Show older and 
   await userEvent.click(olderButton());
   await openFirstRow();
   await back();
+  const region = screen.getByText(OLDER_BUSY).closest('[role="status"]');
+  expect(region).not.toBeNull();
   const filled = watchEmptyStatuses();
   await act(async () => pending.resolve(page([], cursor())));
-  expect(filled()).toHaveLength(1);
-  expect(filled()[0]?.textContent).toBe(OLDER_NONE);
-  expect(filled()[0]?.classList).toContain(styles.statusSlot);
+  expect(filled()).toHaveLength(0);
+  expect(screen.getByText(OLDER_NONE).closest('[role="status"]')).toBe(region);
+  expect(region?.textContent).toBe(OLDER_NONE);
+  expect(region?.classList).toContain(styles.statusSlot);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
 });
 
@@ -641,6 +647,16 @@ function expectHeldThenExposed(line: string): void {
   expect(text.getAttribute('aria-hidden')).toBeNull();
   expect(text.closest('[role="status"]')).toBe(region);
 }
+
+test('Back while an older read runs mounts the status region before the loading line is exposed', async () => {
+  mountAdmin(<ReportQueue />, paged(newest(), deferred().promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await openFirstRow();
+  vi.useFakeTimers();
+  clickBack();
+  expectHeldThenExposed(OLDER_BUSY);
+});
 
 test('a line still held when a report opens again is held again on the next Back', async () => {
   await failOlderBehindReport();
