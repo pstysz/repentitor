@@ -9,6 +9,7 @@ import {
   learnerPath,
   lessonPath,
   platformDayPath,
+  platformHealthHourPath,
   platformUsageMonthPath,
   platformUsagePath,
   progressPath,
@@ -31,6 +32,7 @@ const platform: [string, string][] = [
   ['platform/admin/syncFailures', syncFailurePath(OWNER)],
   ['platform/stats/days', platformDayPath('2026-11-18')],
   ['platform/usage/months', platformUsageMonthPath('2026-11')],
+  ['platform/health/hours', platformHealthHourPath('2026-11-18T10')],
   ['auditLog', auditLogPath('x1')],
 ];
 

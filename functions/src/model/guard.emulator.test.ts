@@ -378,6 +378,26 @@ describe('firestoreGuard on the emulator', () => {
     expect(Object.keys((await platform())?.current.reservations ?? {})).toHaveLength(2);
   });
 
+  test('two concurrent reserves of one learner with a burst limit of one pass exactly one', { timeout: 30_000 }, async () => {
+    const costGuard = guard(undefined, false, { ...LIMITS, burstPerMinute: 1 });
+    const results = await Promise.all([costGuard.reserve(single('call-1', 0.125)), costGuard.reserve(single('call-2', 0.125))]);
+    const retryAt = (Math.floor(T / MINUTE) + 1) * MINUTE;
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.filter((result) => !result.ok)).toEqual([{ ok: false, remaining: 0, limit: 'burst', retryAt }]);
+    expect((await learner())?.current).toMatchObject({ requests: 1, burst: 1 });
+    expect(Object.keys((await learner())?.current.reservations ?? {})).toHaveLength(1);
+    expect(Object.keys((await platform())?.current.reservations ?? {})).toHaveLength(1);
+  });
+
+  test('4 concurrent reserves of 2 learners with room in the learner share for 3 pass exactly 3', { timeout: 30_000 }, async () => {
+    const costGuard = guard(undefined, false, { ...LIMITS, learnerShare: 0.75 });
+    const calls = ['a', 'b'].flatMap((uid) => [1, 2].map((call) => single(`sync-${uid}-${call}`, 0.25, 'sync', uid)));
+    const results = await Promise.all(calls.map((call) => costGuard.reserve(call)));
+    expect(results.filter((result) => result.ok)).toHaveLength(3);
+    expect(results.filter((result) => !result.ok)).toEqual([{ ok: false, remaining: 0, limit: 'learnerShare' }]);
+    expect(Object.keys((await platform())?.current.reservations ?? {})).toHaveLength(3);
+  });
+
   test('the first reserve reads the creation time once and stores the end of week one', async () => {
     let calls = 0;
     const costGuard = guard(async () => {
