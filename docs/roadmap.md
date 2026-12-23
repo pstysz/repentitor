@@ -136,7 +136,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   A test raises the silent failure alert for each of its three cases.
   A test records the response to a revoked grant, and that response raises the alert.
   A source that reaches the failure limit of [Sync runs](architecture.md#sync-runs) appears in the dead-letter list and leaves the schedule.
-  A restore test rebuilds progress from one scheduled backup.
+  A scheduled backup restores with the learner's progress, and a restore test rebuilds progress.
   An injected function error sends an alert email. Logs follow the [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) of ADR 0011.
 - Dependencies: the "Claude integration" stage.
 
