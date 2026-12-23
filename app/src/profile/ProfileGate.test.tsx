@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import type { JSX } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App.tsx';
-import { AuthGate } from '../auth/auth.tsx';
+import { AuthGate, type AuthPort } from '../auth/auth.tsx';
 import { insetColumn } from '../frame/frame.css.ts';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { signedIn } from '../test-auth.ts';
@@ -12,6 +12,7 @@ import { ProfileGate, useProfile } from './ProfileGate.tsx';
 import type { ProfilePort } from './port.ts';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.documentElement.lang = '';
 });
@@ -109,4 +110,64 @@ test('a profile that was absent in this session is onboarded', () => {
 test('a profile present from the start is not onboarded', () => {
   render(gated(fakeProfile({ status: 'present', data: presentData })));
   expect(screen.getByText('onboarded false')).toBeDefined();
+});
+
+function startApp(): { signIn: () => void; loadProfile: () => void } {
+  vi.useFakeTimers();
+  history.replaceState(null, '', '/');
+  let listener: Parameters<AuthPort['onChange']>[0] = () => undefined;
+  const auth: AuthPort = {
+    ...signedIn,
+    onChange: (next) => {
+      listener = next;
+      return () => undefined;
+    },
+  };
+  const { port, emit } = liveProfile({ status: 'loading' });
+  render(<App learner={fakeLearner({ status: 'loading' })} auth={auth} profile={port} />);
+  return {
+    signIn: () => act(() => listener({ uid: 'learner-1', name: 'Ada Lovelace' })),
+    loadProfile: () => act(() => emit({ status: 'present', data: presentData })),
+  };
+}
+
+function wait(ms: number): void {
+  act(() => vi.advanceTimersByTime(ms));
+}
+
+function line(): HTMLElement {
+  return screen.getByText('Loading…');
+}
+
+test('a slow start announces the loading line once', () => {
+  const { signIn, loadProfile } = startApp();
+  const authLine = line();
+  expect(authLine.getAttribute('aria-hidden')).toBe('true');
+  wait(300);
+  expect(authLine.getAttribute('aria-hidden')).toBeNull();
+  wait(2700);
+  signIn();
+  const profileLine = line();
+  expect(profileLine).not.toBe(authLine);
+  expect(profileLine.getAttribute('aria-hidden')).toBeNull();
+  wait(3000);
+  loadProfile();
+  const viewLine = line();
+  expect(viewLine).not.toBe(profileLine);
+  expect(viewLine.getAttribute('aria-hidden')).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Training' })).toBeDefined();
+});
+
+test('a slow view line after two fast gates is announced after its own delay', () => {
+  const { signIn, loadProfile } = startApp();
+  wait(100);
+  signIn();
+  wait(100);
+  loadProfile();
+  expect(screen.getByRole('heading', { name: 'Training' })).toBeDefined();
+  expect(line().getAttribute('aria-hidden')).toBe('true');
+  wait(299);
+  expect(line().getAttribute('aria-hidden')).toBe('true');
+  wait(1);
+  expect(line().getAttribute('aria-hidden')).toBeNull();
 });

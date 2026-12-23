@@ -56,13 +56,23 @@ const fullScreenPadding = `${space} max(${space}, env(safe-area-inset-right, 0px
 
 export const ANNOUNCE_AFTER_MS = 300;
 
+const GateLineContext = createContext<{ heldUntil: number } | null>(null);
+
 export function Loading({ fullScreen = false }: { fullScreen?: boolean }): JSX.Element {
   const t = useT();
-  const [announced, setAnnounced] = useState(false);
+  const gateLine = useContext(GateLineContext);
+  const [announced, setAnnounced] = useState(() => gateLine !== null && performance.now() < gateLine.heldUntil);
   useEffect(() => {
-    const timer = setTimeout(() => setAnnounced(true), ANNOUNCE_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, []);
+    if (!announced) {
+      const timer = setTimeout(() => setAnnounced(true), ANNOUNCE_AFTER_MS);
+      return () => clearTimeout(timer);
+    }
+    if (!fullScreen || gateLine === null) return undefined;
+    gateLine.heldUntil = Number.POSITIVE_INFINITY;
+    return () => {
+      gateLine.heldUntil = performance.now() + ANNOUNCE_AFTER_MS;
+    };
+  }, [announced, fullScreen, gateLine]);
   return (
     <p role="status" style={{ margin: 0, padding: fullScreen ? fullScreenPadding : space }}>
       <span className={loadingLine} aria-hidden="true" />
@@ -95,6 +105,7 @@ export function AuthGate({
   const clean = useRef(cleanup);
   clean.current = cleanup;
   const known = useRef(false);
+  const [gateLine] = useState(() => ({ heldUntil: 0 }));
   useEffect(() => {
     let previous: AuthUser | null | undefined;
     return auth.onChange((next) => {
@@ -110,11 +121,16 @@ export function AuthGate({
       if (forced) reloadAfterCheck(auth, () => signedOut.current());
     });
   }, [auth]);
-  if (user === undefined) return <Loading fullScreen />;
   if (user === null) return <SignIn signIn={() => auth.signIn()} ready={auth.ready?.bind(auth)} blocked={auth.blocked?.() ?? false} />;
   return (
-    <AuthPortContext value={auth}>
-      <AuthUserContext value={user}>{children}</AuthUserContext>
-    </AuthPortContext>
+    <GateLineContext value={gateLine}>
+      {user === undefined ? (
+        <Loading fullScreen />
+      ) : (
+        <AuthPortContext value={auth}>
+          <AuthUserContext value={user}>{children}</AuthUserContext>
+        </AuthPortContext>
+      )}
+    </GateLineContext>
   );
 }

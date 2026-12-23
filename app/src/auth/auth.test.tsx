@@ -1,5 +1,5 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { type JSX, StrictMode } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { type JSX, StrictMode, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { LanguageProvider } from '../i18n/LanguageProvider.tsx';
 import { admin, signedIn, signedOut } from '../test-auth.ts';
@@ -261,6 +261,86 @@ test('the loading status is mounted before assistive technology gets its text', 
   act(() => vi.advanceTimersByTime(1));
   expect(text.getAttribute('aria-hidden')).toBeNull();
   expect(screen.getByRole('status')).toBe(status);
+});
+
+function Views({ first }: { first: number }): JSX.Element {
+  const [view, setView] = useState(first);
+  return (
+    <>
+      {view > 0 && <Loading key={view} />}
+      <button type="button" onClick={() => setView((current) => current + 1)}>
+        next view
+      </button>
+    </>
+  );
+}
+
+function signInAfter(ms: number, child: JSX.Element): void {
+  vi.useFakeTimers();
+  const { auth, emit } = controlled();
+  render(
+    <LanguageProvider>
+      <AuthGate auth={auth}>{child}</AuthGate>
+    </LanguageProvider>,
+  );
+  act(() => vi.advanceTimersByTime(ms));
+  act(() => emit({ uid: 'u1', name: null }));
+}
+
+function nextView(): void {
+  fireEvent.click(screen.getByRole('button', { name: 'next view' }));
+}
+
+function exposed(): boolean {
+  return screen.getByText('Loading…').getAttribute('aria-hidden') === null;
+}
+
+test('a line that follows an announced gate line is exposed at mount', () => {
+  signInAfter(300, <Loading />);
+  expect(exposed()).toBe(true);
+});
+
+test('a gate line shorter than 300 ms hands nothing over', () => {
+  signInAfter(200, <Loading />);
+  expect(exposed()).toBe(false);
+  act(() => vi.advanceTimersByTime(299));
+  expect(exposed()).toBe(false);
+  act(() => vi.advanceTimersByTime(1));
+  expect(exposed()).toBe(true);
+});
+
+test('a line that mounts 300 ms after the gate line ended is hidden at mount', () => {
+  signInAfter(300, <Views first={0} />);
+  act(() => vi.advanceTimersByTime(300));
+  nextView();
+  expect(exposed()).toBe(false);
+});
+
+test('a line that replaces a continued view line is hidden at mount', () => {
+  signInAfter(300, <Views first={1} />);
+  expect(exposed()).toBe(true);
+  act(() => vi.advanceTimersByTime(300));
+  nextView();
+  expect(exposed()).toBe(false);
+  act(() => vi.advanceTimersByTime(300));
+  expect(exposed()).toBe(true);
+});
+
+test('the gate line hands its announcement over under StrictMode', () => {
+  vi.useFakeTimers();
+  const { auth, emit } = controlled();
+  render(
+    <StrictMode>
+      <LanguageProvider>
+        <AuthGate auth={auth}>
+          <Loading />
+        </AuthGate>
+      </LanguageProvider>
+    </StrictMode>,
+  );
+  act(() => vi.advanceTimersByTime(300));
+  act(() => emit({ uid: 'u1', name: null }));
+  expect(exposed()).toBe(true);
 });
 
 test('the full-screen loading status shows the same line', () => {
