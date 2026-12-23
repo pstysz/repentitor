@@ -74,7 +74,13 @@ export function AdminConfirmDialog({
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={sheet.scrim} />
         <AlertDialog.Viewport className={sheet.viewport}>
-          <AlertDialog.Popup className={sheet.dialog} initialFocus={lead}>
+          <AlertDialog.Popup
+            className={sheet.dialog}
+            initialFocus={() => {
+              lead.current?.focus({ preventScroll: true });
+              return false;
+            }}
+          >
             <AlertDialog.Title className={sheet.title}>{title}</AlertDialog.Title>
             <div className={styles.subject}>
               <span className={styles.subjectLabel}>{subjectLabel}</span>

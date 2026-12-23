@@ -8,6 +8,8 @@ import {
   floatingNear,
   floatingNearAlphaDark,
   floatingNearAlphaLight,
+  focusOffset,
+  focusRing,
   googleGap,
   scrimBlack,
 } from '../theme/constants.ts';
@@ -56,6 +58,7 @@ export const dialog = style({
   maxWidth: dialogMax,
   maxHeight: '100%',
   overflowY: 'auto',
+  scrollPaddingBlock: `calc(${focusRing} + ${focusOffset})`,
   padding: vars.space['space-6'],
   background: vars.color.raised,
   color: vars.color.ink,

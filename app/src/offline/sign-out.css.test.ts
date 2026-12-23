@@ -4,6 +4,7 @@ import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import type { Rolldown } from 'vite';
 import { build } from 'vite';
 import { expect, test } from 'vitest';
+import { focusOffset, focusRing } from '../theme/constants.ts';
 
 async function builtCss(): Promise<string> {
   const result = (await build({
@@ -22,9 +23,17 @@ async function builtCss(): Promise<string> {
     .join('\n');
 }
 
-test('a dialog taller than the viewport scrolls', async () => {
+async function dialogRule(): Promise<string> {
   const css = await builtCss();
-  const dialog = [...css.matchAll(/\.sign-out_dialog__\w+\s*\{([^}]*)\}/g)].map((match) => match[1] ?? '').join('');
+  return [...css.matchAll(/\.sign-out_dialog__\w+\s*\{([^}]*)\}/g)].map((match) => match[1] ?? '').join('');
+}
+
+test('a dialog taller than the viewport scrolls', async () => {
+  const dialog = await dialogRule();
   expect(dialog).toMatch(/max-height:\s*100%/);
   expect(dialog).toMatch(/overflow-y:\s*auto/);
+});
+
+test('a focus scroll in a dialog leaves room for the focus ring', async () => {
+  expect(await dialogRule()).toContain(`scroll-padding-block: calc(${focusRing} + ${focusOffset});`);
 });

@@ -5,7 +5,7 @@ import { focusOffset, focusRing } from '../theme/constants.ts';
 import { vars } from '../theme/theme.css.ts';
 import * as form from '../views/form.css.ts';
 
-export const popup = style([dialog, { maxHeight: '100%', overflowY: 'auto' }]);
+export const popup = dialog;
 
 export const status = style({ marginTop: `calc(-1 * ${vars.space['space-4']})` });
 
