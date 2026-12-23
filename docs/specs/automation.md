@@ -324,7 +324,7 @@ Production checks that need a second account run on a test learner, per the owne
 
 - While registration is open, any Google account can sign up. The daily account cap of [Registration guards](platform.md#registration-guards) still applies.
 - The first import and one changed section cost about 0.20 to 0.33 USD, at the section cost of [Measured sizes](../parameters.md#measured-sizes).
-- The test data stays until account deletion ships in Stage 9.
+- The test data stays until the [Exit checks](public-launch.md#exit-checks) of the Public launch stage delete the test account.
 
 ## Doc grant proof
 
