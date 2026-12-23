@@ -367,6 +367,15 @@ test('opening another account after Delete stops the focus following the re-read
   expect(document.activeElement).toBe(document.body);
 });
 
+test('after Delete the focus moves to the first row when the re-read drops the account opened meanwhile', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  await open(/bob@example.com/);
+  await reread.resolve([carol]);
+  expect(document.activeElement).toBe(carolRow());
+});
+
 test('after Delete the focus stays on the chosen row when the re-read lists a new row ahead of it', async () => {
   const reread = heldReread([ann, bob]);
   mount({ listAccounts: reread.listAccounts });

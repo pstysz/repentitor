@@ -142,6 +142,14 @@ export function Accounts(): JSX.Element {
   const focused = deleted ? (list?.find((each) => each.uid === chosen.current) ?? list?.[0])?.uid : returned;
 
   useEffect(() => {
+    if (selected === null || rows === null || account !== undefined) return;
+    restingFocus.current = null;
+    chosen.current = null;
+    setReturned(selected);
+    setSelected(null);
+  }, [selected, rows, account]);
+
+  useEffect(() => {
     if (returned === null) return undefined;
     queueMicrotask(() => {
       if (restingFocus.current !== null && document.activeElement !== document.body && document.activeElement !== restingFocus.current) {
