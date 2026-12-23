@@ -11,32 +11,31 @@ import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
 import * as reports from '../views/reports.css.ts';
-import { AccountView, useUsd } from './AccountView.tsx';
+import { AccountView, type RowChange, useUsd } from './AccountView.tsx';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './accounts.css.ts';
 import * as admin from './admin.css.ts';
 
-type Rows = AccountRow[] | 'failed' | null;
-
 const COLUMNS = ['account', 'status', 'created', 'lastSignIn', 'cost', 'requests'] as const;
 
-function useAccountRows(): { rows: Rows; reload: () => void } {
+function useAccountRows(): { rows: AccountRow[] | null; failed: boolean; reload: (uid: string, change?: RowChange) => void } {
   const port = useAdminPort();
   const online = useOnline();
-  const [loaded, setLoaded] = useState<Rows>(null);
+  const [loaded, setLoaded] = useState<AccountRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new version reads the list again
   useEffect(() => {
     if (port === undefined || !online) return undefined;
     let live = true;
-    setLoaded((current) => (current === 'failed' ? null : current));
+    setFailed(false);
     port.listAccounts().then(
       (rows) => {
         if (live) setLoaded(rows);
       },
       () => {
-        if (live) setLoaded('failed');
+        if (live) setFailed(true);
       },
     );
     return () => {
@@ -44,7 +43,14 @@ function useAccountRows(): { rows: Rows; reload: () => void } {
     };
   }, [port, online, version]);
 
-  return { rows: port === undefined ? 'failed' : loaded, reload: () => setVersion((current) => current + 1) };
+  function reload(uid: string, change?: RowChange): void {
+    if (change !== undefined) {
+      setLoaded((current) => current?.flatMap((row) => (row.uid === uid ? (change(row) ?? []) : [row])) ?? null);
+    }
+    setVersion((current) => current + 1);
+  }
+
+  return { rows: loaded, failed: port === undefined || failed, reload };
 }
 
 function Item({
@@ -110,25 +116,27 @@ function Item({
 export function Accounts(): JSX.Element {
   const t = useT();
   const online = useOnline();
-  const { rows, reload } = useAccountRows();
+  const { rows, failed, reload } = useAccountRows();
   const [selected, setSelected] = useState<string | null>(null);
   const [returned, setReturned] = useState<string | null>(null);
   const returnTarget = useRef<HTMLButtonElement>(null);
+  const failureLine = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     if (returned === null) return undefined;
-    returnTarget.current?.focus();
+    if (failureLine.current !== null) failureLine.current.tabIndex = -1;
+    (returnTarget.current ?? failureLine.current)?.focus();
     setReturned(null);
     return undefined;
   }, [returned]);
 
-  const list = Array.isArray(rows) ? rows : undefined;
-  const account = list?.find((each) => each.uid === selected);
+  const list = failed || rows === null ? undefined : rows;
+  const account = rows?.find((each) => each.uid === selected);
   return (
     <>
       <div role="status">
-        {rows === 'failed' && (
-          <p className={form.status}>
+        {failed && (
+          <p className={form.status} ref={failureLine}>
             <span className={form.statusIcon}>
               <OfflineIcon />
             </span>
@@ -137,7 +145,7 @@ export function Accounts(): JSX.Element {
         )}
         {list?.length === 0 && <p className={library.empty}>{t('admin.accounts.empty')}</p>}
       </div>
-      {rows === null && online && <Loading />}
+      {rows === null && !failed && online && <Loading />}
       {account !== undefined && (
         <AccountView
           account={account}
@@ -145,7 +153,7 @@ export function Accounts(): JSX.Element {
             setReturned(account.uid);
             setSelected(null);
           }}
-          onChanged={reload}
+          onChanged={(change) => reload(account.uid, change)}
         />
       )}
       {account === undefined && list !== undefined && list.length > 0 && (

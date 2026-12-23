@@ -11,7 +11,7 @@ import { AuditLog } from './AuditLog.tsx';
 import * as styles from './admin.css.ts';
 import { Controls } from './Controls.tsx';
 import { Health } from './Health.tsx';
-import { offlineLineId } from './pages.tsx';
+import { offlineLineId, PanelShown } from './pages.tsx';
 import { ReportQueue } from './ReportQueue.tsx';
 import { Statistics } from './Statistics.tsx';
 import { Telemetry } from './Telemetry.tsx';
@@ -63,7 +63,9 @@ export function Admin(): JSX.Element {
         </div>
         {TABS.map((tab) => (
           <Tabs.Panel key={tab} value={tab} keepMounted={tab === 'audit'} className={styles.panel}>
-            <TabContent tab={tab} />
+            <PanelShown value={tab === selected}>
+              <TabContent tab={tab} />
+            </PanelShown>
           </Tabs.Panel>
         ))}
       </Tabs.Root>

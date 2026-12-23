@@ -111,6 +111,7 @@ test('a failed read fills a mounted status region', async () => {
   await act(async () => reject(new Error('denied')));
   expect(filled()).toHaveLength(1);
   expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
+  expect(screen.queryByText('Loading…')).toBeNull();
 });
 
 test('an empty read fills a mounted status region', async () => {
@@ -157,6 +158,113 @@ test('a failed re-read after Block fills a status region mounted with the open a
   await act(async () => reject(new Error('denied')));
   expect(filled()).toHaveLength(1);
   expect(filled()[0]?.textContent).toBe('The accounts could not be loaded. Open the tab again when you are online.');
+});
+
+test('a failed re-read after Block keeps the open account and its focus', async () => {
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((_done, fail) => (reject = fail));
+  mount({ listAccounts: vi.fn().mockResolvedValueOnce([ann, bob]).mockReturnValueOnce(pending) });
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Block account' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Block account' }));
+  await screen.findByText('Account blocked.');
+  const unblock = screen.getByRole('button', { name: 'Unblock account' });
+  await vi.waitFor(() => expect(document.activeElement).toBe(unblock));
+  await act(async () => reject(new Error('denied')));
+  expect(screen.getByText('The accounts could not be loaded. Open the tab again when you are online.')).toBeDefined();
+  expect(screen.getByRole('heading', { level: 2, name: 'ann@example.com' })).toBeDefined();
+  expect(factValue('Status')).toBe('Blocked');
+  expect(document.activeElement).toBe(unblock);
+});
+
+const readFailure = 'The accounts could not be loaded. Open the tab again when you are online.';
+
+const failingReread = (rows: AccountRow[]) => vi.fn().mockResolvedValueOnce(rows).mockRejectedValue(new Error('denied'));
+
+async function confirm(action: string, verb = action): Promise<void> {
+  await userEvent.click(screen.getByRole('button', { name: action }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: verb }));
+}
+
+test.each([
+  { saved: 'new values', daily: '250', cost: '5.5' },
+  { saved: 'no override', daily: '', cost: '' },
+])('a failed re-read after Save limits with $saved prefills what was saved', async ({ daily, cost }) => {
+  mount({ listAccounts: failingReread([overridden]) });
+  await openLimits();
+  await userEvent.clear(field('Requests per day'));
+  if (daily !== '') await userEvent.type(field('Requests per day'), daily);
+  if (cost === '') await userEvent.clear(field('Month cost limit, USD'));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save limits' }));
+  await screen.findByText(readFailure);
+  await userEvent.click(screen.getByRole('button', { name: 'Change limits' }));
+  expect(field('Requests per day').value).toBe(daily);
+  expect(field('Month cost limit, USD').value).toBe(cost);
+});
+
+test('a failed re-read after Unlink of the only source says there are no sources', async () => {
+  mount({ listAccounts: failingReread([accountRow({ sourceIds: [FIRST] })]), accountSources: vi.fn(async () => [source()]) });
+  await open(/ann@example.com/);
+  await screen.findByText('Week notes');
+  await confirm('Unlink source');
+  await screen.findByText(readFailure);
+  expect(screen.getByText('No linked sources.')).toBeDefined();
+});
+
+test('a failed re-read after Unlink keeps the other sources', async () => {
+  const accountSources = vi
+    .fn()
+    .mockResolvedValueOnce([source(), source({ id: SECOND, title: 'Old notes' })])
+    .mockRejectedValue(new Error('denied'));
+  mount({ listAccounts: failingReread([ann]), accountSources });
+  await open(/ann@example.com/);
+  const week = (await screen.findByText('Week notes')).closest('li') as HTMLElement;
+  await userEvent.click(within(week).getByRole('button', { name: 'Unlink source' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Unlink source' }));
+  await screen.findByText(readFailure);
+  const old = screen.getByText('Old notes').closest('li') as HTMLElement;
+  expect(within(old).getByRole('button', { name: 'Unlink source' })).toBeDefined();
+  expect(screen.queryByText('Week notes')).toBeNull();
+});
+
+test('a reconnect after a failed re-read of a Delete does not list the deleted account', async () => {
+  const listAccounts = failingReread([ann, bob]);
+  mount({ listAccounts });
+  await open(/ann@example.com/);
+  await confirm('Delete account');
+  await screen.findByText(readFailure);
+  listAccounts.mockReturnValue(new Promise<AccountRow[]>(() => undefined));
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  onLine.mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(listAccounts).toHaveBeenCalledTimes(3);
+  expect(screen.getByText('bob@example.com')).toBeDefined();
+  expect(screen.queryByText('ann@example.com')).toBeNull();
+});
+
+test('Back after a failed re-read focuses the failure line', async () => {
+  mount({ listAccounts: failingReread([ann, bob]) });
+  await open(/ann@example.com/);
+  await confirm('Block account');
+  await screen.findByText(readFailure);
+  await userEvent.click(screen.getByRole('button', { name: 'Back to accounts' }));
+  expect(screen.queryByRole('list')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByText(readFailure));
+});
+
+test('the failure line of a first failed read takes no tabindex', async () => {
+  mount({ listAccounts: vi.fn().mockRejectedValue(new Error('denied')) });
+  expect((await screen.findByText(readFailure)).getAttribute('tabindex')).toBeNull();
+});
+
+test('a failed re-read after Delete lists no account', async () => {
+  mount({ listAccounts: vi.fn().mockResolvedValueOnce([ann, bob]).mockRejectedValue(new Error('denied')) });
+  await open(/ann@example.com/);
+  await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Delete account' }));
+  expect(await screen.findByText('The accounts could not be loaded. Open the tab again when you are online.')).toBeDefined();
+  expect(screen.queryByRole('list')).toBeNull();
 });
 
 test('a row opens the account with its facts, sources and reports', async () => {
