@@ -981,7 +981,7 @@ List rows for reports, accounts and audit entries. They follow [List rows and le
 - **Phone**: the title, the chips and one meta line per fact, stacked.
 - **From 1024 px**: a grid with a header row in Small `ink-2` and a 2 px `ink` rule under it. A cell holds its value only, because the header names the column. A whole-row link ends in a chevron.
 - **Chips**: an actor chip is plain. A result chip is `ok` with a check, plain with a clock for `pending`, or `bad` with a cross and the error code for `failed`. A blocked account has a `bad` chip with a ban icon. A report that waits for the daily retry has a `warn` chip.
-- **Paging**: a Text button "Show older" or "Load more" ends the list. While Show older loads, the button shows a spinner. The status region above it holds the busy line "Loading older…" for screen readers only.
+- **Paging**: a Text button "Show older" ends the list. While Show older loads, the button shows a spinner. The status region above it holds the busy line "Loading older…" for screen readers only.
 - **Audit entry**: the time, the action name in Title type, the actor, the details and the result. The details hold ids, values and counts only.
 
 ### Admin controls

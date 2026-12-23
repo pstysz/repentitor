@@ -759,3 +759,20 @@ test('an older page that arrives after Back leaves the focus on the opened row',
   expect(rows()).toHaveLength(3);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /L03 · v1/ }));
 });
+
+test.each([
+  { at: 'an empty last older page', entries: [], row: /L03 · v1/ },
+  { at: 'a last older page', entries: [limited, answered], row: /Own word/ },
+])('$at that arrives after Back moves the focus from Show older to a row', async ({ entries, row }) => {
+  const pending = deferred();
+  mountAdmin(<ReportQueue />, paged(newest(), pending.promise));
+  await screen.findByRole('list');
+  await userEvent.click(olderButton());
+  await openFirstRow();
+  await back();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(olderButton());
+  await act(async () => pending.resolve(page(entries)));
+  expect(queryOlderButton()).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: row }));
+});
