@@ -437,20 +437,29 @@ test('a correction cloze with a two-word answer shows two segments', async () =>
   expect(promptText()).toBe('They ___ ___ in London.');
 });
 
-const livedPatterns = hintLadder('gap', 'have lived', exerciseKey('L01', 'e3')).map((step) => step.pattern);
+const livedSpoken = [
+  'Letters, h, 3 blanks, next word, l, 4 blanks',
+  'Letters, h, 2 blanks, e, next word, l, 4 blanks',
+  'Letters, h, 1 blank, v, e, next word, l, 4 blanks',
+];
+
+const spokenText = (region: Element): string => {
+  const copy = region.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent ?? '';
+};
 
 test('the hint ladder shows first letters, then one letter per tap, then ends', async () => {
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
-  expect(livedPatterns).toHaveLength(3);
+  const regions = screen.getAllByRole('status');
   expect(screen.queryByText('Letters')).toBeNull();
-  for (const [at, pattern] of livedPatterns.entries()) {
+  for (const [at, text] of livedSpoken.entries()) {
     await user.click(screen.getByRole('button', { name: at === 0 ? 'Hint' : 'Next letter' }));
-    expect(screen.getByText('Letters')).toBeDefined();
-    expect(screen.getByRole('img', { name: pattern })).toBeDefined();
+    await waitFor(() => expect(regions.map(spokenText).filter((each) => each === text)).toHaveLength(1));
   }
   expect(screen.queryByRole('button', { name: 'Next letter' })).toBeNull();
   expect(screen.getByRole('button', { name: "I don't know" }).getAttribute('aria-disabled')).toBeNull();
-  expect(screen.getByText('Letter hints are used up.')).toBeDefined();
+  expect(regions.some((region) => region.textContent?.includes('Letter hints are used up.'))).toBe(true);
 });
 
 test('a correct answer after first letters shows Correct with first letters and a green mark', async () => {
@@ -481,11 +490,11 @@ test('Hint is gone after the verdict', async () => {
 test('a fix card with no word to add shows one note in place of the letter hints', async () => {
   expect(hintLadder('fix', oftenFix.answer, itemKey('L01', 'c2'), oftenFix.wrong)).toEqual([{ pattern: '', hints: 'initials' }]);
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: fixLesson }) }));
+  const regions = screen.getAllByRole('status');
   await user.click(screen.getByRole('button', { name: 'Hint' }));
-  expect(screen.getByText('No word to add. Change the word order or the form.')).toBeDefined();
+  expect(regions.filter((region) => region.textContent === 'No word to add. Change the word order or the form.')).toHaveLength(1);
   expect(screen.queryByText('Letters')).toBeNull();
   expect(screen.queryByText('Letter hints are used up.')).toBeNull();
-  expect(document.querySelector('[role="img"][aria-label=""]')).toBeNull();
 });
 
 const sitDown: Item = { ...getUp, id: 'v2', native: 'siadać', en: 'sit down', accept: ['sit down'], context: 'Please SIT DOWN.', note: '' };
@@ -2050,7 +2059,24 @@ test('the Describe hint and the letter pattern are English', async () => {
   await throughLetters(user);
   await user.click(describeButton());
   expect((await screen.findByText('Done.')).getAttribute('lang')).toBe('en');
-  expect(screen.getByRole('img').getAttribute('lang')).toBe('en');
+  const region = screen.getByText('Letters').closest('[role="status"]') as HTMLElement;
+  expect(Array.from(region.querySelectorAll('[lang="en"]:not([aria-hidden="true"])'), (part) => part.textContent)).toEqual(['h', 'v', 'e', 'l']);
+});
+
+test('a connection drop after the last letter adds the used note and keeps the letters line', async () => {
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }), false, undefined, described('x').port);
+  await throughLetters(user);
+  const line = screen.getByText('Letters').closest('p') as HTMLElement;
+  expect(screen.queryByText('Letter hints are used up.')).toBeNull();
+  setOnline(false);
+  const note = screen.getByText('Letter hints are used up.');
+  const offline = screen.getByText('Describe needs a connection.');
+  expect(note.closest('[role="status"]')).not.toBeNull();
+  expect(line.parentElement?.getAttribute('role')).toBe('status');
+  expect(line.parentElement?.contains(note)).toBe(false);
+  expect(screen.getByText('Letters').closest('p')).toBe(line);
+  expect([note, offline].map((each) => each.getAttribute('aria-hidden'))).toEqual(['true', 'true']);
+  await waitFor(() => expect([note, offline].map((each) => each.getAttribute('aria-hidden'))).toEqual([null, null]));
 });
 
 const checkWithFailedHints = (result: ModelCheck): ReturnType<typeof checkModel> => {

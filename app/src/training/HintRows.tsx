@@ -1,5 +1,6 @@
 import type { HintStep } from '@repentitor/core/hint/ladder';
-import { type JSX, useLayoutEffect, useRef } from 'react';
+import { Fragment, type JSX, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ANNOUNCE_AFTER_MS } from '../auth/auth.tsx';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import type { ModelAvailability } from '../model/ModelCalls.tsx';
 import { spinner } from '../theme/button.css.ts';
@@ -80,24 +81,56 @@ type HintRowsProps = {
   noteId: string;
 };
 
-function LetterRow({ step, used, offered }: { step: HintStep; used: boolean; offered: boolean }): JSX.Element {
-  const t = useT();
-  if (step.pattern === '') return <p className={styles.hintNote}>{t('session.hint.noLetters')}</p>;
-  const slots = Array.from(step.pattern, (char, id) => ({ char, id }));
+const GROUPS = /_+|\s+|[\p{L}\p{N}]|[^_\s\p{L}\p{N}]+/gu;
+
+function DelayedLine({ id, className, children }: { id?: string; className: string | undefined; children: ReactNode }): JSX.Element {
+  const [announced, setAnnounced] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setAnnounced(true), ANNOUNCE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
-    <>
-      <p className={styles.hintRow}>
-        <span className={styles.hintLabel}>{t('session.hint.letters')}</span>
-        <span role="img" lang="en" aria-label={step.pattern} className={styles.slots}>
-          {slots.map(({ char, id }) => (
-            <span key={id} className={styles.slot} data-slot={char === '_' ? 'blank' : char === ' ' ? 'space' : 'letter'} aria-hidden="true">
-              {char === '_' || char === ' ' ? null : char}
-            </span>
-          ))}
-        </span>
-      </p>
-      {used && !offered && <p className={styles.hintNote}>{t('session.hint.used')}</p>}
-    </>
+    <p id={id} className={className} aria-hidden={announced ? undefined : true}>
+      {children}
+    </p>
+  );
+}
+
+function SpokenPattern({ pattern }: { pattern: string }): JSX.Element {
+  const t = useT();
+  const part = (group: string): ReactNode => {
+    if (group.startsWith('_')) return t('session.hint.blanks', { count: group.length });
+    if (group.trim() === '') return t('session.hint.wordBreak');
+    return <span lang="en">{group}</span>;
+  };
+  return (
+    <span className={styles.hidden}>
+      {Array.from(pattern.matchAll(GROUPS), ({ 0: group, index }) => (
+        <Fragment key={index}>
+          {', '}
+          {part(group)}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+function LetterRow({ pattern }: { pattern: string }): JSX.Element {
+  const t = useT();
+  if (pattern === '') return <DelayedLine className={styles.hintNote}>{t('session.hint.noLetters')}</DelayedLine>;
+  const slots = Array.from(pattern, (char, id) => ({ char, id }));
+  return (
+    <DelayedLine className={styles.hintRow}>
+      <span className={styles.hintLabel}>{t('session.hint.letters')}</span>
+      <SpokenPattern pattern={pattern} />
+      <span lang="en" aria-hidden="true" className={styles.slots}>
+        {slots.map(({ char, id }) => (
+          <span key={id} className={styles.slot} data-slot={char === '_' ? 'blank' : char === ' ' ? 'space' : 'letter'}>
+            {char === '_' || char === ' ' ? null : char}
+          </span>
+        ))}
+      </span>
+    </DelayedLine>
   );
 }
 
@@ -122,19 +155,25 @@ function AvailabilityNote({ availability, id }: { availability: ModelAvailabilit
   const note = useAvailabilityNote('hint');
   if (availability.status === 'on') return null;
   return (
-    <p id={id} className={styles.hintNote}>
+    <DelayedLine id={id} className={styles.hintNote}>
       {note(availability)}
-    </p>
+    </DelayedLine>
   );
 }
 
 export function HintRows({ step, used, availability, description, spent, noteId }: HintRowsProps): JSX.Element {
+  const t = useT();
   const note = used && description === undefined && availability.status !== 'on';
-  const announced = description !== undefined || note;
+  const offered = description !== undefined || (canAsk(availability) && !spent);
+  const usedUp = step !== undefined && step.pattern !== '' && used && !offered;
+  const announced = description !== undefined || note || usedUp;
   return (
     <div className={step === undefined && !announced ? styles.hidden : styles.hintRows}>
-      {step !== undefined && <LetterRow step={step} used={used} offered={description !== undefined || (canAsk(availability) && !spent)} />}
+      <div role="status" className={step === undefined ? styles.hidden : undefined}>
+        {step !== undefined && <LetterRow key={step.pattern} pattern={step.pattern} />}
+      </div>
       <div role="status" className={announced ? styles.hintRows : styles.hidden}>
+        {usedUp && <DelayedLine className={styles.hintNote}>{t('session.hint.used')}</DelayedLine>}
         {description !== undefined && <DescriptionRow description={description} />}
         {note && <AvailabilityNote availability={availability} id={noteId} />}
       </div>
