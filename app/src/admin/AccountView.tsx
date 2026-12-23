@@ -387,7 +387,7 @@ function Sources({
   const online = useOnline();
   const [sources, setSources] = useState<Source[] | 'failed' | null>(null);
   const [unlinked, setUnlinked] = useState<string[]>([]);
-  const ids = account.sourceIds.join();
+  const ids = [...new Set([...account.sourceIds, ...unlinked])].sort().join();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the joined ids stand for the id list
   useEffect(() => {

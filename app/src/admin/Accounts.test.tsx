@@ -211,6 +211,22 @@ test('a failed re-read after Unlink of the only source says there are no sources
   expect(screen.getByText('No linked sources.')).toBeDefined();
 });
 
+test('a failed re-read after Unlink keeps the other sources', async () => {
+  const accountSources = vi
+    .fn()
+    .mockResolvedValueOnce([source(), source({ id: SECOND, title: 'Old notes' })])
+    .mockRejectedValue(new Error('denied'));
+  mount({ listAccounts: failingReread([ann]), accountSources });
+  await open(/ann@example.com/);
+  const week = (await screen.findByText('Week notes')).closest('li') as HTMLElement;
+  await userEvent.click(within(week).getByRole('button', { name: 'Unlink source' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Unlink source' }));
+  await screen.findByText(readFailure);
+  const old = screen.getByText('Old notes').closest('li') as HTMLElement;
+  expect(within(old).getByRole('button', { name: 'Unlink source' })).toBeDefined();
+  expect(screen.queryByText('Week notes')).toBeNull();
+});
+
 test('a reconnect after a failed re-read of a Delete does not list the deleted account', async () => {
   const listAccounts = failingReread([ann, bob]);
   mount({ listAccounts });
