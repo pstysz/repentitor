@@ -1,4 +1,4 @@
-import { createContext, type JSX, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { createContext, type JSX, type ReactNode, type RefObject, useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { spinner, textButton } from '../theme/button.css.ts';
@@ -79,7 +79,19 @@ export function usePages<T>(read: Read<T>): {
   return { page: port === undefined ? 'failed' : loaded, older, reload, showOlder };
 }
 
-export function ShowOlder({ older, error, note, onShow }: { older: Older; error: ReactNode; note?: ReactNode; onShow: () => void }): JSX.Element {
+export function ShowOlder({
+  older,
+  error,
+  note,
+  onShow,
+  buttonRef,
+}: {
+  older: Older;
+  error: ReactNode;
+  note?: ReactNode;
+  onShow: () => void;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
+}): JSX.Element {
   const t = useT();
   const online = useOnline();
   const off = !online || older === 'busy';
@@ -89,6 +101,7 @@ export function ShowOlder({ older, error, note, onShow }: { older: Older; error:
         {online && (older === 'failed' ? error : note)}
       </div>
       <button
+        ref={buttonRef}
         type="button"
         className={`${textButton} ${styles.older}`}
         {...pressProps(off, onShow)}
