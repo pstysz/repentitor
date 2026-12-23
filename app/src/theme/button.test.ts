@@ -6,6 +6,7 @@ import { build } from 'vite';
 import { beforeAll, expect, test } from 'vitest';
 import { spinnerStroke } from './constants.ts';
 
+let css = '';
 let forcedColorsCss = '';
 
 beforeAll(async () => {
@@ -21,11 +22,25 @@ beforeAll(async () => {
   })) as Rolldown.RolldownOutput[];
   const asset = result?.output.find((item) => item.fileName === 'button.css');
   if (asset?.type !== 'asset') throw new Error('missing button.css');
-  const blocks = String(asset.source).matchAll(/@media \(forced-colors: active\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g);
+  css = String(asset.source);
+  const blocks = css.matchAll(/@media \(forced-colors: active\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g);
   forcedColorsCss = [...blocks].map((match) => match[1]).join('\n');
 }, 0);
 
+const barRule = (source: string, name: string) => new RegExp(`\\.button_${name}__\\w+::?after\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? '';
+
 test.each(['spinner', 'loadingLine'])('forced colors draw the moving bar of %s with a border', (name) => {
-  const rule = new RegExp(`\\.button_${name}__\\w+::?after\\s*\\{([^}]*)\\}`).exec(forcedColorsCss)?.[1];
-  expect(rule).toContain(`border-top: ${spinnerStroke} solid`);
+  expect(barRule(forcedColorsCss, name)).toContain(`border-top: ${spinnerStroke} solid`);
+});
+
+test.each(['spinner', 'loadingLine'])('forced colors keep the moving bar of %s inside its box', (name) => {
+  const width = Number(/\bwidth: ([\d.]+)%/.exec(barRule(css, name))?.[1]);
+  const animation = /animation-name: ([\w-]+)/.exec(barRule(forcedColorsCss, name))?.[1];
+  const frames = new RegExp(`@keyframes ${animation}\\s*\\{((?:[^{}]*\\{[^{}]*\\})*)\\s*\\}`).exec(css)?.[1] ?? '';
+  const shifts = [...frames.matchAll(/translateX\((-?[\d.]+)%?\)/g)].map((match) => Number(match[1]));
+  expect(shifts.length).toBeGreaterThan(1);
+  for (const shift of shifts) {
+    expect(shift).toBeGreaterThanOrEqual(0);
+    expect((width * (100 + shift)) / 100).toBeLessThanOrEqual(100);
+  }
 });

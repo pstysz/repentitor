@@ -111,6 +111,11 @@ const slide = keyframes({
   to: { transform: 'translateX(250%)' },
 });
 
+const bounce = keyframes({
+  from: { transform: 'translateX(0)' },
+  to: { transform: 'translateX(150%)' },
+});
+
 const line = {
   position: 'relative',
   boxSizing: 'border-box',
@@ -128,7 +133,9 @@ const line = {
     borderRadius: vars.radius.pill,
     animation: `${slide} ${spinnerPeriod} ease-in-out infinite`,
   },
-  '@media': { '(forced-colors: active)': { '::after': { borderTop: `${spinnerStroke} solid` } } },
+  '@media': {
+    '(forced-colors: active)': { '::after': { borderTop: `${spinnerStroke} solid`, animationName: bounce, animationDirection: 'alternate' } },
+  },
 } satisfies ComplexStyleRule;
 
 export const spinner = style({ ...line, width: spinnerSize });
