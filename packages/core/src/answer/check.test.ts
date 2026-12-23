@@ -39,6 +39,7 @@ const rows: Row[] = [
   ['contraction without apostrophe', 'I dont know', ['I do not know'], {}, 'correct'],
   ['typographic apostrophe', 'I don’t know', ['I do not know'], {}, 'correct'],
   ['ambiguous contraction stays wrong', 'ill go', ["I'll go"], {}, 'wrong'],
+  ['lets is not let us', 'lets go', ['let us go'], {}, 'wrong'],
   ['can not is cannot', 'I can not swim', ["I can't swim"], {}, 'correct'],
   ['no accent folding', 'café', ['cafe'], {}, 'wrong'],
   ['typed skip', 'skip', ['wake up'], {}, 'wrong'],
@@ -79,7 +80,33 @@ const twoFullForms: Row[] = [
   ['typo beside the second full form against a contraction entry', 'It has been rainin', ["It's been raining"], {}, 'typo'],
 ];
 
+const contractions: [string, string][] = [
+  ["they'll", 'they will'],
+  ["they've", 'they have'],
+  ["they'd", 'they would'],
+  ["they'd", 'they had'],
+  ["it'll", 'it will'],
+  ["that'll", 'that will'],
+  ["mustn't", 'must not'],
+  ["needn't", 'need not'],
+  ["what's", 'what is'],
+  ["what's", 'what has'],
+  ["who's", 'who is'],
+  ["who's", 'who has'],
+  ["where's", 'where is'],
+  ["where's", 'where has'],
+  ["let's", 'let us'],
+  ["should've", 'should have'],
+  ["could've", 'could have'],
+  ["would've", 'would have'],
+];
+
 describe('checkAnswer', () => {
+  test.each(contractions)('reads %s and %s as the same answer', (short, full) => {
+    expect(checkAnswer(short, target([full]))).toBe('correct');
+    expect(checkAnswer(full, target([short]))).toBe('correct');
+  });
+
   test.each(rows)('matches the legacy verdict: %s', (_name, input, accept, patch, verdict) => {
     expect(checkAnswer(input, target(accept, patch))).toBe(verdict);
   });

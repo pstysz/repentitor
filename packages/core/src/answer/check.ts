@@ -47,9 +47,23 @@ const CONTRACTIONS: Record<string, string> = {
   "you'll": 'you will',
   "she'll": 'she will',
   "he'll": 'he will',
+  "they'll": 'they will',
+  "they've": 'they have',
+  "they'd": 'they \uE001',
+  "it'll": 'it will',
+  "that'll": 'that will',
+  "mustn't": 'must not',
+  "needn't": 'need not',
+  "what's": 'what \uE000',
+  "who's": 'who \uE000',
+  "where's": 'where \uE000',
+  "let's": 'let us',
+  "should've": 'should have',
+  "could've": 'could have',
+  "would've": 'would have',
 };
 
-const AMBIGUOUS_WITHOUT_APOSTROPHE = new Set(["i'll", "we'll", "she'll", "he'll", "we're", "i'd", "he'd", "she'd", "we'd", "it's"]);
+const AMBIGUOUS_WITHOUT_APOSTROPHE = new Set(["i'll", "we'll", "she'll", "he'll", "we're", "i'd", "he'd", "she'd", "we'd", "it's", "let's"]);
 
 const NO_APOS: Record<string, string> = Object.fromEntries(
   Object.entries(CONTRACTIONS)
