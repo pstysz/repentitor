@@ -64,12 +64,13 @@ export const primary = style({
   fontVariantNumeric: 'tabular-nums',
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
   ':disabled': { opacity: disabledOpacity, cursor: 'default' },
+  '@media': { '(forced-colors: active)': { border: `${controlBorder} solid` } },
   selectors: {
     '&[aria-disabled="true"]': { cursor: 'default' },
     '&[aria-disabled="true"]:not(:disabled, [aria-busy="true"])': {
       color: `color-mix(in srgb, ${vars.color['on-primary']} ${disabledOpacity * 100}%, ${vars.color.bg})`,
       background: `color-mix(in srgb, ${vars.color['line-items-primary']} ${disabledOpacity * 100}%, transparent)`,
-      '@media': { '(forced-colors: active)': { color: 'GrayText' } },
+      '@media': { '(forced-colors: active)': { color: 'GrayText', borderColor: 'GrayText' } },
     },
     '&:hover:not(:disabled, [aria-disabled="true"])': { background: vars.color['line-items-primary-hover'] },
     '&:active:not(:disabled, [aria-disabled="true"])': { transform: `translateY(${pressShift})` },
