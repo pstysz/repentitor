@@ -260,6 +260,7 @@ Maps that no query filters are exempt from indexing.
 - Listeners stay only on `accounts/{uid}`, `learners/{uid}`, the `sources` collection and `platform/config`. The listener on `learners/{uid}` follows [ADR 0022](../adr/0022-learner-document-listener.md).
 - The report list reads `reports` from the server when it opens. That read is outside the start.
 - A finished sync updates a source document, and the app then runs a delta read of lessons.
+- That read also reads the stats months from the server, as a start does.
 - A delta read sees a removed lesson through its tombstone.
 - A removal or a restore applies to local data at once and survives the next load.
 

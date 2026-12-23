@@ -116,12 +116,16 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     return merged;
   }
 
-  async function readLessons(uid: string, last: Raws, emit: (state: LearnerState) => void): Promise<Raws | undefined> {
+  async function readLessons(uid: string, timeZone: string, last: Raws, emit: (state: LearnerState) => void): Promise<Raws | undefined> {
     try {
-      const read = await refresh(`${learnerPath(uid)}/lessons`, last.lessons, marks.read(uid).lessons);
+      const current = dayKey(now(), timeZone).slice(0, 7);
+      const previous = marks.read(uid);
+      const [read, stats] = await Promise.all([
+        refresh(`${learnerPath(uid)}/lessons`, last.lessons, previous.lessons),
+        refreshStats(uid, last.stats, previous, current),
+      ]);
       marks.write(uid, { ...marks.read(uid), ...(read.mark && { lessons: read.mark }) });
-      const cached = await getDocsFromCache(collection(db, `${learnerPath(uid)}/stats`));
-      const next = { ...last, lessons: read.merged, stats: withoutSummary(new Map([...last.stats, ...toRaw(cached.docs)])) };
+      const next = { ...last, lessons: read.merged, stats };
       emit({ status: 'fresh', data: present(next) });
       return next;
     } catch {
@@ -235,7 +239,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         running = true;
         wanted = false;
         heard = false;
-        const next = await readLessons(uid, from, (state) => {
+        const next = await readLessons(uid, timeZone, from, (state) => {
           if (!heard) emit(state);
         });
         running = false;

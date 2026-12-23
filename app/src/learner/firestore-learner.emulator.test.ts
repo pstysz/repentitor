@@ -548,23 +548,49 @@ describe('refreshLessons', () => {
     expect(stats['2026-11']?.days?.['26']).toMatchObject({ n: 2 + stored.length, ok: 2, ms: 900 });
   });
 
-  it('keeps the loaded stats months when the cache dropped them', async () => {
-    await seed(statsMonthPath(UID, '2026-11'), month(['2026-11-15']));
+  const eagerStart = async () => {
     const app = initializeApp({ projectId: 'demo-repentitor', apiKey: 'demo-key' }, 'eager-cache');
     const db = initializeFirestore(app, { localCache: memoryLocalCache({ garbageCollector: memoryEagerGarbageCollector() }) });
     const { host, port } = env.emulators.firestore as { host: string; port: number };
     connectFirestoreEmulator(db, host, port, { mockUserToken: { sub: UID } });
     const watch = watching(db, memoryMarkStore(), NOVEMBER, manualNet(false));
     await watch.next('fresh');
-    const fresh = watch.next('fresh');
+    const close = () => {
+      watch.stop();
+      return deleteApp(app);
+    };
+    return { db, close, ...watch };
+  };
 
-    watch.port.refreshLessons();
+  it('keeps the loaded stats months when the cache dropped them', async () => {
+    await seed(statsMonthPath(UID, '2026-11'), month(['2026-11-15']));
+    const { db, port, states, next, close } = await eagerStart();
+    const fresh = next('fresh');
+
+    port.refreshLessons();
     await fresh;
 
     expect((await getDocsFromCache(collection(db, `${learnerPath(UID)}/stats`))).size).toBe(0);
-    expect(Object.keys(dataOf(watch.states).stats)).toEqual(['2026-11']);
-    watch.stop();
-    await deleteApp(app);
+    expect(Object.keys(dataOf(states).stats)).toEqual(['2026-11']);
+    await close();
+  });
+
+  it('keeps every day of a stats month merged into on a cache that drops documents', async () => {
+    await seed(statsMonthPath(UID, '2026-11'), { ...month(['2026-11-15']), days: { '15': { ...emptyCounters(), n: 1 } } });
+    const { port, states, next, close } = await eagerStart();
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    const known: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set(), words: new Set() };
+    await port.write(flushOps({ uid: UID, day: '2026-11-26', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known }));
+    const fresh = next('fresh');
+
+    port.refreshLessons();
+    await fresh;
+
+    const stats = dataOf(states).stats['2026-11'];
+    expect(stats?.activeDays).toEqual(['2026-11-15', '2026-11-26']);
+    expect(stats?.days?.['15']).toMatchObject({ n: 1 });
+    expect(stats?.days?.['26']).toMatchObject({ n: 2, ok: 2, ms: 900 });
+    await close();
   });
 
   it('a tombstone removes the lesson from the emitted data', async () => {
