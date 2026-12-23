@@ -274,7 +274,7 @@
   "admin.reports.reject.busy": "Odrzucanie…",
   "admin.reports.reject.keep": "Zostaw zgłoszenie",
   "admin.reports.note": "Notatka dla ucznia (opcjonalna)",
-  "admin.reports.note.in": "Notatka dla ucznia, język: {language} (opcjonalna)",
+  "admin.reports.note.in": "Notatka dla ucznia (opcjonalna), język: {language}",
   "admin.reports.recorded": "Zapisano jako issue {number}.",
   "admin.reports.rejected": "Odrzucono.",
   "admin.reports.notWaiting": "Nie czeka na poprawkę aplikacji.",
