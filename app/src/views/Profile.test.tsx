@@ -585,6 +585,7 @@ test('a stored suggestion shows its level, reason and date with Use this level a
   openWithModel(idleModel(), withSuggestion);
   expect(screen.getByText('B2', { selector: 'p' })).toBeDefined();
   expect(screen.getByText(suggestion.reason).getAttribute('lang')).toBe('pl');
+  expect(screen.getByText(suggestion.reason).getAttribute('dir')).toBe('auto');
   expect(screen.getByText(`Suggested ${formatRemovalDate(suggestion.at, 'Europe/Berlin', 'en')}`)).toBeDefined();
   expect(useButton()).toBeDefined();
   expect(suggestButton('Suggest again')).toBeDefined();

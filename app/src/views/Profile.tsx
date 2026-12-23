@@ -119,7 +119,7 @@ function LevelSuggestionSection({ onUse }: { onUse: (level: Level) => void }): J
         {suggestion !== undefined && (
           <div className={styles.card}>
             <p className={styles.cardLevel}>{suggestion.level}</p>
-            <p className={styles.cardReason} lang={data.nativeLanguage}>
+            <p className={styles.cardReason} lang={data.nativeLanguage} dir="auto">
               {suggestion.reason}
             </p>
             <p className={styles.cardMeta}>{t('profile.suggestion.at', { date: formatRemovalDate(suggestion.at, timeZone, language) })}</p>

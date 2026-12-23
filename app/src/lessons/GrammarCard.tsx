@@ -12,10 +12,10 @@ export function GrammarCard({ rule }: { rule: LessonDoc['grammar'][number] }): J
   const native = useProfile().data.nativeLanguage;
   return (
     <section className={styles.card}>
-      <h2 className={styles.title} lang={native}>
+      <h2 className={styles.title} lang={native} dir="auto">
         {rule.title}
       </h2>
-      <p className={styles.rule} lang={native}>
+      <p className={styles.rule} lang={native} dir="auto">
         {rule.rule}
       </p>
       <ul className={styles.examples}>

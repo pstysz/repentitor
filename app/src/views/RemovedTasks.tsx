@@ -56,11 +56,11 @@ export function RemovedTasks(): JSX.Element {
                     <Roundel lesson={entry.lesson} />
                   </span>
                   <span>
-                    <span className={library.title} lang={entry.nativeTitle ? profile.nativeLanguage : 'en'}>
+                    <span className={library.title} lang={entry.nativeTitle ? profile.nativeLanguage : 'en'} dir="auto">
                       {entry.type === 'correction' ? <CapsText text={entry.title} ok /> : entry.title}
                     </span>
                     {entry.native !== undefined && (
-                      <span className={library.sub} lang={profile.nativeLanguage}>
+                      <span className={library.sub} lang={profile.nativeLanguage} dir="auto">
                         {entry.native}
                       </span>
                     )}
@@ -79,7 +79,7 @@ export function RemovedTasks(): JSX.Element {
                     }}
                   >
                     {t('lesson.restore')}{' '}
-                    <span className={hidden} lang={entry.nativeTitle ? profile.nativeLanguage : 'en'}>
+                    <span className={hidden} lang={entry.nativeTitle ? profile.nativeLanguage : 'en'} dir="auto">
                       {entry.title}
                     </span>
                   </button>

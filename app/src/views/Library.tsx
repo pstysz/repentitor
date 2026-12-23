@@ -35,7 +35,9 @@ function LessonRow({ lesson, current }: { lesson: LessonDoc; current: boolean })
           ) : (
             <span className={styles.sub}>
               <span>
-                <span lang={native}>{lesson.topic}</span>
+                <span lang={native} dir="auto">
+                  {lesson.topic}
+                </span>
                 {` · ${date}`}
               </span>
             </span>

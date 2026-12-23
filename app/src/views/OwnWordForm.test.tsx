@@ -65,7 +65,9 @@ describe('Own word form: Polish required, English, example, note', () => {
   test('the native word and the note carry the native language', () => {
     open('#/library/words/new');
     expect(native().getAttribute('lang')).toBe('pl');
+    expect(native().getAttribute('dir')).toBe('auto');
     expect(screen.getByRole('textbox', { name: 'Note' }).getAttribute('lang')).toBe('pl');
+    expect(screen.getByRole('textbox', { name: 'Note' }).getAttribute('dir')).toBe('auto');
   });
 
   test('Save is disabled while the native text is blank', async () => {

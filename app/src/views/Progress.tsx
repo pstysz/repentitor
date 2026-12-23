@@ -135,7 +135,7 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
       <li key={name} className={lesson === undefined ? styles.tagRow : styles.row}>
         {lesson === undefined ? null : <Roundel lesson={lesson} />}
         <span>
-          <span className={styles.rowTitle} lang={titleLang}>
+          <span className={styles.rowTitle} lang={titleLang} dir="auto">
             {title}
           </span>
           <span className={styles.meta}>
@@ -144,7 +144,7 @@ function Content({ data, onStart }: { data: LearnerData; onStart: (cards: Sessio
         </span>
         <button type="button" className={secondary} disabled={trainer === null} onClick={() => practise(kind, name)}>
           {t('progress.weak.practise')}{' '}
-          <span className={hidden} lang={titleLang}>
+          <span className={hidden} lang={titleLang} dir="auto">
             {title}
           </span>
         </button>

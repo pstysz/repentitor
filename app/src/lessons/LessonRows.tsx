@@ -36,7 +36,11 @@ export function CorrectionRow({ item, result, ...row }: { item: Extract<Item, { 
           <CapsText text={item.full} ok />
         </span>
       }
-      sub={<span lang={native}>{item.native}</span>}
+      sub={
+        <span lang={native} dir="auto">
+          {item.native}
+        </span>
+      }
       {...row}
     >
       {item.wrong !== undefined ? (
@@ -57,7 +61,9 @@ export function CorrectionRow({ item, result, ...row }: { item: Extract<Item, { 
       )}
       {item.note !== '' && (
         <Field label={t('lesson.detail.note')}>
-          <span lang={native}>{item.note}</span>
+          <span lang={native} dir="auto">
+            {item.note}
+          </span>
         </Field>
       )}
       <Chips source={item.source} result={result} />
@@ -69,7 +75,15 @@ export function VocabRow({ item, result, ...row }: { item: Extract<Item, { kind:
   const t = useT();
   const native = useProfile().data.nativeLanguage;
   return (
-    <TaskRow title={<span lang="en">{item.en}</span>} sub={<span lang={native}>{item.native}</span>} {...row}>
+    <TaskRow
+      title={<span lang="en">{item.en}</span>}
+      sub={
+        <span lang={native} dir="auto">
+          {item.native}
+        </span>
+      }
+      {...row}
+    >
       {item.context !== undefined && (
         <Field label={t('lesson.detail.example')}>
           <span lang="en">
@@ -79,7 +93,9 @@ export function VocabRow({ item, result, ...row }: { item: Extract<Item, { kind:
       )}
       {item.note !== '' && (
         <Field label={t('lesson.detail.note')}>
-          <span lang={native}>{item.note}</span>
+          <span lang={native} dir="auto">
+            {item.note}
+          </span>
         </Field>
       )}
       <Chips source={item.source} result={result} />
@@ -92,15 +108,27 @@ export function ExerciseRow({ exercise, result, ...row }: { exercise: LessonDoc[
   const native = useProfile().data.nativeLanguage;
   return (
     <TaskRow
-      title={exercise.type === 'translate' ? <span lang={native}>{exercise.native}</span> : <span lang="en">{exercise.sentence}</span>}
+      title={
+        exercise.type === 'translate' ? (
+          <span lang={native} dir="auto">
+            {exercise.native}
+          </span>
+        ) : (
+          <span lang="en">{exercise.sentence}</span>
+        )
+      }
       sub={result === null ? undefined : <ResultChip result={result} />}
       {...row}
     >
       <Field label={t('lesson.detail.task')}>
-        <span lang={native}>{exercise.prompt}</span>
+        <span lang={native} dir="auto">
+          {exercise.prompt}
+        </span>
       </Field>
       <Field label={t('lesson.detail.note')}>
-        <span lang={native}>{exercise.explain}</span>
+        <span lang={native} dir="auto">
+          {exercise.explain}
+        </span>
       </Field>
     </TaskRow>
   );

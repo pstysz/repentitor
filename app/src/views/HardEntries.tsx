@@ -80,11 +80,11 @@ function TrickyRow({ row, at, leadRef, statusId }: RowProps): JSX.Element {
   return (
     <li className={styles.row}>
       <span>
-        <span className={library.title} lang={titleLang}>
+        <span className={library.title} lang={titleLang} dir="auto">
           {task.type === 'correction' ? <CapsText text={task.title} ok /> : task.title}
         </span>
         {task.native !== undefined && (
-          <span className={library.sub} lang={profile.nativeLanguage}>
+          <span className={library.sub} lang={profile.nativeLanguage} dir="auto">
             {task.native}
           </span>
         )}
@@ -106,7 +106,7 @@ function TrickyRow({ row, at, leadRef, statusId }: RowProps): JSX.Element {
         }}
       >
         {t(at === null ? 'tricky.mark' : 'tricky.unmark')}{' '}
-        <span className={hidden} lang={titleLang}>
+        <span className={hidden} lang={titleLang} dir="auto">
           {task.title}
         </span>
       </button>

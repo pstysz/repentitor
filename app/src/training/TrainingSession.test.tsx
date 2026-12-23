@@ -337,12 +337,16 @@ test('a linked gap card shows the lead and the meaning of its item, not the task
   const cue = screen.getByText('Fill the gap with the correct form:').parentElement as HTMLElement;
   expect(cue.textContent).toBe('Fill the gap with the correct form: wstawać');
   expect(cue.getAttribute('lang')).toBe('pl');
+  expect(cue.getAttribute('dir')).toBe('auto');
+  const lead = screen.getByText('Fill the gap with the correct form:');
+  expect(lead.getAttribute('dir')).toBe('auto');
+  expect(lead.textContent).toBe('Fill the gap with the correct form:');
   expect(screen.queryByText(/of "get up"/)).toBeNull();
 });
 
 test('an unlinked gap card shows its prompt as the cue without the lead', async () => {
   await startSession(fakeLearner({ status: 'fresh', data: data({ L01: gapLesson }) }));
-  expect(screen.getByText('Fill the gap.')).not.toBeNull();
+  expect(screen.getByText('Fill the gap.').textContent).toBe('Fill the gap.');
   expect(screen.queryByText('Fill the gap with the correct form:')).toBeNull();
 });
 
@@ -1970,6 +1974,7 @@ test('a translate card answers in a text area where Enter checks and Shift+Enter
 test('a vocab prompt carries the native language', async () => {
   await startSession(fakeLearner({ status: 'fresh', data: data({ L01: vocabLesson }) }));
   expect(screen.getByText('wstawać').getAttribute('lang')).toBe('pl');
+  expect(screen.getByText('wstawać').getAttribute('dir')).toBe('auto');
 });
 
 test('the answer field is English', async () => {
@@ -1986,6 +1991,7 @@ test('the multiline answer field is English', async () => {
 test('a translate prompt carries the native language', async () => {
   await startSession(fakeLearner({ status: 'fresh', data: data({ L01: translateLesson }) }), false, undefined, described('x').port);
   expect(screen.getByText('Say that your office is your home.').getAttribute('lang')).toBe('pl');
+  expect(screen.getByText('Say that your office is your home.').getAttribute('dir')).toBe('auto');
 });
 
 test('the reveal of a vocab card is English and its explanation native', async () => {
@@ -1996,12 +2002,14 @@ test('the reveal of a vocab card is English and its explanation native', async (
   expect(reveal.getAttribute('lang')).toBe('en');
   expect(reveal.tagName).toBe('SPAN');
   expect(within(verdict).getByText('A phrasal verb.').getAttribute('lang')).toBe('pl');
+  expect(within(verdict).getByText('A phrasal verb.').getAttribute('dir')).toBe('auto');
 });
 
 test('a cloze card has a native cue and an English prompt', async () => {
   await startSession(fakeLearner({ status: 'fresh', data: data({ L01: clozeLesson }) }));
   const cue = screen.getByText('Ona pracuje w biurze.');
   expect(cue.getAttribute('lang')).toBe('pl');
+  expect(cue.getAttribute('dir')).toBe('auto');
   expect(cue.nextElementSibling?.getAttribute('lang')).toBe('en');
 });
 
@@ -2025,6 +2033,7 @@ test('a red card of a vocab summary has a native prompt', async () => {
   await user.click(nextButton());
   expect(screen.getByRole('heading', { level: 1, name: 'Session done' })).toBeDefined();
   expect(screen.getByText('wstawać').getAttribute('lang')).toBe('pl');
+  expect(screen.getByText('wstawać').getAttribute('dir')).toBe('auto');
 });
 
 test('the model check has a native explanation and an English correction', async () => {
@@ -2033,6 +2042,7 @@ test('the model check has a native explanation and an English correction', async
   const corrected = await screen.findByText('She is working in an office.');
   expect(corrected.getAttribute('lang')).toBe('en');
   expect(screen.getByText('It works, but it sounds formal.').getAttribute('lang')).toBe('pl');
+  expect(screen.getByText('It works, but it sounds formal.').getAttribute('dir')).toBe('auto');
 });
 
 test('the Describe hint and the letter pattern are English', async () => {

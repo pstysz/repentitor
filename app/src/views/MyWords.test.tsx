@@ -74,6 +74,7 @@ describe('My words: the list newest first, words without English stay out of rev
     const cat = rows()[1] as HTMLElement;
     expect(within(cat).getByText('cat').getAttribute('lang')).toBe('en');
     expect(within(cat).getByText('kot').getAttribute('lang')).toBe('pl');
+    expect(within(cat).getByText('kot').getAttribute('dir')).toBe('auto');
   });
 
   test('the No English yet title has no lang and the native text is marked with the profile language', () => {
@@ -81,6 +82,7 @@ describe('My words: the list newest first, words without English stay out of rev
     const dog = rows()[0] as HTMLElement;
     expect(within(dog).getByText('No English yet').hasAttribute('lang')).toBe(false);
     expect(within(dog).getByText('pies').getAttribute('lang')).toBe('pl');
+    expect(within(dog).getByText('pies').getAttribute('dir')).toBe('auto');
   });
 
   test('the search filters on native and English text, case-insensitive', async () => {

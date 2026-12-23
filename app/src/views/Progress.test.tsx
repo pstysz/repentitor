@@ -341,12 +341,11 @@ describe('Weakest lessons and tags with practise', () => {
   test('a lesson row marks its topic and the hidden suffix as native, a tag row marks neither', () => {
     openProgress(dataOf({ states: weakStates, tagged: 4 }));
     const [lessonRow, tagRow] = rows() as [HTMLElement, HTMLElement];
-    expect(
-      within(lessonRow)
-        .getByText('Future plans', { ignore: `.${hidden}` })
-        .getAttribute('lang'),
-    ).toBe('pl');
+    const topic = within(lessonRow).getByText('Future plans', { ignore: `.${hidden}` });
+    expect(topic.getAttribute('lang')).toBe('pl');
+    expect(topic.getAttribute('dir')).toBe('auto');
     expect(lessonRow.querySelector(`button .${hidden}`)?.getAttribute('lang')).toBe('pl');
+    expect(lessonRow.querySelector(`button .${hidden}`)?.getAttribute('dir')).toBe('auto');
     expect(
       within(tagRow)
         .getByText('phrasal verbs', { ignore: `.${hidden}` })

@@ -142,7 +142,9 @@ function LatestLesson({
               ) : (
                 <span className={styles.meta}>
                   <span>
-                    <span lang={native}>{lesson.topic}</span>
+                    <span lang={native} dir="auto">
+                      {lesson.topic}
+                    </span>
                     {` · ${date}`}
                   </span>
                 </span>

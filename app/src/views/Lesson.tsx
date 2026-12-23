@@ -200,7 +200,7 @@ export function Lesson({ id }: { id: string }): JSX.Element {
   return (
     <ViewFrame title={lesson.title} back="/library" roundel={lesson} line={line}>
       <div className={styles.head}>
-        <p className={styles.topic} lang={native}>
+        <p className={styles.topic} lang={native} dir="auto">
           {lesson.topic}
         </p>
         <p className={styles.meta}>

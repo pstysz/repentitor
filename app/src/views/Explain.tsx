@@ -112,12 +112,12 @@ function ExplanationText({ explanation, language }: { explanation: Explanation; 
   return (
     <>
       {explanation.memo !== '' && (
-        <p className={styles.paragraph} lang={language}>
+        <p className={styles.paragraph} lang={language} dir="auto">
           {explanation.memo}
         </p>
       )}
       {explanation.compare !== '' && (
-        <p className={styles.paragraph} lang={language}>
+        <p className={styles.paragraph} lang={language} dir="auto">
           {explanation.compare}
         </p>
       )}
@@ -183,7 +183,7 @@ export function Explain({ entryKey, title, titleLang, statusId, leadRef }: Expla
           >
             {busy && <span className={spinner} aria-hidden="true" />}
             {t(shown === null ? 'tricky.explain' : 'tricky.explain.again')}{' '}
-            <span className={hidden} lang={titleLang}>
+            <span className={hidden} lang={titleLang} dir="auto">
               {title}
             </span>
           </button>
