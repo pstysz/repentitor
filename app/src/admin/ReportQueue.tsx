@@ -21,6 +21,8 @@ const keyOf = (report: AdminReport): string => `${report.uid}/${report.id}`;
 
 const NO_ROW = '';
 
+const AFTER_DONE = 'done';
+
 const COLUMNS = ['target', 'status', 'resolution', 'sent', 'answered'] as const;
 
 type Focus = { key: string; ref: RefObject<HTMLButtonElement | null> };
@@ -124,10 +126,18 @@ function Item({
   );
 }
 
-function Failure({ text, held }: { text: 'admin.reports.failed' | 'admin.reports.olderFailed'; held?: boolean }): JSX.Element {
+function Failure({
+  text,
+  held,
+  lineRef,
+}: {
+  text: 'admin.reports.failed' | 'admin.reports.olderFailed';
+  held?: boolean;
+  lineRef?: RefObject<HTMLParagraphElement | null> | undefined;
+}): JSX.Element {
   const t = useT();
   return (
-    <p className={form.status} aria-hidden={held || undefined}>
+    <p ref={lineRef} className={form.status} aria-hidden={held || undefined}>
       <span className={form.statusIcon}>
         <OfflineIcon />
       </span>
@@ -143,6 +153,7 @@ export function ReportRows({
   onSelect,
   focus,
   emptyRef,
+  failureRef,
 }: {
   rows: Rows;
   empty: string;
@@ -150,6 +161,7 @@ export function ReportRows({
   onSelect?: ((report: AdminReport) => void) | undefined;
   focus?: Focus | undefined;
   emptyRef?: RefObject<HTMLParagraphElement | null> | undefined;
+  failureRef?: RefObject<HTMLParagraphElement | null> | undefined;
 }): JSX.Element {
   const t = useT();
   const online = useOnline();
@@ -157,7 +169,7 @@ export function ReportRows({
   return (
     <>
       <div role="status" className={styles.statusSlot}>
-        {rows === 'failed' && <Failure text="admin.reports.failed" />}
+        {rows === 'failed' && <Failure text="admin.reports.failed" lineRef={failureRef} />}
         {list?.length === 0 && !more && (
           <p ref={emptyRef} className={library.empty}>
             {empty}
@@ -194,15 +206,18 @@ export function ReportQueue(): JSX.Element | null {
   const [held, setHeld] = useState(false);
   const returnTarget = useRef<HTMLButtonElement>(null);
   const emptyLine = useRef<HTMLParagraphElement>(null);
+  const failureLine = useRef<HTMLParagraphElement>(null);
+  const olderButton = useRef<HTMLButtonElement>(null);
   const opened = useRef(0);
 
   useEffect(() => {
-    if (returned === null) return undefined;
-    if (emptyLine.current !== null) emptyLine.current.tabIndex = -1;
-    (returnTarget.current ?? emptyLine.current)?.focus();
+    if (returned === null || page === null) return undefined;
+    const line = emptyLine.current ?? failureLine.current;
+    if (line !== null) line.tabIndex = -1;
+    (returnTarget.current ?? line ?? (returned === AFTER_DONE ? olderButton.current : null))?.focus();
     setReturned(null);
     return undefined;
-  }, [returned]);
+  }, [returned, page]);
 
   useEffect(() => {
     if (!held || selected !== null || !online) return undefined;
@@ -238,6 +253,7 @@ export function ReportQueue(): JSX.Element | null {
         onDone={() => {
           setResolved((keys) => [...keys, keyOf(selected)]);
           setRowless(false);
+          setReturned(AFTER_DONE);
           setSelected(null);
           reload();
         }}
@@ -247,10 +263,9 @@ export function ReportQueue(): JSX.Element | null {
   const loaded = page !== null && page !== 'failed';
   const rows = loaded ? page.entries.filter(visible) : page;
   const next = loaded ? page.next : null;
-  const target =
-    returned === null || !Array.isArray(rows)
-      ? undefined
-      : (rows.find((report) => keyOf(report) === returned) ?? (next === null ? rows.at(-1) : undefined));
+  const returnedRow = (list: AdminReport[]): AdminReport | undefined =>
+    returned === AFTER_DONE ? list[0] : (list.find((report) => keyOf(report) === returned) ?? (next === null ? list.at(-1) : undefined));
+  const target = returned === null || !Array.isArray(rows) ? undefined : returnedRow(rows);
   return (
     <>
       <ReportRows
@@ -260,9 +275,11 @@ export function ReportQueue(): JSX.Element | null {
         onSelect={open}
         focus={target === undefined ? undefined : { key: keyOf(target), ref: returnTarget }}
         emptyRef={emptyLine}
+        failureRef={failureLine}
       />
       {next !== null && (
         <ShowOlder
+          buttonRef={olderButton}
           older={older}
           error={<Failure text="admin.reports.olderFailed" held={held} />}
           note={

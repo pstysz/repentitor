@@ -182,6 +182,51 @@ test('a recorded report leaves the queue after the read repeats', async () => {
   expect(port.reportQueue).toHaveBeenCalledTimes(2);
 });
 
+async function rejectFirstRow(): Promise<void> {
+  await openFirstRow();
+  await userEvent.click(screen.getByRole('button', { name: 'Reject report' }));
+  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reject report' }));
+}
+
+async function finishThenReread(finish: () => Promise<void>): Promise<ReturnType<typeof deferred>> {
+  const reread = deferred();
+  mountAdmin(<ReportQueue />, paged(Promise.resolve(page([waiting])), reread.promise));
+  await screen.findByRole('list');
+  await finish();
+  return reread;
+}
+
+test.each([
+  { action: 'Record', finish: recordFirstRow },
+  { action: 'Reject', finish: rejectFirstRow },
+])('after $action the focus moves to the first row once the rows are back', async ({ finish }) => {
+  const reread = await finishThenReread(finish);
+  expect(screen.queryByRole('list')).toBeNull();
+  await act(async () => reread.resolve(page([waiting, limited, answered])));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
+});
+
+test.each([
+  { action: 'Record', finish: recordFirstRow },
+  { action: 'Reject', finish: rejectFirstRow },
+])('after $action of the last report the focus moves to the empty line', async ({ finish }) => {
+  const reread = await finishThenReread(finish);
+  await act(async () => reread.resolve(page([waiting])));
+  expect(document.activeElement).toBe(screen.getByText('No open reports.'));
+});
+
+test('after a record that leaves no rows and a cursor the focus moves to Show older', async () => {
+  const reread = await finishThenReread(recordFirstRow);
+  await act(async () => reread.resolve(page([waiting], cursor())));
+  expect(document.activeElement).toBe(olderButton());
+});
+
+test('after a record a failed read moves the focus to the failure line', async () => {
+  const reread = await finishThenReread(recordFirstRow);
+  await act(async () => reread.reject(new Error('offline')));
+  expect(document.activeElement).toBe(screen.getByText('The reports could not be loaded. Open them again when you are online.'));
+});
+
 test('Show older calls the port with the cursor, appends the page and goes away at the last page', async () => {
   const next = cursor();
   const port = paged(newest(next), older());
@@ -455,10 +500,11 @@ test('an older page that arrives after the new read is dropped', async () => {
   await recordFirstRow();
   await screen.findByRole('list');
   expect(olderButton().getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
   await act(async () => pending.resolve(page([limited, answered])));
   expect(rows()).toHaveLength(1);
   expect(olderButton().getAttribute('aria-disabled')).toBeNull();
-  expect(document.activeElement).toBe(document.body);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
 });
 
 test('an older page that fails after the new read shows no error', async () => {
