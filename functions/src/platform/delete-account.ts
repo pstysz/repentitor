@@ -4,7 +4,6 @@ import { auditEntrySchema, MAX_ID_LENGTH } from '@repentitor/core/store/audit-lo
 import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
 import { modelSettingsOf } from '@repentitor/core/store/platform-config';
 import { releaseBatch } from '@repentitor/pipeline/batch';
-import { parameterCell } from '@repentitor/pipeline/models';
 import type { BatchRecord } from '@repentitor/pipeline/run';
 import { type Auth, getAuth } from 'firebase-admin/auth';
 import { type BulkWriter, type DocumentReference, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
@@ -12,15 +11,14 @@ import { getFunctions } from 'firebase-admin/functions';
 import { type LogEntry, write } from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
-import parameters from '../../../docs/parameters.md?raw';
 import { ADMIN_CALLABLE_OPTIONS, type AdminRequest } from '../admin/action.ts';
 import { firestoreGuard } from '../model/guard.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
+import { numberOf } from '../sync/source.ts';
+import { isRecord } from '../sync/write.ts';
 
 const FIRST_KEYS: readonly string[] = ['learners', 'docLinks', 'sources'];
 const KIND_ORDER = { query: 0, collection: 1, path: 2 } as const;
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const locationOf = (key: string): AccountLocation => {
   const found = ACCOUNT_LOCATIONS.find((location) => location.key === key);
@@ -101,12 +99,6 @@ export const createDeletionPass =
       throw error;
     }
   };
-
-const numberOf = (name: string, pattern: RegExp): number => {
-  const found = pattern.exec(parameterCell(parameters, name))?.[1];
-  if (found === undefined) throw new Error(`docs/parameters.md "${name}" row does not parse`);
-  return Number(found);
-};
 
 const RECENT_SIGN_IN_SECONDS = numberOf('Recent sign-in for self-service deletion', /^within the last (\d+) minutes$/) * 60;
 const SECOND_PASS_DELAY_SECONDS = numberOf('Firebase ID token validity', /^up to (\d+) hours?$/) * 3600;

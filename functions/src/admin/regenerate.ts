@@ -10,7 +10,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import parameters from '../../../docs/parameters.md?raw';
 import prompt from '../../../packages/pipeline/prompts/lesson.md?raw';
-import { holds } from '../sync/write.ts';
+import { holds, isRecord } from '../sync/write.ts';
 import { type AdminActionDefinition, adminAction } from './action.ts';
 
 type LessonFacts = { id: string; order: number; promptVersion?: unknown; deletedAt?: unknown };
@@ -46,8 +46,6 @@ export const selectRegeneration = ({
     .toSorted((a, b) => b.order - a.order || a.id.localeCompare(b.id));
   return { below: eligible.length, marked: eligible.slice(0, size).map(({ id, sourceId }) => ({ id, sourceId })) };
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const settings = parsePipelineSettings(parameters);
 const PROMPT_TOKENS = promptTokensOf(parameters);

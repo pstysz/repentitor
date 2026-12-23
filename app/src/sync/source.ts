@@ -1,14 +1,14 @@
+import { SYNC_RESULTS, type SyncResult } from '@repentitor/core/store/platform-health';
 import { HOLD_AFTER } from '@repentitor/pipeline/hold';
 import { type DocumentData, Timestamp } from 'firebase/firestore';
 
 export const SYNC_TIMEOUT_MS = 1_800_000;
+export const LINK_DOC_TIMEOUT_MS = 30_000;
 
 const GOOGLE_DOCS_ORIGIN = 'https://docs.google.com';
 
-const SYNC_RESULTS = ['ok', 'noChanges', 'waiting', 'limited', 'deferred', 'failed'] as const;
 const SYNC_CAUSES = ['readError', 'emptyBody', 'noSections', 'duplicateHeadings', 'error', 'pipeline'] as const;
 
-type SyncResult = (typeof SYNC_RESULTS)[number];
 type SyncCause = (typeof SYNC_CAUSES)[number];
 type ChipState = 'hasLesson' | 'notImported' | 'waiting' | 'short' | 'held' | 'failed' | 'missing' | 'inOtherSource';
 export type SectionChip = { id: string; state: ChipState };

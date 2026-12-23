@@ -10,7 +10,7 @@ import { Notice } from '../notices/Notice.tsx';
 import { type PickerConfig, pickDoc, pickerConfig, preloadPicker } from '../profile/picker.ts';
 import { AlertIcon, ClockIcon, CrossIcon, DashedCircleIcon, LinkIcon, MinusIcon, PauseIcon, RefreshIcon, RulerIcon } from '../sync/icons.tsx';
 import { useSources } from '../sync/SourcesContext.tsx';
-import { docUrl, formatRunTime, inProgress, progressEnds, type SectionChip, type Source } from '../sync/source.ts';
+import { docUrl, formatRunTime, inProgress, LINK_DOC_TIMEOUT_MS, progressEnds, type SectionChip, type Source } from '../sync/source.ts';
 import { secondary, spinner, textButton } from '../theme/button.css.ts';
 import { pressProps } from '../theme/press.ts';
 import { hidden } from '../training/session.css.ts';
@@ -18,7 +18,6 @@ import * as form from './form.css.ts';
 import * as styles from './sync.css.ts';
 
 const REFRESH_TIMEOUT_MS = 30_000;
-const LINK_DOC_TIMEOUT_MS = 30_000;
 
 const DOC_LINK_REFUSALS = new Map<string, MessageKey>([
   ['NOT_EDITOR', 'profile.docLink.notEditor'],

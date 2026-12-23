@@ -122,7 +122,7 @@ export const keepExplanations = (
   return { ...(items === undefined ? {} : { items }), ...(exercises === undefined ? {} : { exercises }) };
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const sectionsOf = (data: DocumentData | undefined): Sections => (isRecord(data?.sections) ? (data.sections as Sections) : {});
 

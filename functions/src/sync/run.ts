@@ -19,7 +19,7 @@ import type { ModelPrices } from '@repentitor/pipeline/prices';
 import { toProfile } from '@repentitor/pipeline/request';
 import { type BatchRecord, isFirstImport, planRun, type RunReport, type RunResult, type SourceState } from '@repentitor/pipeline/run';
 import type { ReadDoc } from '../grant/read-doc.ts';
-import { settingsFor } from '../model/call.ts';
+import { NO_USAGE, settingsFor } from '../model/call.ts';
 import { type LogWrite, logModelCall, type ModelCallLine } from '../model/log.ts';
 import type { HealthCount } from '../platform/log-error.ts';
 import { type DocRead, docRead } from './doc-read.ts';
@@ -54,8 +54,6 @@ type Ids = Pick<SyncTask, 'uid' | 'sourceId' | 'trigger'> & { runId: string };
 type Taken = Extract<Lease, { kind: 'taken' }>;
 type Leased = { deps: SyncRunDeps; ids: Ids; store: Store; lease: Taken; learner: unknown; config: unknown; start: number };
 type DocFailure = Extract<DocRead, { ok: false }>['failure'] | { case: 'readError' };
-
-const NO_USAGE: TokenUsage = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, thinking: null };
 
 const tokensOf = ({ input, output, thinking, cacheWrite, cacheRead }: TokenUsage) => ({
   inputTokens: input,

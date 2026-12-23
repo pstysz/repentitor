@@ -31,7 +31,7 @@ type Clients = {
   isAdmin: (uid: string) => Promise<boolean>;
 };
 
-const numberOf = (name: string, pattern: RegExp): number => {
+export const numberOf = (name: string, pattern: RegExp): number => {
   const found = pattern.exec(parameterCell(parameters, name))?.[1];
   if (found === undefined) throw new Error(`docs/parameters.md "${name}" row does not parse`);
   return Number(found.replaceAll(',', ''));
