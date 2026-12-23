@@ -186,6 +186,7 @@ test('more interests than the cap show the field error and send no write', async
   expect(input.getAttribute('aria-describedby')).toContain(error.id);
   expect(error.getAttribute('role')).toBeNull();
   expect(save().getAttribute('aria-disabled')).toBe('true');
+  expect(save().getAttribute('aria-describedby')).toBe(error.id);
   await act(async () => fireEvent.submit(save().closest('form') as HTMLFormElement));
   expect(port.updateProfile).not.toHaveBeenCalled();
   expect(port.setUiLanguage).not.toHaveBeenCalled();
@@ -296,6 +297,38 @@ test('a click on Save with a blank name is default-prevented and sends no write'
   });
   expect(allowed).toBe(false);
   expect(port.updateProfile).not.toHaveBeenCalled();
+});
+
+function description(control: HTMLElement): string[] {
+  const ids = control.getAttribute('aria-describedby')?.split(' ') ?? [];
+  return ids.map((id) => document.getElementById(id)?.textContent ?? `no element ${id}`);
+}
+
+test('an empty name shows no field error and Save says the name is required', () => {
+  open();
+  choose('Display name', '');
+  expect(save().getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByLabelText('Display name').getAttribute('aria-invalid')).toBeNull();
+  expect(description(save())).toEqual(['Display name Required']);
+  choose('Display name', 'Grace');
+  expect(save().getAttribute('aria-disabled')).toBeNull();
+  expect(save().getAttribute('aria-describedby')).toBeNull();
+});
+
+test('a name of only spaces shows the field error that also describes Save', () => {
+  open();
+  choose('Display name', '   ');
+  expect(save().getAttribute('aria-disabled')).toBe('true');
+  expect(description(save())).toEqual(['A display name cannot be only spaces.']);
+  choose('Display name', 'Grace');
+  expect(save().getAttribute('aria-describedby')).toBeNull();
+});
+
+test('an empty name and an interests error both describe Save', () => {
+  open();
+  choose('Display name', '');
+  choose('Interests', 'x'.repeat(51));
+  expect(description(save())).toEqual(['Display name Required', 'Each interest can have at most 50 characters.']);
 });
 
 test('Profile shows no Share performance data', () => {

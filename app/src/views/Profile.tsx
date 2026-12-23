@@ -28,7 +28,7 @@ import { primary, secondary, spinner } from '../theme/button.css.ts';
 import { ignoreHeldEnter, pressProps, useFocusFallback } from '../theme/press.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
-import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
+import { ProfileFieldset, type ProfileValues, profileErrors } from './ProfileFieldset.tsx';
 import * as styles from './profile.css.ts';
 
 export const LEVEL_INPUT_LESSONS = 5;
@@ -172,6 +172,7 @@ function LevelSuggestionSection({ onUse }: { onUse: (level: Level) => void }): J
 export function Profile(): JSX.Element {
   const t = useT();
   const language = useLanguage();
+  const id = useId();
   const toast = useToast();
   const { uid, data, port } = useProfile();
   const learner = useLearnerData();
@@ -202,6 +203,8 @@ export function Profile(): JSX.Element {
       : null;
   const uiChanged = uiLanguage !== data.uiLanguage;
   const ready = changed !== null && (Object.keys(changed).length > 0 || uiChanged);
+  const errors = profileErrors(id, values);
+  const reasons = [errors.nameId, values.displayName === '' && `${id}-unnamed`, errors.interestsId];
 
   const { reminders } = data;
   const fresh = newAnswers(data.answeredReports, useSeen(uid, data.answeredReports));
@@ -244,16 +247,20 @@ export function Profile(): JSX.Element {
   return (
     <ViewFrame title={t('view.profile.title')}>
       <form className={form.form} onSubmit={submit}>
-        <ProfileFieldset values={values} onChange={(patch) => setEdits((current) => ({ ...current, ...patch }))} />
+        <ProfileFieldset idPrefix={id} values={values} onChange={(patch) => setEdits((current) => ({ ...current, ...patch }))} />
         <button
           type="submit"
           className={`${primary} ${form.submit}`}
           aria-disabled={!ready || undefined}
+          aria-describedby={reasons.filter(Boolean).join(' ') || undefined}
           onClick={ready ? undefined : (event) => event.preventDefault()}
           onKeyDown={ignoreHeldEnter}
         >
           {t('profile.save')}
         </button>
+        <p id={`${id}-unnamed`} hidden>
+          {t('profile.displayName')} {t('word.required')}
+        </p>
       </form>
       <LevelSuggestionSection onUse={applySuggestion} />
       <section className={styles.dataSection}>
