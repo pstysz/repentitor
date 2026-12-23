@@ -194,13 +194,50 @@ test('after a retry a toast says the next check runs it and the row cannot be re
   await userEvent.click(await screen.findByRole('button', { name: 'Retry the sync of doc-1' }));
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retry sync' }));
   expect(await screen.findByText('Retry set. The next sync check runs it.')).toBeDefined();
-  const retried = screen.getByRole('button', { name: 'Retry the sync of doc-1' }) as HTMLButtonElement;
-  expect(retried.disabled).toBe(true);
+  const retried = screen.getByRole('button', { name: 'Retry the sync of doc-1' });
+  expect(retried.getAttribute('aria-disabled')).toBe('true');
   expect(screen.queryByRole('alertdialog')).toBeNull();
   const rows = await rowsOf(SYNCS);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toContain('doc-1');
-  expect((screen.getByRole('button', { name: 'Retry the sync of doc-2' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole('button', { name: 'Retry the sync of doc-2' }).getAttribute('aria-disabled')).toBeNull();
+});
+
+async function openRetryByKeyboard(): Promise<HTMLButtonElement> {
+  const retry = await screen.findByRole<HTMLButtonElement>('button', { name: 'Retry the sync of doc-1' });
+  retry.focus();
+  await userEvent.keyboard('{Enter}');
+  const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retry sync' });
+  await waitFor(() => expect(document.activeElement).toBe(confirm));
+  return retry;
+}
+
+test('a cancelled retry returns focus to the Retry button', async () => {
+  await open(portOf(vi.fn(async () => FIGURES)));
+  const retry = await openRetryByKeyboard();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(retry));
+});
+
+test('Retry keeps focus after its dialog succeeds and ignores further presses', async () => {
+  const retrySync = vi.fn(async () => undefined);
+  await open(
+    portOf(
+      vi.fn(async () => FIGURES),
+      { retrySync },
+    ),
+  );
+  const retry = await openRetryByKeyboard();
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(retry));
+  expect(retry.disabled).toBe(false);
+  expect(retry.getAttribute('aria-disabled')).toBe('true');
+  await userEvent.keyboard('{Enter}');
+  await userEvent.click(retry);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(retrySync).toHaveBeenCalledOnce();
 });
 
 test('a failed retry shows the code and keeps the button', async () => {

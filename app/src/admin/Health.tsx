@@ -8,6 +8,7 @@ import { useToast } from '../notices/toast.tsx';
 import { PauseIcon } from '../sync/icons.tsx';
 import { formatRunTime } from '../sync/source.ts';
 import { secondary } from '../theme/button.css.ts';
+import { pressProps } from '../theme/press.ts';
 import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
@@ -157,9 +158,8 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
         <button
           type="button"
           className={secondary}
-          disabled={retried || !online || port === undefined}
           aria-label={t('admin.health.retry.label', { source: sourceId })}
-          onClick={() => setOpen(true)}
+          {...pressProps(retried || !online || port === undefined, () => setOpen(true))}
         >
           {t('admin.health.retry')}
         </button>
