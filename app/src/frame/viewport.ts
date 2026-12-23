@@ -22,7 +22,7 @@ export function pinViewport(win: Window = window): () => void {
   };
   const apply = (): void => {
     frame = 0;
-    const keyboard = win.innerHeight - viewport.height * viewport.scale > keyboardGap;
+    const keyboard = root.clientHeight - viewport.height * viewport.scale > keyboardGap;
     if (keyboard) {
       root.style.setProperty('--app-top', `${viewport.offsetTop}px`);
       root.style.setProperty('--app-h', `${viewport.height}px`);
