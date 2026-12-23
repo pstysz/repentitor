@@ -1,6 +1,7 @@
 import { newIssueUrl } from '@repentitor/core/report/issue';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { spinner } from '../theme/button.css.ts';
 import * as styles from './admin.css.ts';
@@ -120,6 +121,25 @@ test('a failed issue text read can be retried in the view', async () => {
   expect(link.getAttribute('href')).toBe(newIssueUrl(text));
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   expect(screen.queryByText('The issue text could not be loaded.')).toBeNull();
+  expect(document.activeElement).toBe(link);
+});
+
+test('a retry under StrictMode ends with the focus on the Create issue link', async () => {
+  let failing = true;
+  const issueText = vi.fn(async () => {
+    if (failing) throw new Error('denied');
+    return text;
+  });
+  mountAdmin(
+    <StrictMode>
+      <ReportView report={adminReport()} onBack={vi.fn()} onDone={vi.fn()} />
+    </StrictMode>,
+    fakeAdminPort({ issueText }),
+  );
+  await screen.findByText('The issue text could not be loaded.');
+  failing = false;
+  await userEvent.click(retryButton());
+  const link = await screen.findByRole('link', { name: CREATE_LINK });
   expect(document.activeElement).toBe(link);
 });
 

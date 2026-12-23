@@ -136,11 +136,14 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
   const focusLink = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
   const fallbackRef = useFocusFallback(title);
+  const left = useRef<HTMLAnchorElement | null>(null);
   const linkRef = useCallback(
     (node: HTMLAnchorElement) => {
       link.current = node;
+      if (left.current === node) node.focus();
       const release = fallbackRef(node);
       return () => {
+        left.current = document.activeElement === node ? node : null;
         if (typeof release === 'function') release();
         link.current = null;
       };
