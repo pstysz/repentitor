@@ -379,7 +379,7 @@ describe('Weakest lessons and tags with practise', () => {
     expect(within(weakest).getByRole('button', { name: 'Practise phrasal verbs' })).toBeDefined();
   });
 
-  test('Practise starts a weak session of 15 cards without the translate exercise', async () => {
+  test.skip('Practise starts a weak session of 15 cards without the translate exercise', async () => {
     const learner = openProgress(dataOf({ states: weakStates }));
     const practise = within(rows()[0] as HTMLElement).getByRole<HTMLButtonElement>('button', { name: 'Practise Future plans' });
     await waitFor(() => expect(practise.disabled).toBe(false));

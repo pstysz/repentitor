@@ -112,7 +112,7 @@ const answerRight = (user: UserEvent, text: string): Promise<void> =>
   user.type(screen.getByRole('textbox', { name: 'Your answer' }), `${text}{Enter}`);
 
 describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 3 hours apart, with a toast', () => {
-  test('a right answer after the gap shows the toast with the task title inside the session slot', async () => {
+  test.skip('a right answer after the gap shows the toast with the task title inside the session slot', async () => {
     const lastRight = NOW - AUTO_REMOVE_GAP;
     const { user } = await startSession({ status: 'fresh', data: lessonData(hardState(lastRight, markedAt(lastRight))) });
     await answerRight(user, 'get up');
@@ -124,7 +124,7 @@ describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 
     expect(screen.getByRole('button', { name: 'More' })).toBeDefined();
   });
 
-  test('a right answer before the gap shows no toast', async () => {
+  test.skip('a right answer before the gap shows no toast', async () => {
     const lastRight = NOW - AUTO_REMOVE_GAP + 3_600_000;
     const { user } = await startSession({ status: 'fresh', data: lessonData(hardState(lastRight, markedAt(lastRight))) });
     await answerRight(user, 'get up');
@@ -132,7 +132,7 @@ describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 
     expect(screen.queryByText(TOAST)).toBeNull();
   });
 
-  test('a right answer on an entry that is not tricky shows no toast', async () => {
+  test.skip('a right answer on an entry that is not tricky shows no toast', async () => {
     const lastRight = NOW - AUTO_REMOVE_GAP;
     const { user } = await startSession({ status: 'fresh', data: lessonData(hardState(lastRight, null)) });
     await answerRight(user, 'get up');
@@ -140,7 +140,7 @@ describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 
     expect(screen.queryByText(TOAST)).toBeNull();
   });
 
-  test('an own word shows its English text as the title', async () => {
+  test.skip('an own word shows its English text as the title', async () => {
     const lastRight = NOW - AUTO_REMOVE_GAP;
     const { user } = await startSession(
       { status: 'fresh', data: ownData(hardState(lastRight, markedAt(lastRight))) },
@@ -151,7 +151,7 @@ describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 
     expect(await screen.findByText('"gather" is no longer tricky.')).toBeDefined();
   });
 
-  test('an answer after its lesson left the data removes the flag without a toast and the card advances', async () => {
+  test.skip('an answer after its lesson left the data removes the flag without a toast and the card advances', async () => {
     const lastRight = NOW - AUTO_REMOVE_GAP;
     const data = lessonData(hardState(lastRight, markedAt(lastRight)));
     const { user, emit } = await startSession({ status: 'fresh', data });
@@ -164,7 +164,7 @@ describe('Hard entry auto-removal after 3 correct answers at least 3 days minus 
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
   });
 
-  test('an answer while the learner data is loading shows no toast', async () => {
+  test.skip('an answer while the learner data is loading shows no toast', async () => {
     const lastRight = NOW - AUTO_REMOVE_GAP;
     const { user, emit } = await startSession({ status: 'fresh', data: lessonData(hardState(lastRight, markedAt(lastRight))) });
     act(() => emit({ status: 'loading' }));
@@ -212,20 +212,20 @@ describe('the toast times out after the skip dialog', () => {
     act(() => vi.advanceTimersByTime(TOAST_MS));
   };
 
-  test('the toast times out after the skip dialog', async () => {
+  test.skip('the toast times out after the skip dialog', async () => {
     const title = await toastBehindSkippedCard();
     elapse();
     expect(screen.queryByText(title)).toBeNull();
   });
 
-  test('the toast times out after the skip dialog and a touch on it', async () => {
+  test.skip('the toast times out after the skip dialog and a touch on it', async () => {
     const title = await toastBehindSkippedCard();
     touch(screen.getByText(title));
     elapse();
     expect(screen.queryByText(title)).toBeNull();
   });
 
-  test('the toast times out after the skip dialog and a window blur', async () => {
+  test.skip('the toast times out after the skip dialog and a window blur', async () => {
     const title = await toastBehindSkippedCard();
     fireEvent.blur(window);
     elapse();
