@@ -49,7 +49,7 @@ export type ModelCallDeps = {
 
 type Outcome<O> = { result: 'ok'; answer: O } | { result: FailureClass };
 
-const NO_USAGE: TokenUsage = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, thinking: null };
+export const NO_USAGE: TokenUsage = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, thinking: null };
 
 export const settingsFor = (config: unknown, taskClass: TaskClass, allowlist: readonly string[]) => {
   const { prices, batchFactor, limits, taskClasses } = modelSettingsOf(config);

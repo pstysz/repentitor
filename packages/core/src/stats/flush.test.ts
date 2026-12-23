@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { BERLIN, NOW } from '../test-support.ts';
 import { addCounters, answerCounters, type Category, emptyCounters, overrideCounters } from './day.ts';
-import { dayKey, dayWrites, type FieldWrite, overrideWrites, type StoredDay } from './flush.ts';
+import { dayKey, dayWrites, type FieldWrite, type StoredDay } from './flush.ts';
 import type { Buckets } from './interval.ts';
 
 const BUCKETS: Buckets = [2, 0, 0, 0, 0, 1, 1];
@@ -106,22 +106,5 @@ describe('dayWrites', () => {
     const day = (stored.days as Record<string, Record<string, number>>)['16'];
     expect(day?.n).toBe(5);
     expect(day?.ok).toBe(5);
-  });
-});
-
-describe('overrideWrites', () => {
-  test('an override after midnight writes to the day of the answer', () => {
-    const answeredAt = Date.parse('2026-11-16T22:59:00Z');
-    const overriddenAt = Date.parse('2026-11-16T23:01:00Z');
-    expect(dayKey(answeredAt, BERLIN)).toBe('2026-11-16');
-    expect(dayKey(overriddenAt, BERLIN)).toBe('2026-11-17');
-    const stored: Record<string, unknown> = {};
-    applyIncrements(stored, dayWrites('2026-11-16', answer('gram', 'wrong', false, 1000), BUCKETS).increments);
-    const override = overrideWrites(answeredAt, BERLIN, 'gram');
-    applyIncrements(stored, override.increments);
-    const days = stored.days as Record<string, Record<string, unknown>>;
-    expect(override.month).toBe('2026-11');
-    expect(Object.keys(days)).toEqual(['16']);
-    expect(days['16']).toMatchObject({ n: 1, ok: 1, wrong: 0, cat: { gram: { n: 1, ok: 1 } } });
   });
 });

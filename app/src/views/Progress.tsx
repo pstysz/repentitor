@@ -6,6 +6,7 @@ import { dayKey } from '@repentitor/core/stats/flush';
 import { intervalHistogram } from '@repentitor/core/stats/interval';
 import {
   activityOf,
+  addDays,
   kpisOf,
   minutesPerWeekOf,
   type ProgressEntry,
@@ -42,12 +43,6 @@ import * as styles from './progress.css.ts';
 
 const WEEK_LABELS = [0, 4, 8, 11];
 const MONDAY = '2026-11-16';
-
-const addDays = (day: string, days: number): string => {
-  const date = new Date(`${day}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-};
 
 export const formatDay = (day: string, language: string, options: Intl.DateTimeFormatOptions): string =>
   new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));

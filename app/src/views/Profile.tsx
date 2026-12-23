@@ -23,7 +23,7 @@ import { localTime, weekdayName } from '../profile/reminders-text.ts';
 import { newAnswers, useSeen } from '../reports/seen.ts';
 import { AlertIcon } from '../sync/icons.tsx';
 import { useSources } from '../sync/SourcesContext.tsx';
-import { formatRunTime, type Source } from '../sync/source.ts';
+import { formatRunTime, LINK_DOC_TIMEOUT_MS, type Source } from '../sync/source.ts';
 import { primary, secondary, spinner } from '../theme/button.css.ts';
 import { ignoreHeldEnter, pressProps, useFocusFallback } from '../theme/press.ts';
 import * as form from './form.css.ts';
@@ -32,8 +32,6 @@ import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
 import * as styles from './profile.css.ts';
 
 export const LEVEL_INPUT_LESSONS = 5;
-
-const LINK_DOC_TIMEOUT_MS = 30_000;
 
 function LinkedDocsRow({ sources }: { sources: Source[] }): JSX.Element {
   const t = useT();

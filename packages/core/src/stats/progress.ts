@@ -29,7 +29,7 @@ type ActivityDay = {
 
 type WeakArea = { readonly name: string; readonly share: number; readonly n: number };
 
-const addDays = (day: string, days: number): string => {
+export const addDays = (day: string, days: number): string => {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);

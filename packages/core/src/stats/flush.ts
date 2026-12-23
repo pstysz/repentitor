@@ -1,4 +1,4 @@
-import { type Category, type DayCounters, overrideCounters } from './day.ts';
+import type { DayCounters } from './day.ts';
 import type { Buckets } from './interval.ts';
 import type { Telemetry } from './telemetry.ts';
 
@@ -51,13 +51,4 @@ export const dayWrites = (
     increments: answered ? increments : [],
     buckets: answered ? { path: ['days', day.slice(8), 'buckets'], value: buckets } : null,
   };
-};
-
-export const overrideWrites = (
-  answeredAt: number,
-  timeZone: string,
-  category: Category,
-): { readonly month: string; readonly increments: readonly FieldWrite<number>[] } => {
-  const day = dayKey(answeredAt, timeZone);
-  return { month: day.slice(0, 7), increments: dayIncrements(day, overrideCounters(category)) };
 };

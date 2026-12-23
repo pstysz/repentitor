@@ -15,9 +15,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { firestoreGuard } from '../model/guard.ts';
 import { setEntry } from '../sync/mirror.ts';
+import { isRecord } from '../sync/write.ts';
 import { type AdminActionDefinition, adminAction } from './action.ts';
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const unlinkSourceDefinition: AdminActionDefinition<UnlinkSourceInput, void> = {
   name: 'unlinkSource',

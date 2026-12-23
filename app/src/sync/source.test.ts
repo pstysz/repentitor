@@ -1,3 +1,4 @@
+import { SYNC_RESULTS } from '@repentitor/core/store/platform-health';
 import { HOLD_AFTER } from '@repentitor/pipeline/hold';
 import { Timestamp } from 'firebase/firestore';
 import { describe, expect, test } from 'vitest';
@@ -41,6 +42,10 @@ describe('sourceOf', () => {
       counts: { inDoc: 19, withLesson: 18 },
       chips: [],
     });
+  });
+
+  test.each(SYNC_RESULTS)('keeps the sync result %s', (result) => {
+    expect(sourceOf('s1', { sync: { result } })).toMatchObject({ result });
   });
 
   test('reads the deferred result and the time of the deferral', () => {
