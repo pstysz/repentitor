@@ -247,7 +247,7 @@ The Anki export row of the [Parity table](../legacy-app.md#parity) names the fea
 - One line per item or own word: front, back and tags. Removed entries are left out.
 - The front is the native side. A correction adds its cloze or wrong sentence.
 - The back is the answer in bold, then the context or the full sentence, then the note.
-- Tags: `repentitor::{lessonId}` or `repentitor::own`, `type::{kind}`, `source::{source}` and `tag::{tag}` per lesson tag.
+- Tags: `repentitor::{lessonId}` or `repentitor::own`, `type::{kind}`, `source::{source}` and `tag::{tag}` per lesson tag. Each run of whitespace inside a lesson tag becomes one `_`.
 - Text is HTML-escaped. Tabs and line breaks become spaces.
 - The file is `repentitor-anki.txt`, with the download and "Show as text" of [Data export](#data-export).
 
