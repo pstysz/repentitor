@@ -1,23 +1,27 @@
 import { parseKey } from '@repentitor/core/entry/key';
 import { newIssueUrl } from '@repentitor/core/report/issue';
 import { REPORT_REASONS, REPORT_TEXT_MAX } from '@repentitor/core/store/report';
-import { type JSX, useEffect, useId, useRef, useState } from 'react';
+import { type JSX, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { CheckIcon, NewTabIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { nativeLanguageName } from '../profile/languages.ts';
 import { destructive, primary, secondary, spinner, textButton } from '../theme/button.css.ts';
+import { ignoreHeldEnter, pressProps } from '../theme/press.ts';
 import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import { AdminConfirmDialog, codeOf } from './AdminConfirmDialog.tsx';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './admin.css.ts';
+import { offlineLineId } from './pages.tsx';
 import type { AdminReport } from './port.ts';
 
 type Props = { report: AdminReport; onBack: () => void; onDone: () => void };
 
 type Text = { title: string; body: string };
+
+type IssueText = Text | 'failed' | 'retrying' | null;
 
 const ISSUE_NUMBER = /^[1-9]\d*$/;
 
@@ -51,6 +55,9 @@ function Facts({ report }: { report: AdminReport }): JSX.Element {
       {report.userAnswer !== null && <Fact label={t('admin.reports.fact.answer')} value={report.userAnswer} lang="en" />}
       {verdict !== null && <Fact label={t('admin.reports.fact.verdict')} value={t(`session.verdict.${verdict}`)} />}
       {report.diagnosis !== undefined && <Fact label={t('admin.reports.fact.diagnosis')} value={report.diagnosis} lang="en" />}
+      {report.status === 'needs-code' && report.resolution?.note !== undefined && (
+        <Fact label={t('admin.reports.fact.note')} value={report.resolution.note} lang={report.nativeLanguage} />
+      )}
     </dl>
   );
 }
@@ -82,20 +89,58 @@ function Outcome({ report }: { report: AdminReport }): JSX.Element {
   );
 }
 
+type TextStatusProps = { ref: RefObject<HTMLButtonElement | null>; text: IssueText; failedId: string; onRetry: () => void };
+
+function TextStatus({ ref, text, failedId, onRetry }: TextStatusProps): JSX.Element {
+  const t = useT();
+  const online = useOnline();
+  const failed = text === 'failed';
+  const retrying = text === 'retrying';
+  return (
+    <>
+      <div role="status" className={styles.statusSlot}>
+        {failed && (
+          <p id={failedId} className={form.help}>
+            {t('admin.reports.textFailed')}
+          </p>
+        )}
+        {online && retrying && <p className={form.help}>{t('admin.reports.textLoading')}</p>}
+      </div>
+      {(failed || retrying) && (
+        <button
+          ref={ref}
+          type="button"
+          className={textButton}
+          {...pressProps(!online || retrying, onRetry)}
+          aria-describedby={online ? (failed ? failedId : undefined) : offlineLineId}
+        >
+          {t('admin.health.retry')}
+        </button>
+      )}
+    </>
+  );
+}
+
 function CreateStep({ report }: { report: AdminReport }): JSX.Element {
   const t = useT();
   const online = useOnline();
   const port = useAdminPort();
   const id = useId();
-  const [text, setText] = useState<Text | 'failed' | null>(null);
+  const [text, setText] = useState<IssueText>(null);
   const [opened, setOpened] = useState(false);
+  const retry = useRef<HTMLButtonElement>(null);
+  const link = useRef<HTMLAnchorElement>(null);
+  const focusLink = useRef(false);
+  const pending = text === null || text === 'retrying';
 
   useEffect(() => {
-    if (!online || port === undefined || text !== null) return undefined;
+    if (!online || port === undefined || !pending) return undefined;
     let live = true;
     port.issueText(report).then(
       (found) => {
-        if (live) setText(found);
+        if (!live) return;
+        focusLink.current = retry.current !== null && document.activeElement === retry.current;
+        setText(found);
       },
       () => {
         if (live) setText('failed');
@@ -104,9 +149,13 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
     return () => {
       live = false;
     };
-  }, [online, port, report, text]);
+  }, [online, port, report, pending]);
 
-  const loading = online && port !== undefined && text === null;
+  useEffect(() => {
+    if (typeof text === 'object' && focusLink.current) link.current?.focus();
+  }, [text]);
+
+  const loading = online && port !== undefined && pending;
 
   return (
     <li className={styles.step}>
@@ -118,11 +167,13 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
         <p className={styles.stepText}>{t('admin.reports.step.createText')}</p>
         {online && typeof text === 'object' && text !== null ? (
           <a
+            ref={link}
             className={`${secondary} ${styles.create}`}
             href={newIssueUrl(text)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setOpened(true)}
+            onKeyDown={ignoreHeldEnter}
           >
             {t('admin.reports.create')}
             <NewTabIcon /> <span className={hidden}>{t('legal.newTab')}</span>
@@ -140,13 +191,7 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
             <NewTabIcon />
           </button>
         )}
-        <div role="status" className={styles.statusSlot}>
-          {text === 'failed' && (
-            <p id={`${id}-failed`} className={form.help}>
-              {t('admin.reports.textFailed')}
-            </p>
-          )}
-        </div>
+        <TextStatus ref={retry} text={text} failedId={`${id}-failed`} onRetry={() => setText('retrying')} />
       </div>
     </li>
   );

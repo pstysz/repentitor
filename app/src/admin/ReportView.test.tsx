@@ -3,6 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as styles from './admin.css.ts';
+import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AdminReport } from './port.ts';
 import { ReportView } from './ReportView.tsx';
 import { adminReport, fakeAdminPort, mountAdmin, watchEmptyStatuses } from './test-port.tsx';
@@ -101,6 +102,122 @@ test('the disabled Create issue button is described by the failure line', async 
 test('the Create issue button has no description while the text loads', async () => {
   mount({ issueText: vi.fn(() => new Promise<never>(() => undefined)) });
   expect(screen.getByRole('button', { name: 'Create issue' }).getAttribute('aria-describedby')).toBeNull();
+});
+
+const retryButton = (): HTMLButtonElement => screen.getByRole('button', { name: 'Retry' });
+
+const LOADING = 'Loading the issue text…';
+
+test('a failed issue text read can be retried in the view', async () => {
+  const issueText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(text);
+  mount({ issueText });
+  const line = await screen.findByText('The issue text could not be loaded.');
+  expect(retryButton().getAttribute('aria-describedby')).toBe(line.id);
+  await userEvent.click(retryButton());
+  const link = await screen.findByRole('link', { name: CREATE_LINK });
+  expect(issueText).toHaveBeenCalledTimes(2);
+  expect(link.getAttribute('href')).toBe(newIssueUrl(text));
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.queryByText('The issue text could not be loaded.')).toBeNull();
+  expect(document.activeElement).toBe(link);
+});
+
+test('Retry keeps focus and ignores presses while the text loads again', async () => {
+  let fail: () => void = () => undefined;
+  const issueText = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockImplementation(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = () => reject(new Error('denied'));
+        }),
+    );
+  mount({ issueText });
+  await screen.findByText('The issue text could not be loaded.');
+  const button = retryButton();
+  await userEvent.click(button);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  expect(screen.getByRole('button', { name: 'Create issue' }).getAttribute('aria-busy')).toBe('true');
+  await userEvent.click(button);
+  expect(issueText).toHaveBeenCalledTimes(2);
+  await act(async () => fail());
+  expect(screen.getByText('The issue text could not be loaded.')).toBeDefined();
+  expect(button.getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(button);
+});
+
+test('Retry leaves the focus where the admin moved it', async () => {
+  let load: () => void = () => undefined;
+  const issueText = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          load = () => resolve(text);
+        }),
+    );
+  mount({ issueText });
+  await screen.findByText('The issue text could not be loaded.');
+  await userEvent.click(retryButton());
+  await userEvent.click(screen.getByLabelText('Issue number'));
+  await act(async () => load());
+  expect(screen.getByRole('link', { name: CREATE_LINK })).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByLabelText('Issue number'));
+});
+
+test('offline disables Retry', async () => {
+  const issueText = vi.fn().mockRejectedValue(new Error('denied'));
+  mount({ issueText });
+  await screen.findByText('The issue text could not be loaded.');
+  const button = retryButton();
+  button.focus();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(button.getAttribute('aria-describedby')).toBe(offlineLineId);
+  expect(document.activeElement).toBe(button);
+  await userEvent.click(button);
+  expect(issueText).toHaveBeenCalledOnce();
+});
+
+test('Retry announces the load in the status region, only while it retries online', async () => {
+  const issueText = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockImplementation(() => new Promise<never>(() => undefined));
+  mount({ issueText });
+  expect(screen.queryByText(LOADING)).toBeNull();
+  const region = (await screen.findByText('The issue text could not be loaded.')).closest('[role="status"]');
+  await userEvent.click(retryButton());
+  expect(screen.getByText(LOADING).closest('[role="status"]')).toBe(region);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.queryByText(LOADING)).toBeNull();
+});
+
+test('Retry and Create issue cancel a held Enter and accept a single one', async () => {
+  mount({ issueText: vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(text) });
+  await screen.findByText('The issue text could not be loaded.');
+  expect(fireEvent.keyDown(retryButton(), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(retryButton(), { key: 'Enter' })).toBe(true);
+  await userEvent.click(retryButton());
+  const link = await screen.findByRole('link', { name: CREATE_LINK });
+  expect(fireEvent.keyDown(link, { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(link, { key: 'Enter' })).toBe(true);
+});
+
+test('a needs-code report shows its resolution note', () => {
+  const resolution = { at: Date.parse('2026-12-09T10:00:00Z'), note: 'The app must accept both answers.' };
+  mount({}, adminReport({ nativeLanguage: 'de', resolution }));
+  const note = screen.getByText('The app must accept both answers.');
+  expect(note.getAttribute('lang')).toBe('de');
+  expect(note.getAttribute('dir')).toBe('auto');
+  expect(screen.getByText('Note for the learner')).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Reject report' })).toBeDefined();
 });
 
 test('Record issue stays disabled until the field holds a positive integer', async () => {
