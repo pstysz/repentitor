@@ -51,7 +51,8 @@ The legacy app runs on its own database. Its data becomes the operator's account
 The cutover runs on two days.
 The import day runs steps 0 to 4 and closes on steps 3 and 4. It needs no stage.
 The link day runs steps 5 and 6 after the "Automation" stage deploys. It closes on step 6.
-Until the link day, new tutor lessons do not reach the new app. Doc edits made meanwhile reach it at the first sync of step 6.
+Until the Doc is linked, new tutor lessons do not reach the new app. Doc edits made meanwhile reach it at the first sync.
+The operator's Doc was linked on 2026-12-16, ahead of the link day. Scheduled runs have written its changed sections since, per [Exit checks](specs/automation.md#exit-checks).
 
 0. Check that point-in-time recovery is on and that at least one scheduled backup exists.
    Check that the operator's account holds no lesson, progress, stats, review log or source and that the Doc is not linked.

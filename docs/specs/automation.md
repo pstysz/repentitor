@@ -27,7 +27,7 @@ Each section below that has repository files ships in one PR, in this order.
 3. Run failures, after Sync run.
 4. Sync queue, after Run failures. Level suggestion after a first import, after Sync run and #425.
 5. Logs and Alerts, after Sync queue and #415. Sync view, after Design and Sync queue. Restore tool has no order against the sections above.
-6. Exit checks, after every section above. Backups and Test account are its operator steps.
+6. Exit checks, after every section above. Backups holds its operator steps.
 
 - A section that grows past one PR splits into issues, each with its own part of the section.
 - The Sync run PR also holds Doc read, Lesson write and Sync status. It runs every trigger as a run with no pause check.
@@ -150,7 +150,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 | A heading repeats | `duplicateHeadings` | no |
 
 - A silent failure case writes one `syncDocFailed` log line with its case, per [Logs](#logs).
-- A revoked or expired grant is a `readError`, per [Lost grant](../adr/0024-learner-grant-for-doc-reads.md#lost-grant). [Open checks](#open-checks) records the error the read returns for it.
+- A revoked or expired grant is a `readError`, per [Lost grant](../adr/0024-learner-grant-for-doc-reads.md#lost-grant). Its status is in the revoked grant row of [Exit checks](#exit-checks).
 
 ## Short sections
 
@@ -275,7 +275,7 @@ Each alert sends an email to the operator. The policies live as files in `tools/
 - `tools/alerts/apply.ts --project <id> --channel <id> --host <domain>` creates or updates each log metric with `gcloud logging metrics` and each policy with `gcloud monitoring policies`. It finds a policy by its display name.
 - The channel id is a flag. No tracked file holds it or the operator's email.
 - Operator steps: create the email notification channel once in Cloud Monitoring, then run the script.
-- A log match policy sends at most one notification in 5 minutes, per the [log match notification limits](../parameters.md#vendor-limits). So the three silent failure cases of an exit check run at least 10 minutes apart.
+- A log match policy sends at most one notification in 5 minutes, per the [log match notification limits](../parameters.md#vendor-limits).
 - Cost: the [alerting price](../parameters.md#prices) applies no sooner than 2027-09-01. Two log metrics stay within its free log metric volume.
 
 ## Backups
@@ -316,12 +316,11 @@ The tool restores one live account from a restored database. It follows the rest
 
 ## Test account
 
-The production checks run on a test learner, per the owner's decision on #438.
+Production checks that need a second account run on a test learner, per the owner's decision on #438. The [Exit checks](#exit-checks) of this stage need no steps on it.
 
 1. The operator's second Google account of the [Doc link proof](claude-integration.md#doc-link-proof) is the test learner.
 2. `node tools/registration.ts open --project <id>`. The test learner signs up and onboards. `node tools/registration.ts closed --project <id>` follows within minutes.
-3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. Each section holds at least the [short section threshold](../parameters.md#project-limits) of text, also after the edit of the exit check. The account links it from Profile.
-4. The test learner trains a few cards on the first day.
+3. That account owns a synthetic Doc with 2 to 4 sections under `# Lesson N` and `# HOMEWORK N` headings. The text holds no personal content. Each section holds at least the [short section threshold](../parameters.md#project-limits) of text. The account links it from `/sync`, which the Linked Docs row of Profile opens.
 
 - While registration is open, any Google account can sign up. The daily account cap arrives in Stage 9.
 - The first import and one changed section cost about 0.20 to 0.33 USD, at the section cost of [Measured sizes](../parameters.md#measured-sizes).
@@ -387,29 +386,28 @@ Component tests prove the views:
 
 ## Exit checks
 
-Each [exit criterion](../roadmap.md#stage-8-automation) has one check. The production checks run on the [Test account](#test-account), in this order.
+Each [exit criterion](../roadmap.md#stage-8-automation) has one check. The table holds the evidence of 2026-12-23. Tests and production logs replace the manual steps on the [Test account](#test-account), per the owner's decision on #777.
 
 | Criterion | Check |
 |---|---|
-| A source edit reaches the app after the next scheduled run | The operator edits one section of the synthetic Doc. After the next scheduled check, the app shows the changed lesson. The check records which run wrote it. A batch that outlasts its run lands at the following check, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#consequences). |
-| A test raises the silent failure alert for each case | The unit test of [Tests](#tests) passes. Then the operator runs these steps, each case at least 10 minutes after the one before. 1. Remove the app's access in the Google account settings of the test learner and press "Refresh". 2. Link the Doc again, empty its text and press "Refresh". 3. Put back text without any section heading and press "Refresh". Each case sends one alert email with its case. 4. Restore the original text and press "Refresh". |
-| The revoked grant response is recorded and raises the alert | The `readError` line of the revoked grant holds the HTTP status. It goes into [Open checks](#open-checks) as the result, and its email arrived in the row above. |
-| A source at the failure limit enters the dead-letter list and leaves the schedule | The emulator test of the 3 failed runs passes. The live row above also pauses the source. |
-| A restore test rebuilds progress from one scheduled backup | The test learner trains on day 1. After the next backup, the operator deletes one progress document of that account in the console. The steps of [Restore tool](#restore-tool) bring it back. The entries show their earlier due dates. |
-| An injected function error sends an alert email | `gcloud functions call syncSource --region=europe-west1 --data='{"data":{}}'` sends an invalid task payload. The function writes a `syncError` line, and the Function errors email arrives. |
-| Logs follow the logging rule | The log field unit test passes. The operator reads the `sync` lines of the check day in Logs Explorer and finds no title or text. |
+| A source edit reaches the app after the next scheduled run | The `syncRun` lines of the operator's own Doc on production. The first import ran on 2026-12-16. The scheduled run of 2026-12-20T18:03Z wrote 3 changed sections. The scheduled run of 2026-12-22T18:06Z wrote 2. A batch that outlasts its run lands at the following check, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#consequences). |
+| A test raises the silent failure alert for each case | The unit tests of [Tests](#tests) pass. Each case writes one `syncDocFailed` line, and one alert policy matches that line for every case. Production wrote the line for `readError` on 2026-12-11 and for `noSections` on 2026-12-15. Their alert emails are not confirmed. `emptyBody` had no live trial. |
+| The revoked grant response is recorded and raises the alert | The unit tests of the grant and the Doc read pass. Google answers a refresh with a revoked grant with HTTP 400 `invalid_grant`. The Doc read then returns a `readError` with status 401 and makes no Docs API call. There was no live trial. |
+| A source at the failure limit enters the dead-letter list and leaves the schedule | The emulator test of the 3 failed runs passes and covers the mirror. On production, 3 sources of the test learner were paused on 2026-12-12 after their third failed scheduled run. Every later scheduled check skipped them, up to 2026-12-23. |
+| A scheduled backup restores with the learner's progress, and a restore test rebuilds progress | On 2026-12-23 the backup with the snapshot time 2026-12-22T00:20:46Z was restored into a separate database. The dry run of [Restore tool](#restore-tool) compared it with production for the operator's account. All review log entries matched. Progress entries differed only where production had later data. Nothing was missing from production, so the tool had nothing to add and wrote nothing. The write path had no live trial. `tools/restore-learner/restore.emulator.test.ts` covers it. The restored database was deleted the same day. |
+| An injected function error sends an alert email | `gcloud tasks create-http-task --queue=syncSource --location=europe-west1 --url=<FUNCTION_URL> --header="Content-Type: application/json" --body-content='{"data":{}}' --oidc-service-account-email=<SERVICE_ACCOUNT_EMAIL>` puts one task with an invalid payload on the queue. `<FUNCTION_URL>` is the `url` field of `gcloud functions describe syncSource`. `<SERVICE_ACCOUNT_EMAIL>` is the email of `doc-sync`. On 2026-12-22 the function wrote a `syncError` line at 09:24 UTC, and the Function errors email arrived. |
+| Logs follow the logging rule | The log field unit test passes. The production `sync` lines read for the rows above hold ids, counts and causes, and no title or text. |
 
 ## Open checks
 
-Each fact below is unconfirmed. The PR or check that first depends on it runs the check.
+Each fact below is unconfirmed unless its row holds a result. The PR or check that first depends on it runs the check.
 
 | Fact | Check | Fallback |
 |---|---|---|
-| The error of the Doc read after the learner removes the app's access | The revoked grant row of [Exit checks](#exit-checks) | none needed. Every read error is a `readError` |
 | `onTaskDispatched` accepts a timeout of 1,800 s. The `TaskQueueOptions` reference says 0 to 540 in one place and 1,800 in another | The first deploy of `syncSource` | 540 s. A batch then lands at the next check more often |
-| `gcloud functions call` reaches a task queue function as the operator | The injected error row of [Exit checks](#exit-checks) | An owner question |
+| `gcloud functions call` reaches a task queue function as the operator | The injected error row of [Exit checks](#exit-checks). Result on 2026-12-21: the call returned HTTP 401 and wrote no `syncError` line. The injected error row uses a Cloud Tasks task instead. | An owner question |
 | The grants of [Sync queue](#sync-queue) let the runtime account and `doc-sync` enqueue and invoke `syncSource`. The firebase-admin source signs a task with the enqueuing account, in `updateTaskPayload` of `functions-api-client-internal.js` | The first deploy of Sync queue | An owner question if a grant on `doc-sync` for the runtime account is needed, because it would break [Service accounts](../adr/0024-learner-grant-for-doc-reads.md#service-accounts) |
-| Scheduled backups run on the Standard edition in `europe-west4` | Step 3 of [Backups](#backups) | An owner question |
+| Scheduled backups run on the Standard edition in `europe-west4` | Step 3 of [Backups](#backups). Result on 2026-12-21: scheduled backups run on the Standard edition (`databaseEdition` `STANDARD`) in `europe-west4`. The READY backup of #906 has the snapshot time 2026-12-10T22:51:35Z. The latest READY backup has the snapshot time 2026-12-21T00:16:19Z. | An owner question |
 | A Picker built with the access token of the code exchange lists and picks Docs as it does with a token client token | The [Doc grant proof](#doc-grant-proof) | The link click runs the code client and `storeGrant`. A second button "Choose Doc" then gives the gesture for the existing token client and the Picker |
 | The `redirect_uri` of the popup code exchange is the page origin | The [Doc grant proof](#doc-grant-proof) | The exchange sends `redirect_uri=postmessage`, a one-line change in `functions/src/grant/oauth.ts` |
 | A repeated consent returns no refresh token | The re-link case of the [Doc grant proof](#doc-grant-proof) | A stored grant stays and `storeGrant` returns the access token. Without a stored grant it revokes the token and refuses with `NO_GRANT`, and the learner presses the link button again |
@@ -419,7 +417,7 @@ Each fact below is unconfirmed. The PR or check that first depends on it runs th
 - Stage 9 adds the admin retry of a paused source, Health with the failed syncs of the mirror and the first import pool with its deferred queue. Until then a first import reserves with no pool check, and the month limit and the learner share still apply. Registration is closed in Release A.
 - Stage 9 pauses `syncSchedule` in `hardStop` with the other jobs, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
 - Stage 9 adds the inactive learner pause of the [Pipeline spike](pipeline-spike.md#inactive-learners), per the owner's decision on #438.
-- Stage 10 links the operator's Doc and runs the first sync, per steps 5 and 6 of [Cutover](../migration.md#cutover).
+- Stage 10 records the link day. The operator's Doc was linked on 2026-12-16, ahead of steps 5 and 6 of [Cutover](../migration.md#cutover). #899 owns both steps.
 
 ## Sources
 

@@ -103,6 +103,8 @@ Step 7:
 
 ### Link day
 
+The operator's Doc was linked on 2026-12-16, ahead of the link day. Scheduled runs have written its changed sections since, per [Exit checks](automation.md#exit-checks). The seed of step 5 stops when the source has a Doc link, per [Source seed](#source-seed). #899 owns what follows for steps 5 and 6.
+
 Before the day:
 - The "Automation" stage is deployed.
 - The [Open checks](#open-checks) of the link day are done.
