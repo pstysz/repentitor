@@ -16,10 +16,12 @@ const back = (answer: string, context: string, note: string): string => {
   return [`<b>${html(answer)}</b>`, html(context), noteHtml && `<small>${noteHtml}</small>`].filter(Boolean).join('<br>');
 };
 
+const lessonTag = (tag: string): string => `tag::${tag.trim().replace(/\s+/g, '_')}`;
+
 const line = (frontHtml: string, backHtml: string, tags: readonly string[]): string => `${frontHtml}\t${backHtml}\t${tags.map(clean).join(' ')}`;
 
 const itemLine = (lessonId: string, item: Lesson['items'][number]): string => {
-  const tags = [`repentitor::${lessonId}`, `type::${item.kind}`, `source::${item.source}`, ...item.tags.map((tag) => `tag::${tag}`)];
+  const tags = [`repentitor::${lessonId}`, `type::${item.kind}`, `source::${item.source}`, ...item.tags.map(lessonTag)];
   if (item.kind === 'vocab') return line(front(item.native), back(item.en, item.context ?? '', item.note), tags);
   return line(front(item.native, item.cloze ?? item.wrong), back(item.answer, item.full, item.note), tags);
 };

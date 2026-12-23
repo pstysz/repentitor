@@ -133,10 +133,16 @@ describe('ankiText', () => {
     expect(cells(ownLine).slice(0, 2)).toEqual(['x y', '<b>z w</b><br>e e<br><small>n n</small>']);
   });
 
-  test('writes one tag per lesson tag without escaping and with tabs as spaces', () => {
-    const item = vocab({ tags: ['a<b', 'c\td', 'e'] });
+  test('writes one tag per lesson tag without escaping', () => {
+    const item = vocab({ tags: ['a<b', 'e'] });
     const [line] = body(ankiText([lesson(item)], [], new Set()));
-    expect(cells(line)[2]).toBe('repentitor::L03 type::vocab source::tutor tag::a<b tag::c d tag::e');
+    expect(cells(line)[2]).toBe('repentitor::L03 type::vocab source::tutor tag::a<b tag::e');
+  });
+
+  test('joins the words of a lesson tag into one Anki tag', () => {
+    const item = vocab({ tags: ['phrasal verb', ' c \t\r\n d ', 'e\u00a0f\u3000g'] });
+    const [line] = body(ankiText([lesson(item)], [], new Set()));
+    expect(cells(line)[2]?.split(' ')).toEqual(['repentitor::L03', 'type::vocab', 'source::tutor', 'tag::phrasal_verb', 'tag::c_d', 'tag::e_f_g']);
   });
 
   test('leaves out a removed item and keeps the others of its lesson', () => {
