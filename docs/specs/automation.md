@@ -76,7 +76,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 2. In `maintenance` or `hardStop` the callable returns `unavailable`.
 3. It reads the source of that `sourceId`. Without that source or its Doc link it returns `failed-precondition`.
 4. A run of that source in progress returns `already-exists`. A run is in progress while the lease of that source is younger than the `syncSource` timeout, or while its `sync.requestedAt` is newer than its `sync.lastRunAt` and younger than that timeout.
-5. It writes `sync.requestedAt` on that source with the server time and enqueues a `refresh` task for it. A failed queue call removes that `sync.requestedAt`, unless a run finished since, and returns the error. If the task exists after all, the lease stops a concurrent second run.
+5. It writes `sync.requestedAt` on that source with the server time and enqueues a `refresh` task for it. A failed queue call removes that `sync.requestedAt`, unless a run finished since, and returns the error. A failed removal writes one `refreshMarkNotRemoved` log line, per [Logs](#logs). If the task exists after all, the lease stops a concurrent second run.
 6. It returns at once. The sync view follows the run through the source document, per [Sync view](#sync-view).
 
 - "Refresh" runs a paused source. A run that does not fail returns it to the schedule, per [Run failures](#run-failures).
@@ -244,10 +244,11 @@ Functions write structured JSON lines through `firebase-functions/logger`, per [
 | Event | Severity | Fields |
 |---|---|---|
 | `syncScheduled` | INFO | the count of enqueued tasks, of failed enqueues and of accounts the inactive learner pause skipped |
-| `syncSkipped` | INFO | uid, sourceId, trigger, the reason: `noLearner`, `noSource`, `serviceState`, `leased` or `paused` |
+| `syncSkipped` | INFO | uid, sourceId, trigger, the reason: `noLearner`, `noSource`, `serviceState`, `leased`, `paused` or `deferred` |
 | `syncRun` | INFO | uid, sourceId, runId, trigger, result, cause, first import flag, the counts of the run report, the sent section ids, the batch state, duration in ms |
 | `syncDocFailed` | WARNING | uid, sourceId, runId, trigger, case, HTTP status of a `readError` |
 | `syncPaused` | WARNING | uid, sourceId, `failedRuns` |
+| `refreshMarkNotRemoved` | WARNING | uid, sourceId, the error name |
 | `syncError` | ERROR | uid and sourceId when the payload parsed, runId, trigger, the error name and the stack frames. The error message is removed, as in [Client errors and performance](app-mvp.md#client-errors-and-performance) |
 | `modelCall` | INFO | the fields of [Call logs](claude-integration.md#call-logs) with the task class `lesson`, one line per single call or collected batch result |
 

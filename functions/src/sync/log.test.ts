@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { type LogWrite, logModelCall } from '../model/log.ts';
 import {
+  logRefreshMarkNotRemoved,
   logRegenerationDropped,
   logSyncDocFailed,
   logSyncError,
@@ -33,6 +34,7 @@ test('the event names live in one constant', () => {
     docFailed: 'syncDocFailed',
     paused: 'syncPaused',
     regenerationDropped: 'regenerationDropped',
+    refreshMarkNotRemoved: 'refreshMarkNotRemoved',
     error: 'syncError',
     modelCall: 'modelCall',
   });
@@ -81,6 +83,11 @@ const rows: Record<EventKey, Row> = {
         { ...ids, runId: 'run-1', ids: ['L01'], limit: 'learnerShare', ...leak } as Parameters<typeof logRegenerationDropped>[0],
         out,
       ),
+  },
+  refreshMarkNotRemoved: {
+    severity: 'WARNING',
+    fields: ['uid', 'sourceId', 'errorName'],
+    write: (out) => logRefreshMarkNotRemoved({ uid: 'uid-1', sourceId: 'src-1', error: new Error(LEAK_TEXT), ...leak }, out),
   },
   error: {
     severity: 'ERROR',

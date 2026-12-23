@@ -5,9 +5,11 @@ import { sourcePath } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import type { LogWrite } from '../model/log.ts';
 import { readConfig } from '../platform/config.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 import { type Enqueue, syncQueue } from './enqueue.ts';
+import { logRefreshMarkNotRemoved } from './log.ts';
 import { TIMEOUT_SECONDS } from './source.ts';
 
 type Caller = { uid: string };
@@ -27,11 +29,13 @@ export const createRefreshSync =
     enqueue,
     now,
     timeoutMs,
+    write,
   }: {
     db: Firestore;
     enqueue: Enqueue;
     now: () => number;
     timeoutMs: number;
+    write?: LogWrite;
   }): ((caller: Caller | undefined, data: unknown) => Promise<void>) =>
   async (caller, data) => {
     if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
@@ -66,7 +70,7 @@ export const createRefreshSync =
             tx.update(ref, { 'sync.requestedAt': FieldValue.delete() });
           }
         })
-        .catch(() => undefined);
+        .catch((removalError: unknown) => logRefreshMarkNotRemoved({ uid: caller.uid, sourceId, error: removalError }, write));
       throw error;
     }
   };
