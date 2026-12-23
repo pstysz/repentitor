@@ -8,6 +8,7 @@ import { spinnerStroke } from './constants.ts';
 
 let css = '';
 let forcedColorsCss = '';
+const forcedColorsBlock = /@media \(forced-colors: active\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g;
 
 beforeAll(async () => {
   const [result] = (await build({
@@ -23,11 +24,28 @@ beforeAll(async () => {
   const asset = result?.output.find((item) => item.fileName === 'button.css');
   if (asset?.type !== 'asset') throw new Error('missing button.css');
   css = String(asset.source);
-  const blocks = css.matchAll(/@media \(forced-colors: active\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g);
-  forcedColorsCss = [...blocks].map((match) => match[1]).join('\n');
+  forcedColorsCss = [...css.matchAll(forcedColorsBlock)].map((match) => match[1]).join('\n');
 }, 0);
 
 const barRule = (source: string, name: string) => new RegExp(`\\.button_${name}__\\w+::?after\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? '';
+
+const dimRules = (source: string) =>
+  [...source.matchAll(/(\.button_textButton__[^{}]*)\{([^}]*)\}/g)]
+    .filter(([, , body]) => /color-mix\(|GrayText/.test(body ?? ''))
+    .map(([, selector]) => selector?.trim());
+
+test.each([
+  ['in the page colors', () => css.replace(forcedColorsBlock, '')],
+  ['in forced colors', () => forcedColorsCss],
+])('a busy text button is not dimmed %s', (_, source) => {
+  const selectors = dimRules(source());
+  expect(selectors).toHaveLength(1);
+  expect(selectors[0]).toMatch(/\[aria-disabled="true"\]:not\([^)]*\[aria-busy="true"\]\)$/);
+});
+
+test('a busy text button keeps the default cursor', () => {
+  expect(css).toMatch(/\.button_textButton__\w+\[aria-disabled="true"\]\s*\{[^}]*cursor: default/);
+});
 
 test.each(['spinner', 'loadingLine'])('forced colors draw the moving bar of %s with a border', (name) => {
   expect(barRule(forcedColorsCss, name)).toContain(`border-top: ${spinnerStroke} solid`);

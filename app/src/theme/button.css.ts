@@ -94,9 +94,9 @@ export const textButton = style({
   ':focus-visible': { outline: `${focusRing} solid ${vars.color.focus}`, outlineOffset: focusOffset },
   selectors: {
     '&:disabled': { opacity: disabledOpacity, cursor: 'default' },
-    '&[aria-disabled="true"]': {
+    '&[aria-disabled="true"]': { cursor: 'default' },
+    '&[aria-disabled="true"]:not(:disabled, [aria-busy="true"])': {
       color: `color-mix(in srgb, ${vars.color['ink-2']} ${disabledOpacity * 100}%, transparent)`,
-      cursor: 'default',
       '@media': { '(forced-colors: active)': { color: 'GrayText' } },
     },
     '&:hover:not(:disabled, [aria-disabled="true"])': { background: vars.color['surface-2'] },
