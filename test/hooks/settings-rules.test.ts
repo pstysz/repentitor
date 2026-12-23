@@ -126,11 +126,15 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
     match: ['gh repo edit o/r --visibility public'],
     miss: ['gh repo edit o/r --description x'],
   },
-  'Bash(*gh *auth *token*)': {
+  'Bash(*gh auth *token*)': {
     match: ['gh auth token', 'gh auth token -u o', 'env -u GH_TOKEN gh auth token', 'gh auth status --show-token'],
-    miss: ['gh auth status', 'gh auth login', 'gh pr view 5'],
+    miss: ['gh auth status', 'gh auth login', 'gh pr view 5', 'gh pr create --title "refresh the auth token"', 'gh issue list --search "auth token"'],
   },
   'Bash(*gh *auth *status* -t*)': { match: ['gh auth status -t'], miss: ['gh auth status', 'gh auth login'] },
+  'Bash(*gh *auth *status* -at*)': {
+    match: ['gh auth status -at'],
+    miss: ['gh auth status', 'gh auth status -a', 'gh auth status --active'],
+  },
   'Bash(rm * private*)': { match: ['rm -rf private', 'rm -f a private/x'], miss: ['rm -rf /private/tmp/x'] },
   'Bash(* .env*)': { match: ['cat .env', 'source .env.local', 'cat .envrc'], miss: ['grep -rn process.env src', 'cat .gitignore'] },
   'Bash(*/.env*)': { match: ['cat ./.env', 'cat app/.env.local'], miss: ['grep -rn process.env src', 'cat app/env.ts'] },
