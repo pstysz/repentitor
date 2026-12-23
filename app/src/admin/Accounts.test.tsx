@@ -267,6 +267,199 @@ test('a failed re-read after Delete lists no account', async () => {
   expect(screen.queryByRole('list')).toBeNull();
 });
 
+function heldReread(rows: AccountRow[]) {
+  let resolve: (rows: AccountRow[]) => void = () => undefined;
+  let reject: (error: Error) => void = () => undefined;
+  const pending = new Promise<AccountRow[]>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return {
+    listAccounts: vi.fn().mockResolvedValueOnce(rows).mockReturnValueOnce(pending),
+    resolve: (next: AccountRow[]) => act(async () => resolve(next)),
+    reject: () => act(async () => reject(new Error('denied'))),
+  };
+}
+
+async function deleteAnn(): Promise<void> {
+  await open(/ann@example.com/);
+  await confirm('Delete account');
+  await screen.findByText('Account deleted.');
+}
+
+async function reconnect(): Promise<void> {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  onLine.mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+}
+
+const bobRow = (): HTMLElement => screen.getByRole('button', { name: /bob@example.com/ });
+
+test('after Delete the focus moves to the first row and stays there once the rows are read again', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  expect(document.activeElement).toBe(bobRow());
+  await reread.resolve([bob]);
+  expect(document.activeElement).toBe(bobRow());
+});
+
+test('after Delete a failed re-read moves the focus to the failure line', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  await reread.reject();
+  expect(document.activeElement).toBe(screen.getByText(readFailure));
+});
+
+test('a Delete after a failed re-read moves the focus to the first row', async () => {
+  const listAccounts = failingReread([ann, bob]);
+  mount({ listAccounts });
+  await open(/ann@example.com/);
+  await confirm('Block account');
+  await screen.findByText(readFailure);
+  listAccounts.mockResolvedValue([bob]);
+  await confirm('Delete account');
+  await screen.findByText('Account deleted.');
+  expect(document.activeElement).toBe(bobRow());
+});
+
+test('after Delete of the only listed account the focus moves to the empty line', async () => {
+  const reread = heldReread([ann]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  expect(document.activeElement).toBe(screen.getByText('No accounts.'));
+  await reread.resolve([]);
+  expect(document.activeElement).toBe(screen.getByText('No accounts.'));
+});
+
+test('after Delete the focus follows the reads repeated on reconnect until the rows are read', async () => {
+  const listAccounts = failingReread([ann, bob]);
+  mount({ listAccounts });
+  await deleteAnn();
+  expect(document.activeElement).toBe(screen.getByText(readFailure));
+  let reject: (error: Error) => void = () => undefined;
+  listAccounts.mockReturnValueOnce(new Promise<AccountRow[]>((_done, fail) => (reject = fail)));
+  await reconnect();
+  expect(document.activeElement).toBe(bobRow());
+  await act(async () => reject(new Error('denied')));
+  expect(document.activeElement).toBe(screen.getByText(readFailure));
+  listAccounts.mockResolvedValueOnce([bob]);
+  await reconnect();
+  expect(document.activeElement).toBe(bobRow());
+});
+
+const carol = accountRow({ uid: 'learner-3', email: 'carol@example.com' });
+const dan = accountRow({ uid: 'learner-4', email: 'dan@example.com' });
+
+const carolRow = (): HTMLElement => screen.getByRole('button', { name: /carol@example.com/ });
+
+test('opening another account after Delete stops the focus following the re-read', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  await open(/bob@example.com/);
+  act(() => (document.activeElement as HTMLElement).blur());
+  expect(document.activeElement).toBe(document.body);
+  await reread.reject();
+  expect(screen.getByText(readFailure)).toBeDefined();
+  expect(document.activeElement).toBe(document.body);
+});
+
+test('after Delete the focus moves to the first row when the re-read drops the account opened meanwhile', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  await open(/bob@example.com/);
+  await reread.resolve([carol]);
+  expect(document.activeElement).toBe(carolRow());
+});
+
+test('after Delete the focus stays on the chosen row when the re-read lists a new row ahead of it', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  expect(document.activeElement).toBe(bobRow());
+  await reread.resolve([carol, bob]);
+  expect(document.activeElement).toBe(bobRow());
+});
+
+test('after Delete the focus moves to the new first row when the re-read drops the chosen row', async () => {
+  const reread = heldReread([ann, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  expect(document.activeElement).toBe(bobRow());
+  await reread.resolve([carol]);
+  expect(document.activeElement).toBe(carolRow());
+});
+
+test('a later Delete moves the focus to the first row and not to the row chosen by an earlier one', async () => {
+  const reread = heldReread([ann, bob, dan]);
+  reread.listAccounts.mockResolvedValue([carol, bob]);
+  mount({ listAccounts: reread.listAccounts });
+  await deleteAnn();
+  await reread.resolve([carol, bob, dan]);
+  expect(document.activeElement).toBe(bobRow());
+  await open(/dan@example.com/);
+  await confirm('Delete account');
+  await screen.findByRole('list');
+  expect(document.activeElement).toBe(carolRow());
+});
+
+const withOutside = (
+  <>
+    <button type="button">Outside</button>
+    <Accounts />
+  </>
+);
+
+const outsideButton = (): HTMLElement => screen.getByRole('button', { name: 'Outside' });
+
+test.each([
+  { read: 'a successful', settle: (reread: ReturnType<typeof heldReread>) => reread.resolve([bob]) },
+  { read: 'a failed', settle: (reread: ReturnType<typeof heldReread>) => reread.reject() },
+])('after Delete a focus moved during $read re-read stays there', async ({ settle }) => {
+  const reread = heldReread([ann, bob]);
+  mountAdmin(withOutside, fakeAdminPort({ listAccounts: reread.listAccounts }));
+  await deleteAnn();
+  act(() => outsideButton().focus());
+  await settle(reread);
+  expect(document.activeElement).toBe(outsideButton());
+});
+
+test('a re-read that drops the open account leaves a focus moved outside the view', async () => {
+  const listAccounts = vi.fn().mockResolvedValueOnce([ann, bob]).mockResolvedValueOnce([ann]);
+  mountAdmin(withOutside, fakeAdminPort({ listAccounts }));
+  await open(/bob@example.com/);
+  act(() => outsideButton().focus());
+  await reconnect();
+  expect(screen.queryByRole('heading', { level: 2, name: 'bob@example.com' })).toBeNull();
+  expect(document.activeElement).toBe(outsideButton());
+});
+
+test.each([
+  { before: 'a first opening', earlier: async () => undefined },
+  {
+    before: 'an earlier Back',
+    earlier: async () => {
+      await open(/ann@example.com/);
+      await userEvent.click(screen.getByRole('button', { name: 'Back to accounts' }));
+    },
+  },
+])('after $before Delete moves the focus to the first row when the dialog returned it outside the list', async ({ earlier }) => {
+  const reread = heldReread([ann, bob]);
+  mountAdmin(withOutside, fakeAdminPort({ listAccounts: reread.listAccounts }));
+  await screen.findByRole('list');
+  await earlier();
+  await open(/ann@example.com/);
+  act(() => outsideButton().focus());
+  fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Delete account' }));
+  await screen.findByText('Account deleted.');
+  expect(document.activeElement).toBe(bobRow());
+});
+
 test('a row opens the account with its facts, sources and reports', async () => {
   const port = mount({ accountReports: vi.fn(async () => [adminReport()]) });
   await open(/ann@example.com/);

@@ -18,11 +18,17 @@ import * as admin from './admin.css.ts';
 
 const COLUMNS = ['account', 'status', 'created', 'lastSignIn', 'cost', 'requests'] as const;
 
-function useAccountRows(): { rows: AccountRow[] | null; failed: boolean; reload: (uid: string, change?: RowChange) => void } {
+function useAccountRows(): {
+  rows: AccountRow[] | null;
+  failed: boolean;
+  reading: boolean;
+  reload: (uid: string, change?: RowChange) => void;
+} {
   const port = useAdminPort();
   const online = useOnline();
   const [loaded, setLoaded] = useState<AccountRow[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [reading, setReading] = useState(true);
   const [version, setVersion] = useState(0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new version reads the list again
@@ -30,12 +36,17 @@ function useAccountRows(): { rows: AccountRow[] | null; failed: boolean; reload:
     if (port === undefined || !online) return undefined;
     let live = true;
     setFailed(false);
+    setReading(true);
     port.listAccounts().then(
       (rows) => {
-        if (live) setLoaded(rows);
+        if (!live) return;
+        setLoaded(rows);
+        setReading(false);
       },
       () => {
-        if (live) setFailed(true);
+        if (!live) return;
+        setFailed(true);
+        setReading(false);
       },
     );
     return () => {
@@ -47,10 +58,11 @@ function useAccountRows(): { rows: AccountRow[] | null; failed: boolean; reload:
     if (change !== undefined) {
       setLoaded((current) => current?.flatMap((row) => (row.uid === uid ? (change(row) ?? []) : [row])) ?? null);
     }
+    setReading(true);
     setVersion((current) => current + 1);
   }
 
-  return { rows: loaded, failed: port === undefined || failed, reload };
+  return { rows: loaded, failed: port === undefined || failed, reading, reload };
 }
 
 function Item({
@@ -116,22 +128,48 @@ function Item({
 export function Accounts(): JSX.Element {
   const t = useT();
   const online = useOnline();
-  const { rows, failed, reload } = useAccountRows();
+  const { rows, failed, reading, reload } = useAccountRows();
   const [selected, setSelected] = useState<string | null>(null);
   const [returned, setReturned] = useState<string | null>(null);
   const returnTarget = useRef<HTMLButtonElement>(null);
+  const emptyLine = useRef<HTMLParagraphElement>(null);
   const failureLine = useRef<HTMLParagraphElement>(null);
+  const restingFocus = useRef<Element | null>(null);
+  const chosen = useRef<string | null>(null);
+  const deleted = returned !== null && !rows?.some((each) => each.uid === returned);
+  const list = failed || rows === null ? undefined : rows;
+  const account = rows?.find((each) => each.uid === selected);
+  const focused = deleted ? (list?.find((each) => each.uid === chosen.current) ?? list?.[0])?.uid : returned;
+
+  useEffect(() => {
+    if (selected === null || rows === null || account !== undefined) return;
+    restingFocus.current = document.body;
+    chosen.current = null;
+    setReturned(selected);
+    setSelected(null);
+  }, [selected, rows, account]);
 
   useEffect(() => {
     if (returned === null) return undefined;
-    if (failureLine.current !== null) failureLine.current.tabIndex = -1;
-    (returnTarget.current ?? failureLine.current)?.focus();
-    setReturned(null);
+    queueMicrotask(() => {
+      if (restingFocus.current !== null && document.activeElement !== document.body && document.activeElement !== restingFocus.current) {
+        setReturned(null);
+        return;
+      }
+      const line = emptyLine.current ?? failureLine.current;
+      if (line !== null) line.tabIndex = -1;
+      const target = returnTarget.current ?? line;
+      target?.focus();
+      restingFocus.current = target;
+      if (!deleted || (!reading && !failed)) setReturned(null);
+    });
     return undefined;
-  }, [returned]);
+  }, [returned, deleted, reading, failed]);
 
-  const list = failed || rows === null ? undefined : rows;
-  const account = rows?.find((each) => each.uid === selected);
+  useEffect(() => {
+    if (deleted && focused) chosen.current = focused;
+  }, [deleted, focused]);
+
   return (
     <>
       <div role="status">
@@ -143,13 +181,19 @@ export function Accounts(): JSX.Element {
             {t('admin.accounts.failed')}
           </p>
         )}
-        {list?.length === 0 && <p className={library.empty}>{t('admin.accounts.empty')}</p>}
+        {list?.length === 0 && (
+          <p className={library.empty} ref={emptyLine}>
+            {t('admin.accounts.empty')}
+          </p>
+        )}
       </div>
       {rows === null && !failed && online && <Loading />}
       {account !== undefined && (
         <AccountView
           account={account}
           onBack={() => {
+            restingFocus.current = null;
+            chosen.current = null;
             setReturned(account.uid);
             setSelected(null);
           }}
@@ -165,7 +209,15 @@ export function Accounts(): JSX.Element {
           </div>
           <ul className={admin.reportList}>
             {list.map((each) => (
-              <Item key={each.uid} account={each} onSelect={setSelected} focusRef={each.uid === returned ? returnTarget : undefined} />
+              <Item
+                key={each.uid}
+                account={each}
+                onSelect={(uid) => {
+                  setReturned(null);
+                  setSelected(uid);
+                }}
+                focusRef={each.uid === focused ? returnTarget : undefined}
+              />
             ))}
           </ul>
         </>
