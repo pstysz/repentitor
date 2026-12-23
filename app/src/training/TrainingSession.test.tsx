@@ -2152,6 +2152,25 @@ test('two single-count taps on Describe with a cached hint inside the guard wind
   await waitFor(() => expect(answerOutcomes(port)).toEqual([...before, 'wrong']));
 });
 
+test("a press right after a reconnect turns I don't know into Describe sends nothing and a later press sends the request", async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  const model = described('Text.');
+  const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }), false, undefined, model.port);
+  await throughLetters(user);
+  const button = iDontKnow();
+  act(() => button.focus());
+  waitOutGiveUpGuard();
+  setOnline(true);
+  expect(describeButton()).toBe(button);
+  expect(document.activeElement).toBe(button);
+  await user.click(button);
+  expect(model.request).not.toHaveBeenCalled();
+  waitOutGiveUpGuard();
+  await user.click(button);
+  expect(model.request).toHaveBeenCalledTimes(1);
+});
+
 test("a repeated key press on I don't know is ignored", async () => {
   const user = await startSession(fakeLearner({ status: 'fresh', data: data({ L01: livedLesson }) }));
   await throughLetters(user);
@@ -2267,6 +2286,9 @@ test('a card with no letters keeps the focus on Hint when its Describe is refuse
   expect(button.disabled).toBe(false);
   expect(button.getAttribute('aria-disabled')).toBe('true');
   expect(document.activeElement).toBe(button);
+  const note = screen.getByText('Describe is off until you reopen the app.');
+  expect(note.id).not.toBe('');
+  expect(button.getAttribute('aria-describedby')).toBe(note.id);
 });
 
 const heldKeys = (name: string): boolean[] =>

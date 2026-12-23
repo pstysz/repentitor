@@ -38,14 +38,17 @@ export function HintButton(props: HintButtonProps): JSX.Element {
   const t = useT();
   const phase = phaseOf(props);
   const waiting = phase === 'describe' && availability.status === 'wait';
-  const endedAt = useRef(0);
+  const lastPhase = useRef(phase);
+  const guardedFrom = useRef(0);
   useLayoutEffect(() => {
-    if (phase === 'ended') endedAt.current = Date.now();
+    guardedFrom.current = phase === 'ended' || lastPhase.current === 'ended' ? Date.now() : 0;
+    lastPhase.current = phase;
   }, [phase]);
   const press = (): void => {
     if (phase === 'letters') onTap();
+    else if (Date.now() - guardedFrom.current < GIVE_UP_GUARD_MS) return;
     else if (phase === 'describe') onDescribe();
-    else if (Date.now() - endedAt.current >= GIVE_UP_GUARD_MS) onGiveUp();
+    else onGiveUp();
   };
   const label = {
     letters: shown === 0 ? 'session.hint.start' : 'session.hint.next',
@@ -59,7 +62,7 @@ export function HintButton(props: HintButtonProps): JSX.Element {
       type="button"
       className={styles.hintButton}
       aria-busy={phase === 'loading' || undefined}
-      aria-describedby={waiting ? noteId : undefined}
+      aria-describedby={waiting || phase === 'none' ? noteId : undefined}
       {...pressProps(waiting || phase === 'loading' || phase === 'none', press)}
     >
       {phase === 'loading' && <span className={spinner} aria-hidden="true" />}

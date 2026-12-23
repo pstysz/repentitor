@@ -458,6 +458,12 @@ describe('Anki export: lesson and own word selection, a tab-separated .txt file,
     expect(await saved[0]?.blob.text()).toBe(ankiText([second, first], [bread, cat], removedKeys));
   });
 
+  test('Show as text does not take a second press from a held Enter', () => {
+    openAnki();
+    expect(fireEvent.keyDown(ankiShow(), { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(ankiShow(), { key: 'Tab', repeat: true })).toBe(true);
+  });
+
   test('Show as text opens a read-only textarea that follows the selection', async () => {
     const model = openAnki();
     expect(ankiShow().getAttribute('aria-expanded')).toBe('false');

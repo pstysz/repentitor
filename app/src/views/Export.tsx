@@ -10,7 +10,7 @@ import { sortedLessons } from '../lessons/lessons.ts';
 import { useCallable } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
 import { primary, secondary, spinner, textButton } from '../theme/button.css.ts';
-import { pressProps } from '../theme/press.ts';
+import { ignoreHeldEnter, pressProps } from '../theme/press.ts';
 import { plain } from '../training/session.css.ts';
 import * as styles from './export.css.ts';
 import * as form from './form.css.ts';
@@ -143,6 +143,7 @@ function AnkiSection(): JSX.Element {
             aria-expanded={shown}
             aria-controls={shown ? `${id}-text` : undefined}
             onClick={() => setShown(!shown)}
+            onKeyDown={ignoreHeldEnter}
           >
             {t('export.show')}
           </button>
