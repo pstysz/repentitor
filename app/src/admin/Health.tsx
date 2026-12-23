@@ -1,4 +1,4 @@
-import { type JSX, type ReactNode, useEffect, useState } from 'react';
+import { type JSX, type ReactNode, useEffect, useId, useState } from 'react';
 import { Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
@@ -8,6 +8,7 @@ import { useToast } from '../notices/toast.tsx';
 import { PauseIcon } from '../sync/icons.tsx';
 import { formatRunTime } from '../sync/source.ts';
 import { secondary } from '../theme/button.css.ts';
+import { pressProps } from '../theme/press.ts';
 import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
@@ -17,6 +18,7 @@ import { useAdminPort } from './AdminData.tsx';
 import { BarList } from './BarList.tsx';
 import * as styles from './health.css.ts';
 import { type ApiFigures, type HealthFigures, healthFiguresOf } from './health-figures.ts';
+import { offlineLineId } from './pages.tsx';
 import type { FailedSync, HealthInput } from './port.ts';
 import { useRun } from './ReportView.tsx';
 
@@ -121,6 +123,7 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
   const language = useLanguage();
   const timeZone = useTimeZone();
   const [open, setOpen] = useState(false);
+  const retriedId = useId();
   const { busy, failure, dismiss, run } = useRun(() => setOpen(false));
   const { uid, sourceId, cause } = row;
   return (
@@ -157,12 +160,17 @@ function SyncRow({ row, retried, onRetried }: { row: FailedSync; retried: boolea
         <button
           type="button"
           className={secondary}
-          disabled={retried || !online || port === undefined}
           aria-label={t('admin.health.retry.label', { source: sourceId })}
-          onClick={() => setOpen(true)}
+          aria-describedby={online ? (retried ? retriedId : undefined) : offlineLineId}
+          {...pressProps(retried || !online || port === undefined, () => setOpen(true))}
         >
           {t('admin.health.retry')}
         </button>
+        {retried && (
+          <span id={retriedId} className={form.help}>
+            {t('admin.health.retry.set')}
+          </span>
+        )}
       </span>
       <AdminConfirmDialog
         open={open}

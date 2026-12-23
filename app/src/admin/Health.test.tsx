@@ -5,6 +5,7 @@ import { App } from '../App.tsx';
 import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
+import { offlineLineId } from './pages.tsx';
 import type { AdminPort, HealthInput } from './port.ts';
 import { fakeAdminPort, fakeHealthInput } from './test-port.tsx';
 
@@ -65,6 +66,7 @@ const cellOf = async (label: string): Promise<HTMLElement> => {
 
 const SYNCS = 'Failed syncs';
 const FAILED = 'The health figures could not be loaded. Open the tab again when you are online.';
+const RETRY_SET = 'Retry set. The next sync check runs it.';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -193,14 +195,77 @@ test('after a retry a toast says the next check runs it and the row cannot be re
   await open(portOf(vi.fn(async () => FIGURES)));
   await userEvent.click(await screen.findByRole('button', { name: 'Retry the sync of doc-1' }));
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retry sync' }));
-  expect(await screen.findByText('Retry set. The next sync check runs it.')).toBeDefined();
-  const retried = screen.getByRole('button', { name: 'Retry the sync of doc-1' }) as HTMLButtonElement;
-  expect(retried.disabled).toBe(true);
+  const toasts = await screen.findByRole('region', { name: 'Notifications' });
+  expect(await within(toasts).findByText(RETRY_SET)).toBeDefined();
+  const retried = screen.getByRole('button', { name: 'Retry the sync of doc-1' });
+  expect(retried.getAttribute('aria-disabled')).toBe('true');
   expect(screen.queryByRole('alertdialog')).toBeNull();
   const rows = await rowsOf(SYNCS);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toContain('doc-1');
-  expect((screen.getByRole('button', { name: 'Retry the sync of doc-2' }) as HTMLButtonElement).disabled).toBe(false);
+  const other = screen.getByRole('button', { name: 'Retry the sync of doc-2' });
+  expect(other.getAttribute('aria-disabled')).toBeNull();
+  const [row, otherRow] = within(await sectionOf(SYNCS)).getAllByRole('listitem');
+  if (row === undefined || otherRow === undefined) throw new Error('no sync rows');
+  const line = within(row).getByText(RETRY_SET);
+  expect(line.id).not.toBe('');
+  expect(retried.getAttribute('aria-describedby')).toBe(line.id);
+  expect(within(otherRow).queryByText(RETRY_SET)).toBeNull();
+  expect(other.getAttribute('aria-describedby')).toBeNull();
+});
+
+test('offline, every Retry is described by the offline line, a retried one too', async () => {
+  await open(portOf(vi.fn(async () => FIGURES)));
+  await userEvent.click(await screen.findByRole('button', { name: 'Retry the sync of doc-1' }));
+  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retry sync' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.getByText('The admin panel needs a connection.').id).toBe(offlineLineId);
+  for (const source of ['doc-1', 'doc-2']) {
+    const retry = screen.getByRole('button', { name: `Retry the sync of ${source}` });
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
+    expect(retry.getAttribute('aria-describedby')).toBe(offlineLineId);
+    await userEvent.click(retry);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  }
+});
+
+async function openRetryByKeyboard(): Promise<HTMLButtonElement> {
+  const retry = await screen.findByRole<HTMLButtonElement>('button', { name: 'Retry the sync of doc-1' });
+  retry.focus();
+  await userEvent.keyboard('{Enter}');
+  const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retry sync' });
+  await waitFor(() => expect(document.activeElement).toBe(confirm));
+  return retry;
+}
+
+test('a cancelled retry returns focus to the Retry button', async () => {
+  await open(portOf(vi.fn(async () => FIGURES)));
+  const retry = await openRetryByKeyboard();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(retry));
+});
+
+test('Retry keeps focus after its dialog succeeds and ignores further presses', async () => {
+  const retrySync = vi.fn(async () => undefined);
+  await open(
+    portOf(
+      vi.fn(async () => FIGURES),
+      { retrySync },
+    ),
+  );
+  const retry = await openRetryByKeyboard();
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(retry));
+  expect(retry.disabled).toBe(false);
+  expect(retry.getAttribute('aria-disabled')).toBe('true');
+  await userEvent.keyboard('{Enter}');
+  await userEvent.click(retry);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(retrySync).toHaveBeenCalledOnce();
 });
 
 test('a failed retry shows the code and keeps the button', async () => {
@@ -214,7 +279,7 @@ test('a failed retry shows the code and keeps the button', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Retry the sync of doc-1' }));
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retry sync' }));
   expect(await screen.findByText('The change failed: not-found. Nothing changed.')).toBeDefined();
-  expect(screen.queryByText('Retry set. The next sync check runs it.')).toBeNull();
+  expect(screen.queryByText(RETRY_SET)).toBeNull();
 });
 
 test('a failed read shows the failure line', async () => {
