@@ -201,12 +201,40 @@ test('Accept stays disabled until the box is checked', async () => {
   expect(off()).toBe(false);
 });
 
+function description(): string[] {
+  const ids = accept().getAttribute('aria-describedby')?.split(' ') ?? [];
+  return ids.map((id) => document.getElementById(id)?.textContent ?? `no element ${id}`);
+}
+
+test('Accept says why it is off until the box is checked', async () => {
+  mount(present);
+  await consentDialog();
+  expect(description()).toEqual(['Select the checkbox to accept.']);
+  fireEvent.click(box());
+  expect(off()).toBe(false);
+  expect(accept().getAttribute('aria-describedby')).toBeNull();
+});
+
+test('Accept drops each reason as it stops applying', async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  mount(present);
+  await consentDialog();
+  expect(description()).toEqual(['Select the checkbox to accept.', 'Accepting needs a connection.']);
+  fireEvent.click(box());
+  expect(description()).toEqual(['Accepting needs a connection.']);
+  onLine.mockReturnValue(true);
+  act(() => void window.dispatchEvent(new Event('online')));
+  expect(off()).toBe(false);
+  expect(accept().getAttribute('aria-describedby')).toBeNull();
+});
+
 test('offline, Accept is disabled with the note', async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   mount(present);
   const dialog = await consentDialog();
   fireEvent.click(box());
   expect(off()).toBe(true);
+  expect(description()).toEqual(['Accepting needs a connection.']);
   expect(dialog.textContent).toContain('Accepting needs a connection.');
   expect(within(dialog).getByRole('button', { name: 'Sign out' }).getAttribute('aria-disabled')).toBeNull();
 });

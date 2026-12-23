@@ -182,6 +182,70 @@ test('a held Enter does not press Start again', () => {
   expect(fireEvent.keyDown(start(), { key: 'Tab', repeat: true })).toBe(true);
 });
 
+const blankName = 'A display name cannot be only spaces.';
+const incomplete = 'To start, enter a display name, choose your native language and CEFR level, and select both checkboxes.';
+
+function description(control: HTMLElement): string[] {
+  const ids = control.getAttribute('aria-describedby')?.split(' ') ?? [];
+  return ids.map((id) => document.getElementById(id)?.textContent ?? `no element ${id}`);
+}
+
+test('a name of only spaces shows an error on the field that also describes Start', () => {
+  fillForm();
+  choose('Display name', '   ');
+  const input = screen.getByLabelText('Display name');
+  expect(screen.getByText(blankName)).toBeDefined();
+  expect(input.getAttribute('aria-invalid')).toBe('true');
+  expect(description(input)).toEqual([blankName]);
+  expect(description(start())).toEqual([blankName]);
+  choose('Display name', 'Ada');
+  expect(screen.queryByText(blankName)).toBeNull();
+  expect(input.getAttribute('aria-invalid')).toBeNull();
+  expect(input.getAttribute('aria-describedby')).toBeNull();
+  expect(off()).toBe(false);
+  expect(start().getAttribute('aria-describedby')).toBeNull();
+});
+
+test('an empty name shows no field error and Start says what is missing', () => {
+  fillForm();
+  choose('Display name', '');
+  expect(screen.queryByText(blankName)).toBeNull();
+  expect(screen.getByLabelText('Display name').getAttribute('aria-invalid')).toBeNull();
+  expect(description(start())).toEqual([incomplete]);
+});
+
+test('Start says what is missing until the form is complete', () => {
+  expect(description(start())).toEqual([incomplete]);
+  choose('CEFR level', 'B1');
+  fireEvent.click(consentBox());
+  expect(description(start())).toEqual([incomplete]);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'I am 16 or older.' }));
+  expect(off()).toBe(false);
+  expect(start().getAttribute('aria-describedby')).toBeNull();
+});
+
+test('an interests error describes Start until it is fixed', () => {
+  fillForm();
+  fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'x'.repeat(51) } });
+  expect(description(start())).toEqual(['Each interest can have at most 50 characters.']);
+  fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'travel' } });
+  expect(off()).toBe(false);
+  expect(start().getAttribute('aria-describedby')).toBeNull();
+});
+
+test('a field error and a missing box both describe Start', () => {
+  fillForm();
+  fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'x'.repeat(51) } });
+  fireEvent.click(consentBox());
+  expect(description(start())).toEqual(['Each interest can have at most 50 characters.', incomplete]);
+});
+
+test('Start names every reason it is off', () => {
+  choose('Display name', '   ');
+  fireEvent.change(screen.getByLabelText('Interests'), { target: { value: 'x'.repeat(51) } });
+  expect(description(start())).toEqual([blankName, 'Each interest can have at most 50 characters.', incomplete]);
+});
+
 test('the consent box is required', () => {
   expect(consentBox().required).toBe(true);
 });
