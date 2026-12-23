@@ -2,10 +2,11 @@ import { parseKey } from '@repentitor/core/entry/key';
 import { newIssueUrl } from '@repentitor/core/report/issue';
 import { REPORT_REASONS, REPORT_TEXT_MAX } from '@repentitor/core/store/report';
 import { type JSX, useEffect, useId, useRef, useState } from 'react';
-import { useT } from '../i18n/LanguageProvider.tsx';
+import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { CheckIcon, NewTabIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
+import { nativeLanguageName } from '../profile/languages.ts';
 import { destructive, primary, secondary, spinner, textButton } from '../theme/button.css.ts';
 import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
@@ -284,6 +285,7 @@ function RecordDialog({ report, open, issue, onClose, onDone }: DialogProps & { 
 
 function RejectDialog({ report, open, onClose, onDone }: DialogProps): JSX.Element {
   const t = useT();
+  const language = useLanguage();
   const toast = useToast();
   const port = useAdminPort();
   const target = useTarget(report.key);
@@ -322,11 +324,15 @@ function RejectDialog({ report, open, onClose, onDone }: DialogProps): JSX.Eleme
       onCancel={dismiss}
     >
       <label className={form.label} htmlFor={`${id}-note`}>
-        {t('admin.reports.note')}
+        {report.nativeLanguage === undefined
+          ? t('admin.reports.note')
+          : t('admin.reports.note.in', { language: nativeLanguageName(language, report.nativeLanguage) })}
       </label>
       <textarea
         id={`${id}-note`}
         className={`${form.input} ${styles.noteInput}`}
+        lang={report.nativeLanguage}
+        dir="auto"
         maxLength={REPORT_TEXT_MAX.comment}
         value={note}
         onChange={(event) => setNote(event.target.value)}
