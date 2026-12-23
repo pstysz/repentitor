@@ -390,7 +390,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
       }
     >
       <div className={styles.page}>
-        <VerdictStatus outcome={answered?.outcome} state={entry} />
+        <VerdictStatus outcome={answered?.card.options ? answered.outcome : undefined} state={entry} />
         <SessionLine marks={run.marks} total={run.queue.length} at={answered === null ? run.at : run.at - 1} line={line} />
         <div className={styles.stage} data-line={line}>
           <div className={styles.promptBlock}>
@@ -421,7 +421,7 @@ function CardView({ run, setRun, hints, asked, setAsked, onEnd, onFinish }: Card
             />
           )}
         </div>
-        {answered !== null && (
+        {answered !== null && answered.card.options !== null && (
           <VerdictBand
             card={answered.card}
             outcome={answered.outcome}
