@@ -117,6 +117,21 @@ test('returning to the Audit log tab after a failed read loads it again', async 
   expect(port.auditLog).toHaveBeenCalledTimes(2);
 });
 
+test('a reconnect reads the Audit log again after a failed read', async () => {
+  const failure = 'The audit log could not be loaded. Open it again when you are online.';
+  vi.mocked(port.auditLog).mockRejectedValueOnce(new Error('denied'));
+  await open();
+  await screen.findByText(failure);
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(port.auditLog).toHaveBeenCalledTimes(1);
+  onLine.mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(await screen.findByText('No audit entries yet.')).toBeDefined();
+  expect(screen.queryByText(failure)).toBeNull();
+  expect(port.auditLog).toHaveBeenCalledTimes(2);
+});
+
 test('a tap on a tab scrolls it into view', async () => {
   const scrollIntoView = vi.fn();
   Element.prototype.scrollIntoView = scrollIntoView;

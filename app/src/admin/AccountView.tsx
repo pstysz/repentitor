@@ -25,7 +25,9 @@ const COST_DECIMALS = 4;
 export const useUsd = (): Intl.NumberFormat =>
   new Intl.NumberFormat(useLanguage(), { minimumFractionDigits: COST_DECIMALS, maximumFractionDigits: COST_DECIMALS });
 
-type Props = { account: AccountRow; onBack: () => void; onChanged: () => void };
+export type RowChange = (row: AccountRow) => AccountRow | undefined;
+
+type Props = { account: AccountRow; onBack: () => void; onChanged: (change?: RowChange) => void };
 
 function Fact({ label, value }: { label: string; value: ReactNode }): JSX.Element {
   return (
@@ -148,7 +150,7 @@ function LimitsDialog({
   account: AccountRow;
   open: boolean;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (override: LimitOverride | null) => void;
 }): JSX.Element {
   const t = useT();
   const toast = useToast();
@@ -182,7 +184,7 @@ function LimitsDialog({
           () => {
             toast(t(parsed.data === null ? 'admin.accounts.limits.removed' : 'admin.accounts.limits.done'));
             dismiss();
-            onDone();
+            onDone(parsed.data ?? null);
           },
         )
       }
@@ -225,7 +227,7 @@ function BlockDialog({
   blocking: boolean;
   open: boolean;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (blocked: boolean) => void;
 }): JSX.Element {
   const t = useT();
   const toast = useToast();
@@ -252,7 +254,7 @@ function BlockDialog({
           () => {
             toast(t(`admin.accounts.${key}.done`));
             dismiss();
-            onDone();
+            onDone(blocking);
           },
         )
       }
@@ -378,7 +380,7 @@ function Sources({
   account: AccountRow;
   disabled: boolean;
   refresh: number;
-  onDone: () => void;
+  onDone: (sourceId: string) => void;
 }): JSX.Element | null {
   const t = useT();
   const port = useAdminPort();
@@ -424,7 +426,7 @@ function Sources({
               disabled={disabled}
               onDone={() => {
                 setUnlinked((current) => [...current, source.id]);
-                onDone();
+                onDone(source.id);
               }}
             />
           ))}
@@ -476,20 +478,36 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
           </button>
         )}
       </div>
-      <Sources account={account} disabled={disabled} refresh={marks} onDone={onChanged} />
+      <Sources
+        account={account}
+        disabled={disabled}
+        refresh={marks}
+        onDone={(sourceId) => onChanged((row) => ({ ...row, sourceIds: row.sourceIds.filter((id) => id !== sourceId) }))}
+      />
       <section className={styles.sourcesSection}>
         <h3 className={dataHeading}>{t('admin.accounts.reports')}</h3>
         <AccountReports uid={account.uid} />
       </section>
-      <BlockDialog account={account} blocking={!account.blocked} open={confirm} onClose={() => setConfirm(false)} onDone={onChanged} />
-      <LimitsDialog account={account} open={limitsOpen} onClose={() => setLimitsOpen(false)} onDone={onChanged} />
+      <BlockDialog
+        account={account}
+        blocking={!account.blocked}
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        onDone={(blocked) => onChanged((row) => ({ ...row, blocked }))}
+      />
+      <LimitsDialog
+        account={account}
+        open={limitsOpen}
+        onClose={() => setLimitsOpen(false)}
+        onDone={(override) => onChanged(({ override: _replaced, ...row }) => (override === null ? row : { ...row, override }))}
+      />
       {!own && (
         <DeleteDialog
           account={account}
           open={deleteOpen}
           onClose={() => setDeleteOpen(false)}
           onDone={() => {
-            onChanged();
+            onChanged(() => undefined);
             onBack();
           }}
         />

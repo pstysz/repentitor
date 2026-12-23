@@ -29,8 +29,8 @@ export function usePages<T>(read: Read<T>): {
   const shown = useContext(PanelShown);
 
   useEffect(() => {
-    if (shown) setLoaded((current) => (current === 'failed' ? null : current));
-  }, [shown]);
+    if (shown && online) setLoaded((current) => (current === 'failed' ? null : current));
+  }, [shown, online]);
 
   useEffect(() => {
     if (port === undefined || !online || loaded !== null) return undefined;

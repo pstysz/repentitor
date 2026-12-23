@@ -11,14 +11,14 @@ import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import * as library from '../views/library.css.ts';
 import * as reports from '../views/reports.css.ts';
-import { AccountView, useUsd } from './AccountView.tsx';
+import { AccountView, type RowChange, useUsd } from './AccountView.tsx';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './accounts.css.ts';
 import * as admin from './admin.css.ts';
 
 const COLUMNS = ['account', 'status', 'created', 'lastSignIn', 'cost', 'requests'] as const;
 
-function useAccountRows(): { rows: AccountRow[] | null; failed: boolean; reload: () => void } {
+function useAccountRows(): { rows: AccountRow[] | null; failed: boolean; reload: (uid: string, change?: RowChange) => void } {
   const port = useAdminPort();
   const online = useOnline();
   const [loaded, setLoaded] = useState<AccountRow[] | null>(null);
@@ -43,7 +43,14 @@ function useAccountRows(): { rows: AccountRow[] | null; failed: boolean; reload:
     };
   }, [port, online, version]);
 
-  return { rows: loaded, failed: port === undefined || failed, reload: () => setVersion((current) => current + 1) };
+  function reload(uid: string, change?: RowChange): void {
+    if (change !== undefined) {
+      setLoaded((current) => current?.flatMap((row) => (row.uid === uid ? (change(row) ?? []) : [row])) ?? null);
+    }
+    setVersion((current) => current + 1);
+  }
+
+  return { rows: loaded, failed: port === undefined || failed, reload };
 }
 
 function Item({
@@ -113,10 +120,12 @@ export function Accounts(): JSX.Element {
   const [selected, setSelected] = useState<string | null>(null);
   const [returned, setReturned] = useState<string | null>(null);
   const returnTarget = useRef<HTMLButtonElement>(null);
+  const failureLine = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     if (returned === null) return undefined;
-    returnTarget.current?.focus();
+    if (failureLine.current !== null) failureLine.current.tabIndex = -1;
+    (returnTarget.current ?? failureLine.current)?.focus();
     setReturned(null);
     return undefined;
   }, [returned]);
@@ -127,7 +136,7 @@ export function Accounts(): JSX.Element {
     <>
       <div role="status">
         {failed && (
-          <p className={form.status}>
+          <p className={form.status} ref={failureLine}>
             <span className={form.statusIcon}>
               <OfflineIcon />
             </span>
@@ -144,7 +153,7 @@ export function Accounts(): JSX.Element {
             setReturned(account.uid);
             setSelected(null);
           }}
-          onChanged={reload}
+          onChanged={(change) => reload(account.uid, change)}
         />
       )}
       {account === undefined && list !== undefined && list.length > 0 && (
