@@ -2,6 +2,7 @@ import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import { learnerPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import type { LogEntry } from 'firebase-functions/logger';
 import type { Expression } from 'firebase-functions/params';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
@@ -22,6 +23,7 @@ const INPUT = { sourceId: KEY };
 let app: App;
 let db: Firestore;
 let tasks: SyncTask[];
+let lines: LogEntry[];
 let seen: unknown[];
 
 const at = (millis: number): Timestamp => Timestamp.fromMillis(millis);
@@ -35,6 +37,7 @@ const refreshWith = (reject = false, meanwhile: () => unknown = () => undefined)
     db,
     now: () => NOW,
     timeoutMs: TIMEOUT,
+    write: (entry) => lines.push(entry),
     enqueue: async (task) => {
       seen.push((await db.doc(sourcePath(task.uid, task.sourceId)).get()).get('sync.requestedAt'));
       await meanwhile();
@@ -61,6 +64,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
   tasks = [];
+  lines = [];
   seen = [];
   await reset();
   await setConfig({ serviceState: 'normal' });
@@ -215,6 +219,7 @@ describe('the refreshSync callable on the emulator', () => {
     expect((await sourceOf())?.sync).toStrictEqual(sync);
     await expect(refresh()).resolves.toBeUndefined();
     expect(tasks).toStrictEqual([{ uid: A, sourceId: KEY, trigger: 'refresh' }]);
+    expect(lines).toStrictEqual([]);
   });
 
   test('a rejected enqueue keeps the requestedAt of a call made after a run finished', async () => {
@@ -229,21 +234,24 @@ describe('the refreshSync callable on the emulator', () => {
     expect(tasks).toHaveLength(1);
     expect(later).toBeInstanceOf(Timestamp);
     expect((await sourceOf())?.sync).toMatchObject({ requestedAt: later });
+    expect(lines).toStrictEqual([]);
   });
 
   test('a rejected enqueue on a source without a run removes requestedAt', async () => {
     await seedSource(linked());
     await expect(refreshWith(true)(CALLER, INPUT)).rejects.toThrow('enqueue refused');
     expect((await sourceOf())?.sync).toStrictEqual({});
+    expect(lines).toStrictEqual([]);
   });
 
-  test('a rejected enqueue returns the queue error when the removal of requestedAt fails', async () => {
+  test('a rejected enqueue returns the queue error and logs one line when the removal of requestedAt fails', async () => {
     await seedSource(linked());
     const breakRemoval = (): void => {
-      vi.spyOn(db, 'runTransaction').mockRejectedValue(new Error('removal failed'));
+      vi.spyOn(db, 'runTransaction').mockRejectedValue(new TypeError('removal failed'));
     };
     await expect(refreshWith(true, breakRemoval)(CALLER, INPUT)).rejects.toThrow('enqueue refused');
     expect((await sourceOf())?.sync).toMatchObject({ requestedAt: expect.any(Timestamp) });
+    expect(lines).toStrictEqual([{ severity: 'WARNING', message: 'refreshMarkNotRemoved', uid: A, sourceId: KEY, errorName: 'TypeError' }]);
   });
 
   test('a call without a caller returns UNAUTHENTICATED', async () => {

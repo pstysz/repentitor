@@ -11,6 +11,7 @@ export const SYNC_EVENTS = {
   docFailed: 'syncDocFailed',
   paused: 'syncPaused',
   regenerationDropped: 'regenerationDropped',
+  refreshMarkNotRemoved: 'refreshMarkNotRemoved',
   error: 'syncError',
   modelCall: MODEL_EVENTS.call,
 } as const;
@@ -37,6 +38,7 @@ export type SyncRunLine = SyncIds & {
 };
 export type SyncDocFailedLine = SyncIds & { runId: string; case: SilentDocCase; status?: number };
 export type SyncPausedLine = Pick<SyncTask, 'uid' | 'sourceId'> & { failedRuns: number };
+export type RefreshMarkNotRemovedLine = Pick<SyncTask, 'uid' | 'sourceId'> & { error: unknown };
 export type RegenerationDroppedLine = SyncIds & { runId: string; ids: string[]; limit?: string };
 export type SyncErrorLine = Partial<SyncIds> & { runId?: string; error: unknown };
 
@@ -88,6 +90,9 @@ export const logRegenerationDropped = (line: RegenerationDroppedLine, out: LogWr
   });
 
 const nameOf = (error: unknown): string => (error instanceof Error && error.name !== '' ? error.name : 'Error');
+
+export const logRefreshMarkNotRemoved = ({ uid, sourceId, error }: RefreshMarkNotRemovedLine, out: LogWrite = write): void =>
+  out({ severity: 'WARNING', message: SYNC_EVENTS.refreshMarkNotRemoved, uid, sourceId, errorName: nameOf(error) });
 
 const framesOf = (error: unknown): string[] => {
   if (!(error instanceof Error)) return [];
