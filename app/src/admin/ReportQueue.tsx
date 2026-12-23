@@ -208,13 +208,28 @@ export function ReportQueue(): JSX.Element | null {
   const emptyLine = useRef<HTMLParagraphElement>(null);
   const failureLine = useRef<HTMLParagraphElement>(null);
   const olderButton = useRef<HTMLButtonElement>(null);
+  const restingFocus = useRef<Element | null>(null);
   const opened = useRef(0);
 
   useEffect(() => {
-    if (returned === null || page === null) return undefined;
+    if (returned === null) return undefined;
+    if (page === null) {
+      queueMicrotask(() => {
+        restingFocus.current ??= document.activeElement;
+      });
+      return undefined;
+    }
+    if (returned === AFTER_DONE && document.activeElement !== document.body && document.activeElement !== restingFocus.current) {
+      setReturned(null);
+      return undefined;
+    }
     const line = emptyLine.current ?? failureLine.current;
     if (line !== null) line.tabIndex = -1;
     (returnTarget.current ?? line ?? (returned === AFTER_DONE ? olderButton.current : null))?.focus();
+    if (page === 'failed') {
+      restingFocus.current = line;
+      return undefined;
+    }
     setReturned(null);
     return undefined;
   }, [returned, page]);
@@ -253,6 +268,7 @@ export function ReportQueue(): JSX.Element | null {
         onDone={() => {
           setResolved((keys) => [...keys, keyOf(selected)]);
           setRowless(false);
+          restingFocus.current = null;
           setReturned(AFTER_DONE);
           setSelected(null);
           reload();

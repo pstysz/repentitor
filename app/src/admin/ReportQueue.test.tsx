@@ -227,6 +227,56 @@ test('after a record a failed read moves the focus to the failure line', async (
   expect(document.activeElement).toBe(screen.getByText('The reports could not be loaded. Open them again when you are online.'));
 });
 
+const withOutside = (
+  <>
+    <button type="button">Outside</button>
+    <ReportQueue />
+  </>
+);
+
+const outsideButton = () => screen.getByRole('button', { name: 'Outside' });
+
+test('after a record a focus moved outside the queue stays there once the rows are back', async () => {
+  const reread = deferred();
+  mountAdmin(withOutside, paged(Promise.resolve(page([waiting])), reread.promise));
+  await screen.findByRole('list');
+  await recordFirstRow();
+  act(() => outsideButton().focus());
+  await act(async () => reread.resolve(page([waiting, limited])));
+  expect(rows()).toHaveLength(1);
+  expect(document.activeElement).toBe(outsideButton());
+});
+
+test('after a record the focus moves to the first row when the dialog returned it to a control outside the queue', async () => {
+  const reread = deferred();
+  mountAdmin(withOutside, paged(Promise.resolve(page([waiting])), reread.promise));
+  await screen.findByRole('list');
+  await openFirstRow();
+  await userEvent.type(await screen.findByLabelText('Issue number'), '498');
+  act(() => outsideButton().focus());
+  fireEvent.click(screen.getByRole('button', { name: 'Record issue' }));
+  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Record issue' }));
+  expect(document.activeElement).toBe(outsideButton());
+  await act(async () => reread.resolve(page([waiting, limited])));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
+});
+
+test('after a record a read repeated on reconnect moves the focus from the failure line to the first row', async () => {
+  const failing = deferred();
+  const repeated = deferred();
+  mountAdmin(<ReportQueue />, paged(Promise.resolve(page([waiting])), failing.promise, repeated.promise));
+  await screen.findByRole('list');
+  await recordFirstRow();
+  await act(async () => failing.reject(new Error('offline')));
+  expect(document.activeElement).toBe(screen.getByText('The reports could not be loaded. Open them again when you are online.'));
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  await act(async () => repeated.resolve(page([waiting, limited])));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Own word/ }));
+});
+
 test('Show older calls the port with the cursor, appends the page and goes away at the last page', async () => {
   const next = cursor();
   const port = paged(newest(next), older());
