@@ -11,8 +11,13 @@ let scrollTo: ReturnType<typeof vi.fn>;
 let win: Window;
 let cleanup: () => void = () => {};
 
+const layoutHeight = (height: number): void => {
+  Object.defineProperty(root, 'clientHeight', { configurable: true, value: height });
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  layoutHeight(fullHeight);
   viewport = Object.assign(new EventTarget(), { height: fullHeight, offsetTop: 0, scale: 1 });
   scrollTo = vi.fn();
   win = {
@@ -32,6 +37,7 @@ afterEach(() => {
   cleanup = () => {};
   root.removeAttribute('style');
   delete root.dataset.keyboard;
+  Reflect.deleteProperty(root, 'clientHeight');
   document.body.replaceChildren();
   vi.useRealTimers();
 });
@@ -61,6 +67,16 @@ test('pins the root to the visible area while the keyboard is open', () => {
   openKeyboard();
   expect(root.style.getPropertyValue('--app-top')).toBe('30px');
   expect(root.style.getPropertyValue('--app-h')).toBe('500px');
+  expect(root.hasAttribute('data-keyboard')).toBe(true);
+});
+
+test('pins the root when iOS pans the page and the inner height shrinks with it', () => {
+  layoutHeight(647);
+  cleanup = pinViewport(win);
+  Object.assign(win, { innerHeight: 473 });
+  resize(344, 174.5);
+  expect(root.style.getPropertyValue('--app-top')).toBe('174.5px');
+  expect(root.style.getPropertyValue('--app-h')).toBe('344px');
   expect(root.hasAttribute('data-keyboard')).toBe(true);
 });
 
