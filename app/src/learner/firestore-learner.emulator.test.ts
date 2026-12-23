@@ -45,7 +45,12 @@ import { answerOps, flushOps, type Known, type ReportFields, removalOps, reportO
 
 vi.mock('firebase/firestore', async (importOriginal) => {
   const original = await importOriginal<typeof import('firebase/firestore')>();
-  return { ...original, getDocFromServer: vi.fn(original.getDocFromServer), getDocsFromServer: vi.fn(original.getDocsFromServer) };
+  return {
+    ...original,
+    getDocFromServer: vi.fn(original.getDocFromServer),
+    getDocsFromCache: vi.fn(original.getDocsFromCache),
+    getDocsFromServer: vi.fn(original.getDocsFromServer),
+  };
 });
 
 const UID = 'u1';
@@ -615,6 +620,59 @@ describe('refreshLessons', () => {
     expect(dataOf(states).stats['2026-12']?.days?.['01']).toMatchObject({ n: 2, ok: 2, ms: 900 });
   });
 
+  it.each([
+    ['a lesson refresh', 'refreshLessons', '2026-11'],
+    ['a reread', 'reread', '2026-12'],
+  ] as const)('reads the month that began while the stats read of %s ran', async (_name, trigger, statsMonth) => {
+    let at = '2026-11-30T23:59:59+01:00';
+    const marks = memoryMarkStore();
+    const { port, states, next } = watching(client(), marks, at, manualNet(false), () => Date.parse(at));
+    await next('fresh');
+    const server = await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore');
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    const known: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set(), words: new Set() };
+    let written: Promise<void> | undefined;
+    vi.mocked(getDocFromServer).mockImplementationOnce(async (ref) => {
+      const november = await server.getDocFromServer(ref);
+      at = '2026-12-01T00:00:30+01:00';
+      written = port.write(flushOps({ uid: UID, day: '2026-12-01', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known }));
+      return november;
+    });
+    const fresh = next('fresh');
+
+    port[trigger]();
+    await fresh;
+    await written;
+
+    expect(dataOf(states).stats['2026-12']?.days?.['01']).toMatchObject({ n: 2, ok: 2, ms: 900 });
+    expect(marks.read(UID).statsMonth).toBe(statsMonth);
+  });
+
+  it('keeps the day counters written after their month read while an older month read ran', async () => {
+    let at = '2026-11-30T23:59:00+01:00';
+    const { port, states, next } = watching(client(), memoryMarkStore(), at, manualNet(false), () => Date.parse(at));
+    await next('fresh');
+    at = '2026-12-01T00:00:30+01:00';
+    const server = await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore');
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    const known: Known = { progress: new Set(), months: new Set(), logDays: new Set(), removed: new Set(), words: new Set() };
+    let written: Promise<void> | undefined;
+    vi.mocked(getDocFromServer).mockClear();
+    vi.mocked(getDocFromServer).mockImplementationOnce(async (ref) => {
+      const november = await server.getDocFromServer(ref);
+      await vi.mocked(getDocFromServer).mock.results[1]?.value;
+      written = port.write(flushOps({ uid: UID, day: '2026-12-01', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known }));
+      return november;
+    });
+    const fresh = next('fresh');
+
+    port.refreshLessons();
+    await fresh;
+    await written;
+
+    expect(dataOf(states).stats['2026-12']?.days?.['01']).toMatchObject({ n: 2, ok: 2, ms: 900 });
+  });
+
   const eagerStart = async () => {
     const app = initializeApp({ projectId: 'demo-repentitor', apiKey: 'demo-key' }, 'eager-cache');
     const db = initializeFirestore(app, { localCache: memoryLocalCache({ garbageCollector: memoryEagerGarbageCollector() }) });
@@ -812,6 +870,66 @@ describe('reread', () => {
 
     expect(states.map((state) => state.status)).toEqual(['loading', 'cached', 'fresh', 'fresh']);
     expect(titles(states).L01).toBe('One new');
+  });
+
+  it('keeps the day counters written after the stats read while another read ran', async () => {
+    const { marks, port, states, next } = await freshStart();
+    const server = await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore');
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    let written: Promise<void> | undefined;
+    vi.mocked(getDocFromServer).mockClear();
+    vi.mocked(getDocsFromServer).mockImplementationOnce(async (ref) => {
+      const lessons = await server.getDocsFromServer(ref);
+      await Promise.all(vi.mocked(getDocFromServer).mock.results.map((result) => result.value));
+      written = port.write(flushOps({ uid: UID, day: '2026-11-26', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known: none }));
+      return lessons;
+    });
+    const fresh = next('fresh');
+
+    port.reread();
+    await fresh;
+    await written;
+
+    expect(dataOf(states).stats['2026-11']?.days?.['26']).toMatchObject({ n: 2, ok: 2, ms: 900 });
+    expect(marks.read(UID).statsCount).toBe(1);
+  });
+
+  it('keeps the day counters written during a failed read in the offline state', async () => {
+    const { db, port, states, next } = await freshStart();
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    await disableNetwork(db);
+    const offline = next('offline');
+
+    port.reread();
+    const written = port.write(flushOps({ uid: UID, day: '2026-11-26', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known: none }));
+    await offline;
+    await enableNetwork(db);
+    await written;
+
+    expect(dataOf(states).stats['2026-11']?.days?.['26']).toMatchObject({ n: 2, ok: 2, ms: 900 });
+    expect(titles(states)).toEqual({ L01: 'One', L02: 'Two' });
+  });
+
+  it('gives the offline state when the second stats cache read fails', async () => {
+    const { db, port, states, next } = await freshStart();
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    await disableNetwork(db);
+    const offline = next('offline');
+    vi.mocked(getDocsFromCache).mockClear();
+
+    port.reread();
+    const firstReads = vi.mocked(getDocsFromCache).mock.calls.length;
+    vi.mocked(getDocsFromCache).mockRejectedValueOnce(new Error('cache'));
+    const written = port.write(flushOps({ uid: UID, day: '2026-11-26', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known: none }));
+    await offline;
+    const allReads = vi.mocked(getDocsFromCache).mock.calls.length;
+    vi.mocked(getDocsFromCache).mockReset();
+    await enableNetwork(db);
+    await written;
+
+    expect(allReads).toBe(firstReads + 1);
+    expect(dataOf(states).stats).toEqual({});
+    expect(titles(states)).toEqual({ L01: 'One', L02: 'Two' });
   });
 
   it('after stop emits nothing', async () => {

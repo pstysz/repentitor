@@ -95,6 +95,8 @@ const browserNet = (): Net => ({
 });
 
 export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () => number, net: Net = browserNet()): LearnerPort {
+  let statsWrites = 0;
+
   async function refresh(path: string, cached: Raw, mark: Mark | undefined) {
     const full = mark === undefined || cached.size < mark.count;
     const ref = collection(db, path);
@@ -116,6 +118,16 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     return merged;
   }
 
+  async function caughtUp(stats: Raw, since: number, read: () => Promise<Raw>) {
+    let latest = stats;
+    let seen = since;
+    while (seen !== statsWrites) {
+      seen = statsWrites;
+      latest = await read();
+    }
+    return latest;
+  }
+
   async function readLessons(
     uid: string,
     timeZone: string,
@@ -126,9 +138,11 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     try {
       const previous = marks.read(uid);
       const read = await refresh(`${learnerPath(uid)}/lessons`, last.lessons, previous.lessons);
-      const current = dayKey(now(), timeZone).slice(0, 7);
       const movedOn = previous.statsMonth !== undefined && previous.statsMonth > loadedMonth;
-      const stats = await refreshStats(uid, last.stats, movedOn ? { ...previous, statsMonth: loadedMonth } : previous, current);
+      const readStats = () =>
+        refreshStats(uid, last.stats, movedOn ? { ...previous, statsMonth: loadedMonth } : previous, dayKey(now(), timeZone).slice(0, 7));
+      const since = statsWrites;
+      const stats = await caughtUp(await readStats(), since, readStats);
       marks.write(uid, { ...marks.read(uid), ...(read.mark && { lessons: read.mark }) });
       const next = { ...last, lessons: read.merged, stats };
       emit({ status: 'fresh', data: present(next) });
@@ -147,6 +161,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     if (!again) emit({ status: 'loading' });
     const base = learnerPath(uid);
     const fromCache = async (name: string) => toRaw((await getDocsFromCache(collection(db, `${base}/${name}`))).docs);
+    const since = statsWrites;
     const [lessons, progress, words, removed, stats] = await Promise.all([
       fromCache('lessons'),
       fromCache('progress'),
@@ -158,14 +173,19 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     if (!again) emit({ status: 'cached', data: cachedData });
     const previous = marks.read(uid);
     try {
-      const current = dayKey(now(), timeZone).slice(0, 7);
-      const [lessonRead, progressRead, wordRead, removedRead, statsRead] = await Promise.all([
+      let current = '';
+      const readStats = async () => {
+        current = dayKey(now(), timeZone).slice(0, 7);
+        return refreshStats(uid, stats, previous, current);
+      };
+      const [lessonRead, progressRead, wordRead, removedRead, firstStats] = await Promise.all([
         refresh(`${base}/lessons`, lessons, previous.lessons),
         refresh(`${base}/progress`, progress, previous.progress),
         refresh(`${base}/words`, words, previous.words),
         refresh(`${base}/removed`, removed, previous.removed),
-        refreshStats(uid, stats, previous, current),
+        readStats(),
       ]);
+      const statsRead = await caughtUp(firstStats, since, readStats);
       marks.write(uid, {
         ...(lessonRead.mark && { lessons: lessonRead.mark }),
         ...(progressRead.mark && { progress: progressRead.mark }),
@@ -184,7 +204,8 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
       emit({ status: 'fresh', data: present(raw) });
       return { status: 'fresh', raw, month: current };
     } catch {
-      emit({ status: 'offline', data: cachedData });
+      const latest = await caughtUp(stats, since, async () => withoutSummary(await fromCache('stats'))).catch(() => stats);
+      emit({ status: 'offline', data: { ...cachedData, stats: parsed(latest, statsMonthSchema) } });
       return { status: 'offline' };
     }
   }
@@ -290,6 +311,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     refreshLessons: () => trigger?.(),
     reread: () => reload?.(),
     async write(ops) {
+      if (ops.some((op) => op.path.includes('/stats/'))) statsWrites += 1;
       const batch = writeBatch(db);
       for (const op of ops) {
         const ref = doc(db, op.path);
