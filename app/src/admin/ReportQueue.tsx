@@ -1,5 +1,16 @@
 import { parseKey } from '@repentitor/core/entry/key';
-import { type JSX, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type JSX,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ANNOUNCE_AFTER_MS, Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
@@ -146,6 +157,33 @@ function Failure({
   );
 }
 
+const RegisterLine = createContext<(() => () => void) | null>(null);
+
+export function OneLoadingLine({ children }: { children: ReactNode }): JSX.Element {
+  const [lines, setLines] = useState(0);
+  const register = useCallback(() => {
+    setLines((count) => count + 1);
+    return () => setLines((count) => count - 1);
+  }, []);
+  return (
+    <RegisterLine value={register}>
+      {children}
+      {lines > 0 && (
+        <div className={hidden}>
+          <Loading />
+        </div>
+      )}
+    </RegisterLine>
+  );
+}
+
+export function SectionLoading(): JSX.Element {
+  const register = useContext(RegisterLine);
+  useLayoutEffect(() => register?.(), [register]);
+  const line = <Loading />;
+  return register === null ? line : <div aria-hidden="true">{line}</div>;
+}
+
 export function ReportRows({
   rows,
   empty,
@@ -176,7 +214,7 @@ export function ReportRows({
           </p>
         )}
       </div>
-      {rows === null && online && <Loading />}
+      {rows === null && online && <SectionLoading />}
       {list !== undefined && list.length > 0 && (
         <>
           <div className={styles.reportHead} aria-hidden="true">

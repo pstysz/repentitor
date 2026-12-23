@@ -1,7 +1,7 @@
 import type { SetTaskModelInput } from '@repentitor/core/platform/admin-actions';
 import { type ModelFeatures, SERVICE_STATES, TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { type JSX, useEffect, useId, useMemo, useState } from 'react';
-import { ANNOUNCE_AFTER_MS, Loading } from '../auth/auth.tsx';
+import { ANNOUNCE_AFTER_MS } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
@@ -16,6 +16,7 @@ import { AdminConfirmDialog, codeOf } from './AdminConfirmDialog.tsx';
 import { useAdminPort } from './AdminData.tsx';
 import * as styles from './admin.css.ts';
 import type { ModelControls, RegistrationStatus, ServiceStateStatus } from './port.ts';
+import { OneLoadingLine, SectionLoading } from './ReportQueue.tsx';
 
 function Failure({
   message = 'admin.controls.failed',
@@ -389,7 +390,7 @@ function ModelsSection({
     <section>
       <h2 className={dataHeading}>{t('admin.controls.models')}</h2>
       <div role="status">{models === 'failed' && <Failure message="admin.controls.models.failed" />}</div>
-      {models !== 'failed' && (models === null ? online && <Loading /> : <ModelRows controls={models} onChange={onChange} />)}
+      {models !== 'failed' && (models === null ? online && <SectionLoading /> : <ModelRows controls={models} onChange={onChange} />)}
     </section>
   );
 }
@@ -444,7 +445,7 @@ function useModelControls(): {
   return { models, changeFeatures, changeModel };
 }
 
-export function Controls(): JSX.Element {
+function ControlSections(): JSX.Element {
   const t = useT();
   const toast = useToast();
   const port = useAdminPort();
@@ -525,15 +526,23 @@ export function Controls(): JSX.Element {
         <h2 className={dataHeading}>{t('admin.controls.service')}</h2>
         <div role="status">{serviceFailed && <Failure message="admin.controls.service.failed" />}</div>
         {!serviceFailed &&
-          (service === null ? online && <Loading /> : <ServiceStateRow status={service} partial={partial} onChange={changeService} />)}
+          (service === null ? online && <SectionLoading /> : <ServiceStateRow status={service} partial={partial} onChange={changeService} />)}
       </section>
       <section>
         <h2 className={dataHeading}>{t('admin.controls.switches')}</h2>
         <div role="status">{registrationFailed && <Failure />}</div>
-        {!registrationFailed && (loaded === null ? online && <Loading /> : <RegistrationRow status={loaded} onChange={change} />)}
+        {!registrationFailed && (loaded === null ? online && <SectionLoading /> : <RegistrationRow status={loaded} onChange={change} />)}
         {models !== null && models !== 'failed' && <ModelFeaturesRow features={models.features} onChange={changeFeatures} />}
       </section>
       <ModelsSection models={port === undefined ? 'failed' : models} onChange={changeModel} />
     </div>
+  );
+}
+
+export function Controls(): JSX.Element {
+  return (
+    <OneLoadingLine>
+      <ControlSections />
+    </OneLoadingLine>
   );
 }

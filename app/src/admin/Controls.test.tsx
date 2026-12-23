@@ -8,8 +8,9 @@ import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
 import * as styles from './admin.css.ts';
-import type { AdminPort, RegistrationStatus, ServiceStateStatus } from './port.ts';
-import { fakeAdminPort, fakeModelControls } from './test-port.tsx';
+import { Controls } from './Controls.tsx';
+import type { AdminPort, ModelControls, RegistrationStatus, ServiceStateStatus } from './port.ts';
+import { fakeAdminPort, fakeModelControls, mountAdmin } from './test-port.tsx';
 
 type Registration = RegistrationStatus['state'];
 
@@ -415,6 +416,31 @@ test('a failed Scheduler step fills a status region that was mounted before it a
   expect(region?.closest('[aria-hidden="true"]')).toBeNull();
   await act(async () => fail());
   expect(region?.textContent).toMatch(/^Service state is Hard stop, but the scheduled jobs did not follow: unavailable\./);
+});
+
+test('the tab gives assistive technology one loading line until its last section has loaded', async () => {
+  let loadService: () => void = () => undefined;
+  let loadRegistration: () => void = () => undefined;
+  let loadModels: () => void = () => undefined;
+  const port = portOf(status('open'), {
+    serviceState: vi.fn(() => new Promise<ServiceStateStatus>((done) => (loadService = () => done(serviceOf('normal'))))),
+    registration: vi.fn(() => new Promise<RegistrationStatus>((done) => (loadRegistration = () => done(status('open'))))),
+    models: vi.fn(() => new Promise<ModelControls>((done) => (loadModels = () => done(fakeModelControls())))),
+  });
+  const exposed = (): HTMLElement[] => screen.queryAllByText('Loading…').filter((text) => text.closest('[aria-hidden]') === null);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  mountAdmin(<Controls />, port);
+  await act(async () => undefined);
+  act(() => vi.advanceTimersByTime(300));
+  expect(exposed()).toHaveLength(1);
+  const [line] = exposed();
+  for (const load of [loadService, loadRegistration]) {
+    await act(async () => load());
+    expect(exposed()).toHaveLength(1);
+    expect(exposed()[0]).toBe(line);
+  }
+  await act(async () => loadModels());
+  expect(screen.queryByText('Loading…')).toBeNull();
 });
 
 test('each Scheduler failure line reaches assistive technology 300 ms after it appears', async () => {

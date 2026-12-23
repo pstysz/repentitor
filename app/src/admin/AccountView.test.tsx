@@ -1,14 +1,16 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Source } from '../sync/source.ts';
 import { AccountView } from './AccountView.tsx';
 import * as styles from './admin.css.ts';
-import type { AdminPort } from './port.ts';
+import type { AdminPort, AdminReport } from './port.ts';
 import { accountRow, fakeAdminPort, mountAdmin, watchEmptyStatuses } from './test-port.tsx';
 
 function mount(over: Partial<AdminPort>, sourceIds: string[] = []): void {
   mountAdmin(<AccountView account={accountRow({ sourceIds })} onBack={vi.fn()} onChanged={vi.fn()} />, fakeAdminPort(over));
 }
+
+const sectionOf = (heading: string): HTMLElement => screen.getByRole('heading', { name: heading }).parentElement as HTMLElement;
 
 async function reconnect(): Promise<void> {
   const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -19,6 +21,35 @@ async function reconnect(): Promise<void> {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+test('the view gives assistive technology one loading line until its last section has loaded', async () => {
+  let loadLimits: () => void = () => undefined;
+  let loadSources: () => void = () => undefined;
+  let loadReports: () => void = () => undefined;
+  const exposed = (): HTMLElement[] => screen.queryAllByText('Loading…').filter((text) => text.closest('[aria-hidden]') === null);
+  const found = await fakeAdminPort().limits();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  mount(
+    {
+      limits: vi.fn(() => new Promise<typeof found>((done) => (loadLimits = () => done(found)))),
+      accountSources: vi.fn(() => new Promise<Source[]>((done) => (loadSources = () => done([])))),
+      accountReports: vi.fn(() => new Promise<AdminReport[]>((done) => (loadReports = () => done([])))),
+    },
+    ['a'.repeat(64)],
+  );
+  await act(async () => undefined);
+  act(() => vi.advanceTimersByTime(300));
+  expect(exposed()).toHaveLength(1);
+  const [line] = exposed();
+  for (const load of [loadLimits, loadSources]) {
+    await act(async () => load());
+    expect(exposed()).toHaveLength(1);
+    expect(exposed()[0]).toBe(line);
+  }
+  await act(async () => loadReports());
+  expect(screen.queryByText('Loading…')).toBeNull();
 });
 
 test('a failed limits read fills a mounted status region', async () => {
@@ -53,7 +84,7 @@ test('a limits read after a reconnect drops the failure line and a second failur
   await reconnect();
   await screen.findByText('No reports yet.');
   expect(screen.queryByText('The global limits could not be loaded.')).toBeNull();
-  expect(screen.getByText('Loading…')).toBeDefined();
+  expect(within(sectionOf('Limits')).getByText('Loading…')).toBeDefined();
   const filled = watchEmptyStatuses();
   await act(async () => reject(new Error('denied')));
   expect(filled()).toHaveLength(1);
@@ -69,7 +100,7 @@ test('a sources read after a reconnect drops the failure line and a second failu
   await reconnect();
   await screen.findByText('No reports yet.');
   expect(screen.queryByText('The sources could not be loaded. Open the account again when you are online.')).toBeNull();
-  expect(screen.getByText('Loading…')).toBeDefined();
+  expect(within(sectionOf('Sources')).getByText('Loading…')).toBeDefined();
   const filled = watchEmptyStatuses();
   await act(async () => reject(new Error('denied')));
   expect(filled()).toHaveLength(1);
