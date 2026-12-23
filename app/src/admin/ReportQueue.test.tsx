@@ -349,6 +349,14 @@ test('the older-page failure line hides while offline and returns online', async
   expect(screen.getByText(OLDER_FAILED)).toBeDefined();
 });
 
+test('the tab alone gives assistive technology its loading line', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  mountAdmin(<ReportQueue />, paged(deferred().promise));
+  await act(async () => undefined);
+  act(() => vi.advanceTimersByTime(300));
+  expect(screen.getByText('Loading…').closest('[aria-hidden]')).toBeNull();
+});
+
 test('a failed first read fills a mounted status region', async () => {
   const pending = deferred();
   mountAdmin(<ReportQueue />, paged(pending.promise));

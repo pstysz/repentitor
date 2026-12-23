@@ -1,7 +1,7 @@
 import { type AccountRow, setLimitOverrideInput } from '@repentitor/core/platform/admin-actions';
 import type { LimitOverride, Limits } from '@repentitor/core/store/platform-config';
 import { type JSX, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { Loading, useAuthUser } from '../auth/auth.tsx';
+import { useAuthUser } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { formatRemovalDate } from '../lessons/lessons.ts';
@@ -18,6 +18,7 @@ import { useAdminPort } from './AdminData.tsx';
 import * as styles from './accounts.css.ts';
 import * as admin from './admin.css.ts';
 import { RegenerateDialog } from './RegenerateDialog.tsx';
+import { OneLoadingLine, SectionLoading } from './ReportQueue.tsx';
 import { useRun } from './ReportView.tsx';
 
 const COST_DECIMALS = 4;
@@ -132,7 +133,7 @@ function LimitsSection({ account }: { account: AccountRow }): JSX.Element {
   return (
     <section className={styles.sourcesSection}>
       <h3 className={dataHeading}>{t('admin.accounts.limits')}</h3>
-      {limits === null && online && port !== undefined && <Loading />}
+      {limits === null && online && port !== undefined && <SectionLoading />}
       <div role="status" className={admin.statusSlot}>
         {limits === undefined && <p className={form.help}>{t('admin.accounts.limits.unloaded')}</p>}
       </div>
@@ -412,7 +413,7 @@ function Sources({
     <section className={styles.sourcesSection}>
       <h3 className={dataHeading}>{t('admin.accounts.sources')}</h3>
       {account.sourceIds.length === 0 && <p className={styles.sourceMeta}>{t('admin.accounts.noSources')}</p>}
-      {shown === null && online && port !== undefined && account.sourceIds.length > 0 && <Loading />}
+      {shown === null && online && port !== undefined && account.sourceIds.length > 0 && <SectionLoading />}
       <div role="status" className={admin.statusSlot}>
         {sources === 'failed' && <p className={form.help}>{t('admin.accounts.sourcesFailed')}</p>}
       </div>
@@ -436,7 +437,7 @@ function Sources({
   );
 }
 
-export function AccountView({ account, onBack, onChanged }: Props): JSX.Element {
+function Account({ account, onBack, onChanged }: Props): JSX.Element {
   const t = useT();
   const online = useOnline();
   const port = useAdminPort();
@@ -523,5 +524,13 @@ export function AccountView({ account, onBack, onChanged }: Props): JSX.Element 
         }}
       />
     </section>
+  );
+}
+
+export function AccountView(props: Props): JSX.Element {
+  return (
+    <OneLoadingLine>
+      <Account {...props} />
+    </OneLoadingLine>
   );
 }
