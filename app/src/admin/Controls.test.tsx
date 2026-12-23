@@ -7,7 +7,7 @@ import { App } from '../App.tsx';
 import { admin } from '../test-auth.ts';
 import { fakeLearner } from '../test-learner.ts';
 import { fakeProfile, presentData } from '../test-profile.ts';
-import { hidden } from '../training/session.css.ts';
+import * as styles from './admin.css.ts';
 import type { AdminPort, RegistrationStatus, ServiceStateStatus } from './port.ts';
 import { fakeAdminPort, fakeModelControls } from './test-port.tsx';
 
@@ -49,6 +49,7 @@ const registrationSwitch = async (): Promise<HTMLElement> => screen.findByRole('
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 test('an open registration shows the switch on and names the state', async () => {
@@ -408,13 +409,47 @@ test('a failed Scheduler step fills a status region that was mounted before it a
   const region = screen.getByText(/^Hard stop also pauses the scheduled jobs/).nextElementSibling;
   expect(region?.getAttribute('role')).toBe('status');
   expect(region?.textContent).toBe('');
-  expect(region?.classList).toContain(hidden);
+  expect(region?.classList).toContain(styles.statusSlot);
   await userEvent.click(await segment('Hard stop'));
   await userEvent.click(await screen.findByRole('button', { name: 'Set hard stop' }));
   expect(region?.closest('[aria-hidden="true"]')).toBeNull();
   await act(async () => fail());
   expect(region?.textContent).toMatch(/^Service state is Hard stop, but the scheduled jobs did not follow: unavailable\./);
-  expect(region?.classList).not.toContain(hidden);
+});
+
+test('each Scheduler failure line reaches assistive technology 300 ms after it appears', async () => {
+  let service = serviceOf('normal');
+  let fail: () => void = () => undefined;
+  const port = portOf(status('open'), {
+    serviceState: vi.fn(async () => service),
+    setServiceState: vi.fn(
+      (state: ServiceStateStatus['state']) =>
+        new Promise<void>((_, reject) => {
+          fail = () => {
+            service = serviceOf(state, { actor: 'admin', at: SET_AT });
+            reject(Object.assign(new Error('SCHEDULER_FAILED'), { code: 'functions/unavailable' }));
+          };
+        }),
+    ),
+  });
+  await open(port);
+  for (const [name, verb] of [
+    ['Hard stop', 'Set hard stop'],
+    ['Maintenance', 'Set maintenance'],
+  ] as const) {
+    await userEvent.click(await segment(name));
+    await userEvent.click(await screen.findByRole('button', { name: verb }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => fail());
+    const line = screen.getByText(new RegExp(`^Service state is ${name}, but the scheduled jobs did not follow`));
+    expect(line.getAttribute('aria-hidden')).toBe('true');
+    act(() => vi.advanceTimersByTime(299));
+    expect(line.getAttribute('aria-hidden')).toBe('true');
+    act(() => vi.advanceTimersByTime(1));
+    expect(line.getAttribute('aria-hidden')).toBeNull();
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  }
 });
 
 const featuresSwitch = async (): Promise<HTMLElement> => screen.findByRole('switch', { name: 'Claude features', hidden: true });
@@ -430,6 +465,30 @@ function featuresPortOf(first: ModelFeatures): AdminPort {
     }),
   });
 }
+
+test.each([
+  ['registration', 'Close registration?', async () => userEvent.click(await registrationSwitch())],
+  ['Claude features', 'Turn off Claude features?', async () => userEvent.click(await featuresSwitch())],
+  ['model', 'Change the Hint model?', async () => userEvent.selectOptions(await modelSelect('Hint model'), 'model-b')],
+] as const)('an old Scheduler failure line is hidden behind the %s dialog', async (_name, title, openDialog) => {
+  let service = serviceOf('normal');
+  const port = portOf(status('open'), {
+    serviceState: vi.fn(async () => service),
+    setServiceState: vi.fn(async () => {
+      service = serviceOf('hardStop', { actor: 'admin', at: SET_AT });
+      throw Object.assign(new Error('SCHEDULER_FAILED'), { code: 'functions/unavailable' });
+    }),
+  });
+  await open(port);
+  await userEvent.click(await segment('Hard stop'));
+  await userEvent.click(await screen.findByRole('button', { name: 'Set hard stop' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  const line = screen.getByText(/^Service state is Hard stop, but the scheduled jobs did not follow/);
+  await vi.waitFor(() => expect(line.closest('[aria-hidden="true"]')).toBeNull());
+  await openDialog();
+  await screen.findByRole('alertdialog', { name: title });
+  expect(line.closest('[aria-hidden="true"]')).not.toBeNull();
+});
 
 test('model features on show the switch on and name the state', async () => {
   await open(portOf(status('open')));

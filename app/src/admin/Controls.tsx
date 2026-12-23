@@ -1,7 +1,7 @@
 import type { SetTaskModelInput } from '@repentitor/core/platform/admin-actions';
 import { type ModelFeatures, SERVICE_STATES, TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { type JSX, useEffect, useId, useMemo, useState } from 'react';
-import { Loading } from '../auth/auth.tsx';
+import { ANNOUNCE_AFTER_MS, Loading } from '../auth/auth.tsx';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useTimeZone } from '../learner/LearnerData.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
@@ -9,7 +9,6 @@ import { CheckIcon, OfflineIcon } from '../nav/icons.tsx';
 import { Notice } from '../notices/Notice.tsx';
 import { useToast } from '../notices/toast.tsx';
 import type { ServiceState } from '../service/ServiceState.tsx';
-import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import { dataHeading } from '../views/profile.css.ts';
 import * as settings from '../views/settings.css.ts';
@@ -268,6 +267,23 @@ function ModelRows({ controls, onChange }: { controls: ModelControls; onChange: 
   );
 }
 
+function PartialFailure({ state, code }: { state: string; code: string }): JSX.Element {
+  const t = useT();
+  const [announced, setAnnounced] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setAnnounced(true), ANNOUNCE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <p className={form.status} aria-hidden={announced ? undefined : true}>
+      <span className={form.statusIcon}>
+        <OfflineIcon />
+      </span>
+      {t('admin.controls.service.partial', { state, code })}
+    </p>
+  );
+}
+
 function ServiceStateRow({
   status,
   partial,
@@ -339,15 +355,8 @@ function ServiceStateRow({
           ))}
         </div>
         <p className={form.help}>{t('admin.controls.service.effect')}</p>
-        <div role="status" aria-live="polite" className={partial === undefined ? hidden : undefined}>
-          {partial !== undefined && (
-            <p className={form.status}>
-              <span className={form.statusIcon}>
-                <OfflineIcon />
-              </span>
-              {t('admin.controls.service.partial', { state: label(status.state), code: partial })}
-            </p>
-          )}
+        <div role="status" aria-live={target === null ? undefined : 'polite'} className={styles.statusSlot}>
+          {partial !== undefined && <PartialFailure state={label(status.state)} code={partial} />}
         </div>
       </div>
       <AdminConfirmDialog
