@@ -116,11 +116,21 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     return merged;
   }
 
-  async function readLessons(uid: string, last: Raws, emit: (state: LearnerState) => void): Promise<Raws | undefined> {
+  async function readLessons(
+    uid: string,
+    timeZone: string,
+    last: Raws,
+    loadedMonth: string,
+    emit: (state: LearnerState) => void,
+  ): Promise<Raws | undefined> {
     try {
-      const read = await refresh(`${learnerPath(uid)}/lessons`, last.lessons, marks.read(uid).lessons);
+      const previous = marks.read(uid);
+      const read = await refresh(`${learnerPath(uid)}/lessons`, last.lessons, previous.lessons);
+      const current = dayKey(now(), timeZone).slice(0, 7);
+      const movedOn = previous.statsMonth !== undefined && previous.statsMonth > loadedMonth;
+      const stats = await refreshStats(uid, last.stats, movedOn ? { ...previous, statsMonth: loadedMonth } : previous, current);
       marks.write(uid, { ...marks.read(uid), ...(read.mark && { lessons: read.mark }) });
-      const next = { ...last, lessons: read.merged };
+      const next = { ...last, lessons: read.merged, stats };
       emit({ status: 'fresh', data: present(next) });
       return next;
     } catch {
@@ -133,7 +143,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     timeZone: string,
     emit: (state: LearnerState) => void,
     again: boolean,
-  ): Promise<{ status: LearnerState['status']; raw?: Raws }> {
+  ): Promise<{ status: LearnerState['status']; raw?: Raws; month?: string }> {
     if (!again) emit({ status: 'loading' });
     const base = learnerPath(uid);
     const fromCache = async (name: string) => toRaw((await getDocsFromCache(collection(db, `${base}/${name}`))).docs);
@@ -172,7 +182,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         stats: statsRead,
       };
       emit({ status: 'fresh', data: present(raw) });
-      return { status: 'fresh', raw };
+      return { status: 'fresh', raw, month: current };
     } catch {
       emit({ status: 'offline', data: cachedData });
       return { status: 'offline' };
@@ -191,6 +201,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
       let cancelRetry = () => {};
       let attempt = 0;
       let last: Raws | undefined;
+      let loadedMonth = '';
       let wanted = false;
       const emit = (state: LearnerState) => {
         if (!stopped) listener(state);
@@ -234,7 +245,7 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
         running = true;
         wanted = false;
         heard = false;
-        const next = await readLessons(uid, from, (state) => {
+        const next = await readLessons(uid, timeZone, from, loadedMonth, (state) => {
           if (!heard) emit(state);
         });
         running = false;
@@ -246,10 +257,11 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
       const run = async (again: boolean) => {
         running = true;
         heard = false;
-        const { status, raw } = await load(uid, timeZone, emit, again);
+        const { status, raw, month } = await load(uid, timeZone, emit, again);
         running = false;
         if (stopped) return;
         if (status !== 'offline') {
+          loadedMonth = month ?? loadedMonth;
           unlisten();
           settle(raw);
           return;
