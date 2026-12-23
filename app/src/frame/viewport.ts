@@ -17,7 +17,16 @@ export function pinViewport(win: Window = window): () => void {
     if (field instanceof HTMLElement && field !== doc.body) {
       const view = field.closest('main, [role="dialog"], [role="alertdialog"]');
       view?.querySelector<HTMLElement>('[data-reveal]')?.scrollIntoView({ block: 'nearest' });
-      field.scrollIntoView({ block: 'nearest' });
+      const dialog = field.closest('[role="dialog"], [role="alertdialog"]');
+      const fields = [...(dialog?.querySelectorAll<HTMLInputElement>('input, select, textarea') ?? [])];
+      const at = fields.indexOf(field as HTMLInputElement);
+      if (at < 0) field.scrollIntoView({ block: 'nearest' });
+      else {
+        for (const shown of [fields[at - 1], fields[at + 1], fields[at]]) {
+          shown?.labels?.[0]?.scrollIntoView({ block: 'nearest' });
+          shown?.scrollIntoView({ block: 'nearest' });
+        }
+      }
     }
   };
   const apply = (): void => {
