@@ -85,11 +85,16 @@ export function ConsentDialog(): JSX.Element {
                 className={`${primary} ${form.submit}`}
                 {...pressProps(!checked || !online || record === null || busy, accept)}
                 aria-busy={busy || undefined}
-                aria-describedby={online ? undefined : `${id}-offline`}
+                aria-describedby={[!checked && `${id}-unchecked`, !online && `${id}-offline`].filter(Boolean).join(' ') || undefined}
               >
                 {busy && <span className={spinner} aria-hidden="true" />}
                 {t('consent.accept')}
               </button>
+              {!checked && (
+                <p id={`${id}-unchecked`} hidden>
+                  {t('consent.unchecked')}
+                </p>
+              )}
               <div role="alert" className={styles.alert}>
                 {failed && <p className={signIn.error}>{t('consent.error')}</p>}
               </div>

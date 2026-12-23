@@ -2,7 +2,7 @@ import { INTEREST_CAP, INTEREST_MAX } from '@repentitor/core/store/learner';
 import { type JSX, useId } from 'react';
 import { catalogs } from '../i18n/catalogs.ts';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
-import { interestsProblem, LEVELS, parseInterests } from '../profile/fields.ts';
+import { cleanName, interestsProblem, LEVELS, parseInterests } from '../profile/fields.ts';
 import { languageOptions } from '../profile/languages.ts';
 import type { Level } from '../profile/port.ts';
 import * as form from './form.css.ts';
@@ -20,12 +20,24 @@ function ownName(code: string): string {
   return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
 }
 
-export function ProfileFieldset({ values, onChange }: { values: ProfileValues; onChange: (patch: Partial<ProfileValues>) => void }): JSX.Element {
+export function profileErrors(idPrefix: string, { displayName, interests }: ProfileValues) {
+  const problem = interestsProblem(parseInterests(interests));
+  return {
+    nameId: displayName !== '' && cleanName(displayName) === null ? `${idPrefix}-name-error` : undefined,
+    interestsId: problem === null ? undefined : `${idPrefix}-interests-error`,
+    problem,
+  };
+}
+
+type Props = { values: ProfileValues; onChange: (patch: Partial<ProfileValues>) => void; idPrefix?: string };
+
+export function ProfileFieldset({ values, onChange, idPrefix }: Props): JSX.Element {
   const t = useT();
   const language = useLanguage();
-  const id = useId();
+  const ownId = useId();
+  const id = idPrefix ?? ownId;
   const { displayName, nativeLanguage, level, interests, uiLanguage } = values;
-  const problem = interestsProblem(parseInterests(interests));
+  const { nameId, interestsId, problem } = profileErrors(id, values);
   const interestsError =
     problem === 'count'
       ? t('profile.interests.tooMany', { cap: INTEREST_CAP })
@@ -45,9 +57,16 @@ export function ProfileFieldset({ values, onChange }: { values: ProfileValues; o
           required
           maxLength={50}
           autoComplete="nickname"
+          aria-invalid={nameId === undefined ? undefined : true}
+          aria-describedby={nameId}
           value={displayName}
           onChange={(event) => onChange({ displayName: event.target.value })}
         />
+        {nameId !== undefined && (
+          <p id={nameId} className={form.error}>
+            {t('profile.displayName.blank')}
+          </p>
+        )}
       </div>
       <div className={form.field}>
         <label className={form.label} htmlFor={`${id}-native`}>
@@ -103,8 +122,8 @@ export function ProfileFieldset({ values, onChange }: { values: ProfileValues; o
           id={`${id}-interests`}
           className={form.input}
           type="text"
-          aria-invalid={interestsError === null ? undefined : true}
-          aria-describedby={interestsError === null ? `${id}-interests-help` : `${id}-interests-help ${id}-interests-error`}
+          aria-invalid={interestsId === undefined ? undefined : true}
+          aria-describedby={interestsId === undefined ? `${id}-interests-help` : `${id}-interests-help ${interestsId}`}
           value={interests}
           onChange={(event) => onChange({ interests: event.target.value })}
         />
@@ -112,7 +131,7 @@ export function ProfileFieldset({ values, onChange }: { values: ProfileValues; o
           {t('profile.interests.help')}
         </p>
         {interestsError !== null && (
-          <p id={`${id}-interests-error`} className={form.error}>
+          <p id={interestsId} className={form.error}>
             {interestsError}
           </p>
         )}
