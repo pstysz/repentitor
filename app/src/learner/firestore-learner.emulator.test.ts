@@ -15,8 +15,10 @@ import {
   wordPagePath,
 } from '@repentitor/core/store/paths';
 import type { StatsSummary } from '@repentitor/core/store/stats';
+import { deleteApp, initializeApp } from 'firebase/app';
 import {
   collection,
+  connectFirestoreEmulator,
   type DocumentData,
   disableNetwork,
   doc,
@@ -26,6 +28,9 @@ import {
   getDocs,
   getDocsFromCache,
   getDocsFromServer,
+  initializeFirestore,
+  memoryEagerGarbageCollector,
+  memoryLocalCache,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -520,6 +525,46 @@ describe('refreshLessons', () => {
     expect(marks.read(UID).lessons).toEqual({ seconds: LATER.seconds, nanoseconds: 0, count: 2 });
     expect(marks.read(UID).progress).toEqual(before.progress);
     expect(marks.read(UID).statsMonth).toBe(before.statsMonth);
+  });
+
+  it.each([
+    ['a stored', ['2026-11']],
+    ['a new', []],
+  ])('keeps the day counters written since the start in %s stats month', async (_name, stored) => {
+    for (const id of stored) await seed(statsMonthPath(UID, id), { schemaVersion: 1, days: { '26': { ...emptyCounters(), n: 1 } } });
+    const { port, states, next } = await freshStart();
+    const counters = { ...emptyCounters(), n: 2, ok: 2, ms: 900 };
+    const known: Known = { progress: new Set(), months: new Set(stored), logDays: new Set(), removed: new Set(), words: new Set() };
+    const ops = flushOps({ uid: UID, day: '2026-11-26', counters, buckets: [2, 0, 0, 0, 0, 0, 0], telemetry: null, known });
+    const summary: StatsSummary = { schemaVersion: 1, at: 1_000, streak: 1, lastDay: '2026-11-26', due: 0, hard: 0 };
+    await port.write([...ops, summaryOp(UID, summary)]);
+    const fresh = next('fresh');
+
+    port.refreshLessons();
+    await fresh;
+
+    const { stats } = dataOf(states);
+    expect(Object.keys(stats)).toEqual(['2026-11']);
+    expect(stats['2026-11']?.days?.['26']).toMatchObject({ n: 2 + stored.length, ok: 2, ms: 900 });
+  });
+
+  it('keeps the loaded stats months when the cache dropped them', async () => {
+    await seed(statsMonthPath(UID, '2026-11'), month(['2026-11-15']));
+    const app = initializeApp({ projectId: 'demo-repentitor', apiKey: 'demo-key' }, 'eager-cache');
+    const db = initializeFirestore(app, { localCache: memoryLocalCache({ garbageCollector: memoryEagerGarbageCollector() }) });
+    const { host, port } = env.emulators.firestore as { host: string; port: number };
+    connectFirestoreEmulator(db, host, port, { mockUserToken: { sub: UID } });
+    const watch = watching(db, memoryMarkStore(), NOVEMBER, manualNet(false));
+    await watch.next('fresh');
+    const fresh = watch.next('fresh');
+
+    watch.port.refreshLessons();
+    await fresh;
+
+    expect((await getDocsFromCache(collection(db, `${learnerPath(UID)}/stats`))).size).toBe(0);
+    expect(Object.keys(dataOf(watch.states).stats)).toEqual(['2026-11']);
+    watch.stop();
+    await deleteApp(app);
   });
 
   it('a tombstone removes the lesson from the emitted data', async () => {

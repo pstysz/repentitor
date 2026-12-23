@@ -120,7 +120,8 @@ export function firestoreLearnerPort(db: Firestore, marks: MarkStore, now: () =>
     try {
       const read = await refresh(`${learnerPath(uid)}/lessons`, last.lessons, marks.read(uid).lessons);
       marks.write(uid, { ...marks.read(uid), ...(read.mark && { lessons: read.mark }) });
-      const next = { ...last, lessons: read.merged };
+      const cached = await getDocsFromCache(collection(db, `${learnerPath(uid)}/stats`));
+      const next = { ...last, lessons: read.merged, stats: withoutSummary(new Map([...last.stats, ...toRaw(cached.docs)])) };
       emit({ status: 'fresh', data: present(next) });
       return next;
     } catch {
