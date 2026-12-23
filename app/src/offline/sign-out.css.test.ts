@@ -23,17 +23,27 @@ async function builtCss(): Promise<string> {
     .join('\n');
 }
 
-async function dialogRule(): Promise<string> {
+async function ruleOf(name: 'dialog' | 'viewport'): Promise<string> {
   const css = await builtCss();
-  return [...css.matchAll(/\.sign-out_dialog__\w+\s*\{([^}]*)\}/g)].map((match) => match[1] ?? '').join('');
+  return [...css.matchAll(new RegExp(`\\.sign-out_${name}__\\w+\\s*\\{([^}]*)\\}`, 'g'))].map((match) => match[1] ?? '').join('');
 }
 
+test('the dialog viewport covers the visible area above the keyboard', async () => {
+  const viewport = await ruleOf('viewport');
+  expect(viewport).toContain('position: fixed;');
+  expect(viewport).toContain('inset-inline: 0;');
+  expect(viewport).toContain('top: var(--app-top, 0px);');
+  expect(viewport).toContain('height: var(--app-h, 100%);');
+  expect(viewport).toContain('box-sizing: border-box;');
+  expect(viewport).not.toMatch(/(^|;)\s*(inset|bottom):/);
+});
+
 test('a dialog taller than the viewport scrolls', async () => {
-  const dialog = await dialogRule();
+  const dialog = await ruleOf('dialog');
   expect(dialog).toMatch(/max-height:\s*100%/);
   expect(dialog).toMatch(/overflow-y:\s*auto/);
 });
 
 test('a focus scroll in a dialog leaves room for the focus ring', async () => {
-  expect(await dialogRule()).toContain(`scroll-padding-block: calc(${focusRing} + ${focusOffset});`);
+  expect(await ruleOf('dialog')).toContain(`scroll-padding-block: calc(${focusRing} + ${focusOffset});`);
 });

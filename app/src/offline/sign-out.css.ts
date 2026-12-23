@@ -40,7 +40,10 @@ export const scrim = style([frameScrim]);
 
 export const viewport = style({
   position: 'fixed',
-  inset: 0,
+  insetInline: 0,
+  top: 'var(--app-top, 0px)',
+  height: 'var(--app-h, 100%)',
+  boxSizing: 'border-box',
   display: 'grid',
   placeItems: 'center',
   paddingTop: `max(${vars.space['space-4']}, env(safe-area-inset-top, 0px))`,
