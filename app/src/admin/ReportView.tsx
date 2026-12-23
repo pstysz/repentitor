@@ -1,14 +1,14 @@
 import { parseKey } from '@repentitor/core/entry/key';
 import { newIssueUrl } from '@repentitor/core/report/issue';
 import { REPORT_REASONS, REPORT_TEXT_MAX } from '@repentitor/core/store/report';
-import { type JSX, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type JSX, type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { CheckIcon, NewTabIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { nativeLanguageName } from '../profile/languages.ts';
 import { destructive, primary, secondary, spinner, textButton } from '../theme/button.css.ts';
-import { ignoreHeldEnter, pressProps } from '../theme/press.ts';
+import { ignoreHeldEnter, pressProps, useFocusFallback } from '../theme/press.ts';
 import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import { AdminConfirmDialog, codeOf } from './AdminConfirmDialog.tsx';
@@ -134,6 +134,19 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
   const retry = useRef<HTMLButtonElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
   const focusLink = useRef(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const fallbackRef = useFocusFallback(title);
+  const linkRef = useCallback(
+    (node: HTMLAnchorElement) => {
+      link.current = node;
+      const release = fallbackRef(node);
+      return () => {
+        if (typeof release === 'function') release();
+        link.current = null;
+      };
+    },
+    [fallbackRef],
+  );
   const pending = text === null || text === 'retrying';
 
   useEffect(() => {
@@ -166,11 +179,13 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
         {opened ? <CheckIcon /> : 1}
       </span>
       <div className={styles.stepBody}>
-        <h3 className={styles.stepTitle}>{t('admin.reports.step.create')}</h3>
+        <h3 ref={title} tabIndex={-1} className={styles.stepTitle}>
+          {t('admin.reports.step.create')}
+        </h3>
         <p className={styles.stepText}>{t('admin.reports.step.createText')}</p>
         {online && typeof text === 'object' && text !== null ? (
           <a
-            ref={link}
+            ref={linkRef}
             className={`${secondary} ${styles.create}`}
             href={newIssueUrl(text)}
             target="_blank"

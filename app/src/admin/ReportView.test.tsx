@@ -123,6 +123,21 @@ test('a failed issue text read can be retried in the view', async () => {
   expect(document.activeElement).toBe(link);
 });
 
+test('a focused Create issue link that goes offline gives the focus to its step title', async () => {
+  mount();
+  const link = await screen.findByRole('link', { name: CREATE_LINK });
+  link.focus();
+  const title = screen.getByRole('heading', { name: 'Create the issue' });
+  const titleFocused = vi.fn();
+  title.addEventListener('focus', titleFocused);
+  fireEvent.change(screen.getByLabelText('Issue number'), { target: { value: '498' } });
+  expect(titleFocused).not.toHaveBeenCalled();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.queryByRole('link', { name: CREATE_LINK })).toBeNull();
+  expect(document.activeElement).toBe(title);
+});
+
 test('Retry keeps focus and ignores presses while the text loads again', async () => {
   let fail: () => void = () => undefined;
   const issueText = vi
