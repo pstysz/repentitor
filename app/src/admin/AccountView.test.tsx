@@ -24,11 +24,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('the view gives assistive technology one loading line until its last section has loaded', async () => {
+test('the view has one loading status line and each pending section exposes its own text in place', async () => {
   let loadLimits: () => void = () => undefined;
   let loadSources: () => void = () => undefined;
   let loadReports: () => void = () => undefined;
-  const exposed = (): HTMLElement[] => screen.queryAllByText('Loading…').filter((text) => text.closest('[aria-hidden]') === null);
+  const inStatus = (): HTMLElement[] => screen.queryAllByText('Loading…').filter((text) => text.closest('[role="status"]') !== null);
+  const expectInPlace = (headings: string[]): void => {
+    for (const heading of headings) {
+      const text = within(sectionOf(heading)).getByText('Loading…');
+      expect(text.closest('[aria-hidden], [aria-live], [role="status"], [role="alert"], [role="log"]')).toBeNull();
+    }
+  };
   const found = await fakeAdminPort().limits();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   mount(
@@ -40,16 +46,26 @@ test('the view gives assistive technology one loading line until its last sectio
     ['a'.repeat(64)],
   );
   await act(async () => undefined);
+  const pending = ['Limits', 'Sources', 'Reports'];
+  expectInPlace(pending);
   act(() => vi.advanceTimersByTime(300));
-  expect(exposed()).toHaveLength(1);
-  const [line] = exposed();
+  expectInPlace(pending);
+  expect(inStatus()).toHaveLength(1);
+  const [line] = inStatus();
+  expect(line?.closest('[aria-hidden]')).toBeNull();
+  const [first] = screen.getAllByRole('heading');
+  expect(line?.compareDocumentPosition(first as HTMLElement)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   for (const load of [loadLimits, loadSources]) {
     await act(async () => load());
-    expect(exposed()).toHaveLength(1);
-    expect(exposed()[0]).toBe(line);
+    pending.shift();
+    expectInPlace(pending);
+    expect(screen.getAllByText('Loading…')).toHaveLength(pending.length + 1);
+    expect(inStatus()).toHaveLength(1);
+    expect(inStatus()[0]).toBe(line);
   }
   await act(async () => loadReports());
   expect(screen.queryByText('Loading…')).toBeNull();
+  expect(screen.getAllByRole('heading')[0]).toBe(first);
 });
 
 test('a failed limits read fills a mounted status region', async () => {

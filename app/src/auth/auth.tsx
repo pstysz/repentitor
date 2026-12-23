@@ -58,10 +58,10 @@ export const ANNOUNCE_AFTER_MS = 300;
 
 const GateLineContext = createContext<{ heldUntil: number } | null>(null);
 
-export function Loading({ fullScreen = false }: { fullScreen?: boolean }): JSX.Element {
+export function Loading({ fullScreen = false, quiet = false }: { fullScreen?: boolean; quiet?: boolean }): JSX.Element {
   const t = useT();
   const gateLine = useContext(GateLineContext);
-  const [announced, setAnnounced] = useState(() => gateLine !== null && performance.now() < gateLine.heldUntil);
+  const [announced, setAnnounced] = useState(() => quiet || (gateLine !== null && performance.now() < gateLine.heldUntil));
   useEffect(() => {
     if (!announced) {
       const timer = setTimeout(() => setAnnounced(true), ANNOUNCE_AFTER_MS);
@@ -74,7 +74,7 @@ export function Loading({ fullScreen = false }: { fullScreen?: boolean }): JSX.E
     };
   }, [announced, fullScreen, gateLine]);
   return (
-    <p role="status" style={{ margin: 0, padding: fullScreen ? fullScreenPadding : space }}>
+    <p role={quiet ? undefined : 'status'} style={{ margin: 0, padding: fullScreen ? fullScreenPadding : space }}>
       <span className={loadingLine} aria-hidden="true" />
       <span className={hidden} aria-hidden={announced ? undefined : true}>
         {t('loading.text')}

@@ -167,12 +167,12 @@ export function OneLoadingLine({ children }: { children: ReactNode }): JSX.Eleme
   }, []);
   return (
     <RegisterLine value={register}>
-      {children}
       {lines > 0 && (
         <div className={hidden}>
           <Loading />
         </div>
       )}
+      {children}
     </RegisterLine>
   );
 }
@@ -180,8 +180,7 @@ export function OneLoadingLine({ children }: { children: ReactNode }): JSX.Eleme
 export function SectionLoading(): JSX.Element {
   const register = useContext(RegisterLine);
   useLayoutEffect(() => register?.(), [register]);
-  const line = <Loading />;
-  return register === null ? line : <div aria-hidden="true">{line}</div>;
+  return <Loading quiet={register !== null} />;
 }
 
 export function ReportRows({

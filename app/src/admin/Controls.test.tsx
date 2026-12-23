@@ -418,7 +418,7 @@ test('a failed Scheduler step fills a status region that was mounted before it a
   expect(region?.textContent).toMatch(/^Service state is Hard stop, but the scheduled jobs did not follow: unavailable\./);
 });
 
-test('the tab gives assistive technology one loading line until its last section has loaded', async () => {
+test('the tab has one loading status line and each pending section exposes its own text in place', async () => {
   let loadService: () => void = () => undefined;
   let loadRegistration: () => void = () => undefined;
   let loadModels: () => void = () => undefined;
@@ -427,20 +427,37 @@ test('the tab gives assistive technology one loading line until its last section
     registration: vi.fn(() => new Promise<RegistrationStatus>((done) => (loadRegistration = () => done(status('open'))))),
     models: vi.fn(() => new Promise<ModelControls>((done) => (loadModels = () => done(fakeModelControls())))),
   });
-  const exposed = (): HTMLElement[] => screen.queryAllByText('Loading…').filter((text) => text.closest('[aria-hidden]') === null);
+  const inStatus = (): HTMLElement[] => screen.queryAllByText('Loading…').filter((text) => text.closest('[role="status"]') !== null);
+  const expectInPlace = (headings: string[]): void => {
+    for (const heading of headings) {
+      const section = screen.getByRole('heading', { name: heading }).parentElement as HTMLElement;
+      const text = within(section).getByText('Loading…');
+      expect(text.closest('[aria-hidden], [aria-live], [role="status"], [role="alert"], [role="log"]')).toBeNull();
+    }
+  };
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   mountAdmin(<Controls />, port);
   await act(async () => undefined);
+  const pending = ['Service state', 'Switches', 'Models'];
+  expectInPlace(pending);
   act(() => vi.advanceTimersByTime(300));
-  expect(exposed()).toHaveLength(1);
-  const [line] = exposed();
+  expectInPlace(pending);
+  expect(inStatus()).toHaveLength(1);
+  const [line] = inStatus();
+  expect(line?.closest('[aria-hidden]')).toBeNull();
+  const [first] = screen.getAllByRole('heading');
+  expect(line?.compareDocumentPosition(first as HTMLElement)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   for (const load of [loadService, loadRegistration]) {
     await act(async () => load());
-    expect(exposed()).toHaveLength(1);
-    expect(exposed()[0]).toBe(line);
+    pending.shift();
+    expectInPlace(pending);
+    expect(screen.getAllByText('Loading…')).toHaveLength(pending.length + 1);
+    expect(inStatus()).toHaveLength(1);
+    expect(inStatus()[0]).toBe(line);
   }
   await act(async () => loadModels());
   expect(screen.queryByText('Loading…')).toBeNull();
+  expect(screen.getAllByRole('heading')[0]).toBe(first);
 });
 
 test('each Scheduler failure line reaches assistive technology 300 ms after it appears', async () => {
