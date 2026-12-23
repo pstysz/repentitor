@@ -1,7 +1,9 @@
 import { newIssueUrl } from '@repentitor/core/report/issue';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
+import { spinner } from '../theme/button.css.ts';
 import * as styles from './admin.css.ts';
 import { offlineLineId } from './pages.tsx';
 import type { AdminPort, AdminReport } from './port.ts';
@@ -122,6 +124,40 @@ test('a failed issue text read can be retried in the view', async () => {
   expect(document.activeElement).toBe(link);
 });
 
+test('a retry under StrictMode ends with the focus on the Create issue link', async () => {
+  let failing = true;
+  const issueText = vi.fn(async () => {
+    if (failing) throw new Error('denied');
+    return text;
+  });
+  mountAdmin(
+    <StrictMode>
+      <ReportView report={adminReport()} onBack={vi.fn()} onDone={vi.fn()} />
+    </StrictMode>,
+    fakeAdminPort({ issueText }),
+  );
+  await screen.findByText('The issue text could not be loaded.');
+  failing = false;
+  await userEvent.click(retryButton());
+  const link = await screen.findByRole('link', { name: CREATE_LINK });
+  expect(document.activeElement).toBe(link);
+});
+
+test('a focused Create issue link that goes offline gives the focus to its step title', async () => {
+  mount();
+  const link = await screen.findByRole('link', { name: CREATE_LINK });
+  link.focus();
+  const title = screen.getByRole('heading', { name: 'Create the issue' });
+  const titleFocused = vi.fn();
+  title.addEventListener('focus', titleFocused);
+  fireEvent.change(screen.getByLabelText('Issue number'), { target: { value: '498' } });
+  expect(titleFocused).not.toHaveBeenCalled();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(screen.queryByRole('link', { name: CREATE_LINK })).toBeNull();
+  expect(document.activeElement).toBe(title);
+});
+
 test('Retry keeps focus and ignores presses while the text loads again', async () => {
   let fail: () => void = () => undefined;
   const issueText = vi
@@ -146,6 +182,34 @@ test('Retry keeps focus and ignores presses while the text loads again', async (
   expect(screen.getByText('The issue text could not be loaded.')).toBeDefined();
   expect(button.getAttribute('aria-disabled')).toBeNull();
   expect(document.activeElement).toBe(button);
+});
+
+test('Retry is busy with a spinner only while it retries online', async () => {
+  let fail: () => void = () => undefined;
+  const issueText = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockImplementation(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = () => reject(new Error('denied'));
+        }),
+    );
+  mount({ issueText });
+  await screen.findByText('The issue text could not be loaded.');
+  const button = retryButton();
+  const busy = (): [string | null, boolean] => [button.getAttribute('aria-busy'), button.querySelector(`.${spinner}`) !== null];
+  expect(busy()).toEqual([null, false]);
+  await userEvent.click(button);
+  expect(busy()).toEqual(['true', true]);
+  await act(async () => fail());
+  expect(busy()).toEqual([null, false]);
+  await userEvent.click(button);
+  expect(busy()).toEqual(['true', true]);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event('offline')));
+  expect(busy()).toEqual([null, false]);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
 });
 
 test('Retry leaves the focus where the admin moved it', async () => {

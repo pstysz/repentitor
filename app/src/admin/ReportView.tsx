@@ -1,14 +1,14 @@
 import { parseKey } from '@repentitor/core/entry/key';
 import { newIssueUrl } from '@repentitor/core/report/issue';
 import { REPORT_REASONS, REPORT_TEXT_MAX } from '@repentitor/core/store/report';
-import { type JSX, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type JSX, type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useLanguage, useT } from '../i18n/LanguageProvider.tsx';
 import { useOnline } from '../model/ModelCalls.tsx';
 import { CheckIcon, NewTabIcon } from '../nav/icons.tsx';
 import { useToast } from '../notices/toast.tsx';
 import { nativeLanguageName } from '../profile/languages.ts';
 import { destructive, primary, secondary, spinner, textButton } from '../theme/button.css.ts';
-import { ignoreHeldEnter, pressProps } from '../theme/press.ts';
+import { ignoreHeldEnter, pressProps, useFocusFallback } from '../theme/press.ts';
 import { hidden } from '../training/session.css.ts';
 import * as form from '../views/form.css.ts';
 import { AdminConfirmDialog, codeOf } from './AdminConfirmDialog.tsx';
@@ -96,6 +96,7 @@ function TextStatus({ ref, text, failedId, onRetry }: TextStatusProps): JSX.Elem
   const online = useOnline();
   const failed = text === 'failed';
   const retrying = text === 'retrying';
+  const busy = online && retrying;
   return (
     <>
       <div role="status" className={styles.statusSlot}>
@@ -104,16 +105,18 @@ function TextStatus({ ref, text, failedId, onRetry }: TextStatusProps): JSX.Elem
             {t('admin.reports.textFailed')}
           </p>
         )}
-        {online && retrying && <p className={form.help}>{t('admin.reports.textLoading')}</p>}
+        {busy && <p className={form.help}>{t('admin.reports.textLoading')}</p>}
       </div>
       {(failed || retrying) && (
         <button
           ref={ref}
           type="button"
-          className={textButton}
+          className={`${textButton} ${styles.create}`}
           {...pressProps(!online || retrying, onRetry)}
+          aria-busy={busy || undefined}
           aria-describedby={online ? (failed ? failedId : undefined) : offlineLineId}
         >
+          {busy && <span className={spinner} aria-hidden="true" />}
           {t('admin.health.retry')}
         </button>
       )}
@@ -131,6 +134,22 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
   const retry = useRef<HTMLButtonElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
   const focusLink = useRef(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const fallbackRef = useFocusFallback(title);
+  const left = useRef<HTMLAnchorElement | null>(null);
+  const linkRef = useCallback(
+    (node: HTMLAnchorElement) => {
+      link.current = node;
+      if (left.current === node) node.focus();
+      const release = fallbackRef(node);
+      return () => {
+        left.current = document.activeElement === node ? node : null;
+        if (typeof release === 'function') release();
+        link.current = null;
+      };
+    },
+    [fallbackRef],
+  );
   const pending = text === null || text === 'retrying';
 
   useEffect(() => {
@@ -163,11 +182,13 @@ function CreateStep({ report }: { report: AdminReport }): JSX.Element {
         {opened ? <CheckIcon /> : 1}
       </span>
       <div className={styles.stepBody}>
-        <h3 className={styles.stepTitle}>{t('admin.reports.step.create')}</h3>
+        <h3 ref={title} tabIndex={-1} className={styles.stepTitle}>
+          {t('admin.reports.step.create')}
+        </h3>
         <p className={styles.stepText}>{t('admin.reports.step.createText')}</p>
         {online && typeof text === 'object' && text !== null ? (
           <a
-            ref={link}
+            ref={linkRef}
             className={`${secondary} ${styles.create}`}
             href={newIssueUrl(text)}
             target="_blank"
