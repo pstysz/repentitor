@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Locator, type Page } from '@playwright/test';
+import { platformConfigPath } from '@repentitor/core/store/paths';
 import type { App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -69,8 +70,10 @@ export const acceptOnboardingBoxes = async (page: Page): Promise<void> => {
   await page.getByRole('checkbox', { name: en['consent.terms'] }).check();
 };
 
-export const openRegistration = (): void => {
-  execFileSync(process.execPath, ['tools/registration.ts', 'open', '--project', projectId]);
+export const openRegistration = async (admin: App): Promise<void> => {
+  await getFirestore(admin)
+    .doc(platformConfigPath())
+    .set({ switches: { registration: 'open' } }, { merge: true });
   execFileSync(process.execPath, ['tools/platform-config.ts', '--project', projectId]);
 };
 
@@ -83,7 +86,7 @@ export const signUp = async (page: Page, email: string): Promise<void> => {
 };
 
 export const newLearner = async (page: Page, admin: App, email: string): Promise<string> => {
-  openRegistration();
+  await openRegistration(admin);
   await page.goto('/');
   await signUp(page, email);
   await page.getByLabel(en['profile.displayName']).fill('New Learner');

@@ -112,11 +112,7 @@ The [Public launch stage](../roadmap.md#stage-11-public-launch) removes it.
 - Vite bundles `functions/src` with core into `functions/lib/index.js`. The Firebase libraries stay external.
 - `tools/generate-functions-lock.mjs` writes `functions/package-lock.json` from the root lockfile, because the deploy uploads only `functions/`.
 
-`tools/registration.ts open|closed --project <id>` sets `switches.registration`.
-
-- It runs with the operator's Application Default Credentials, as the Admin claim script does.
-- It merges the one field and prints the new value.
-- The registration switch of the [Platform stage](../roadmap.md#stage-9-platform) takes over the same field.
+The Controls tab of the admin panel sets `switches.registration`, per [Registration guards](platform.md#registration-guards).
 
 The version that ships the first function adds what the [Delivery stage spec](delivery.md#workload-identity-federation) hands to that stage.
 
@@ -143,7 +139,7 @@ The operator sets up the credentials once:
 Before a run, the operator calls `gcloud auth application-default login --impersonate-service-account=<admin-tools email>`.
 
 - The scripts run with these Application Default Credentials. No key file exists, per [Roles](../architecture.md#roles).
-- Both scripts pass the project id to the Admin SDK.
+- The scripts pass the project id to the Admin SDK.
 - Impersonation needs the operator's Google account, so recovery is unchanged.
 - It merges `admin: true` into the existing claims. A second run changes nothing.
 - `--check` prints the uid and the claims and changes nothing.
@@ -178,10 +174,10 @@ It also needs the app domain of the [Delivery stage spec](delivery.md#domain).
 
 The operator's account enters production once:
 
-1. `tools/registration.ts open`.
+1. Set `switches.registration` of `platform/config` to `open` with the Admin SDK and the credentials of [Admin claim script](#admin-claim-script). The Controls tab needs the `admin` claim, which no account holds yet.
 2. The operator signs in at `<APP_DOMAIN>` and onboards.
-3. `tools/registration.ts closed`.
-4. `tools/set-admin.ts` with the operator's email, then `--check`.
+3. `tools/set-admin.ts` with the operator's email, then `--check`.
+4. The operator signs in again and closes registration in the Controls tab.
 
 ## Seeded content
 
