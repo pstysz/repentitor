@@ -181,6 +181,22 @@ test('Reject report opens the dialog with Keep report as the Primary and an opti
   expect(onDone).toHaveBeenCalledTimes(1);
 });
 
+test('the reject note field names the native language of the learner and carries it', async () => {
+  mount({}, adminReport({ nativeLanguage: 'de' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Reject report' }));
+  const note = within(dialog()).getByLabelText('Note for the learner in German (optional)');
+  expect(note.getAttribute('lang')).toBe('de');
+  expect(note.getAttribute('dir')).toBe('auto');
+});
+
+test('the reject note field has no language when the native language is unknown', async () => {
+  mount();
+  await userEvent.click(screen.getByRole('button', { name: 'Reject report' }));
+  const note = within(dialog()).getByLabelText('Note for the learner (optional)');
+  expect(note.hasAttribute('lang')).toBe(false);
+  expect(note.getAttribute('dir')).toBe('auto');
+});
+
 test('a blank note is left out of the rejection', async () => {
   const { port } = mount();
   await userEvent.click(screen.getByRole('button', { name: 'Reject report' }));

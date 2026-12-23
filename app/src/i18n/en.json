@@ -274,6 +274,7 @@
   "admin.reports.reject.busy": "Rejecting…",
   "admin.reports.reject.keep": "Keep report",
   "admin.reports.note": "Note for the learner (optional)",
+  "admin.reports.note.in": "Note for the learner in {language} (optional)",
   "admin.reports.recorded": "Recorded as issue {number}.",
   "admin.reports.rejected": "Rejected.",
   "admin.reports.notWaiting": "Not waiting for an app fix.",
