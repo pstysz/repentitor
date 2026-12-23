@@ -28,7 +28,7 @@ import { primary, secondary, spinner } from '../theme/button.css.ts';
 import { ignoreHeldEnter, pressProps, useFocusFallback } from '../theme/press.ts';
 import * as form from './form.css.ts';
 import * as library from './library.css.ts';
-import { ProfileFieldset, type ProfileValues } from './ProfileFieldset.tsx';
+import { ProfileFieldset, type ProfileValues, profileErrors } from './ProfileFieldset.tsx';
 import * as styles from './profile.css.ts';
 
 export const LEVEL_INPUT_LESSONS = 5;
@@ -169,9 +169,45 @@ function LevelSuggestionSection({ onUse }: { onUse: (level: Level) => void }): J
   );
 }
 
+type SaveProps = { idPrefix: string; values: ProfileValues; ready: boolean; unchanged: boolean };
+
+function SaveButton({ idPrefix, values, ready, unchanged }: SaveProps): JSX.Element {
+  const t = useT();
+  const errors = profileErrors(idPrefix, values);
+  const emptyId = values.displayName === '' ? `${idPrefix}-name-empty` : undefined;
+  const unchangedId = unchanged ? `${idPrefix}-unchanged` : undefined;
+  const describedBy = [errors.nameId, emptyId, errors.interestsId, unchangedId].filter(Boolean).join(' ');
+
+  return (
+    <div className={form.field}>
+      <button
+        type="submit"
+        className={`${primary} ${form.submit}`}
+        aria-disabled={!ready || undefined}
+        aria-describedby={describedBy || undefined}
+        onClick={ready ? undefined : (event) => event.preventDefault()}
+        onKeyDown={ignoreHeldEnter}
+      >
+        {t('profile.save')}
+      </button>
+      {emptyId !== undefined && (
+        <p id={emptyId} className={form.error}>
+          {t('profile.displayName.empty')}
+        </p>
+      )}
+      {unchangedId !== undefined && (
+        <p id={unchangedId} className={form.help}>
+          {t('profile.save.unchanged')}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Profile(): JSX.Element {
   const t = useT();
   const language = useLanguage();
+  const id = useId();
   const toast = useToast();
   const { uid, data, port } = useProfile();
   const learner = useLearnerData();
@@ -244,16 +280,8 @@ export function Profile(): JSX.Element {
   return (
     <ViewFrame title={t('view.profile.title')}>
       <form className={form.form} onSubmit={submit}>
-        <ProfileFieldset values={values} onChange={(patch) => setEdits((current) => ({ ...current, ...patch }))} />
-        <button
-          type="submit"
-          className={`${primary} ${form.submit}`}
-          aria-disabled={!ready || undefined}
-          onClick={ready ? undefined : (event) => event.preventDefault()}
-          onKeyDown={ignoreHeldEnter}
-        >
-          {t('profile.save')}
-        </button>
+        <ProfileFieldset idPrefix={id} values={values} onChange={(patch) => setEdits((current) => ({ ...current, ...patch }))} />
+        <SaveButton idPrefix={id} values={values} ready={ready} unchanged={changed !== null && !ready} />
       </form>
       <LevelSuggestionSection onUse={applySuggestion} />
       <section className={styles.dataSection}>

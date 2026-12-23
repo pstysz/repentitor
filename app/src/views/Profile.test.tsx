@@ -186,6 +186,7 @@ test('more interests than the cap show the field error and send no write', async
   expect(input.getAttribute('aria-describedby')).toContain(error.id);
   expect(error.getAttribute('role')).toBeNull();
   expect(save().getAttribute('aria-disabled')).toBe('true');
+  expect(save().getAttribute('aria-describedby')).toBe(error.id);
   await act(async () => fireEvent.submit(save().closest('form') as HTMLFormElement));
   expect(port.updateProfile).not.toHaveBeenCalled();
   expect(port.setUiLanguage).not.toHaveBeenCalled();
@@ -283,6 +284,7 @@ test('Save keeps focus once its own write turns it off, and then ignores presses
   expect(button.disabled).toBe(false);
   expect(button.getAttribute('aria-disabled')).toBe('true');
   expect(document.activeElement).toBe(button);
+  expect(description(button)).toEqual(['No changes to save.']);
   await act(async () => fireEvent.click(button));
   expect(live.port.updateProfile).toHaveBeenCalledOnce();
 });
@@ -296,6 +298,57 @@ test('a click on Save with a blank name is default-prevented and sends no write'
   });
   expect(allowed).toBe(false);
   expect(port.updateProfile).not.toHaveBeenCalled();
+});
+
+function description(control: HTMLElement): string[] {
+  const ids = control.getAttribute('aria-describedby')?.split(' ') ?? [];
+  return ids.map((id) => document.getElementById(id)?.textContent ?? `no element ${id}`);
+}
+
+test('an empty name shows a visible line next to Save that also describes it', () => {
+  open();
+  expect(screen.queryByText('Enter a display name.')).toBeNull();
+  choose('Display name', '');
+  expect(save().getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByLabelText('Display name').getAttribute('aria-invalid')).toBeNull();
+  const line = screen.getByText('Enter a display name.');
+  expect(line.closest('[hidden]')).toBeNull();
+  expect(line.previousElementSibling).toBe(save());
+  expect(save().getAttribute('aria-describedby')).toBe(line.id);
+  choose('Display name', 'Grace');
+  expect(screen.queryByText('Enter a display name.')).toBeNull();
+  expect(save().getAttribute('aria-disabled')).toBeNull();
+  expect(save().getAttribute('aria-describedby')).toBeNull();
+});
+
+test('a name of only spaces shows the field error that also describes Save', () => {
+  open();
+  choose('Display name', '   ');
+  expect(save().getAttribute('aria-disabled')).toBe('true');
+  expect(description(save())).toEqual(['A display name cannot be only spaces.']);
+  expect(screen.queryByText('Enter a display name.')).toBeNull();
+  choose('Display name', 'Grace');
+  expect(save().getAttribute('aria-describedby')).toBeNull();
+});
+
+test('an empty name and an interests error both describe Save', () => {
+  open();
+  choose('Display name', '');
+  choose('Interests', 'x'.repeat(51));
+  expect(description(save())).toEqual(['Enter a display name.', 'Each interest can have at most 50 characters.']);
+});
+
+test('Save says there are no changes only while the form is unchanged', () => {
+  open();
+  expect(description(save())).toEqual(['No changes to save.']);
+  expect(screen.getByText('No changes to save.').closest('[hidden]')).toBeNull();
+  choose('CEFR level', 'B2');
+  expect(screen.queryByText('No changes to save.')).toBeNull();
+  expect(save().getAttribute('aria-describedby')).toBeNull();
+  choose('CEFR level', 'B1');
+  choose('Display name', ' Ada ');
+  expect(save().getAttribute('aria-disabled')).toBe('true');
+  expect(description(save())).toEqual(['No changes to save.']);
 });
 
 test('Profile shows no Share performance data', () => {
