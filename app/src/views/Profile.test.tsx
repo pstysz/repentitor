@@ -341,7 +341,7 @@ test('an empty name and an interests error both describe Save', () => {
 test('Save says there are no changes only while the form is unchanged', () => {
   open();
   expect(description(save())).toEqual(['No changes to save.']);
-  expect(screen.getByText('No changes to save.').hidden).toBe(true);
+  expect(screen.getByText('No changes to save.').closest('[hidden]')).toBeNull();
   choose('CEFR level', 'B2');
   expect(screen.queryByText('No changes to save.')).toBeNull();
   expect(save().getAttribute('aria-describedby')).toBeNull();

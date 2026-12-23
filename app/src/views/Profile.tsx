@@ -196,7 +196,7 @@ function SaveButton({ idPrefix, values, ready, unchanged }: SaveProps): JSX.Elem
         </p>
       )}
       {unchangedId !== undefined && (
-        <p id={unchangedId} hidden>
+        <p id={unchangedId} className={form.help}>
           {t('profile.save.unchanged')}
         </p>
       )}
