@@ -145,6 +145,37 @@ test('leaves the marked row of a view that does not hold the focused field', () 
   expect(row.scrollIntoView).not.toHaveBeenCalled();
 });
 
+const openDialog = (role: string): { input: Scrollable<HTMLInputElement>; row: Scrollable<HTMLDivElement> } => {
+  const { input, row } = view(false);
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', role);
+  dialog.append(input);
+  document.body.append(dialog);
+  return { input, row };
+};
+
+test.each(['dialog', 'alertdialog'])('scrolls the marked row of an open %s into view before the focused field', (role) => {
+  cleanup = pinViewport(win);
+  const { input, row } = openDialog(role);
+  input.parentElement?.append(row);
+  input.focus();
+  openKeyboard();
+  expect(row.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  expect(input.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  const rowCall = row.scrollIntoView.mock.invocationCallOrder[0] ?? Infinity;
+  const inputCall = input.scrollIntoView.mock.invocationCallOrder[0] ?? 0;
+  expect(rowCall).toBeLessThan(inputCall);
+});
+
+test('leaves the marked row of the view behind a dialog that holds the focused field', () => {
+  cleanup = pinViewport(win);
+  const { input, row } = openDialog('alertdialog');
+  input.focus();
+  openKeyboard();
+  expect(input.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  expect(row.scrollIntoView).not.toHaveBeenCalled();
+});
+
 test('scrolls nothing on later viewport events once the keyboard has settled', () => {
   cleanup = pinViewport(win);
   const { input, row } = view(true);

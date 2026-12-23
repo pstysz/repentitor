@@ -79,3 +79,23 @@ test.each([
   await vi.waitFor(() => expect(document.activeElement).toBe(button));
   expect(screen.getByRole('alertdialog').scrollTop).toBe(scrolled);
 });
+
+test('the action row is marked for the reveal above the keyboard', () => {
+  render(
+    <AdminConfirmDialog
+      open
+      title="Set the limits?"
+      subjectLabel="Account"
+      subject="learner@example.com"
+      effects="The new limits apply at once."
+      verb="Save"
+      busyVerb="Saving"
+      busy={false}
+      failure={undefined}
+      onConfirm={() => undefined}
+      onCancel={() => undefined}
+    />,
+  );
+  const row = screen.getByRole('button', { name: 'Save' }).closest('[data-reveal]');
+  expect(row?.contains(screen.getByRole('button', { name: 'Cancel' }))).toBe(true);
+});

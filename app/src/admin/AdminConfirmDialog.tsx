@@ -107,7 +107,7 @@ export function AdminConfirmDialog({
                 </p>
               )}
             </div>
-            <div className={sheet.actions}>
+            <div className={sheet.actions} data-reveal>
               {keep === undefined ? (
                 <>
                   {action}
