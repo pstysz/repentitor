@@ -421,7 +421,7 @@ The class follows the impact on the assets of the [Threat model](#threat-model).
 |---|---|---|
 | Critical | A stranger reads or writes data of another account, gains the admin right, runs code or reads a secret, with no precondition | Fixed, covered by a regression test where one is possible, and live in production before Open registration |
 | High | The same with a realistic precondition. Spend past the cost guards with no bound. Personal data that survives deletion | The rule of a critical finding |
-| Medium | Limited impact, a hard precondition, or a missing second control while a first one holds | Each medium finding is fixed and merged before Open registration. The fix goes live with the next version. An acceptance with a reason stays the operator's. The worker asks for one only when the fix needs more than one PR or changes an ADR |
+| Medium | Limited impact, a hard precondition, or a missing second control while a first one holds | Fixed and merged before Open registration, or accepted by the operator with a reason. A merged fix goes live with the next version |
 | Low | Hardening with no shown attack path | Recorded. It does not block |
 
 ### Findings and records
