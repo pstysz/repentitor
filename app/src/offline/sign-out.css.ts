@@ -8,6 +8,8 @@ import {
   floatingNear,
   floatingNearAlphaDark,
   floatingNearAlphaLight,
+  focusOffset,
+  focusRing,
   googleGap,
   scrimBlack,
 } from '../theme/constants.ts';
@@ -38,7 +40,10 @@ export const scrim = style([frameScrim]);
 
 export const viewport = style({
   position: 'fixed',
-  inset: 0,
+  insetInline: 0,
+  top: 'var(--app-top, 0px)',
+  height: 'var(--app-h, 100%)',
+  boxSizing: 'border-box',
   display: 'grid',
   placeItems: 'center',
   paddingTop: `max(${vars.space['space-4']}, env(safe-area-inset-top, 0px))`,
@@ -54,6 +59,9 @@ export const dialog = style({
   gap: vars.space['space-4'],
   width: '100%',
   maxWidth: dialogMax,
+  maxHeight: '100%',
+  overflowY: 'auto',
+  scrollPaddingBlock: `calc(${focusRing} + ${focusOffset})`,
   padding: vars.space['space-6'],
   background: vars.color.raised,
   color: vars.color.ink,

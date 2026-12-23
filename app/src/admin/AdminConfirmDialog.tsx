@@ -5,9 +5,12 @@ import { useOnline } from '../model/ModelCalls.tsx';
 import { OfflineIcon } from '../nav/icons.tsx';
 import * as sheet from '../offline/sign-out.css.ts';
 import { destructive, primary, spinner, textButton } from '../theme/button.css.ts';
+import { focusOffset, focusRing } from '../theme/constants.ts';
 import { pressProps } from '../theme/press.ts';
 import * as form from '../views/form.css.ts';
 import * as styles from './admin-confirm.css.ts';
+
+const ringRoom = Number.parseFloat(focusRing) + Number.parseFloat(focusOffset);
 
 type Props = {
   open: boolean;
@@ -54,6 +57,16 @@ export function AdminConfirmDialog({
   const t = useT();
   const online = useOnline();
   const lead = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const focusLead = (): false => {
+    const button = lead.current;
+    const box = popup.current;
+    if (button === null || box === null) return false;
+    button.focus({ preventScroll: true });
+    const below = button.getBoundingClientRect().bottom + ringRoom - box.getBoundingClientRect().bottom;
+    box.scrollTop = Math.max(0, Math.min(below, Number.parseFloat(getComputedStyle(box).paddingTop)));
+    return false;
+  };
   const offlineId = useId();
   const describedBy = [invalid, online ? undefined : offlineId].filter((id) => id !== undefined).join(' ');
   const action = (
@@ -74,7 +87,7 @@ export function AdminConfirmDialog({
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={sheet.scrim} />
         <AlertDialog.Viewport className={sheet.viewport}>
-          <AlertDialog.Popup className={sheet.dialog} initialFocus={lead}>
+          <AlertDialog.Popup ref={popup} className={sheet.dialog} initialFocus={focusLead}>
             <AlertDialog.Title className={sheet.title}>{title}</AlertDialog.Title>
             <div className={styles.subject}>
               <span className={styles.subjectLabel}>{subjectLabel}</span>
@@ -94,7 +107,7 @@ export function AdminConfirmDialog({
                 </p>
               )}
             </div>
-            <div className={sheet.actions}>
+            <div className={sheet.actions} data-reveal>
               {keep === undefined ? (
                 <>
                   {action}

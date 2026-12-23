@@ -15,7 +15,8 @@ export function pinViewport(win: Window = window): () => void {
   const reveal = (): void => {
     const field = doc.activeElement;
     if (field instanceof HTMLElement && field !== doc.body) {
-      field.closest('main')?.querySelector<HTMLElement>('[data-reveal]')?.scrollIntoView({ block: 'nearest' });
+      const view = field.closest('main, [role="dialog"], [role="alertdialog"]');
+      view?.querySelector<HTMLElement>('[data-reveal]')?.scrollIntoView({ block: 'nearest' });
       field.scrollIntoView({ block: 'nearest' });
     }
   };
