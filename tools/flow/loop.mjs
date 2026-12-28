@@ -327,12 +327,13 @@ function settle(call, candidates, verdicts) {
   for (const { issue } of candidates) {
     const verdict = verdicts.get(issue);
     if (verdict === undefined) continue;
+    const reason = datum(verdict.reason) || '-';
     if (verdict.verdict === 'free') cleared.add(issue);
     else if (verdict.verdict === 'depends' && Number.isInteger(verdict.blocker)) {
       const link = call(['upkeep', 'link', String(issue), String(verdict.blocker), LINK_TEXT]);
-      if (link.status !== 0) skips.push(String(issue), datum(verdict.reason), datum(trimmed(link.stdout)));
-      else call(['note', 'depends', String(issue), datum(verdict.reason) || '-', `#${verdict.blocker}`]);
-    } else skips.push(String(issue), datum(verdict.reason), datum(verdict.evidence));
+      if (link.status !== 0) skips.push(String(issue), reason, datum(trimmed(link.stdout)));
+      else call(['note', 'depends', String(issue), reason, `#${verdict.blocker}`]);
+    } else skips.push(String(issue), reason, datum(verdict.evidence));
   }
   if (skips.length > 0) call(['note', 'skip', ...skips]);
   return cleared;

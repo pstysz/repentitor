@@ -346,6 +346,21 @@ describe('judgeCandidates', () => {
     ]);
   });
 
+  it('notes a dash for an empty reason of a skip triple', () => {
+    const { deps, calls } = judging({
+      answers: [
+        { verdicts: [verdictOf(9, 'conflict', { reason: '' }), verdictOf(10, 'depends', { blocker: 8, reason: '' }), verdictOf(11, 'conflict')] },
+      ],
+      flow: { [`upkeep link 10 8 ${LINK_TEXT}`]: { status: 1, stdout: '#8 not open\n' } },
+    });
+    const lines = ['candidate 9 [] A', 'candidate 10 [] B', 'candidate 11 [] C'];
+    judgeCandidates(deps, lines, lines);
+    expect(calls).toEqual([
+      ['upkeep', 'link', '10', '8', LINK_TEXT],
+      ['note', 'skip', '9', '-', 'evidence 9', '10', '-', '#8 not open', '11', 'reason 11', 'evidence 11'],
+    ]);
+  });
+
   it('marks judge text that starts with a dash so it cannot parse as an option', () => {
     const { deps, calls } = judging({
       answers: [
