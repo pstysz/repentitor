@@ -99,4 +99,6 @@ A reviewer brief gives the issue number, the two SHAs and the diff file. It carr
 
 ## Dependabot
 
+A PR takes this section only when `gh pr view -R <repo> <PR> --json author,isCrossRepository` prints `author.login` `"app/dependabot"`, `author.is_bot` `true` and `isCrossRepository` `false`. Any other PR takes [Review](#review) and the sections after it, with the gate and `--match-head-commit`.
+
 A Dependabot PR has no review and no gate. It passes `-` for `<issue>`. It runs [Checks](#checks), [Merge](#merge) steps 1 and 3 and [Cleanup](#cleanup) steps 3 and 4, and no other step. It merges with a short `--body` and no `--match-head-commit`. A `fail`, a conflict or `no checks reported` leaves the PR open with no question. The turn ends with one line that names it.
