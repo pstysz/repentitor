@@ -1,0 +1,207 @@
+import { describe, expect, test } from 'vitest';
+import { main } from './check-grants.ts';
+
+const ARGS = ['--project', 'demo'];
+const address = (account: string) => `${account}@demo.iam.gserviceaccount.com`;
+const RT = `serviceAccount:${address('functions-runtime')}`;
+const DS = `serviceAccount:${address('doc-sync')}`;
+const AUTH_ROLE = 'projects/demo/roles/runtimeAuthUsers';
+const PERMISSIONS = ['firebaseauth.users.get', 'firebaseauth.users.update', 'firebaseauth.users.delete'];
+
+const PROJECT = 'projects get-iam-policy demo';
+const ROLE = 'iam roles describe runtimeAuthUsers';
+const DELETION_QUEUE = 'tasks queues get-iam-policy deletionPass';
+const DELETION_SERVICE = 'run services get-iam-policy deletionpass';
+const SYNC_QUEUE = 'tasks queues get-iam-policy syncSource';
+const SYNC_SERVICE = 'run services get-iam-policy syncsource';
+const RUNTIME_ACCOUNT = `iam service-accounts get-iam-policy ${address('functions-runtime')}`;
+const DOC_SYNC_ACCOUNT = `iam service-accounts get-iam-policy ${address('doc-sync')}`;
+
+const EMPTY_POLICY = { etag: 'ACAB' };
+
+const policy = (role: string, members: string[], condition?: { title: string; expression: string }) => ({
+  bindings: [{ role, members, ...(condition === undefined ? {} : { condition }) }],
+  etag: 'BwY=',
+});
+
+const held = (): Record<string, object> => ({
+  [PROJECT]: {
+    bindings: [
+      { role: 'roles/datastore.user', members: [RT] },
+      { role: AUTH_ROLE, members: [RT] },
+    ],
+    etag: 'BwY=',
+  },
+  [ROLE]: { name: AUTH_ROLE, includedPermissions: PERMISSIONS, stage: 'GA' },
+  [DELETION_QUEUE]: policy('roles/cloudtasks.enqueuer', [RT]),
+  [DELETION_SERVICE]: policy('roles/run.invoker', [RT]),
+  [SYNC_QUEUE]: policy('roles/cloudtasks.enqueuer', [DS, RT]),
+  [SYNC_SERVICE]: policy('roles/run.invoker', [DS, RT]),
+  [RUNTIME_ACCOUNT]: policy('roles/iam.serviceAccountUser', [RT]),
+  [DOC_SYNC_ACCOUNT]: policy('roles/iam.serviceAccountUser', [DS]),
+});
+
+const OK_LINES = [
+  `ok project ${AUTH_ROLE} functions-runtime`,
+  'ok role/runtimeAuthUsers firebaseauth.users.get',
+  'ok role/runtimeAuthUsers firebaseauth.users.update',
+  'ok role/runtimeAuthUsers firebaseauth.users.delete',
+  'ok queue/deletionPass roles/cloudtasks.enqueuer functions-runtime',
+  'ok service/deletionpass roles/run.invoker functions-runtime',
+  'ok queue/syncSource roles/cloudtasks.enqueuer functions-runtime',
+  'ok queue/syncSource roles/cloudtasks.enqueuer doc-sync',
+  'ok service/syncsource roles/run.invoker functions-runtime',
+  'ok service/syncsource roles/run.invoker doc-sync',
+  'ok serviceAccount/functions-runtime roles/iam.serviceAccountUser functions-runtime',
+  'ok serviceAccount/doc-sync roles/iam.serviceAccountUser doc-sync',
+];
+
+function setup(changed: Record<string, object> = {}) {
+  const answers = { ...held(), ...changed };
+  const calls: string[][] = [];
+  const lines: string[] = [];
+  const deps = {
+    gcloud: async (args: string[]): Promise<string> => {
+      calls.push(args);
+      const key = args.filter((arg) => !arg.startsWith('--')).join(' ');
+      const answer = answers[key];
+      if (answer === undefined) throw new Error(`unexpected gcloud call: ${args.join(' ')}`);
+      return JSON.stringify(answer);
+    },
+    log: (line: string) => lines.push(line),
+  };
+  return { calls, lines, deps };
+}
+
+const withLine = (replaced: string): string[] => OK_LINES.map((line) => (line === `ok ${replaced}` ? `missing ${replaced}` : line));
+
+describe('check grants', () => {
+  test('no --project prints the usage, returns 2 and makes no gcloud call', async () => {
+    const { deps, calls, lines } = setup();
+    expect(await main([], deps)).toBe(2);
+    expect(await main(['--project'], deps)).toBe(2);
+    expect(calls).toEqual([]);
+    expect(lines[0]).toContain('usage:');
+  });
+
+  test('every grant held returns 0 and prints one ok line per grant and member', async () => {
+    const { deps, lines } = setup();
+    expect(await main(ARGS, deps)).toBe(0);
+    expect(lines).toEqual(OK_LINES);
+  });
+
+  test('each resource is read once as JSON, and a queue and a service in the task queue region', async () => {
+    const { deps, calls } = setup();
+    await main(ARGS, deps);
+    expect(calls).toEqual([
+      ['projects', 'get-iam-policy', 'demo', '--project=demo', '--format=json'],
+      ['iam', 'roles', 'describe', 'runtimeAuthUsers', '--project=demo', '--format=json'],
+      ['tasks', 'queues', 'get-iam-policy', 'deletionPass', '--location=europe-west1', '--project=demo', '--format=json'],
+      ['run', 'services', 'get-iam-policy', 'deletionpass', '--region=europe-west1', '--project=demo', '--format=json'],
+      ['tasks', 'queues', 'get-iam-policy', 'syncSource', '--location=europe-west1', '--project=demo', '--format=json'],
+      ['run', 'services', 'get-iam-policy', 'syncsource', '--region=europe-west1', '--project=demo', '--format=json'],
+      ['iam', 'service-accounts', 'get-iam-policy', address('functions-runtime'), '--project=demo', '--format=json'],
+      ['iam', 'service-accounts', 'get-iam-policy', address('doc-sync'), '--project=demo', '--format=json'],
+    ]);
+  });
+
+  test('every gcloud call is a read', async () => {
+    const { deps, calls } = setup();
+    await main(ARGS, deps);
+    expect(calls.length).toBeGreaterThan(0);
+    for (const args of calls) {
+      expect(args.some((arg) => arg === 'get-iam-policy' || arg === 'describe')).toBe(true);
+      for (const write of ['add-iam-policy-binding', 'set-iam-policy', 'remove-iam-policy-binding', 'create', 'update', 'delete']) {
+        expect(args).not.toContain(write);
+      }
+    }
+  });
+
+  test.each([
+    ['the project', PROJECT, policy('roles/datastore.user', [RT]), `project ${AUTH_ROLE} functions-runtime`],
+    ['a queue with an empty policy', DELETION_QUEUE, EMPTY_POLICY, 'queue/deletionPass roles/cloudtasks.enqueuer functions-runtime'],
+    ['a service with an empty policy', DELETION_SERVICE, EMPTY_POLICY, 'service/deletionpass roles/run.invoker functions-runtime'],
+    ['a queue with one of two members', SYNC_QUEUE, policy('roles/cloudtasks.enqueuer', [RT]), 'queue/syncSource roles/cloudtasks.enqueuer doc-sync'],
+    ['a service with one of two members', SYNC_SERVICE, policy('roles/run.invoker', [DS]), 'service/syncsource roles/run.invoker functions-runtime'],
+    ['a service account', RUNTIME_ACCOUNT, EMPTY_POLICY, 'serviceAccount/functions-runtime roles/iam.serviceAccountUser functions-runtime'],
+    [
+      'a service account with another member',
+      DOC_SYNC_ACCOUNT,
+      policy('roles/iam.serviceAccountUser', [RT]),
+      'serviceAccount/doc-sync roles/iam.serviceAccountUser doc-sync',
+    ],
+    [
+      'a queue with the member under another role',
+      DELETION_QUEUE,
+      policy('roles/cloudtasks.viewer', [RT]),
+      'queue/deletionPass roles/cloudtasks.enqueuer functions-runtime',
+    ],
+  ])('%s without the grant returns 1 and prints its missing line', async (_, key, answer, line) => {
+    const { deps, lines } = setup({ [key]: answer });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(lines).toEqual(withLine(line));
+  });
+
+  test('the custom role without one permission returns 1 and names that permission', async () => {
+    const { deps, lines } = setup({
+      [ROLE]: { name: AUTH_ROLE, includedPermissions: ['firebaseauth.users.get', 'firebaseauth.users.update'], stage: 'GA' },
+    });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(lines).toEqual(withLine('role/runtimeAuthUsers firebaseauth.users.delete'));
+  });
+
+  test('the custom role marked deleted returns 1 and holds no permission', async () => {
+    const { deps, lines } = setup({ [ROLE]: { name: AUTH_ROLE, includedPermissions: PERMISSIONS, stage: 'GA', deleted: true } });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(lines.filter((line) => line.startsWith('missing '))).toEqual(
+      PERMISSIONS.map((permission) => `missing role/runtimeAuthUsers ${permission}`),
+    );
+  });
+
+  test.each([
+    ['the project', PROJECT, AUTH_ROLE, `project ${AUTH_ROLE} functions-runtime`],
+    ['a queue', DELETION_QUEUE, 'roles/cloudtasks.enqueuer', 'queue/deletionPass roles/cloudtasks.enqueuer functions-runtime'],
+    ['a service', DELETION_SERVICE, 'roles/run.invoker', 'service/deletionpass roles/run.invoker functions-runtime'],
+    [
+      'a service account',
+      RUNTIME_ACCOUNT,
+      'roles/iam.serviceAccountUser',
+      'serviceAccount/functions-runtime roles/iam.serviceAccountUser functions-runtime',
+    ],
+  ])('a binding of %s with a condition does not count and returns 1', async (_, key, role, line) => {
+    const { deps, lines } = setup({ [key]: policy(role, [RT], { title: 'until', expression: 'request.time < timestamp("2030-01-01T00:00:00Z")' }) });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(lines).toEqual(withLine(line));
+  });
+
+  test('a binding without a condition counts next to one with a condition for the same role', async () => {
+    const { deps, lines } = setup({
+      [DELETION_QUEUE]: {
+        bindings: [
+          { role: 'roles/cloudtasks.enqueuer', members: [RT], condition: { title: 'until', expression: 'false' } },
+          { role: 'roles/cloudtasks.enqueuer', members: [RT] },
+        ],
+      },
+    });
+    expect(await main(ARGS, deps)).toBe(0);
+    expect(lines).toEqual(OK_LINES);
+  });
+
+  test('no output line holds another member of a policy', async () => {
+    const other = 'user:someone@example.com';
+    const { deps, lines } = setup({
+      [PROJECT]: {
+        bindings: [
+          { role: AUTH_ROLE, members: [other, RT] },
+          { role: 'roles/owner', members: [other] },
+        ],
+      },
+      [SYNC_QUEUE]: policy('roles/cloudtasks.enqueuer', [other, RT]),
+      [DOC_SYNC_ACCOUNT]: policy('roles/iam.serviceAccountUser', [other]),
+    });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(lines).toHaveLength(OK_LINES.length);
+    expect(lines.join('\n')).not.toContain('someone');
+    expect(lines.join('\n')).not.toContain('example.com');
+  });
+});

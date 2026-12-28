@@ -385,7 +385,7 @@ The account list comes from Firebase Auth through an admin function, per [Admin 
 | `unlinkSource {uid, sourceId}` | deletes the `docLinks` entry and that source, removes its entry from `platform/admin/syncFailures/{uid}` and releases the batch reservation, per [Doc link](claude-integration.md#doc-link). It deletes `grants/{uid}` when the account has no other linked source, per [Doc grant](claude-integration.md#doc-grant) |
 
 - A writer that finds no `usage/{uid}` creates it with the full shape of the guard's first transaction, with the end of week one from Firebase Auth. [Limit override](#limit-override) follows the same rule.
-- Operator step: grant `functions-runtime` the role `roles/firebaseauth.admin` in place of `roles/firebaseauth.viewer`. Block and deletion change Auth users.
+- Operator step: create the custom role `runtimeAuthUsers` with `firebaseauth.users.get`, `firebaseauth.users.update` and `firebaseauth.users.delete`. Grant it to `functions-runtime` on the project, next to `roles/firebaseauth.viewer`. Block and deletion change Auth users. The wider role `roles/firebaseauth.admin` also changes the Auth configuration.
 - A blocked account keeps every document. Its next token refresh fails, so the app signs out and clears the cache, per [Offline follow-ups](app-mvp.md#offline-follow-ups). An ID token stays valid for up to the [ID token validity](../parameters.md#vendor-limits).
 - The cost guard refuses a reservation of a blocked account with the limit `blocked`. So its sync and reports stop at once.
 - The sign-in view shows the blocked message for `auth/user-disabled`.
@@ -519,7 +519,7 @@ The callable:
 - It runs in every service state, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
 - The Accounts tab gains the delete action for `deleteAccount {uid}`.
 - The PR sets the timeout and `maxInstances` and adds them to [Project limits](../parameters.md#project-limits).
-- Operator step: grant `functions-runtime` Service Account User on its own account and the invoker role on `deletionPass`. It holds `roles/cloudtasks.enqueuer` from [Sync queue](automation.md#sync-queue).
+- Operator steps: grant `functions-runtime` `roles/cloudtasks.enqueuer` on the queue `deletionPass` and the invoker role on the service `deletionpass`. The grants of [Sync queue](automation.md#sync-queue) are per queue and per service. The account holds Service Account User on itself from that section.
 
 The app:
 
