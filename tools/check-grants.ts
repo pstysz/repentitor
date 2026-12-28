@@ -17,12 +17,14 @@ const TASK_FUNCTIONS = [
 interface Deps {
   gcloud(args: string[]): Promise<string>;
   log(line: string): void;
+  error(line: string): void;
 }
 
 interface Answer {
   bindings?: { role: string; members?: string[]; condition?: unknown }[];
   includedPermissions?: string[];
   deleted?: boolean;
+  stage?: string;
 }
 
 interface Line {
@@ -54,7 +56,7 @@ const checksOf = (project: string): Check[] => {
       read: ['iam', 'roles', 'describe', AUTH_ROLE],
       lines: (role) =>
         AUTH_PERMISSIONS.map((permission) => ({
-          held: role.deleted !== true && (role.includedPermissions ?? []).includes(permission),
+          held: role.deleted !== true && role.stage !== 'DISABLED' && (role.includedPermissions ?? []).includes(permission),
           text: `role/${AUTH_ROLE} ${permission}`,
         })),
     },
@@ -81,6 +83,16 @@ const checksOf = (project: string): Check[] => {
   ];
 };
 
+async function answerOf(args: string[], deps: Deps): Promise<Answer> {
+  try {
+    return JSON.parse(await deps.gcloud(args));
+  } catch (cause) {
+    const code = cause instanceof Error && 'code' in cause ? ` (${String(cause.code)})` : '';
+    deps.error(`read failed${code}: gcloud ${args.join(' ')}`);
+    return {};
+  }
+}
+
 export async function main(argv: string[], deps: Deps): Promise<number> {
   const { values } = parseArgs({ args: argv, strict: false, options: { project: { type: 'string' } } });
   const { project } = values;
@@ -90,7 +102,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
   }
   let code = 0;
   for (const { read, lines } of checksOf(project)) {
-    const answer: Answer = JSON.parse(await deps.gcloud([...read, `--project=${project}`, '--format=json']));
+    const answer = await answerOf([...read, `--project=${project}`, '--format=json'], deps);
     for (const { held, text } of lines(answer)) {
       if (!held) code = 1;
       deps.log(`${held ? 'ok' : 'missing'} ${text}`);
@@ -104,5 +116,6 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   process.exitCode = await main(process.argv.slice(2), {
     gcloud: async (args) => (await run('gcloud', args)).stdout,
     log: console.log,
+    error: console.error,
   });
 }

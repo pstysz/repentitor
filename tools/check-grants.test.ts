@@ -60,17 +60,20 @@ function setup(changed: Record<string, object> = {}) {
   const answers = { ...held(), ...changed };
   const calls: string[][] = [];
   const lines: string[] = [];
+  const errors: string[] = [];
   const deps = {
     gcloud: async (args: string[]): Promise<string> => {
       calls.push(args);
       const key = args.filter((arg) => !arg.startsWith('--')).join(' ');
       const answer = answers[key];
       if (answer === undefined) throw new Error(`unexpected gcloud call: ${args.join(' ')}`);
+      if (answer instanceof Error) throw answer;
       return JSON.stringify(answer);
     },
     log: (line: string) => lines.push(line),
+    error: (line: string) => errors.push(line),
   };
-  return { calls, lines, deps };
+  return { calls, lines, errors, deps };
 }
 
 const withLine = (replaced: string): string[] => OK_LINES.map((line) => (line === `ok ${replaced}` ? `missing ${replaced}` : line));
@@ -156,6 +159,29 @@ describe('check grants', () => {
     expect(lines.filter((line) => line.startsWith('missing '))).toEqual(
       PERMISSIONS.map((permission) => `missing role/runtimeAuthUsers ${permission}`),
     );
+  });
+
+  test('the custom role with the stage DISABLED returns 1 and holds no permission', async () => {
+    const { deps, lines } = setup({ [ROLE]: { name: AUTH_ROLE, includedPermissions: PERMISSIONS, stage: 'DISABLED' } });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(lines.filter((line) => line.startsWith('missing '))).toEqual(
+      PERMISSIONS.map((permission) => `missing role/runtimeAuthUsers ${permission}`),
+    );
+  });
+
+  test('a failed read returns 1, prints the missing line of each grant of that read and one error line, and reads the next resources', async () => {
+    const failure = Object.assign(
+      new Error('Command failed: gcloud tasks queues get-iam-policy\nERROR: [someone@example.com] does not have permission'),
+      {
+        code: 1,
+      },
+    );
+    const { deps, calls, lines, errors } = setup({ [SYNC_QUEUE]: failure });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(lines).toEqual(OK_LINES.map((line) => (line.startsWith('ok queue/syncSource ') ? line.replace('ok ', 'missing ') : line)));
+    expect(calls).toHaveLength(8);
+    expect(errors).toEqual(['read failed (1): gcloud tasks queues get-iam-policy syncSource --location=europe-west1 --project=demo --format=json']);
+    expect([...lines, ...errors].join('\n')).not.toContain('someone');
   });
 
   test.each([
