@@ -433,6 +433,7 @@ The class follows the impact on the assets of the [Threat model](#threat-model).
 - While a finding is open, no issue, PR, commit message, comment, branch name or tracked file names it, its attack path, its severity or its advisory.
 - Public text of a fix stays neutral until the fix is live in production.
 - A fix ships under #1264 or under an issue that the review opened for a group of fixes, one PR per subject. The record says which issue ships which fix.
+- The Context of each such issue names this section as "the Security review section of `docs/specs/public-launch.md`". The Open registration issue gets a native "blocked by" link to each such issue.
 - A draft closes once its finding is settled under [Severity](#severity). The review publishes no advisory.
 - The closing comment on #1264 holds the date, the reviewed commits and the finding count per severity, with no exploit detail.
 
