@@ -59,7 +59,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 | "Refresh" | `refreshSync`, callable | runtime | enqueues one `refresh` task, per [Refresh](#refresh) |
 | Doc link | the Doc link callable of the [Claude integration stage spec](claude-integration.md#doc-link) | `doc-sync` | enqueues one `link` task after its transaction. In `maintenance` it enqueues nothing, as that spec sets out. |
 
-- `docLinks` is a top-level collection, so the schedule needs no collection-group index. A source without a Doc link, such as one the link day seed wrote, gets no task.
+- `docLinks` is a top-level collection, so the schedule needs no collection-group index. A source without a Doc link gets no task.
 - A task holds `uid`, `sourceId` and `trigger`. `syncSource` parses it with a zod schema. An invalid payload writes one `syncError` line and ends the task.
 - The queue makes 1 attempt per task. So one trigger is one run, and a queue retry never adds a failed run.
 - The enqueue sets the dispatch deadline to the `syncSource` timeout.
@@ -218,7 +218,6 @@ The source document gains a function-written map `sync`. The [Data stage spec](d
 - It reserves through the guard with the `interactive` budget and the `level` task class, as the button does.
 - A refused reservation skips it. The guard writes its `modelCallRejected` line.
 - It writes `levelSuggestion` and never `level`.
-- A source that the link day seed wrote is never a first import, per [Run steps](lesson-pipeline.md#run-steps). So the cutover runs no suggestion.
 
 ## Sync view
 
@@ -417,7 +416,7 @@ Each fact below is unconfirmed unless its row holds a result. The PR or check th
 - Stage 9 adds the admin retry of a paused source, Health with the failed syncs of the mirror and the first import pool with its deferred queue. Until then a first import reserves with no pool check, and the month limit and the learner share still apply. Registration is closed in Release A.
 - Stage 9 pauses `syncSchedule` in `hardStop` with the other jobs, per [Service state](../adr/0008-claude-api-cost-guards.md#service-state).
 - Stage 9 adds the inactive learner pause of the [Pipeline spike](pipeline-spike.md#inactive-learners), per the owner's decision on #438.
-- Stage 10 records the link day. The operator's Doc was linked on 2026-12-16, ahead of steps 5 and 6 of [Cutover](../migration.md#cutover). #899 owns both steps.
+- Stage 10 records the link day. The operator's Doc was linked on 2026-12-16, ahead of steps 5 and 6 of [Cutover](../migration.md#cutover). #899 recorded both steps.
 
 ## Sources
 

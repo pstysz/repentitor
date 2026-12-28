@@ -20,17 +20,18 @@ The legacy app runs on its own database. Its data becomes the operator's account
    The import rebuilds the days before 2026-11-02 once from the per-entry answers and stores them with `approx`.
    It copies the stored legacy days from 2026-11-02 on into the stats months.
 7. The import keeps the legacy lesson and item ids, so imported progress stays attached to its items.
-8. The import writes no source. The Doc's sections get their source state on the link day, per [Source seed](specs/cutover.md#source-seed).
+8. The import writes no source. The Doc link of 2026-12-16 and the first sync wrote the source states. The resync of 2026-12-28 replaced the states of the imported sections that the first sync skipped, per [Source seed](specs/cutover.md#source-seed).
    Each section maps to its imported lesson by its heading text, not by its number.
    `# Lesson N` and `# HOMEWORK N` share numbers, so a number alone is ambiguous.
    The legacy hashes are not compared, because `documents.get` cannot rebuild their text.
    The legacy job hashed Markdown from the Drive connector of the legacy app. It escapes Markdown characters and numbers some lists.
    On 2026-11-19 a real `documents.get` export gave 68 lists an unspecified glyph type and start number 1, with no field that sets their kind.
    The connector showed 28 of them numbered and 40 as bullets, so at most 12 of 25 legacy hashes could match.
-   Without a state, a section is new to the first sync. It sends its stored lesson as the previous JSON when one exists, so the entry ids and the imported progress stay.
-   The import day of 2026-12-10 could not prove that the last legacy sync read the last Doc edit. So no hash of the Doc can count as current.
-   The seed gives each imported lesson a state with a placeholder hash. The first sync sees the section as changed and sends the imported lesson as the previous JSON. Unchanged entries keep their ids, so their progress stays.
-   A section without an imported lesson gets no state. The first sync sends it as new.
+   The import day of 2026-12-10 could not prove that the last legacy sync read the last Doc edit. So no hash of the Doc counts as current.
+   The planned seed never ran, because the Doc was linked first. The first sync marked the older sections as not imported, and a later sync skips them.
+   The resync of 2026-12-28 gave each such section with an imported lesson a state with a placeholder hash. The next sync sent it as changed, with the imported lesson as the previous JSON.
+   Unchanged entries keep their ids, so their progress stays. A changed entry can lose its progress.
+   A not imported section without an imported lesson stays not imported.
 9. At the start of each stage of [Release A](roadmap.md#releases), the main session maps the real legacy export per step 5, then runs it through `lessonSchema` and `importLegacyEntry`.
    The legacy data grows until cutover, so a new failure can appear in any stage.
    The run records only the counts and kinds of failures.
@@ -50,9 +51,9 @@ The legacy app runs on its own database. Its data becomes the operator's account
 ## Cutover
 The cutover runs on two days.
 The import day runs steps 0 to 4 and closes on steps 3 and 4. It needs no stage.
-The link day runs steps 5 and 6 after the "Automation" stage deploys. It closes on step 6.
-Until the Doc is linked, new tutor lessons do not reach the new app. Doc edits made meanwhile reach it at the first sync.
+The link day ran steps 5 and 6 after the "Automation" stage deployed. It closed on step 6 on 2026-12-28.
 The operator's Doc was linked on 2026-12-16, ahead of the link day. Scheduled runs have written its changed sections since, per [Exit checks](specs/automation.md#exit-checks).
+Doc edits to the older imported lessons reached the new app with the resync.
 
 0. Check that point-in-time recovery is on and that at least one scheduled backup exists.
    Check that the operator's account holds no lesson, progress, stats, review log or source and that the Doc is not linked.
@@ -71,13 +72,12 @@ The operator's Doc was linked on 2026-12-16, ahead of the link day. Scheduled ru
    Subtract the due own words.
    Compare the rest with due plus new of the new app.
    Take from the new count the imported new entries whose due date is still ahead.
-5. Seed the source, per step 8 of [Before cutover](#before-cutover). Then link the operator's Doc through the flow of [ADR 0009](adr/0009-google-doc-access.md). The link keeps the seeded states, per the [link invariants](adr/0009-google-doc-access.md#link-invariants).
-6. Run the first sync. Check that it sends every Doc section except empty sections and short sections with an imported lesson.
-   The list of sent sections is fixed before the first model call. So the check does not wait for the batch to end.
+5. The operator's Doc was linked through the flow of [ADR 0009](adr/0009-google-doc-access.md) on 2026-12-16. On 2026-12-28 the resync of step 8 of [Before cutover](#before-cutover) ran in place of the seed.
+6. The scheduled sync of 2026-12-28 sent 19 sections. None was short and all 19 were written. #899 holds the outputs.
 7. Close each day.
    The import day closes when step 3 reports zero differences and the due counts of step 4 match.
    Then disable the legacy scheduled jobs and retire the legacy app, as [Legacy app retirement](#legacy-app-retirement) describes.
-   The link day closes when the sync of step 6 sent the sections named there.
+   The link day closed when the sync of step 6 sent the sections of the resync.
 
 Steps 3 and 4 compare one snapshot. This one comparison replaces a dual run.
 Both apps read the same data, so a mismatch points at the import or the port, not at later answers.

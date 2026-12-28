@@ -19,9 +19,7 @@
         "platform-config.ts",
         "restore-learner/cli.ts",
         "seed-content.ts",
-        "set-admin.ts",
-        "source-seed/cli.ts",
-        "source-seed/resync-cli.ts"
+        "set-admin.ts"
       ]
     }
   }

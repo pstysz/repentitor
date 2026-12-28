@@ -1,6 +1,6 @@
 # Stage spec: Cutover
 
-Status: Approved by the owner on 2026-12-15. It holds the mechanisms of stage "Cutover" in [roadmap.md](../roadmap.md#stage-10-cutover). The link day seed change was approved by the owner on 2026-12-16.
+Status: Approved by the owner on 2026-12-15. It holds the mechanisms of stage "Cutover" in [roadmap.md](../roadmap.md#stage-10-cutover). The link day seed change was approved by the owner on 2026-12-16. The owner decided the resync of the imported lessons on 2026-12-23, recorded on #899.
 
 [migration.md](../migration.md) holds the steps of [Cutover](../migration.md#cutover) and [Rollback](../migration.md#rollback) and their reasons.
 This file holds the code, the operator commands and the tests behind those steps. It links each step by its number.
@@ -8,7 +8,7 @@ This file holds the code, the operator commands and the tests behind those steps
 The import of the [Data stage spec](data.md#legacy-import) is the base of this stage.
 
 Placeholders: `<project>` is the Google Cloud project id, `<uid>` the operator's uid, `<export.json>` the final legacy export.
-`<docId>` is the Doc id. No real value enters git.
+No real value enters git.
 
 ## Order of work
 
@@ -17,7 +17,7 @@ Each section below that has repository files ships in one PR.
 1. At the stage start, the main session runs step 9 of [Before cutover](../migration.md#before-cutover) on the real legacy export. No issue.
 2. Due count.
 3. Import day, after Due count. It waits for no stage.
-4. Source seed, then Link day, after Import day and after the milestone of the "Automation" stage closes.
+4. Link day, after Import day and after the milestone of the "Automation" stage closes.
 5. Legacy retirement and Reference removal, after Import day. These two have no order between them.
 
 - The Order of work names no issue of another milestone.
@@ -28,21 +28,14 @@ Each section below that has repository files ships in one PR.
 
 ## Source seed
 
-Step 8 of [Before cutover](../migration.md#before-cutover) and step 5 of [Cutover](../migration.md#cutover) hold the rules. The seed is a one-time tool. It runs on the link day, before step 5.
+Step 8 of [Before cutover](../migration.md#before-cutover) and step 5 of [Cutover](../migration.md#cutover) hold the rules.
 
-Input:
-- `--project <project> --uid <uid> --doc-id <docId>`. The seed reads the lesson ids of `learners/{uid}/lessons`. It reads no Doc and no export.
-
-State:
-- It writes the `SourceState` shape of `packages/pipeline/src/run.ts` to `learners/{uid}/sources/{sha256(docId)}`, per [Paths](data.md#paths).
-- Each stored lesson id gets `{hash: "legacy"}`. A hash of `hashSection` is hex, so it never matches.
-- The source has no `firstImport` mark and no Doc link.
-- A changed section needs a stored lesson, so the seed writes a state only for a lesson id it read.
-
-Refusal and rerun:
-- The seed stops when that source has a Doc link, when `docLinks/{sha256(docId)}` exists or when the account holds another source.
-- An unlinked source at that id is the seed's own earlier write. A rerun keeps its stored section states and adds the missing ones.
-- A dry run prints the planned states, the lesson ids, the `docLinks` key and any refusal.
+- The planned seed of an unlinked source never ran, because the Doc was linked first, on 2026-12-16.
+- The first sync marked the older sections `notImported`. A later sync skips such a section.
+- On 2026-12-28 a one-time tool gave each `notImported` section with a stored lesson the state `{hash: "legacy"}`. A hash of `hashSection` is hex, so it never matches.
+- A section under the [short section threshold](automation.md#short-sections) keeps that hash until it grows. None of these sections was short.
+- A `notImported` section without a stored lesson stays as it is.
+- The tools of the seed and of the resync are removed.
 
 ## Due count
 
@@ -103,24 +96,22 @@ Step 7:
 
 ### Link day
 
-The operator's Doc was linked on 2026-12-16, ahead of the link day. Scheduled runs have written its changed sections since, per [Exit checks](automation.md#exit-checks). The seed of step 5 stops when the source has a Doc link, per [Source seed](#source-seed). #899 owns what follows for steps 5 and 6.
+The operator's Doc was linked on 2026-12-16, ahead of the link day. Scheduled runs have written its changed sections since, per [Exit checks](automation.md#exit-checks). The planned seed could not run on a linked source. So the resync of [Source seed](#source-seed) replaced it. #899 is the Link day issue and holds the outputs.
 
 Before the day:
 - The "Automation" stage is deployed.
 - The [Open checks](#open-checks) of the link day are done.
-- The seed of [Source seed](#source-seed) is merged. The Link day issue gets a native "blocked by" link to its issue.
 - The Link day issue gets native "blocked by" links to the Import day issue and #777.
 
-Step 5: the operator runs the seed of [Source seed](#source-seed) with `--dry-run`, then without it. Then the operator links the Doc with "Link Google Doc" at the end of the sync view. The link keeps the seeded states, per [Doc link](claude-integration.md#doc-link).
+Step 5: the Doc link came first, on 2026-12-16. The resync wrote the states of 19 sections on 2026-12-28 at 11:01 UTC.
 
 Step 6:
-- The first sync starts after the link. It sends on the Batch path, per [Request paths](lesson-pipeline.md#request-paths).
-- The step closes on the list of sent sections in the sync report, not on the collected lessons.
-- The sent sections are every Doc section except empty sections and short sections with an imported lesson, per [Short sections](automation.md#short-sections).
+- The scheduled sync of 2026-12-28 collected the batch at 12:04 UTC.
+- It sent 19 sections. None was short and all 19 were written.
+- The model cost was 1.10 USD.
+- The count of progress entries without an item or exercise went from 0 to 7.
 
-Step 7:
-- When step 6 holds, the cutover stands. The Link day issue records the output of steps 5 and 6 and closes.
-- Inside the window of [Rollback](#rollback), a failed step 6 runs Rollback. After the window, Rollback and Clear the account do not run, because the new app is the only source of truth, per [Rollback](../migration.md#rollback). The failed check becomes an issue before the stage continues, per [Stage rules](../roadmap.md#stage-rules). The Link day issue stays open until then.
+Step 7: step 6 held, so the cutover stands. #899 records the output of steps 5 and 6.
 
 ### Clear the account
 
@@ -180,7 +171,6 @@ The window of [Rollback](../migration.md#rollback) ends one day after the import
 
 - The mapping, the import and the verify mode stay for the [Forward fix](../migration.md#forward-fix).
 - The same PR first adds the pipeline test of [Tests](#tests) to `packages/pipeline/src/run.test.ts`.
-- #994 removes the one-time tool of [Source seed](#source-seed) and its tests. It is in this milestone and waits for the Link day issue to close.
 
 ## Handoffs
 
@@ -195,11 +185,7 @@ The window of [Rollback](../migration.md#rollback) ends one day after the import
 
 ## Tests
 
-- A unit test plans a state of `{hash: "legacy"}` per stored lesson id. `planRun` on the synthetic fixture sends each such section as changed, with its stored lesson as the previous JSON.
-- A unit test writes no state for a lesson id without a stored lesson, so `requestOf` never throws for it.
-- A unit test in `packages/pipeline/src/run.test.ts` builds a state of `{hash}` per section of the same fixture with `flattenDoc`, `splitSections` and `hashSection`, and no seed code. `planRun` on the fixture and that state sends no section. It outlives [Reference removal](#reference-removal).
-- An emulator test refuses a source with a Doc link, an existing `docLinks` entry or another source. A second run keeps the stored states.
-- An emulator test links the Doc to the source the seed wrote, and a sync run reads `"legacy"` as a stored hash.
+- A unit test in `packages/pipeline/src/run.test.ts` builds a state of `{hash}` per section of the synthetic fixture with `flattenDoc`, `splitSections` and `hashSection`, and no seed code. `planRun` on the fixture and that state sends no section. It outlives [Reference removal](#reference-removal).
 - A unit test of Due count covers a due item, a new item ahead, an item with no record and a due own word.
 
 ## Exit checks
@@ -208,9 +194,9 @@ Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stag
 
 | Criterion | Check |
 |---|---|
-| Every step of Cutover is done | The Import day issue records the output of steps 0 to 4. The Link day issue records steps 5 and 6. Legacy retirement records the paused triggers. |
-| Each day closed on its condition of step 7 | The Import day issue records zero differences in step 3 and matching counts in step 4. The Link day issue records the sent list of step 6. |
-| The cleanup issues are closed | #6, #7 and #994 are closed. |
+| Every step of Cutover is done | The Import day issue records the output of steps 0 to 4. #899 records the resync of step 5 and the sync of step 6. Legacy retirement records the paused triggers. |
+| Each day closed on its condition of step 7 | The Import day issue records zero differences in step 3 and matching counts in step 4. #899 records the sent list of the sync after the resync. |
+| The cleanup issues are closed | #6 and #7 are closed. #899 removes the link day tools and is closed. |
 
 ## Open checks
 

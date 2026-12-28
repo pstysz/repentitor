@@ -811,7 +811,7 @@ A subview at `/sync`. The band holds Back to Profile and the title "Linked Docs"
 - **Maintenance and hard stop**: the [Service banner](#service-banner) shows under the band. A line in Label type `ink-2` with a pause icon, "Refresh is off while sync is off.", sits above the list. Every Refresh is disabled.
 - **Source**: one block per source, 24 px above and below, divided by 1 px `rule` lines. A block is a list entry, not a card.
 - **No Doc**: with no linked Doc the line "No Doc linked yet." in Label type `ink-2` sits 24 px under the lead.
-- **Link button**: a Secondary at content width, 24 px under the last block and 16 px under the empty line. It reads "Link Google Doc" without a linked Doc and "Link another Google Doc" once one exists. A source that the link day seed wrote has no Doc and does not count. The button shows only with the Picker config. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
+- **Link button**: a Secondary at content width, 24 px under the last block and 16 px under the empty line. It reads "Link Google Doc" without a linked Doc and "Link another Google Doc" once one exists. A source with no Doc link does not count. The button shows only with the Picker config. The status line sits under it in Label type `ink-2`. Busy keeps full opacity with the spinner and "Linking the Doc…". Offline disables the button with the struck-out cloud and "Linking a Doc needs a connection." The outcome message follows a link or a refusal.
 
 ### Source block
 
