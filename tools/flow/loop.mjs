@@ -331,7 +331,7 @@ function settle(call, candidates, verdicts) {
     else if (verdict.verdict === 'depends' && Number.isInteger(verdict.blocker)) {
       const link = call(['upkeep', 'link', String(issue), String(verdict.blocker), LINK_TEXT]);
       if (link.status !== 0) skips.push(String(issue), datum(verdict.reason), datum(trimmed(link.stdout)));
-      else call(['note', 'depends', String(issue), datum(verdict.reason), `#${verdict.blocker}`]);
+      else call(['note', 'depends', String(issue), datum(verdict.reason) || '-', `#${verdict.blocker}`]);
     } else skips.push(String(issue), datum(verdict.reason), datum(verdict.evidence));
   }
   if (skips.length > 0) call(['note', 'skip', ...skips]);
@@ -470,9 +470,10 @@ function passingEntries(entries, passes, key = 'issue') {
 function passingStatus(status, passes) {
   const { next, owner, approvals, parked, slots } = status;
   const groups = passingEntries(status.groups, passes, 'number');
+  const pick = next?.issue == null || passes(next.issue) ? {} : { issue: null, title: null };
   return JSON.stringify({
     ...status,
-    ...(next && { next: { ...next, skipped: passingEntries(next.skipped, passes) } }),
+    ...(next && { next: { ...next, ...pick, skipped: passingEntries(next.skipped, passes) } }),
     owner: passingEntries(owner, passes),
     approvals: passingEntries(approvals, passes),
     parked: passingEntries(parked, passes),

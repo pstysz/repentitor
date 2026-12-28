@@ -325,6 +325,15 @@ describe('judgeCandidates', () => {
     ]);
   });
 
+  it('notes a dash for an empty reason of a depends verdict', () => {
+    const { deps, calls } = judging({ answers: [{ verdicts: [verdictOf(9, 'depends', { blocker: 8, reason: '' })] }] });
+    judgeCandidates(deps, ['candidate 9 [] A'], ['candidate 9 [] A']);
+    expect(calls).toEqual([
+      ['upkeep', 'link', '9', '8', LINK_TEXT],
+      ['note', 'depends', '9', '-', '#8'],
+    ]);
+  });
+
   it('keeps the skip with the refusal as evidence and writes no depends note when the link is refused', () => {
     const { deps, calls } = judging({
       answers: [{ verdicts: [verdictOf(9, 'depends', { blocker: 8 })] }],
@@ -707,6 +716,19 @@ describe('judgeProposal', () => {
       ],
     });
     expect(files['status.json']).not.toContain('Title 6');
+  });
+
+  it('writes to status.json a next pick with no issue and no title when its issue is of another author, and keeps the pick of a collaborator', () => {
+    /** @param {number} issue */
+    const written = (issue) => {
+      const status = { next: { ...entry(issue), reason: null, rules: ['queue'] } };
+      const { deps, files } = judging({ flow: { 'status --json': { stdout: JSON.stringify(status) } }, roles, answers: [proposal] });
+      judgeProposal(deps, line);
+      return files['status.json'] ?? '';
+    };
+    expect(JSON.parse(written(6))).toEqual({ next: { issue: null, title: null, reason: null, rules: ['queue'] } });
+    expect(written(6)).not.toContain('Title 6');
+    expect(JSON.parse(written(5))).toEqual({ next: { ...entry(5), reason: null, rules: ['queue'] } });
   });
 
   it('drops a chain entry with no role, such as a closed issue, and keeps an entry with no issue number', () => {
