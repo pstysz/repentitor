@@ -14,8 +14,10 @@ import {
   platformUsageSchema,
 } from '@repentitor/core/store/usage';
 import type { ActualCost, CostGuard, Refusal, ReserveCall } from '@repentitor/pipeline/guard';
+import { parsePipelineSettings } from '@repentitor/pipeline/models';
 import { getAuth } from 'firebase-admin/auth';
 import type { DocumentSnapshot, Firestore, Transaction } from 'firebase-admin/firestore';
+import parameters from '../../../docs/parameters.md?raw';
 
 type Hours = NonNullable<PlatformUsage['current']['hours']>;
 
@@ -25,6 +27,10 @@ type GuardLimit = 'blocked' | 'modelFeatures' | 'day' | 'month' | 'weekOne' | 'i
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
+const { resultRetentionMs: RESULT_RETENTION_MS } = parsePipelineSettings(parameters);
+
+export const releaseDue = (reservation: { at: number; batch: boolean }, at: number, callTimeoutMs: number): boolean =>
+  reservation.at + (reservation.batch ? RESULT_RETENTION_MS : 0) + callTimeoutMs <= at;
 
 const minuteOf = (now: number): number => Math.floor(now / MINUTE_MS);
 const total = (values: readonly { maxCost: number }[]): number => values.reduce((sum, value) => sum + value.maxCost, 0);
@@ -180,7 +186,7 @@ export const firestoreGuard = ({
       platform: rollMonth(tx, platform.current, monthKey(at), platformUsageMonthPath),
     };
     for (const [id, reservation] of Object.entries(learner.current.reservations)) {
-      if (reservation.batch || reservation.at + limits.callTimeoutMs > at) continue;
+      if (!releaseDue(reservation, at, limits.callTimeoutMs)) continue;
       delete learner.current.reservations[id];
       changed.learner = true;
       if (Object.hasOwn(platform.current.reservations, reservation.key)) {

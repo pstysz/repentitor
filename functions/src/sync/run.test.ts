@@ -122,6 +122,8 @@ type Options = {
   refuse?: boolean;
   limit?: string;
   reserveError?: Error;
+  settleError?: Error;
+  retrieveError?: Error;
   onStream?: () => void;
   finish?: Awaited<ReturnType<Store['finish']>>;
   failed?: Awaited<ReturnType<Store['fail']>>;
@@ -149,6 +151,10 @@ const harness = async (options: Options = {}) => {
   } satisfies Store;
   const reserves: ReserveCall[] = [];
   const settles: ActualCost[][] = [];
+  const settle = vi.fn(async ({ costs }: Parameters<CostGuard['settle']>[0]) => {
+    if (options.settleError !== undefined) throw options.settleError;
+    settles.push([...costs]);
+  });
   const guard: CostGuard = {
     callTimeoutMs: CALL_TIMEOUT_MS,
     reserve: async (call) => {
@@ -157,9 +163,7 @@ const harness = async (options: Options = {}) => {
       if (options.refuse !== true) return { ok: true };
       return { ok: false, remaining: 0.5, ...(options.limit === undefined ? {} : { limit: options.limit }) };
     },
-    settle: async ({ costs }) => {
-      settles.push([...costs]);
-    },
+    settle,
   };
   const streams: Params[] = [];
   const messages = {
@@ -177,7 +181,8 @@ const harness = async (options: Options = {}) => {
       submitted = body.requests.map(({ custom_id }) => custom_id);
       return { id: 'msgbatch_1' };
     }),
-    retrieve: vi.fn(async () => {
+    retrieve: vi.fn(async (_batchId: string) => {
+      if (options.retrieveError !== undefined) throw options.retrieveError;
       const status = statuses.shift() ?? 'in_progress';
       return {
         id: 'msgbatch_1',
@@ -213,7 +218,8 @@ const harness = async (options: Options = {}) => {
     },
     messages: () => messages,
     batches: () => {
-      submitted = Object.keys(lease.kind === 'taken' ? (lease.state.batch?.sections ?? {}) : {});
+      const record = lease.kind === 'taken' ? lease.state.batch : lease.kind === 'paused' ? lease.batch : undefined;
+      submitted = Object.keys(record?.sections ?? {});
       return batches as unknown as BatchesApi;
     },
     settings: SETTINGS,
@@ -230,7 +236,7 @@ const harness = async (options: Options = {}) => {
     count,
   };
   const lines = (name: string) => writes.filter((entry) => entry.message === name);
-  return { deps, store, level, count, guardOptions, reserves, settles, streams, batches, wait, lines, writes, run: createSyncRun(deps) };
+  return { deps, store, level, count, guardOptions, reserves, settle, settles, streams, batches, wait, lines, writes, run: createSyncRun(deps) };
 };
 
 const recordOf = (patch: Partial<BatchRecord> = {}): BatchRecord => ({
@@ -407,6 +413,170 @@ describe('a thrown error', () => {
     await h.run({ ...TASK, trigger: 'schedule' });
     expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error', undefined);
     expect(h.store.finish).not.toHaveBeenCalled();
+  });
+});
+
+describe('a batch record on an exit before the batch step', () => {
+  const BATCH_COST = ((10 * 3 + 500 * 15 + 2000 * 3.75 + 3000 * 0.3) / 1e6) * 0.5;
+  const COLLECTED = [[{ id: 'run-0-L02', actual: BATCH_COST, result: expect.any(String) }]];
+  const RELEASED = [[{ id: 'run-0-L02', actual: 0 }]];
+  const SCHEDULE = { ...TASK, trigger: 'schedule' } as const;
+  const submittedBefore = (ms: number): string => new Date(START - ms).toISOString();
+  const open = (ageMs = 0): BatchRecord => recordOf({ batchId: 'msgbatch_0', submittedAt: submittedBefore(ageMs) });
+  const pending = (ageMs = 0): BatchRecord => recordOf({ submittedAt: submittedBefore(ageMs) });
+  const leaseOf = async (batch: BatchRecord): Promise<Lease> => ({ kind: 'taken', docId: 'doc-1', state: { ...(await storedState()), batch } });
+  const failingRead = async (): Promise<ReadDoc> => {
+    throw new Error('read');
+  };
+
+  describe('a failed Doc read', () => {
+    test('settles each section of an ended open batch at its cost and keeps the record', async () => {
+      const h = await harness({ lease: await leaseOf(open()), read: { status: 403 }, statuses: ['ended'] });
+      await h.run(TASK);
+      expect(h.settles).toStrictEqual(COLLECTED);
+      expect(h.batches.retrieve).toHaveBeenCalledExactlyOnceWith('msgbatch_0');
+      expect(h.store.storedLessons).toHaveBeenCalledExactlyOnceWith(['L02']);
+      expect(h.wait).not.toHaveBeenCalled();
+      expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError', 403);
+      expect(h.settle.mock.invocationCallOrder[0]).toBeLessThan(h.store.fail.mock.invocationCallOrder[0] ?? 0);
+      expect(h.store.save).not.toHaveBeenCalled();
+      expect(h.store.finish).not.toHaveBeenCalled();
+      expect(h.lines('syncRun')).toMatchObject([{ result: 'failed', cause: 'readError', batch: 'open' }]);
+      expect(h.lines('modelCall')).toStrictEqual([]);
+      expect(h.lines('syncError')).toStrictEqual([]);
+    });
+
+    test('settles nothing for an open batch that has not ended', async () => {
+      const h = await harness({ lease: await leaseOf(open()), read: { status: 403 } });
+      await h.run(TASK);
+      expect(h.batches.retrieve).toHaveBeenCalledOnce();
+      expect(h.wait).not.toHaveBeenCalled();
+      expect(h.settles).toStrictEqual([]);
+      expect(h.store.save).not.toHaveBeenCalled();
+      expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError', 403);
+      expect(h.lines('syncRun')).toMatchObject([{ batch: 'open' }]);
+    });
+
+    test.each([
+      ['an open batch older than the result retention', () => open(SETTINGS.resultRetentionMs + 1)],
+      ['a pending batch past its lifetime', () => pending(SETTINGS.pendingBatchLifetimeMs + 1)],
+    ])('settles each section of %s at 0 and saves the state without the batch before the failure', async (_name, record) => {
+      const h = await harness({ lease: await leaseOf(record()), read: { status: 403 }, statuses: ['ended'] });
+      await h.run(TASK);
+      expect(h.settles).toStrictEqual(RELEASED);
+      expect(h.batches.retrieve).not.toHaveBeenCalled();
+      expect(h.store.save).toHaveBeenCalledExactlyOnceWith(await storedState());
+      expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError', 403);
+      expect(h.store.save.mock.invocationCallOrder[0]).toBeLessThan(h.store.fail.mock.invocationCallOrder[0] ?? 0);
+      expect(h.lines('syncRun')).toMatchObject([{ result: 'failed', batch: 'none' }]);
+    });
+
+    test('settles and saves nothing for a pending batch within its lifetime', async () => {
+      const h = await harness({ lease: await leaseOf(pending(SETTINGS.pendingBatchLifetimeMs)), read: { status: 403 } });
+      await h.run(TASK);
+      expect(h.settles).toStrictEqual([]);
+      expect(h.batches.retrieve).not.toHaveBeenCalled();
+      expect(h.guardOptions).toStrictEqual([]);
+      expect(h.store.save).not.toHaveBeenCalled();
+      expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError', 403);
+      expect(h.lines('syncRun')).toMatchObject([{ batch: 'open' }]);
+    });
+
+    test('reads no batch for a source without a batch record', async () => {
+      const h = await harness({ read: { status: 403 } });
+      await h.run(TASK);
+      expect(h.batches.retrieve).not.toHaveBeenCalled();
+      expect(h.guardOptions).toStrictEqual([]);
+      expect(h.store.storedLessons).not.toHaveBeenCalled();
+    });
+
+    test('an admin learner settles with the admin guard', async () => {
+      const h = await harness({ lease: await leaseOf(open()), read: { status: 403 }, statuses: ['ended'], admin: true });
+      await h.run(TASK);
+      expect(h.guardOptions).toStrictEqual([{ limits: LIMITS, admin: true, modelFeatures: 'on' }]);
+      expect(h.settles).toStrictEqual(COLLECTED);
+    });
+  });
+
+  describe('a thrown error', () => {
+    test('before the batch step settles an ended open batch and records the failure error', async () => {
+      const h = await harness({ lease: await leaseOf(open()), read: failingRead, statuses: ['ended'] });
+      await h.run(TASK);
+      expect(h.settles).toStrictEqual(COLLECTED);
+      expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error', undefined);
+      expect(h.settle.mock.invocationCallOrder[0]).toBeLessThan(h.store.fail.mock.invocationCallOrder[0] ?? 0);
+      expect(h.store.save).not.toHaveBeenCalled();
+      expect(h.lines('syncError')).toHaveLength(1);
+    });
+
+    test('after the run saved a new batch record saves nothing further and keeps that record', async () => {
+      const h = await harness({ lease: await leaseOf(pending(SETTINGS.pendingBatchLifetimeMs + 1)), retrieveError: new Error('retrieve') });
+      await h.run(SCHEDULE);
+      expect(h.store.save).toHaveBeenCalledTimes(3);
+      expect(h.store.save.mock.calls[2]?.[0].batch).toMatchObject({ runId: RUN_ID, batchId: 'msgbatch_1' });
+      expect(h.batches.retrieve).toHaveBeenCalledExactlyOnceWith('msgbatch_1');
+      expect(h.settles).toStrictEqual(RELEASED);
+      expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error', undefined);
+      expect(h.lines('syncError')).toHaveLength(1);
+    });
+
+    test('with a batch record older than the result retention settles and saves nothing', async () => {
+      const h = await harness({ lease: await leaseOf(open(SETTINGS.resultRetentionMs + 1)), read: failingRead, statuses: ['ended'] });
+      await h.run(TASK);
+      expect(h.settles).toStrictEqual([]);
+      expect(h.batches.retrieve).not.toHaveBeenCalled();
+      expect(h.store.save).not.toHaveBeenCalled();
+      expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('error', undefined);
+    });
+  });
+
+  describe('a paused lease', () => {
+    test('settles an ended open batch, writes the syncSkipped line and reads no Doc', async () => {
+      const h = await harness({ lease: { kind: 'paused', batch: open() }, statuses: ['ended'] });
+      await h.run(SCHEDULE);
+      expect(h.settles).toStrictEqual(COLLECTED);
+      expect(h.wait).not.toHaveBeenCalled();
+      expect(h.writes).toStrictEqual([{ severity: 'INFO', message: 'syncSkipped', ...SCHEDULE, reason: 'paused' }]);
+      expect(h.deps.readDoc).not.toHaveBeenCalled();
+      expect(h.store.save).not.toHaveBeenCalled();
+      expect(h.store.fail).not.toHaveBeenCalled();
+      expect(h.count).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['an open batch older than the result retention', () => open(SETTINGS.resultRetentionMs + 1)],
+      ['a pending batch past its lifetime', () => pending(SETTINGS.pendingBatchLifetimeMs + 1)],
+      ['a pending batch within its lifetime', () => pending()],
+    ])('settles nothing for %s', async (_name, record) => {
+      const h = await harness({ lease: { kind: 'paused', batch: record() }, statuses: ['ended'] });
+      await h.run(SCHEDULE);
+      expect(h.settles).toStrictEqual([]);
+      expect(h.batches.retrieve).not.toHaveBeenCalled();
+      expect(h.store.save).not.toHaveBeenCalled();
+      expect(h.writes).toStrictEqual([{ severity: 'INFO', message: 'syncSkipped', ...SCHEDULE, reason: 'paused' }]);
+    });
+
+    test('a failing collect writes one syncError line and still writes the syncSkipped line', async () => {
+      const h = await harness({ lease: { kind: 'paused', batch: open() }, retrieveError: new TypeError('retrieve') });
+      await h.run(SCHEDULE);
+      expect(h.lines('syncError')).toMatchObject([{ ...SCHEDULE, runId: RUN_ID, errorName: 'TypeError' }]);
+      expect(h.lines('syncSkipped')).toHaveLength(1);
+    });
+  });
+
+  describe('a failing settle', () => {
+    test.each<[string, () => BatchRecord, Options]>([
+      ['a release that throws', () => open(SETTINGS.resultRetentionMs + 1), { settleError: new TypeError('guard down') }],
+      ['a batch read that throws', () => open(), { retrieveError: new TypeError('retrieve') }],
+      ['a collect that returns an error', () => open(), { settleError: new TypeError('guard down'), statuses: ['ended'] }],
+    ])('%s writes one syncError line and the failure is still recorded', async (_name, record, options) => {
+      const h = await harness({ lease: await leaseOf(record()), read: { status: 403 }, ...options });
+      await h.run(TASK);
+      expect(h.lines('syncError')).toMatchObject([{ ...IDS, severity: 'ERROR', errorName: 'TypeError' }]);
+      expect(h.store.save).not.toHaveBeenCalled();
+      expect(h.store.fail).toHaveBeenCalledExactlyOnceWith('readError', 403);
+      expect(h.lines('syncRun')).toMatchObject([{ result: 'failed', cause: 'readError', batch: 'open' }]);
+    });
   });
 });
 

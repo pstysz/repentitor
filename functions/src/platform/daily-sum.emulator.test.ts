@@ -11,6 +11,7 @@ import {
   usagePath,
 } from '@repentitor/core/store/paths';
 import { SCHEMA_VERSION } from '@repentitor/core/store/version';
+import { readPipelineSettings } from '@repentitor/pipeline/models';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Auth, getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -19,6 +20,7 @@ import { CALL_TIMEOUT_MS } from '../model/call.ts';
 import { createDailySum, DAY_CAP, dailySum } from './daily-sum.ts';
 
 const DAY = 86_400_000;
+const { resultRetentionMs: RETENTION_MS } = readPipelineSettings();
 const NOW = Date.parse('2026-12-10T13:00:00+01:00');
 const WINDOW = ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'];
 
@@ -120,6 +122,15 @@ describe('the daily sum', () => {
     for (const day of WINDOW) expect((await db.doc(platformDayPath(day)).get()).exists).toBe(true);
     expect((await db.doc(platformDayPath('2026-12-02')).get()).exists).toBe(false);
     expect((await db.doc(platformDayPath('2026-12-10')).get()).exists).toBe(false);
+  });
+
+  test('it releases a batch reservation at the result retention plus the call timeout and keeps a younger one', async () => {
+    const old = { maxCost: 1, at: NOW - RETENTION_MS - CALL_TIMEOUT_MS, batch: true };
+    const young = { ...old, at: old.at + 1 };
+    await db.doc(platformUsagePath()).set({ current: { month: '2026-12', cost: 1.5, reservations: { old, young } } });
+    await run();
+    expect(await reservationsOf()).toStrictEqual({ young });
+    expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 1, learners: 0, invalid: 0 });
   });
 
   test('the telemetry leaves of the learners add up on the newest day with its fields', async () => {

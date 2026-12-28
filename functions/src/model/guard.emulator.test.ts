@@ -2,6 +2,7 @@ import { platformUsageMonthPath, platformUsagePath, usageMonthPath, usagePath } 
 import type { Limits, ModelFeatures } from '@repentitor/core/store/platform-config';
 import type { LearnerUsage, PlatformUsage } from '@repentitor/core/store/usage';
 import type { Budget, GuardEntry, ReserveCall, Trigger } from '@repentitor/pipeline/guard';
+import { readPipelineSettings } from '@repentitor/pipeline/models';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, Transaction } from 'firebase-admin/firestore';
@@ -10,6 +11,7 @@ import { firestoreGuard } from './guard.ts';
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
+const { resultRetentionMs: RETENTION_MS } = readPipelineSettings();
 const LIMITS: Limits = {
   dailyRequests: 200,
   monthCost: 4,
@@ -149,6 +151,20 @@ describe('firestoreGuard on the emulator', () => {
     expect((await platform())?.current.reservations.k1).toEqual({ maxCost: 0.25, at: T, batch: true });
   });
 
+  test.each([
+    ['is released at', 0, ['call-1'], ['k2']],
+    ['stays 1 ms before', 1, ['batch-1', 'call-1'], ['k1', 'k2']],
+  ])('a batch reservation %s the result retention plus the timeout', async (_name, early, ids, platformKeys) => {
+    const costGuard = guard();
+    await costGuard.reserve({ learner: UID, budget: 'sync', entries: [entry('batch-1', 0.25, true)], counts: { daily: 1, burst: 0 } });
+    clock = T + RETENTION_MS + LIMITS.callTimeoutMs - early;
+    expect(await costGuard.reserve(single('call-1', 0.25))).toEqual({ ok: true });
+    expect(Object.keys((await learner())?.current.reservations ?? {}).sort()).toEqual(ids);
+    expect(Object.keys((await platform())?.current.reservations ?? {}).sort()).toEqual(platformKeys);
+    expect((await learner())?.current.cost).toBe(0);
+    expect((await platform())?.current.cost).toBe(0);
+  });
+
   test('settle replaces the reservation with the actual cost', async () => {
     const costGuard = guard();
     await costGuard.reserve(single('call-1', 0.25));
@@ -285,7 +301,7 @@ describe('firestoreGuard on the emulator', () => {
   });
 
   test('rolls the month and writes the closed month', async () => {
-    const batch = { key: 'k0', maxCost: 0.25, at: T - 40 * DAY, budget: 'sync' as const, batch: true };
+    const batch = { key: 'k0', maxCost: 0.25, at: T - 20 * DAY, budget: 'sync' as const, batch: true };
     await db.doc(usagePath(UID)).set({
       ...learnerDoc({
         day: '2026-10-31',

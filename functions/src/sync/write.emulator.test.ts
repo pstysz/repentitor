@@ -116,6 +116,13 @@ describe('takeLease', () => {
     expect(await sourceOf()).toStrictEqual(data);
   });
 
+  test('a schedule run of a paused source with a batch record exits with that record and writes nothing', async () => {
+    const data = { docId: DOC_ID, sections: {}, batch: BATCH, sync: { failedRuns: 3, paused: true } };
+    await setSource(data);
+    await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'paused', batch: BATCH });
+    expect(await sourceOf()).toStrictEqual(data);
+  });
+
   test('a schedule run of a paused source removes an expired lease', async () => {
     await setSource({ ...leased(FOREIGN), lease: { runId: FOREIGN, at: T - TIMEOUT_MS }, sync: { paused: true } });
     await expect(storeOf(SOURCE, 'schedule').takeLease(T, TIMEOUT_MS)).resolves.toStrictEqual({ kind: 'paused' });
