@@ -88,7 +88,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 1. It exits when `learners/{uid}` or the source document is absent, per [Producers and devices](platform.md#producers-and-devices).
 2. It exits when `platform/config.serviceState` is not `normal`. A queued task can outlive a paused job.
 3. A transaction takes the lease `{runId, at}` on the source. A lease younger than the `syncSource` timeout makes the run exit.
-4. A `schedule` run of a paused source releases the lease and exits, unless the probe of [Lesson write](#lesson-write) is due.
+4. A `schedule` run of a paused source releases the lease, collects the cost of an ended open batch and exits, unless the probe of [Lesson write](#lesson-write) is due. The collect follows [Run failures](#run-failures).
 5. It reads the Doc, per [Doc read](#doc-read).
 6. It calls `runPath` of `packages/pipeline` with the trigger, the stored section states and batch, the learner profile, the date in the account timezone and the Firestore cost guard of the [Claude integration stage spec](claude-integration.md#cost-guard).
 7. One transaction writes the lessons, the section states, the batch record and the sync status, and removes the lease.
@@ -179,6 +179,11 @@ A failed run counts toward the [sync failure limit](../parameters.md#project-lim
 | The pipeline returned an error, such as a failed reserve, `save` or batch create | `failed` with the cause `pipeline` | no |
 
 - A skipped run of [Sync run](#sync-run) steps 1 to 4 writes no result and counts nothing.
+- A run that ends with a case of [Doc read](#doc-read), or with an unhandled error after it took the lease, collects the cost of an ended open batch before it records the failure. The exit of step 4 collects it too.
+- That collect settles the results at their cost and keeps the batch record. It writes no lesson and no `modelCall` line. A later run that reads the Doc writes the lessons and their `modelCall` lines, and its settle changes nothing, per [Cost guard port](lesson-pipeline.md#cost-guard-port).
+- A batch that has not ended stays as it is. After an unhandled error the collect uses the batch record that the run read with its lease.
+- A collect that fails writes one `syncError` line and stops nothing. The run still records its failure, and the exit of step 4 still writes its `syncSkipped` line.
+- A failed Doc read also drops a batch older than the [Message Batch result retention](../parameters.md#vendor-limits) and a pending batch older than the [pending batch lifetime](../parameters.md#project-limits), each with its reservation, per [Batch](lesson-pipeline.md#batch) and [Cost guard port](lesson-pipeline.md#cost-guard-port). It stores the source without the batch record before it records the failure.
 - Step 7 writes the lessons and the section states of every result the pipeline returns, so the lessons of finished calls stay.
 - A returned error writes one `syncError` line, so the Function errors alert sends an email. It leaves `sync.failedRuns`, `sync.paused` and the mirror as they are. This follows the owner's decision on [#438](https://github.com/pstysz/repentitor/issues/438).
 - A failed run adds 1 to `sync.failedRuns`. At the limit it sets `sync.paused` and `sync.pausedAt` and writes one `syncPaused` log line.
@@ -365,6 +370,7 @@ Emulator tests with a stubbed Docs client and model client prove the functions:
 - A second run exits while the lease is held. A lease older than the timeout is taken.
 - A run that exits on a held lease has read no stored lesson.
 - A run exits without `learners/{uid}`, outside `normal` and for a paused source on the schedule, unless the probe is due.
+- A failed Doc read and the paused exit settle an ended open batch at its cost and keep the batch record. A later run that reads the Doc writes the lessons and books no further cost.
 - A paused source whose moved section another source then takes.
 - A probe that fails with a 503 frees nothing and restarts the hold.
 - The final transaction writes nothing when the source is gone, or when the lease is absent or holds another `runId`.

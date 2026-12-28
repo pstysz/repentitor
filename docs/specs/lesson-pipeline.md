@@ -112,6 +112,7 @@ One run handles one source of one learner.
 - After a successful create call, the run adds the batch id. The pending batch is then an open batch.
 - The run that submits a batch polls it every 60 s until the [run deadline](automation.md#sync-run) and collects it when it ends. The CLI `--wait` flag polls the same way, with no time limit.
 - A run that finds an open batch collects it and submits nothing new. A batch that has not ended leaves the open batch in place, and the next run tries again.
+- A sync run that ends with a failed Doc read or an unhandled error, and the paused exit of [Sync run](automation.md#sync-run), collect the cost of an ended open batch, per [Run failures](automation.md#run-failures). That collect settles the results, writes no lesson and keeps the open batch. A later run that reads the Doc collects the lessons, and its settle changes nothing.
 - Collect reads every result. A `succeeded` result goes to the response check. An `errored`, `expired` or `canceled` result costs nothing and keeps the section changed.
 - Collect settles all results in one step, then removes the open batch.
 - A create call that the API rejects with a 4xx error releases the reservation, removes the pending batch and records the error.
@@ -131,7 +132,7 @@ One run handles one source of one learner.
 - The CLI implements the port with a file ledger and a `--ceiling` in USD, as the spike did.
 - The CLI writes the ledger to a temporary file and renames it. A run holds a lock file in the ledger folder until it ends. A second run on that folder exits with code 1. A lock left by a stopped run stays until the operator removes it.
 - [Stage 7](../roadmap.md#stage-7-claude-integration) implements the port in Firestore, per the [cost guard](claude-integration.md#cost-guard). One reserve or one settle is one transaction.
-- A Batch reservation stays open until its batch is collected. It never counts as stale, so the daily release of stale reservations skips it.
+- A Batch reservation stays open until its batch is collected. It never counts as stale. The guard check and the daily sum release one that is not settled within the [Message Batch result retention](../parameters.md#vendor-limits) plus the [model call timeout](../parameters.md#project-limits), per the [cost guard](claude-integration.md#cost-guard).
 - An account deletion or an admin unlink deletes the source. It releases the reservation of the source's open or pending batch and records no cost.
 - A batch older than the [Message Batch result retention](../parameters.md#vendor-limits) is dropped with its reservation.
 - The port gives the [model call timeout](../parameters.md#project-limits). A single call settles before it, as in [Single calls](#single-calls).
@@ -209,7 +210,7 @@ Results of 2026-11-30. The Batch runs used the Doc export of 2026-11-24 with 29 
 - Stage 7 implements the cost guard port in Firestore.
 - Stage 8 stores the section states and the open or pending batch in [`sources/{sourceId}`](data.md#fields-per-document), next to the lease of [Sync runs](../architecture.md#sync-runs), per [Sync run](automation.md#sync-run). The lease holds for one run. The open or pending batch outlives it, so a crashed run starts no second batch while one may exist.
 - A section state holds the hash, the not imported mark, and the count of failed runs in a row with the hash of the text that failed. The source state holds the first import mark.
-- [Stage 9](../roadmap.md#stage-9-platform) runs the deferred first import on the Batch path. Its daily release of [stale reservations](platform.md#stale-reservations) skips batch reservations.
+- [Stage 9](../roadmap.md#stage-9-platform) runs the deferred first import on the Batch path. Its daily release of [stale reservations](platform.md#stale-reservations) keeps a batch reservation that is younger than the age limit of that section.
 
 ## Tests
 
@@ -227,6 +228,8 @@ Unit tests prove the mechanisms of the stage:
 - The submitting run collects a batch that ends before the [run deadline](automation.md#sync-run).
 - Deleting a source releases the reservation of its batch and records no cost.
 - A batch older than the result retention is dropped with its reservation.
+- A sync run that ends with a failed Doc read, an unhandled error or the paused exit settles an ended open batch at its cost and keeps the open batch.
+- A batch reservation is released at the result retention plus the model call timeout and kept 1 ms earlier.
 - A source with placeholder hashes is not a first import. Its sections with an imported lesson are changed.
 - A pending batch older than the lifetime is dropped with its reservation.
 - A later run skips a not imported section.

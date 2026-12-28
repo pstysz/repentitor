@@ -56,6 +56,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - The next guard check of that learner releases it.
 - The daily sum releases it in `platform/usage`, per the [Platform stage spec](platform.md#stale-reservations).
 - A batch reservation is never stale. It stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
+- A batch reservation not settled within the [Message Batch result retention](../parameters.md#vendor-limits) plus the model call timeout is released the same two ways. The guard check releases it in `usage/{uid}` and `platform/usage`. The daily sum releases it in `platform/usage`. The release records no cost.
 
 ### Admin calls
 
