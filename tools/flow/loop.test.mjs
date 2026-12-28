@@ -208,10 +208,20 @@ const MAIN_LISTING = ['worktree /main\nHEAD aaa\nbranch refs/heads/main', 'workt
   '\n\n',
 );
 
+const LINK_TEXT = 'Its Scope extends what that issue creates.';
+const TITLES_READ = 'gh issue list -R o/r --state open --limit 500 --json number,title';
+const OPEN_READ = 'gh issue list -R o/r --state open --limit 500 --json number,title,milestone,labels,assignees';
+
+/** @type {Record<string, { status?: number, stdout?: string }>} */
+const FLOW_DEFAULTS = { 'status --json': { stdout: '{}' } };
+
+/** @type {Record<string, { status?: number, stdout?: string }>} */
+const SH_DEFAULTS = { 'git worktree list --porcelain': { stdout: MAIN_LISTING }, [TITLES_READ]: { stdout: '[]' }, [OPEN_READ]: { stdout: '[]' } };
+
 /**
- * @param {{ flow?: Record<string, { status?: number, stdout?: string }>, sh?: Record<string, { status?: number, stdout?: string }>, answers?: (Record<string, unknown> | undefined)[], slotCap?: number }} [options]
+ * @param {{ flow?: Record<string, { status?: number, stdout?: string }>, sh?: Record<string, { status?: number, stdout?: string }>, answers?: (Record<string, unknown> | undefined)[], slotCap?: number, roles?: Record<number, string> | null }} [options]
  */
-function judging({ flow = {}, sh = {}, answers = [], slotCap = 3 } = {}) {
+function judging({ flow = {}, sh = {}, answers = [], slotCap = 3, roles = {} } = {}) {
   /** @type {string[][]} */
   const calls = [];
   /** @type {string[]} */
@@ -226,15 +236,17 @@ function judging({ flow = {}, sh = {}, answers = [], slotCap = 3 } = {}) {
   const deps = {
     call: (/** @type {string[]} */ argv) => {
       calls.push(argv);
-      const reply = flow[argv.join(' ')];
+      const key = argv.join(' ');
+      const reply = flow[key] ?? FLOW_DEFAULTS[key];
       return { status: reply?.status ?? 0, stdout: reply?.stdout ?? '' };
     },
     sh: (/** @type {string} */ command, /** @type {string[]} */ args) => {
       const key = [command, ...args].join(' ');
       shells.push(key);
-      const reply = sh[key] ?? (key === 'git worktree list --porcelain' ? { stdout: MAIN_LISTING } : undefined);
+      const reply = sh[key] ?? SH_DEFAULTS[key];
       return { status: reply?.status ?? 0, stdout: reply?.stdout ?? '' };
     },
+    roles: () => roles ?? undefined,
     ask: (
       /** @type {'conflicts' | 'upkeep' | 'proposal'} */ kind,
       /** @type {string} */ input,
@@ -249,7 +261,7 @@ function judging({ flow = {}, sh = {}, answers = [], slotCap = 3 } = {}) {
       return `/state/judge/${name}`;
     },
     forward: (/** @type {string} */ line) => forwarded.push(line),
-    config: { slotCap, baseRef: 'origin/trunk', repo: 'o/r' },
+    config: { slotCap, baseRef: 'origin/trunk', repo: 'o/r', parked: 'paused' },
   };
   return { deps, calls, shells, asked, files, forwarded };
 }
@@ -300,42 +312,83 @@ describe('judgeCandidates', () => {
     ]);
   });
 
-  it('links a depends candidate and gives it no skip triple', () => {
+  it('links a depends candidate with the fixed text, notes the reason of the judge and gives it no skip triple', () => {
     const { deps, calls } = judging({
       answers: [{ verdicts: [verdictOf(9, 'depends', { blocker: 8 }), verdictOf(10, 'free', { branch: 'fix/10-x' })] }],
     });
     const lines = ['candidate 9 [] A', 'candidate 10 [] B'];
     judgeCandidates(deps, lines, lines);
     expect(calls).toEqual([
-      ['upkeep', 'link', '9', '8', 'reason 9'],
+      ['upkeep', 'link', '9', '8', LINK_TEXT],
+      ['note', 'depends', '9', 'reason 9', '#8'],
       ['start', '10', 'fix/10-x'],
     ]);
   });
 
-  it('keeps the skip with the refusal as evidence when the link is refused', () => {
+  it('notes a dash for an empty reason of a depends verdict', () => {
+    const { deps, calls } = judging({ answers: [{ verdicts: [verdictOf(9, 'depends', { blocker: 8, reason: '' })] }] });
+    judgeCandidates(deps, ['candidate 9 [] A'], ['candidate 9 [] A']);
+    expect(calls).toEqual([
+      ['upkeep', 'link', '9', '8', LINK_TEXT],
+      ['note', 'depends', '9', '-', '#8'],
+    ]);
+  });
+
+  it('keeps the skip with the refusal as evidence and writes no depends note when the link is refused', () => {
     const { deps, calls } = judging({
       answers: [{ verdicts: [verdictOf(9, 'depends', { blocker: 8 })] }],
-      flow: { 'upkeep link 9 8 reason 9': { status: 1, stdout: '#8 not open\n' } },
+      flow: { [`upkeep link 9 8 ${LINK_TEXT}`]: { status: 1, stdout: '#8 not open\n' } },
     });
     judgeCandidates(deps, ['candidate 9 [] A'], ['candidate 9 [] A']);
-    expect(calls.at(-1)).toEqual(['note', 'skip', '9', 'reason 9', '#8 not open']);
+    expect(calls).toEqual([
+      ['upkeep', 'link', '9', '8', LINK_TEXT],
+      ['note', 'skip', '9', 'reason 9', '#8 not open'],
+    ]);
+  });
+
+  it('notes a dash for an empty reason of a skip triple', () => {
+    const { deps, calls } = judging({
+      answers: [
+        { verdicts: [verdictOf(9, 'conflict', { reason: '' }), verdictOf(10, 'depends', { blocker: 8, reason: '' }), verdictOf(11, 'conflict')] },
+      ],
+      flow: { [`upkeep link 10 8 ${LINK_TEXT}`]: { status: 1, stdout: '#8 not open\n' } },
+    });
+    const lines = ['candidate 9 [] A', 'candidate 10 [] B', 'candidate 11 [] C'];
+    judgeCandidates(deps, lines, lines);
+    expect(calls).toEqual([
+      ['upkeep', 'link', '10', '8', LINK_TEXT],
+      ['note', 'skip', '9', '-', 'evidence 9', '10', '-', '#8 not open', '11', 'reason 11', 'evidence 11'],
+    ]);
   });
 
   it('marks judge text that starts with a dash so it cannot parse as an option', () => {
     const { deps, calls } = judging({
       answers: [
         {
-          verdicts: [verdictOf(9, 'conflict', { reason: '--dry-run', evidence: '-x' }), verdictOf(10, 'depends', { blocker: 8, reason: '--json' })],
+          verdicts: [
+            verdictOf(9, 'conflict', { reason: '--dry-run', evidence: '-x' }),
+            verdictOf(10, 'depends', { blocker: 8, reason: '--json' }),
+            verdictOf(11, 'depends', { blocker: 8, reason: '--force' }),
+          ],
         },
       ],
-      flow: { 'upkeep link 10 8 ~--json': { status: 1, stdout: '--refused\n' } },
+      flow: { [`upkeep link 10 8 ${LINK_TEXT}`]: { status: 1, stdout: '--refused\n' } },
     });
-    const lines = ['candidate 9 [] A', 'candidate 10 [] B'];
+    const lines = ['candidate 9 [] A', 'candidate 10 [] B', 'candidate 11 [] C'];
     judgeCandidates(deps, lines, lines);
     expect(calls).toEqual([
-      ['upkeep', 'link', '10', '8', '~--json'],
+      ['upkeep', 'link', '10', '8', LINK_TEXT],
+      ['upkeep', 'link', '11', '8', LINK_TEXT],
+      ['note', 'depends', '11', '~--force', '#8'],
       ['note', 'skip', '9', '~--dry-run', '~-x', '10', '~--json', '~--refused'],
     ]);
+  });
+
+  it('keeps the reason of the judge out of the link call', () => {
+    const { deps, calls } = judging({ answers: [{ verdicts: [verdictOf(9, 'depends', { blocker: 8, reason: 'MARKER text' })] }] });
+    judgeCandidates(deps, ['candidate 9 [] A'], ['candidate 9 [] A']);
+    const link = calls.find(([word]) => word === 'upkeep');
+    expect(link?.join(' ')).not.toContain('MARKER');
   });
 
   it('marks a start refusal and a proposal refusal that start with a dash', () => {
@@ -496,12 +549,67 @@ describe('judgeUpkeep', () => {
     expect(asked[0]?.input).toContain('/state/judge/issue-5.json');
     expect(asked[0]?.input).toContain('/state/judge/titles.json');
     expect(shells).toEqual([
-      'gh issue list -R o/r --state open --limit 500 --json number,title',
+      TITLES_READ,
       'gh issue view -R o/r 5 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
       'gh issue view -R o/r 6 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
     ]);
     expect(JSON.parse(files['upkeep-verdict.json'] ?? '')).toEqual(verdict);
     expect(calls).toEqual([['upkeep'], ['upkeep', 'apply', '/state/judge/upkeep-verdict.json']]);
+  });
+
+  it('names the parked label of the config on its own input line', () => {
+    const { deps, asked } = judging({ flow: { upkeep: { stdout: printed } }, answers: [{ verdicts: [] }] });
+    judgeUpkeep(deps);
+    expect(asked[0]?.input.split('\n')).toContain('Parked label: paused');
+  });
+
+  it('writes to titles.json only the issues of a collaborator and of the trusted bot', () => {
+    const titles = [
+      { number: 5, title: 'Five' },
+      { number: 6, title: 'Six' },
+      { number: 7, title: 'Seven' },
+      { number: 8, title: 'Eight' },
+    ];
+    const { deps, files } = judging({
+      flow: { upkeep: { stdout: printed } },
+      sh: { [TITLES_READ]: { stdout: JSON.stringify(titles) } },
+      roles: { 5: 'OWNER', 6: 'NONE', 7: 'trusted-bot' },
+      answers: [{ verdicts: [] }],
+    });
+    judgeUpkeep(deps);
+    expect(JSON.parse(files['titles.json'] ?? '')).toEqual([
+      { number: 5, title: 'Five' },
+      { number: 7, title: 'Seven' },
+    ]);
+    expect(files['titles.json']).not.toContain('Six');
+  });
+
+  it('writes an empty titles.json when the list read gives no JSON', () => {
+    const { deps, files, asked } = judging({
+      flow: { upkeep: { stdout: printed } },
+      sh: { [TITLES_READ]: { status: 1, stdout: '' } },
+      roles: { 5: 'OWNER' },
+      answers: [{ verdicts: [] }],
+    });
+    judgeUpkeep(deps);
+    expect(files['titles.json']).toBe('[]');
+    expect(asked).toHaveLength(1);
+  });
+
+  it('asks nothing and notes the refusal when the author roles are unread', () => {
+    const { deps, calls, asked, shells, files } = judging({ flow: { upkeep: { stdout: printed } }, roles: null, answers: [{ verdicts: [] }] });
+    judgeUpkeep(deps);
+    expect(asked).toEqual([]);
+    expect(shells).toEqual([]);
+    expect(files).toEqual({});
+    expect(calls).toEqual([['upkeep'], ['note', 'upkeep-refused', '-', 'author roles unread']]);
+  });
+
+  it('reads no roles and writes no note for a batch without lines', () => {
+    const { deps, calls, asked } = judging({ roles: null });
+    judgeUpkeep(deps);
+    expect(calls).toEqual([['upkeep']]);
+    expect(asked).toEqual([]);
   });
 
   it('judges again with the refusal after a shape refusal', () => {
@@ -553,18 +661,127 @@ describe('judgeProposal', () => {
   it('writes the status and the open issues and names them to the judge', () => {
     const { deps, asked, files, shells, calls } = judging({
       flow: { 'status --json': { stdout: '{"owner":[]}' } },
-      sh: { 'gh issue list -R o/r --state open --limit 500 --json number,title,milestone,labels,assignees': { stdout: '[]' } },
+      sh: { [OPEN_READ]: { stdout: '[]' } },
       answers: [proposal],
     });
     judgeProposal(deps, line);
     expect(calls[0]).toEqual(['status', '--json']);
-    expect(shells).toEqual(['gh issue list -R o/r --state open --limit 500 --json number,title,milestone,labels,assignees']);
+    expect(shells).toEqual([OPEN_READ]);
     expect(files['status.json']).toBe('{"owner":[]}');
     expect(asked[0]?.kind).toBe('proposal');
     expect(asked[0]?.model).toBeUndefined();
     expect(asked[0]?.input).toContain(line);
     expect(asked[0]?.input).toContain('/state/judge/status.json');
     expect(asked[0]?.input).toContain('/state/judge/open-issues.json');
+  });
+
+  const roles = { 5: 'OWNER', 6: 'NONE', 7: 'trusted-bot' };
+  /** @param {number} issue */
+  const entry = (issue) => ({ issue, title: `Title ${issue}` });
+
+  it('writes to open-issues.json only the issues of a collaborator and of the trusted bot', () => {
+    const open = [5, 6, 7, 8].map((number) => ({ number, title: `Title ${number}`, milestone: null, labels: [], assignees: [] }));
+    const { deps, files } = judging({ sh: { [OPEN_READ]: { stdout: JSON.stringify(open) } }, roles, answers: [proposal] });
+    judgeProposal(deps, line);
+    expect(JSON.parse(files['open-issues.json'] ?? '')).toEqual([open[0], open[2]]);
+    expect(files['open-issues.json']).not.toContain('Title 6');
+  });
+
+  it('writes an empty open-issues.json when the list read gives no JSON', () => {
+    const { deps, files, asked } = judging({ sh: { [OPEN_READ]: { status: 1, stdout: '' } }, roles, answers: [proposal] });
+    judgeProposal(deps, line);
+    expect(files['open-issues.json']).toBe('[]');
+    expect(asked).toHaveLength(1);
+  });
+
+  it('writes to status.json only the entries of a collaborator and of the trusted bot', () => {
+    const status = {
+      slotCap: 3,
+      next: { issue: null, title: null, reason: 'none', skipped: [5, 6, 7].map((issue) => ({ ...entry(issue), cause: 'blocked' })) },
+      owner: [5, 6, 7].map((issue) => ({ ...entry(issue), blocks: [] })),
+      approvals: [5, 6, 7].map(entry),
+      parked: [5, 6, 7].map(entry),
+      slots: [
+        { ...entry(5), number: 6 },
+        { ...entry(6), number: 5 },
+        { ...entry(7), number: 1 },
+      ],
+      groups: [
+        { key: 'parent:5', number: 5, name: 'Title 5', chain: [entry(5), entry(6), entry(7)] },
+        { key: 'parent:6', number: 6, name: 'Title 6', chain: [entry(5)] },
+        { key: 'parent:7', number: 7, name: 'Title 7', chain: [] },
+      ],
+    };
+    const { deps, files, asked } = judging({ flow: { 'status --json': { stdout: JSON.stringify(status) } }, roles, answers: [proposal] });
+    judgeProposal(deps, line);
+    expect(asked).toHaveLength(1);
+    expect(JSON.parse(files['status.json'] ?? '')).toEqual({
+      slotCap: 3,
+      next: { issue: null, title: null, reason: 'none', skipped: [5, 7].map((issue) => ({ ...entry(issue), cause: 'blocked' })) },
+      owner: [5, 7].map((issue) => ({ ...entry(issue), blocks: [] })),
+      approvals: [5, 7].map(entry),
+      parked: [5, 7].map(entry),
+      slots: [
+        { ...entry(5), number: 6 },
+        { ...entry(7), number: 1 },
+      ],
+      groups: [
+        { key: 'parent:5', number: 5, name: 'Title 5', chain: [entry(5), entry(7)] },
+        { key: 'parent:7', number: 7, name: 'Title 7', chain: [] },
+      ],
+    });
+    expect(files['status.json']).not.toContain('Title 6');
+  });
+
+  it('writes to status.json a next pick with no issue and no title when its issue is of another author, and keeps the pick of a collaborator', () => {
+    /** @param {number} issue */
+    const written = (issue) => {
+      const status = { next: { ...entry(issue), reason: null, rules: ['queue'] } };
+      const { deps, files } = judging({ flow: { 'status --json': { stdout: JSON.stringify(status) } }, roles, answers: [proposal] });
+      judgeProposal(deps, line);
+      return files['status.json'] ?? '';
+    };
+    expect(JSON.parse(written(6))).toEqual({ next: { issue: null, title: null, reason: null, rules: ['queue'] } });
+    expect(written(6)).not.toContain('Title 6');
+    expect(JSON.parse(written(5))).toEqual({ next: { ...entry(5), reason: null, rules: ['queue'] } });
+  });
+
+  it('drops a chain entry with no role, such as a closed issue, and keeps an entry with no issue number', () => {
+    const status = {
+      owner: [{ title: 'No number' }],
+      groups: [
+        { key: 'parent:5', number: 5, name: 'Title 5', chain: [entry(5), { ...entry(9), state: 'done' }] },
+        { key: 'none', number: null, name: 'No number', chain: [] },
+      ],
+    };
+    const { deps, files } = judging({ flow: { 'status --json': { stdout: JSON.stringify(status) } }, roles, answers: [proposal] });
+    judgeProposal(deps, line);
+    expect(JSON.parse(files['status.json'] ?? '')).toEqual({
+      owner: [{ title: 'No number' }],
+      groups: [
+        { key: 'parent:5', number: 5, name: 'Title 5', chain: [entry(5)] },
+        { key: 'none', number: null, name: 'No number', chain: [] },
+      ],
+    });
+    expect(files['status.json']).not.toContain('Title 9');
+  });
+
+  it.each(['', 'not json', '[]', 'null'])('asks nothing when the status output is no JSON object: %j', (stdout) => {
+    const { deps, asked, files, calls, forwarded } = judging({ flow: { 'status --json': { stdout } }, roles, answers: [proposal] });
+    judgeProposal(deps, line);
+    expect(asked).toEqual([]);
+    expect(files).toEqual({});
+    expect(calls).toEqual([['status', '--json']]);
+    expect(forwarded).toEqual([]);
+  });
+
+  it('asks nothing when the author roles are unread', () => {
+    const { deps, asked, files, shells, forwarded } = judging({ roles: null, answers: [proposal] });
+    judgeProposal(deps, line);
+    expect(asked).toEqual([]);
+    expect(files).toEqual({});
+    expect(shells).toEqual([]);
+    expect(forwarded).toEqual([]);
   });
 
   it('forwards the output line of propose as a push', () => {

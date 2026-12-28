@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { read as orderRead } from '../next-issues.mjs';
@@ -2353,8 +2353,10 @@ describe('cli', () => {
           return '';
         };
         const answers = factsAnswers({ order, scopes: current, roles, authors });
-        const listed = () => /** @type {string} */ (factsAnswers({ scopes: current })[scopesKey]);
-        const repo = statusRepo({ ...answers, [scopesKey]: listed }, write);
+        const fresh = (/** @type {string} */ key) => () => String(factsAnswers({ scopes: current, roles, authors })[key]);
+        const roleKeys = Object.keys(answers).filter((key) => key.endsWith('--jq .author_association'));
+        const live = Object.fromEntries([scopesKey, rolesKey, ...roleKeys].map((key) => [key, fresh(key)]));
+        const repo = statusRepo({ ...answers, ...live }, write);
         const stateRoot = join(repo.commonDir, stateDir);
         return { ...repo, stateRoot, upkeepFile: join(stateRoot, 'upkeep.json'), current, control, writes };
       }
@@ -2737,7 +2739,7 @@ describe('cli', () => {
           'gh issue edit -R acme/widgets 9 --add-blocked-by 10',
           `gh issue comment -R acme/widgets 9 --body Upkeep: link. Blocked by #10. "${quote}"`,
           'gh issue edit -R acme/widgets 11 --remove-label paused',
-          'gh issue comment -R acme/widgets 11 --body Upkeep: unpark. No blocker is open.',
+          'gh issue comment -R acme/widgets 11 --body Upkeep: unpark. The reason for the wait is gone.',
         ]);
         const entry = (/** @type {number} */ issue, /** @type {string} */ reason, /** @type {string} */ evidence) => ({
           time: expect.any(String),
@@ -2782,18 +2784,53 @@ describe('cli', () => {
       });
 
       it('a park add on an issue with no open dependency changes its stored key and is not flagged again', () => {
-        const { writes, flow, apply, entries } = applyRepo(flagged);
+        const { stateRoot, writes, flow, apply, entries } = applyRepo(flagged);
         const before = entries()['12']?.key;
         expect(apply({ verdicts: [{ issue: 12, action: 'park', evidence: 'The owner holds it.' }] })).toBe(
           ['#12 park', ...noVerdict(9, 11)].join('\n'),
         );
         expect(writes).toEqual([
           'gh issue edit -R acme/widgets 12 --add-label paused',
-          'gh issue comment -R acme/widgets 12 --body Upkeep: park. The owner holds it.',
+          'gh issue comment -R acme/widgets 12 --body Upkeep: park. The issue waits on work that has no issue yet.',
+        ]);
+        expect(upkeepLog(stateRoot)).toEqual([
+          { time: expect.any(String), action: 'upkeep', issue: 12, reason: 'park', evidence: 'The owner holds it.' },
         ]);
         expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
         expect(entries()['12']?.key).not.toBe(before);
         expect(flow(['upkeep'])).not.toContain('#12');
+      });
+
+      it('an apply of a park and an unpark writes the fixed comments and keeps the verdict evidence in the log only', () => {
+        const marker = 'marker-7c1';
+        const { stateRoot, writes, apply } = applyRepo(flagged);
+        const verdicts = [
+          { issue: 11, action: 'unpark', evidence: `Unpark ${marker}.` },
+          { issue: 12, action: 'park', evidence: `Park ${marker}.` },
+        ];
+        expect(apply({ verdicts })).toBe(['#11 unpark', '#12 park', ...noVerdict(9)].join('\n'));
+        expect(writes).toHaveLength(4);
+        expect(writes.filter((line) => line.includes(marker))).toEqual([]);
+        expect(upkeepLog(stateRoot).map((entry) => entry.evidence)).toEqual([`Unpark ${marker}.`, `Park ${marker}.`]);
+      });
+
+      it.each(
+        /** @type {[string, Record<number, [number, string]>][]} */ ([
+          ['a user', {}],
+          ['the trusted bot', { 9: [700, 'Bot'] }],
+        ]),
+      )('a flagged issue of %s outside the collaborators prints no line in flow upkeep and one of the owner prints its line', (_author, authors) => {
+        const { repo, upkeepFile, flow } = upkeepRepo(
+          [
+            { number: 9, title: 'Nine', parent: closedParent },
+            { number: 12, title: 'Twelve', parent: closedParent },
+          ],
+          { roles: { 9: 'NONE' }, authors },
+        );
+        writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...fixture, trustedBotId: 700 }));
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 2');
+        expect(JSON.parse(readFileSync(upkeepFile, 'utf8')).issues['9'].findings).toEqual([]);
+        expect(flow(['upkeep'])).toBe('#12 closed-parent parent #60 closed');
       });
 
       it('a listed issue with no verdict logs no verdict and an issue flagged after flow upkeep stays printed', () => {
@@ -2921,8 +2958,11 @@ describe('cli', () => {
         ]);
       });
 
-      it('a slotted issue and an issue of a non-collaborator author are refused, and a keep skips the author check', () => {
-        const { dir, writes, flow, apply } = applyRepo(flagged, { roles: { 11: 'NONE', 12: 'NONE' } });
+      it('a slotted issue and an issue whose author is no collaborator at the apply are refused, and a keep skips the author check', () => {
+        /** @type {Record<number, string>} */
+        const roles = {};
+        const { dir, writes, flow, apply } = applyRepo(flagged, { roles });
+        Object.assign(roles, { 11: 'NONE', 12: 'NONE' });
         writeFileSync(
           join(dir, '9.json'),
           JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt: new Date().toISOString(), ready: true, pid: process.pid }),
@@ -5487,6 +5527,7 @@ describe('daySpend', () => {
 describe('loop command', () => {
   const idleMs = parseConfig(JSON.stringify(fixture), 'fixture.json').idleWakeMinutes * 60000;
   const stop = new Error('stop');
+  const EXPORTS = ['git archive --format=tar -o ', 'tar -xf '];
 
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -5494,7 +5535,7 @@ describe('loop command', () => {
   });
 
   /**
-   * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { name?: string, status: string }[], terminal?: string | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number, branch?: string }} options
+   * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { name?: string, status: string }[], terminal?: string | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number, branch?: string, answers?: Record<string, string>, failing?: string, roles?: () => Record<number, string>, answer?: () => Record<string, unknown> | undefined }} options
    */
   function loopRepo({
     run,
@@ -5504,6 +5545,10 @@ describe('loop command', () => {
     configPath,
     stopAfterSleeps = 1,
     branch = 'chore/7-x',
+    answers = {},
+    failing,
+    roles = () => ({}),
+    answer = () => ({ verdicts: [{ issue: 7, verdict: 'free', reason: 'free', evidence: 'no overlap', branch }] }),
   }) {
     const commonDir = join(mkdtempSync(join(tmpdir(), 'flow-loop-')), '.git');
     const stateRoot = join(commonDir, stateDir);
@@ -5528,21 +5573,33 @@ describe('loop command', () => {
         reads.push(key);
         if (key === 'git remote') return 'origin\n';
         if (key === 'git remote get-url origin') return 'git@github.com:o/r.git';
+        const exported = EXPORTS.some((prefix) => key.startsWith(prefix));
+        if (exported && (failing === undefined || !key.startsWith(failing))) return '';
+        const reply = answers[key];
+        if (reply !== undefined) return reply;
         throw new Error(`unexpected read: ${key}`);
       },
-      adapters: () => /** @type {never} */ ({ sessions: { list: () => sessions } }),
+      adapters: () => /** @type {never} */ ({ sessions: { list: () => sessions }, tracker: { authorRoles: roles } }),
       writeRunner: () =>
         /** @type {never} */ ({ send: (/** @type {string} */ target, /** @type {string} */ text) => sent.push(`${target} ${text}`) }),
     };
-    const asked = /** @type {{ kind: string, input: string }[]} */ ([]);
+    const asked =
+      /** @type {{ kind: string, input: string, cwd: string, addDirs: string[] | undefined, existed: boolean, files: Record<string, string> }[]} */ ([]);
     const io = {
       run: (/** @type {string[]} */ argv) => {
         calls.push(argv);
         return run(argv);
       },
-      ask: (/** @type {string} */ kind, /** @type {string} */ input) => {
-        asked.push({ kind, input });
-        return { verdicts: [{ issue: 7, verdict: 'free', reason: 'free', evidence: 'no overlap', branch }] };
+      ask: (
+        /** @type {string} */ kind,
+        /** @type {string} */ input,
+        /** @type {unknown} */ _schema,
+        /** @type {string | undefined} */ _model,
+        /** @type {{ cwd: string, addDirs?: string[] }} */ { cwd, addDirs },
+      ) => {
+        const files = Object.fromEntries(evidencePaths(input).map((path) => [path, readFileSync(path, 'utf8')]));
+        asked.push({ kind, input, cwd, addDirs, existed: existsSync(cwd), files });
+        return answer();
       },
       sleep: (/** @type {number} */ ms) => {
         slept.push(ms);
@@ -5551,8 +5608,19 @@ describe('loop command', () => {
     };
     const start = () => loopCommand(/** @type {never} */ (context), /** @type {never} */ (io));
     const outboxFile = () => readJson(join(stateRoot, 'outbox.json'));
-    return { commonDir, stateRoot, calls, sent, slept, asked, start, outboxFile, log: () => readLog(stateRoot) };
+    return { commonDir, stateRoot, calls, sent, slept, asked, reads, start, outboxFile, log: () => readLog(stateRoot) };
   }
+
+  /**
+   * @param {string} input
+   * @returns {string[]}
+   */
+  const evidencePaths = (input) =>
+    input
+      .slice(input.indexOf('Evidence files:\n'))
+      .split('\n')
+      .filter((line) => line.startsWith('- '))
+      .map((line) => line.slice(2));
 
   /** @param {string[]} argv */
   const plain = (argv) => (argv[0] === '--config' ? argv.slice(2) : argv);
@@ -5604,6 +5672,111 @@ describe('loop command', () => {
     const { calls, start } = loopRepo({ run: (argv) => (argv[0] === 'watch' ? { status: 1, stdout: 'broken' } : { status: 0, stdout: '' }) });
     expect(start).toThrow(stop);
     expect(calls.some((argv) => argv.includes('--config'))).toBe(false);
+  });
+
+  /**
+   * @param {string} line
+   * @param {Record<string, string>} [outputs]
+   */
+  const oneWake =
+    (line, outputs = {}) =>
+    (/** @type {string[]} */ argv) => {
+      if (argv[0] === 'tick') return { status: 0, stdout: line };
+      if (argv[0] === 'watch') return { status: 1, stdout: 'broken' };
+      return { status: 0, stdout: outputs[argv.join(' ')] ?? '' };
+    };
+
+  /**
+   * @param {string[]} reads
+   * @returns {string}
+   */
+  const exportFolder = (reads) => dirname((reads.find((key) => key.startsWith('git archive')) ?? '').split(' ')[4] ?? '');
+
+  it('exports the base ref into one new folder and judges a candidate there', () => {
+    const { calls, asked, reads, stateRoot, start } = loopRepo({ run: oneWake('candidate 7 [] Issue 7') });
+    expect(start).toThrow(stop);
+    const folder = exportFolder(reads);
+    expect(dirname(folder)).toBe(realpathSync(tmpdir()));
+    expect(reads.filter((key) => EXPORTS.some((prefix) => key.startsWith(prefix)))).toEqual([
+      `git archive --format=tar -o ${join(folder, 'tree.tar')} origin/trunk`,
+      `tar -xf ${join(folder, 'tree.tar')} -C ${join(folder, 'tree')}`,
+    ]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.cwd).toBe(join(folder, 'tree'));
+    expect(asked[0]?.addDirs).toEqual([join(folder, 'evidence')]);
+    expect(asked[0]?.existed).toBe(true);
+    const paths = Object.keys(asked[0]?.files ?? {});
+    expect(paths.map((path) => basename(path)).sort()).toEqual(['issue-7.json', 'worktrees.txt']);
+    expect(paths.map((path) => dirname(path))).toEqual([join(folder, 'evidence'), join(folder, 'evidence')]);
+    expect(calls.map((argv) => argv.slice(0, 2).join(' '))).toEqual(['tick', 'start 7', 'watch', 'note flow-failed']);
+    expect(existsSync(folder)).toBe(false);
+    expect(existsSync(join(stateRoot, 'judge'))).toBe(false);
+  });
+
+  it.each(EXPORTS)('asks nothing and starts nothing when an export command fails: %s', (failing) => {
+    const printed = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { calls, asked, reads, start } = loopRepo({ failing, run: oneWake('candidate 7 [] Issue 7') });
+    expect(start).toThrow(stop);
+    expect(asked).toEqual([]);
+    expect(calls.map((argv) => argv.slice(0, 2).join(' '))).toEqual(['tick', 'watch', 'note flow-failed']);
+    expect(printed).toHaveBeenCalledWith('judge-failed conflicts');
+    const folder = exportFolder(reads);
+    expect(dirname(folder)).toBe(realpathSync(tmpdir()));
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  it('judges the upkeep in the evidence folder of its run, with the parked label and the author roles of the tracker', () => {
+    const { calls, asked, stateRoot, start } = loopRepo({
+      run: oneWake('upkeep 1', { upkeep: '#5 new no stored entry' }),
+      answers: {
+        'gh issue list -R o/r --state open --limit 500 --json number,title': JSON.stringify([
+          { number: 5, title: 'Five' },
+          { number: 6, title: 'Six' },
+        ]),
+      },
+      roles: () => ({ 5: 'OWNER', 6: 'NONE' }),
+      answer: () => ({ verdicts: [] }),
+    });
+    expect(start).toThrow(stop);
+    expect(asked).toHaveLength(1);
+    const { kind, cwd = '', addDirs, existed, input, files = {} } = asked[0] ?? {};
+    expect(kind).toBe('upkeep');
+    expect(basename(cwd)).toBe('evidence');
+    expect(dirname(dirname(cwd))).toBe(realpathSync(tmpdir()));
+    expect(addDirs).toBeUndefined();
+    expect(existed).toBe(true);
+    expect(input?.split('\n')).toContain('Parked label: paused');
+    expect(Object.keys(files).sort()).toEqual([join(cwd, 'issue-5.json'), join(cwd, 'titles.json')]);
+    expect(JSON.parse(files[join(cwd, 'titles.json')] ?? '')).toEqual([{ number: 5, title: 'Five' }]);
+    expect(calls).toContainEqual(['upkeep', 'apply', join(cwd, 'upkeep-verdict.json')]);
+    expect(existsSync(dirname(cwd))).toBe(false);
+    expect(existsSync(join(stateRoot, 'judge'))).toBe(false);
+  });
+
+  it('judges no upkeep and notes it when the roles read of the tracker fails', () => {
+    const { calls, asked, start } = loopRepo({
+      run: oneWake('upkeep 1', { upkeep: '#5 new no stored entry' }),
+      roles: () => {
+        throw new Error('gh: down');
+      },
+    });
+    expect(start).toThrow(stop);
+    expect(asked).toEqual([]);
+    expect(calls).toContainEqual(['note', 'upkeep-refused', '-', 'author roles unread']);
+  });
+
+  it('removes the folder of a judge run that throws', () => {
+    const { calls, asked, start } = loopRepo({
+      run: oneWake('upkeep 1', { upkeep: '#5 new no stored entry' }),
+      answer: () => {
+        throw new Error('ask failed');
+      },
+    });
+    expect(start).toThrow(stop);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.existed).toBe(true);
+    expect(existsSync(dirname(asked[0]?.cwd ?? ''))).toBe(false);
+    expect(calls).toContainEqual(['note', 'flow-failed', '-', 'loop', 'ask failed']);
   });
 
   it('forwards a line as one message to the idle channel session and logs it', () => {

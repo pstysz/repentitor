@@ -1,10 +1,24 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
-import { repositoryOf } from './adapters/github.mjs';
+import { collaboratorRoles, repositoryOf } from './adapters/github.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { formsOf, GLOBAL_FLAGS, helpText, usageText } from './commands.mjs';
@@ -32,7 +46,19 @@ import { ownerWatch } from './owner.mjs';
 import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
 import { dueWaits, openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
-import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
+import {
+  closesCycle,
+  fixComment,
+  keysOf,
+  PARK_COMMENT,
+  planUpkeep,
+  UNPARK_COMMENT,
+  upkeepBatch,
+  upkeepComment,
+  upkeepLines,
+  VERDICT_SHAPE,
+  verdictList,
+} from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 export const flowPath = fileURLToPath(import.meta.url);
@@ -1991,16 +2017,17 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
     pullRequests: tracker.openPullRequests(),
     deploy: deployReads(config, tracker, notices),
     issues: scopes,
+    roles,
   };
 }
 
 /**
  * @param {Context} context
  * @param {string} stateRoot
- * @param {{ known: boolean, log: import('./tick.mjs').LogEntry[], issues: import('./upkeep.mjs').UpkeepIssue[], slots: Slot[], now: number, reader: import('./adapters/index.mjs').Tracker }} state
+ * @param {{ known: boolean, log: import('./tick.mjs').LogEntry[], issues: import('./upkeep.mjs').UpkeepIssue[], roles: Record<number, string>, slots: Slot[], now: number, reader: import('./adapters/index.mjs').Tracker }} state
  * @returns {ReturnType<typeof planUpkeep> | undefined}
  */
-function runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader }) {
+function runUpkeep(context, stateRoot, { known, log, issues, roles, slots, now, reader }) {
   if (!known || openBlock(log) !== undefined) return undefined;
   const time = new Date(now).toISOString();
   const result = planUpkeep({
@@ -2009,6 +2036,7 @@ function runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader 
     stored: readJson(join(stateRoot, `${UPKEEP}.json`)) ?? null,
     parkedLabel: context.config.labels.parked,
     time,
+    collaborators: issues.map((issue) => issue.number).filter((number) => collaboratorRoles.includes(roles[number] ?? '')),
   });
   if (result.fixes.length === 0) return result;
   const tracker = context.writeTracker();
@@ -2082,12 +2110,13 @@ function cycleRefusal(issues, number, blocker, parkedLabel) {
  * @param {string} reason
  * @param {string} evidence
  * @param {((tracker: import('./adapters/index.mjs').Tracker) => void) | undefined} write
+ * @param {string} [comment]
  */
-function upkeepWrite({ commonDir, config, writeTracker }, number, reason, evidence, write) {
+function upkeepWrite({ commonDir, config, writeTracker }, number, reason, evidence, write, comment = evidence) {
   if (write) {
     const tracker = writeTracker();
     write(tracker);
-    tracker.comment(number, upkeepComment(reason, evidence));
+    tracker.comment(number, upkeepComment(reason, comment));
   }
   appendLog(join(commonDir, config.stateDir), { time: new Date().toISOString(), action: UPKEEP, issue: number, reason, evidence });
 }
@@ -2185,7 +2214,10 @@ function verdictAction(context, issue, { action, blocker, evidence }, issues) {
   }
   const add = action === 'park';
   if (issue.labels.includes(parked) === add) return { line: noChange(context, issue.number, `${action} unchanged`) };
-  if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, (tracker) => tracker.label(issue.number, parked, add));
+  if (!context.dryRun) {
+    const comment = add ? PARK_COMMENT : UNPARK_COMMENT;
+    upkeepWrite(context, issue.number, action, evidence, (tracker) => tracker.label(issue.number, parked, add), comment);
+  }
   issue.labels = add ? [...issue.labels, parked] : issue.labels.filter((label) => label !== parked);
   return { line: `#${issue.number} ${action}` };
 }
@@ -2467,7 +2499,7 @@ function applyMarks(dir, stateRoot, { marks, waitDrops }, slots, time) {
 /**
  * @typedef {{
  *   run: (argv: string[]) => import('./loop.mjs').RunResult,
- *   ask: import('./loop.mjs').Judging['ask'],
+ *   ask: (...args: [...Parameters<import('./loop.mjs').Judging['ask']>, folders: { cwd: string, addDirs?: string[] }]) => ReturnType<import('./loop.mjs').Judging['ask']>,
  *   sleep: (ms: number) => void,
  * }} LoopIo
  */
@@ -2477,16 +2509,16 @@ const FAILURE_TEXT = 300;
 const FORWARD_AFTER = 3;
 
 /**
- * @param {Pick<Context, 'config' | 'commonDir' | 'root'>} context
+ * @param {Pick<Context, 'config' | 'root'>} context
  * @returns {LoopIo}
  */
-function loopIo({ config, commonDir, root }) {
+function loopIo({ config, root }) {
   return {
     run: (argv) => {
       const { status, stdout, stderr } = spawnSync(process.execPath, [flowPath, ...argv], { cwd: root, encoding: 'utf8', maxBuffer: SH_BUFFER });
       return { status: status ?? 1, stdout: status === 0 ? stdout : `${stdout}${stderr}` };
     },
-    ask: (kind, input, schema, model) =>
+    ask: (kind, input, schema, model, folders) =>
       judgeCall({
         exec: (command, args, options) => spawnSync(command, args, options),
         kind,
@@ -2494,7 +2526,7 @@ function loopIo({ config, commonDir, root }) {
         input,
         schema,
         timeoutMs: config.stallMinutes * 60000,
-        mainRoot: dirname(commonDir),
+        ...folders,
       }),
     sleep,
   };
@@ -2513,7 +2545,7 @@ export function loopCommand({ config, commonDir, configPath, read, adapters, wri
   const file = configPath === undefined ? undefined : resolve(configPath);
   const tabs = runnerWatch(run);
   const call = withConfig(tabs.run, file);
-  const { sh, write, repo } = loopTools(read, config, stateRoot);
+  const { sh, repo, roles } = loopTools(read, config, adapters);
   let box = readOutbox(readText(join(stateRoot, `${OUTBOX}.json`)));
   let unknown = false;
   const forward = (/** @type {string} */ line) => {
@@ -2521,10 +2553,35 @@ export function loopCommand({ config, commonDir, configPath, read, adapters, wri
     box = line === 'unknown' ? addOnce(box, line) : addLine(box, line);
   };
   const judge = (/** @type {'candidate' | 'upkeep' | 'propose'} */ kind, /** @type {string[]} */ lines, /** @type {string[]} */ all) => {
-    const deps = { call, sh, ask, write, forward, config: { slotCap: config.slotCap, baseRef: config.baseRef, repo: repo() } };
-    if (kind === 'candidate') judgeCandidates(deps, lines, all);
-    else if (kind === 'upkeep') judgeUpkeep(deps);
-    else judgeProposal(deps, lines[0] ?? '');
+    const folder = mkdtempSync(join(realpathSync(tmpdir()), 'flow-judge-'));
+    try {
+      const evidence = join(folder, 'evidence');
+      mkdirSync(evidence);
+      const tree = kind === 'candidate' ? exportTree(sh, config.baseRef, folder) : undefined;
+      if (kind === 'candidate' && tree === undefined) {
+        console.error('judge-failed conflicts');
+        return;
+      }
+      const folders = tree === undefined ? { cwd: evidence } : { cwd: tree, addDirs: [evidence] };
+      /** @type {import('./loop.mjs').Judging} */
+      const deps = {
+        call,
+        sh,
+        ask: (name, input, schema, model) => ask(name, input, schema, model, folders),
+        write: (name, text) => {
+          writeFileSync(join(evidence, name), text);
+          return join(evidence, name);
+        },
+        roles,
+        forward,
+        config: { slotCap: config.slotCap, baseRef: config.baseRef, repo: repo(), parked: config.labels.parked },
+      };
+      if (kind === 'candidate') judgeCandidates(deps, lines, all);
+      else if (kind === 'upkeep') judgeUpkeep(deps);
+      else judgeProposal(deps, lines[0] ?? '');
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   };
   let first = true;
   let failures = 0;
@@ -2566,11 +2623,26 @@ function attempt(wake) {
 }
 
 /**
+ * @param {import('./loop.mjs').Judging['sh']} sh
+ * @param {string} baseRef
+ * @param {string} folder
+ * @returns {string | undefined}
+ */
+function exportTree(sh, baseRef, folder) {
+  const tree = join(folder, 'tree');
+  const archive = join(folder, 'tree.tar');
+  mkdirSync(tree);
+  const exported =
+    sh('git', ['archive', '--format=tar', '-o', archive, baseRef]).status === 0 && sh('tar', ['-xf', archive, '-C', tree]).status === 0;
+  return exported ? tree : undefined;
+}
+
+/**
  * @param {(command: string[], maxBuffer?: number) => string} read
  * @param {import('./config.mjs').FlowConfig} config
- * @param {string} stateRoot
+ * @param {Context['adapters']} adapters
  */
-function loopTools(read, config, stateRoot) {
+function loopTools(read, config, adapters) {
   return {
     sh: (/** @type {string} */ command, /** @type {string[]} */ args) => {
       try {
@@ -2579,11 +2651,12 @@ function loopTools(read, config, stateRoot) {
         return { status: 1, stdout: '' };
       }
     },
-    write: (/** @type {string} */ name, /** @type {string} */ text) => {
-      const dir = join(stateRoot, 'judge');
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, name), text);
-      return join(dir, name);
+    roles: () => {
+      try {
+        return adapters().tracker.authorRoles();
+      } catch {
+        return undefined;
+      }
     },
     repo: () => {
       const remote = baseRemote(read, config.baseRef);
@@ -2639,7 +2712,7 @@ function tick(context) {
   const pause = readPause(pausePath(commonDir, config.stateDir));
   const holdFile = holdPath(commonDir, config.stateDir);
   const hold = readHold(holdFile);
-  const { issues, ...facts } = known
+  const { issues, roles, ...facts } = known
     ? trackerFacts(context, slots, adapters, hold, notices)
     : {
         blocked: [],
@@ -2659,10 +2732,11 @@ function tick(context) {
         pullRequests: [],
         deploy: undefined,
         issues: [],
+        roles: {},
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
   const plan = planTick({ slots, waits, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log, ownId, mainRoot, pick }, config, now);
-  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots: [...slots, ...waits], now, reader: adapters.tracker });
+  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, roles, slots: [...slots, ...waits], now, reader: adapters.tracker });
   const lifted = plan.lift && hold !== undefined && withLock(dir, () => clearHold(holdFile, hold));
   if (plan.lift && !lifted) return '';
   applyMarks(dir, stateRoot, plan, slots, time);

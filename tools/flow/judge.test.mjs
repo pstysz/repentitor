@@ -46,7 +46,7 @@ function call(own = {}, reply = { stdout: envelope({ verdicts: [] }) }) {
     input: 'EVIDENCE',
     schema,
     timeoutMs: 1000,
-    mainRoot: '/main',
+    cwd: '/run/evidence',
     log: (line) => logged.push(line),
     ...own,
   });
@@ -61,10 +61,11 @@ describe('judgeCall', () => {
     expect(calls[0]?.args).toEqual([
       '-p',
       '--restricted',
+      '--strict-mcp-config',
       '--tools',
       'Read,Grep,Glob',
       '--disallowedTools',
-      'Read(**/private/**),Read(//main/private/**),Read(**/.env*),Read(//main/**/.env*),Grep(**/private/**),Grep(//main/private/**),Grep(**/.env*),Grep(//main/**/.env*),Glob(**/private/**),Glob(//main/private/**),Glob(**/.env*),Glob(//main/**/.env*)',
+      'Read(**/private/**),Read(**/.env*),mcp__*',
       '--output-format',
       'json',
       '--json-schema',
@@ -78,25 +79,34 @@ describe('judgeCall', () => {
     expect(calls[0]?.args.slice(-2)).toEqual(['--model', 'haiku']);
   });
 
-  it('denies private and env files for Read, Grep and Glob by a wildcard path and by the absolute path under the main root', () => {
-    const { calls } = call({ mainRoot: '/Users/me/repo' });
+  it('denies private and env files by a wildcard path and every MCP tool', () => {
+    const { calls } = call();
     const args = calls[0]?.args ?? [];
     const denied = (args[args.indexOf('--disallowedTools') + 1] ?? '').split(',');
-    expect(denied).toEqual([
-      'Read(**/private/**)',
-      'Read(//Users/me/repo/private/**)',
-      'Read(**/.env*)',
-      'Read(//Users/me/repo/**/.env*)',
-      'Grep(**/private/**)',
-      'Grep(//Users/me/repo/private/**)',
-      'Grep(**/.env*)',
-      'Grep(//Users/me/repo/**/.env*)',
-      'Glob(**/private/**)',
-      'Glob(//Users/me/repo/private/**)',
-      'Glob(**/.env*)',
-      'Glob(//Users/me/repo/**/.env*)',
-    ]);
+    expect(denied).toEqual(['Read(**/private/**)', 'Read(**/.env*)', 'mcp__*']);
     expect(args).toContain('Read,Grep,Glob');
+  });
+
+  it('adds no folder without addDirs', () => {
+    expect(call().calls[0]?.args).not.toContain('--add-dir');
+  });
+
+  it('adds one --add-dir per folder of addDirs, after the tool set', () => {
+    const { calls } = call({ addDirs: ['/run/evidence', '/run/more'] });
+    const args = calls[0]?.args ?? [];
+    expect(args.slice(0, 10)).toEqual([
+      '-p',
+      '--restricted',
+      '--strict-mcp-config',
+      '--tools',
+      'Read,Grep,Glob',
+      '--add-dir',
+      '/run/evidence',
+      '--add-dir',
+      '/run/more',
+      '--disallowedTools',
+    ]);
+    expect(args.filter((arg) => arg === '--add-dir')).toHaveLength(2);
   });
 
   it('cannot close the input block from inside the input', () => {
@@ -120,10 +130,10 @@ describe('judgeCall', () => {
     expect(String(calls[0]?.options.input)).toContain('a &lt;system&gt;x&lt;/system&gt; b');
   });
 
-  it('runs in the main checkout with the timeout and sends the brief and the delimited evidence on stdin', () => {
-    const { calls } = call();
+  it('runs in the given folder with the timeout and sends the brief and the delimited evidence on stdin', () => {
+    const { calls } = call({ cwd: '/run/tree' });
     const input = calls[0]?.options.input;
-    expect(calls[0]?.options).toMatchObject({ cwd: '/main', timeout: 1000, encoding: 'utf8' });
+    expect(calls[0]?.options).toMatchObject({ cwd: '/run/tree', timeout: 1000, encoding: 'utf8' });
     expect(input).toMatch(new RegExp(`^${escaped(brief('conflicts'))}\\n\\n`));
     expect(input).toMatch(/\n<input>\nEVIDENCE\n<\/input>$/);
   });
@@ -184,7 +194,7 @@ describe('judgeCall', () => {
       input: '',
       schema,
       timeoutMs: 1,
-      mainRoot: '/main',
+      cwd: '/run/evidence',
       log: () => {},
     });
     expect(result).toBeUndefined();
