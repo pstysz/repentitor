@@ -20,7 +20,10 @@ type Sections = Record<string, SectionState>;
 type Explanations = NonNullable<LessonDoc['explanations']>;
 
 export type RunKey = Pick<SyncTask, 'uid' | 'sourceId' | 'trigger'> & { runId: string };
-export type Lease = { kind: 'taken'; docId: string | undefined; state: SourceState } | { kind: 'noSource' | 'leased' | 'paused' | 'deferred' };
+export type Lease =
+  | { kind: 'taken'; docId: string | undefined; state: SourceState }
+  | { kind: 'paused'; batch?: BatchRecord }
+  | { kind: 'noSource' | 'leased' | 'deferred' };
 type FailCause = DocCase | 'error';
 export type Outcome = { result: 'ok' | 'noChanges' | 'waiting' | 'limited' | 'deferred' } | { result: 'failed'; cause: 'pipeline' };
 type Finish = {
@@ -236,6 +239,9 @@ const takenOf = (data: DocumentData): Lease => ({
   state: sourceStateOf(data),
 });
 
+const exitLeaseOf = (exit: 'leased' | 'paused' | 'deferred', data: DocumentData): Lease =>
+  exit === 'paused' && isRecord(data.batch) ? { kind: exit, batch: data.batch as BatchRecord } : { kind: exit };
+
 const mirrorToRead = (tx: Transaction, mirror: DocumentReference, outcome: Outcome): Promise<DocumentSnapshot> | undefined =>
   tallyOf(outcome) === 'keep' ? undefined : tx.get(mirror);
 
@@ -273,7 +279,7 @@ export const firestoreStore =
           if (data === undefined) return { kind: 'noSource' };
           const exit = exitOf(data, trigger, at, timeoutMs, holdMs);
           if ((exit === 'paused' || exit === 'deferred') && data.lease !== undefined) tx.update(source, { lease: FieldValue.delete() });
-          if (exit !== undefined) return { kind: exit };
+          if (exit !== undefined) return exitLeaseOf(exit, data);
           tx.update(source, { lease: { runId, at } });
           leasedSections = sectionsOf(data);
           return takenOf(data);

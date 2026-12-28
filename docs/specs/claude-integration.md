@@ -55,7 +55,8 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - A reservation not settled within the [model call timeout](../parameters.md#project-limits) counts as stale.
 - The next guard check of that learner releases it.
 - The daily sum releases it in `platform/usage`, per the [Platform stage spec](platform.md#stale-reservations).
-- A batch reservation is never stale. It stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
+- The model call timeout rule above never makes a batch reservation stale. The reservation stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision), or until the release of the next line.
+- A batch reservation not settled within the [Message Batch result retention](../parameters.md#vendor-limits) plus the model call timeout is released the same two ways. The guard check releases it in `usage/{uid}` and `platform/usage`. The daily sum releases it in `platform/usage`. The release records no cost.
 
 ### Admin calls
 
@@ -197,7 +198,7 @@ The main session runs these on synthetic cases in `seed/`. Each run has a ceilin
 - A section sent as a single call uses the two [cost guard](#cost-guard) transactions, so it costs the reads and writes of one interactive call.
 - A batch uses the two transactions once for all its sections, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
 - A run of single calls killed at the function timeout leaves at most one open reservation, which goes stale.
-- An open batch holds one reservation until it is collected.
+- An open batch holds one reservation until a settle collects its cost, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision), or until the age release of the [cost guard](#cost-guard). The collect of the cost of [Run failures](automation.md#run-failures) is such a settle.
 
 ## Doc link
 

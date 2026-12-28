@@ -199,7 +199,7 @@ The model rules are in [Models](../adr/0008-claude-api-cost-guards.md#models) of
 The Statistics tab needs cost and requests per day. The settle transaction of the [cost guard](claude-integration.md#cost-guard) already writes `platform/usage`, so the buckets add no write.
 
 - `current.hours.{YYYY-MM-DDTHH}` of `platform/usage` holds `cost`, `adminCost`, `requests` and `failed.{class}` of the UTC hour.
-- A settle adds its actual cost to the hour of the settle. A collected batch books its cost at collection, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
+- A settle adds its actual cost to the hour of the settle. A batch books its cost in the hour of the settle that collects it, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision). The collect of the cost of [Run failures](automation.md#run-failures) is such a settle.
 - Each settled entry adds 1 to `requests`. A failed call adds 1 to `failed.{class}` too.
 - The settle port of `packages/pipeline/src/guard.ts` gains an optional result per entry, so the guard knows the failure class.
 - A month roll closes `hours` with `cost` and `adminCost` into the month document.
@@ -226,7 +226,8 @@ The daily sum is the third of the 4 [scheduled jobs](../parameters.md#project-li
 ### Stale reservations
 
 - The daily sum function releases stale reservations of the [cost guard](claude-integration.md#cost-guard) in `platform/usage`.
-- It skips batch reservations, which stay open until their batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
+- A batch reservation stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision), or until the release of the next line.
+- The function keeps a batch reservation that is younger than the [Message Batch result retention](../parameters.md#vendor-limits) plus the [model call timeout](../parameters.md#project-limits). It releases one at that age, per the [cost guard](claude-integration.md#cost-guard).
 - The [cost recording bounds](../adr/0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008 rule out a rebuild of the month cost.
 
 ## Statistics tab
@@ -648,7 +649,7 @@ Emulator tests prove the functions and the rules:
 - A self-service deletion with an old `auth_time` is refused.
 - `regenerateLessons` marks only older lessons whose id a source holds, up to the size. A dry run counts the same lessons and writes nothing. A marked section is sent although its hash matches.
 - `syncSchedule` skips an account whose `lastRefreshTime` is older than the pause and enqueues the oldest deferred import.
-- The daily sum releases a stale reservation, keeps a batch reservation and writes `active` and `weekActive`.
+- The daily sum releases a stale reservation and writes `active` and `weekActive`. It releases a batch reservation at the result retention plus the model call timeout and keeps a younger one.
 - The [Automatic issue](#automatic-issue) step, against a fake GitHub client:
   - A `needs-code` report becomes `issued` with the issue number, and the counter rises by 1.
   - A second report with the same key and reason links to the first issue and creates nothing.

@@ -51,6 +51,7 @@ export type BatchDeps = {
 };
 
 export type BatchRunInput = Omit<RunInput, 'send'> & { batch: BatchDeps };
+type CollectInput = Pick<RunInput, 'learner' | 'previous'> & { batch: Omit<BatchDeps, 'messages' | 'save'> };
 
 type Finished = { sectionId: string; hash: string; found: SectionOutcome };
 
@@ -114,7 +115,7 @@ const is4xx = (error: unknown): boolean => error instanceof APIError && error.st
 export const isStale = (record: BatchRecord, settings: PipelineSettings, now: number): boolean =>
   now - Date.parse(record.submittedAt) > (record.batchId === undefined ? settings.pendingBatchLifetimeMs : settings.resultRetentionMs);
 
-export const collectBatch = (input: BatchRunInput, state: SourceState, record: BatchRecord & { batchId: string }): Promise<RunResult> =>
+export const collectBatch = (input: CollectInput, state: SourceState, record: BatchRecord & { batchId: string }): Promise<RunResult> =>
   pollAndCollect(input, state, record, record.batchId, reportOf(state, Object.keys(record.sections)));
 
 export const runBatch = async (input: BatchRunInput): Promise<RunResult> => {
@@ -279,7 +280,7 @@ const create = async (
 };
 
 const pollAndCollect = async (
-  input: BatchRunInput,
+  input: CollectInput,
   state: SourceState,
   record: BatchRecord,
   batchId: string,
@@ -318,7 +319,7 @@ const pollAndCollect = async (
 };
 
 const readAll = (
-  input: BatchRunInput,
+  input: CollectInput,
   record: BatchRecord,
   raw: ReadonlyMap<string, Anthropic.Messages.MessageBatchResult>,
 ): { results: BatchResult[]; expired: string[]; finished: Finished[] } => {
@@ -346,7 +347,7 @@ const readAll = (
   return { results, expired, finished };
 };
 
-const contextOf = (input: BatchRunInput, sectionId: string, { fields, change }: BatchSection): ResponseContext => {
+const contextOf = (input: CollectInput, sectionId: string, { fields, change }: BatchSection): ResponseContext => {
   const stored = input.previous(sectionId);
   if (stored === undefined && change === 'changed') throw new Error(`no stored lesson for the changed section "${sectionId}"`);
   return { fields, previous: stored?.lesson ?? null };

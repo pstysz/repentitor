@@ -9,7 +9,7 @@ import {
   modelSettingsOf,
   serviceStateOf,
 } from '@repentitor/core/store/platform-config';
-import type { BatchesApi } from '@repentitor/pipeline/batch';
+import { type BatchesApi, collectBatch, isStale, releaseBatch } from '@repentitor/pipeline/batch';
 import type { MessagesApi, TokenUsage } from '@repentitor/pipeline/client';
 import { cost, maxCost } from '@repentitor/pipeline/cost';
 import type { CostGuard } from '@repentitor/pipeline/guard';
@@ -117,12 +117,50 @@ const docsOf = (failure: DocFailure): { docs?: { ok?: number; failed?: number } 
   return failure.case === 'readError' ? {} : { docs: { ok: 1 } };
 };
 
-const docFailed = async ({ deps, ids, store, lease, start }: Leased, failure: DocFailure): Promise<void> => {
+const settleBatch = async (
+  { deps, ids, store, config }: Pick<Leased, 'deps' | 'ids' | 'store' | 'config'>,
+  state: SourceState,
+  release = false,
+): Promise<SourceState> => {
+  const record = state.batch;
+  if (record === undefined) return state;
+  const { uid } = ids;
+  try {
+    const { prices, batchFactor, limits } = modelSettingsOf(config);
+    const guardOf = async () => deps.guard({ limits, admin: await deps.isAdmin(uid), modelFeatures: modelFeaturesOf(config) });
+    if (isStale(record, deps.settings, deps.now())) {
+      if (!release) return state;
+      const released = await releaseBatch(state, await guardOf(), uid);
+      await store.save(released);
+      return released;
+    }
+    const { batchId } = record;
+    if (batchId === undefined) return state;
+    const stored = await store.storedLessons(Object.keys(record.sections));
+    const batch = {
+      batches: deps.batches(),
+      guard: await guardOf(),
+      pricesOf: pricesFrom(prices),
+      batchFactor,
+      now: deps.now,
+      wait: deps.wait,
+      deadline: deps.now(),
+    };
+    const collected = await collectBatch({ learner: uid, previous: (sectionId) => stored.get(sectionId), batch }, state, { ...record, batchId });
+    if (!collected.ok && 'error' in collected) await logSyncError({ ...ids, error: collected.error }, deps);
+  } catch (error) {
+    await logSyncError({ ...ids, error }, deps);
+  }
+  return state;
+};
+
+const docFailed = async (leased: Leased, failure: DocFailure): Promise<void> => {
+  const { deps, ids, store, lease, start } = leased;
   const { write } = deps;
   if (failure.case !== 'duplicateHeadings')
     logSyncDocFailed({ ...ids, case: failure.case, ...('status' in failure ? { status: failure.status } : {}) }, write);
+  const state = await settleBatch(leased, lease.state, true);
   if (!(await recordFailure({ deps, ids, store }, failure.case, 'status' in failure ? failure.status : undefined))) return;
-  const { state } = lease;
   logSyncRun(
     {
       ...ids,
@@ -276,8 +314,15 @@ const sync = async (leased: Leased): Promise<void> => {
   await suggestLevel(leased, { firstImport: report.firstImport, written: counts.written, admin, deadline });
 };
 
-const thrown = async ({ deps, ids, store }: Pick<Leased, 'deps' | 'ids'> & { store: Store | undefined }, error: unknown): Promise<void> => {
-  if (store !== undefined && (await recordFailure({ deps, ids, store }, 'error').catch(() => false))) await deps.count({ sync: { failed: 1 } });
+const thrown = async (
+  { deps, ids }: Pick<Leased, 'deps' | 'ids'>,
+  leased: Pick<Leased, 'store' | 'lease' | 'config'> | undefined,
+  error: unknown,
+): Promise<void> => {
+  if (leased !== undefined) {
+    await settleBatch({ deps, ids, ...leased }, leased.lease.state);
+    if (await recordFailure({ deps, ids, store: leased.store }, 'error').catch(() => false)) await deps.count({ sync: { failed: 1 } });
+  }
   await logSyncError({ ...ids, error }, deps);
 };
 
@@ -294,7 +339,7 @@ export const createSyncRun =
     const { uid, sourceId, trigger } = parsed.data;
     const ids: Ids = { uid, sourceId, trigger, runId: deps.newRunId() };
     const skip = (reason: Parameters<typeof logSyncSkipped>[0]['reason']): void => logSyncSkipped({ uid, sourceId, trigger, reason }, write);
-    let leased: Store | undefined;
+    let leased: Pick<Leased, 'store' | 'lease' | 'config'> | undefined;
     try {
       const learner = await deps.learner(uid);
       if (learner === undefined) return skip('noLearner');
@@ -303,10 +348,11 @@ export const createSyncRun =
       if (serviceStateOf(config) !== 'normal') return skip('serviceState');
       const store = deps.store(ids);
       const lease = await store.takeLease(start, deps.timeoutMs);
+      if (lease.kind === 'paused' && lease.batch !== undefined) await settleBatch({ deps, ids, store, config }, { sections: {}, batch: lease.batch });
       if (lease.kind !== 'taken') return skip(lease.kind);
-      leased = store;
-      await sync({ deps, ids, store, lease, learner, config, start });
+      leased = { store, lease, config };
+      await sync({ deps, ids, ...leased, learner, start });
     } catch (error) {
-      await thrown({ deps, ids, store: leased }, error);
+      await thrown({ deps, ids }, leased, error);
     }
   };

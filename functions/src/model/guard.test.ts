@@ -1,8 +1,11 @@
 import type { PlatformUsage } from '@repentitor/core/store/usage';
+import { readPipelineSettings } from '@repentitor/pipeline/models';
 import { describe, expect, test } from 'vitest';
-import { importPoolUse } from './guard.ts';
+import { importPoolUse, releaseDue } from './guard.ts';
 
 const T = Date.parse('2026-11-30T10:15:20+01:00');
+const TIMEOUT_MS = 300_000;
+const { resultRetentionMs: RETENTION_MS } = readPipelineSettings();
 
 const current = (parts: Partial<PlatformUsage['current']> = {}): PlatformUsage['current'] => ({
   month: '2026-11',
@@ -50,5 +53,19 @@ describe('importPoolUse', () => {
 
   test('is 0 when no pool block and no pool reservation exist', () => {
     expect(importPoolUse(current(), '2026-11-30')).toBe(0);
+  });
+});
+
+describe('releaseDue', () => {
+  test('a reservation without the batch flag is released at the call timeout and kept 1 ms earlier', () => {
+    const reservation = { at: T, batch: false };
+    expect(releaseDue(reservation, T + TIMEOUT_MS, TIMEOUT_MS)).toBe(true);
+    expect(releaseDue(reservation, T + TIMEOUT_MS - 1, TIMEOUT_MS)).toBe(false);
+  });
+
+  test('a batch reservation is released at the result retention plus the call timeout and kept 1 ms earlier', () => {
+    const reservation = { at: T, batch: true };
+    expect(releaseDue(reservation, T + RETENTION_MS + TIMEOUT_MS, TIMEOUT_MS)).toBe(true);
+    expect(releaseDue(reservation, T + RETENTION_MS + TIMEOUT_MS - 1, TIMEOUT_MS)).toBe(false);
   });
 });

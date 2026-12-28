@@ -305,9 +305,11 @@ The cost report API needs an organization and an Admin key, so neither check use
 ### Day comparison
 
 The exit check compares the cost of one day D with model calls of the test learner.
-The app records a batch cost at collection, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision). The day the console books a batch is an [open check](#open-checks).
+The app books a batch cost in the hour of the settle that collects it, per [Usage buckets](platform.md#usage-buckets) and [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision). The collect of the cost of [Run failures](automation.md#run-failures) is such a settle and writes no `modelCall` line. The day the console books a batch is an [open check](#open-checks).
 
-1. The operator picks day D from the `syncRun` and `modelCall` logs of [Logs](automation.md#logs). Every batch sent on D was collected on D, and no batch collected on D was sent before D. Both days follow the console's day boundary, as in step 3.
+1. The operator picks day D from the `syncRun`, `syncError`, `syncSkipped` and `modelCall` logs of [Logs](automation.md#logs). Every batch sent on D was collected on D, and no batch collected on D was sent before D. Both days follow the console's day boundary, as in step 3.
+   - Day D holds no `syncRun` line with `result` `failed` and `batch` `open`, no `syncError` line of a sync run and no `syncSkipped` line with the reason `paused` for a source that may hold a batch.
+   - A batch whose `modelCall` lines fall on D had no such line on an earlier day.
 2. When the test session's day fails that rule, the test learner runs a session that makes a model call, such as a level 2 hint, on a later day, and that day is D.
 3. The comparison waits until D ends on the console's day boundary.
 4. Open the Usage page of the Claude Console at https://platform.claude.com, grouped by API key. When another key made a model call on D, pick another D.
@@ -498,6 +500,7 @@ The Platform stage builds what this stage uses. The [Platform stage spec](platfo
 - `test/rules/isolation.test.ts` holds one row per Firestore collection. An anonymous caller and a second learner are refused a get, a list, a create, an update and a delete in each collection, on the first learner's documents and on the platform documents, except the get of `platform/config` by the second learner. A signed-in account reads that document by design, and `test/rules/function-only.test.ts` holds the case. One case fails when a path builder of `packages/core/src/store/paths.ts` has no row.
 - `functions/src/callers.emulator.test.ts` holds one row per callable. Every callable refuses a request without `auth`. Every admin callable refuses a learner and writes no audit log entry. Its object cases call a callable with an object of another account. Each call is refused and leaves the object as it was. One case fails when a callable export of `functions/src/index.ts` has no row.
 - Unit tests of `tools/check-grants.ts` with a fake `gcloud`: every grant held returns 0 with one `ok` line per grant and member. A grant without its member, a binding with a condition, and a custom role without a permission, marked deleted or with the stage `DISABLED` return 1 with a `missing` line. A failed read returns 1 with a `missing` line per grant of that resource and one line on stderr that names the read, and the next resources are still read. Every call is a read, no line holds another member of a policy, and a run without `--project` returns 2.
+- `functions/src/sync/batch-doc.emulator.test.ts` runs `syncSource` with the Firestore cost guard, a stubbed Docs client and a stubbed batch client. A batch older than the result retention is dropped with its reservation, when the Doc is read and when it has a duplicate heading. A failed Doc read settles an ended open batch once at the cost of its results and keeps the batch record. A later run that reads the Doc writes the lesson, removes the batch record and books no further cost. A batch that has not ended keeps its reservation and its record. A `schedule` task of a paused source settles an ended open batch at its cost, reads no Doc and leaves the source document as it was.
 
 ## Exit checks
 

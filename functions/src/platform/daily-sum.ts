@@ -22,6 +22,7 @@ import { write } from 'firebase-functions/logger';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import parameters from '../../../docs/parameters.md?raw';
 import { CALL_TIMEOUT_MS } from '../model/call.ts';
+import { releaseDue } from '../model/guard.ts';
 import type { LogWrite } from '../model/log.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 
@@ -78,9 +79,7 @@ export const createDailySum = ({ db, auth, now, log }: { db: Firestore; auth: Au
       const ref = db.doc(platformUsagePath());
       const usage = platformUsageSchema.safeParse((await tx.get(ref)).data());
       if (!usage.success) return 0;
-      const stale = Object.entries(usage.data.current.reservations).filter(
-        ([, reservation]) => !reservation.batch && reservation.at + CALL_TIMEOUT_MS <= at,
-      );
+      const stale = Object.entries(usage.data.current.reservations).filter(([, reservation]) => releaseDue(reservation, at, CALL_TIMEOUT_MS));
       for (const [key] of stale) tx.update(ref, new FieldPath('current', 'reservations', key), FieldValue.delete());
       return stale.length;
     });
