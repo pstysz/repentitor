@@ -1512,7 +1512,7 @@ describe('cli', () => {
               blockedBy: { nodes: [] },
             },
           ]),
-        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup': '[]',
+        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup,isCrossRepository': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1644,7 +1644,7 @@ describe('cli', () => {
               projectItems: issue.projectItems ?? [],
             })),
           ),
-        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup': '[]',
+        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup,isCrossRepository': '[]',
         'git worktree list --porcelain': '',
       };
     }
@@ -1879,7 +1879,8 @@ describe('cli', () => {
       const hour = 60 * 60 * 1000;
       const runsKey =
         'gh run list -R acme/widgets --workflow ship-flow --branch trunk --limit 20 --json databaseId,attempt,status,createdAt,workflowName';
-      const pullsKey = 'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup';
+      const pullsKey =
+        'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup,isCrossRepository';
       const viewKey = (/** @type {number} */ id) => `gh run view -R acme/widgets ${id} --json attempt,jobs`;
       const view = (/** @type {Record<string, string>} */ jobs, attempt = 1) =>
         JSON.stringify({ attempt, jobs: Object.entries(jobs).map(([name, conclusion]) => ({ name, conclusion })) });
@@ -4518,6 +4519,7 @@ describe('cli', () => {
         'git worktree list --porcelain': 'worktree /a\nbranch refs/heads/chore/7-x\n\nworktree /b\nbranch refs/heads/chore/8-x',
         'gh issue view -R acme/widgets 7 --json state --jq .state': 'OPEN',
         'gh issue view -R acme/widgets 8 --json state --jq .state': 'OPEN',
+        [rolesKey]: '9\tOWNER\tfalse\t1\tUser',
         'gh issue view -R acme/widgets 9 --json title,state,assignees,labels,url,projectItems,parent': JSON.stringify({
           title: 'Task',
           state: 'OPEN',
@@ -4566,8 +4568,8 @@ describe('cli', () => {
 
     it('prints the stored JSON question of next on one line and refuses the removed question command', () => {
       const { dir, flow } = statusRepo({
-        'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]',
-        'gh pr list -R acme/widgets --head chore/8-x --state all --json state --limit 1': '[]',
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]',
+        'gh pr list -R acme/widgets --head chore/8-x --state all --json state,isCrossRepository --limit 100': '[]',
       });
       const stored = JSON.stringify({ questions: [{ question: 'Which name?', header: 'Name', options: [], multiSelect: false }] });
       writeFileSync(join(dir, '7.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(dir, '7.json'), 'utf8')), question: stored }));
@@ -4581,13 +4583,15 @@ describe('cli', () => {
     });
 
     it('prints the next step, the worktree, the branch, the pull request and the question', () => {
-      const { worktree, flow } = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
+      const { worktree, flow } = statusRepo({
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]',
+      });
       expect(flow(['next', '7']).split('\n')).toEqual(['step review', `worktree ${worktree}`, 'branch chore/7-x', 'pr none', 'question Which name?']);
     });
 
     it('prints implement for a ready slot without a phase whose branch has commits beyond the base', () => {
       const { dir, worktree, reads, flow } = statusRepo({
-        'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]',
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]',
         'git -C <worktree> rev-list --count origin/trunk..HEAD': '3',
       });
       const { phase: _phase, ...withoutPhase } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
@@ -4598,7 +4602,7 @@ describe('cli', () => {
 
     it('prints plan for a ready slot without a phase whose branch has no commit beyond the base', () => {
       const { dir, flow } = statusRepo({
-        'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]',
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]',
         'git -C <worktree> rev-list --count origin/trunk..HEAD': '0',
       });
       const { phase: _phase, ...withoutPhase } = JSON.parse(readFileSync(join(dir, '7.json'), 'utf8'));
@@ -4607,19 +4611,22 @@ describe('cli', () => {
     });
 
     it('reads no commit count for a slot with a phase', () => {
-      const { reads, flow } = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
+      const { reads, flow } = statusRepo({
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]',
+      });
       flow(['next', '7']);
       expect(reads.some((read) => read.includes('rev-list'))).toBe(false);
     });
 
     it('prints owner and no worktree for a ready slot without one', () => {
-      const { flow } = statusRepo({ 'gh pr list -R acme/widgets --head chore/8-x --state all --json state --limit 1': '[]' });
+      const { flow } = statusRepo({ 'gh pr list -R acme/widgets --head chore/8-x --state all --json state,isCrossRepository --limit 100': '[]' });
       expect(flow(['next', '8']).split('\n')).toEqual(['step owner', 'worktree -', 'branch chore/8-x', 'pr none']);
     });
 
     it('follows a merged pull request', () => {
       const { worktree, flow } = statusRepo({
-        'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[{"state":"MERGED"}]',
+        'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100':
+          '[{"state":"MERGED","isCrossRepository":false}]',
       });
       expect(flow(['next', '7']).split('\n').slice(0, 4)).toEqual(['step cleanup', `worktree ${worktree}`, 'branch chore/7-x', 'pr MERGED']);
     });
@@ -4642,7 +4649,7 @@ describe('cli', () => {
       }
 
       it('prints the step of its phase and the question', () => {
-        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
+        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]' });
         moveToWait(repo);
         expect(findSlot(repo.dir, 7)).toBeUndefined();
         expect(repo.flow(['next', '7']).split('\n')).toEqual([
@@ -4655,7 +4662,7 @@ describe('cli', () => {
       });
 
       it('prints the answer and no question line once an answer is stored', () => {
-        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
+        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]' });
         moveToWait(repo, { answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' });
         expect(repo.flow(['next', '7']).split('\n')).toEqual([
           'step review',
@@ -4667,7 +4674,7 @@ describe('cli', () => {
       });
 
       it('prints the answer of a slot record that stores one', () => {
-        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1': '[]' });
+        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]' });
         updateSlot(repo.dir, 7, { answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' });
         const lines = repo.flow(['next', '7']).split('\n');
         expect(lines).toContain('answer Call it Rename');

@@ -987,7 +987,7 @@ function ownerBlockers({ scopes, slots, waits = [], assigned }, labels) {
             stack.push(next);
           }
       seen.delete(issue);
-      return { issue, title: scopes[issue]?.title ?? '', blocks: [...seen].sort((a, b) => a - b) };
+      return { issue, title: oneLine(scopes[issue]?.title ?? ''), blocks: [...seen].sort((a, b) => a - b) };
     })
     .sort((a, b) => b.blocks.length - a.blocks.length || a.issue - b.issue);
 }
@@ -1002,7 +1002,7 @@ function parkedIssues({ scopes }, labels) {
     .map(Number)
     .filter((issue) => (scopes[issue]?.labels ?? []).includes(labels.parked))
     .sort((a, b) => a - b)
-    .map((issue) => ({ issue, title: scopes[issue]?.title ?? '' }));
+    .map((issue) => ({ issue, title: oneLine(scopes[issue]?.title ?? '') }));
 }
 
 /**
@@ -1024,7 +1024,7 @@ function approvals({ slots, labels, scopes, waits = [] }, planning) {
     ...slots.filter((slot) => slot.question !== undefined && (labels[slot.issue] ?? []).includes(planning)),
     ...unanswered(waits).filter((wait) => (scopes[wait.issue]?.labels ?? []).includes(planning)),
   ]
-    .map((slot) => ({ issue: slot.issue, title: scopes[slot.issue]?.title ?? '' }))
+    .map((slot) => ({ issue: slot.issue, title: oneLine(scopes[slot.issue]?.title ?? '') }))
     .sort((a, b) => a.issue - b.issue);
 }
 
@@ -1079,6 +1079,34 @@ function actionText(issueLabels, labels) {
 }
 
 /**
+ * @param {string} text
+ * @returns {string}
+ */
+function oneLine(text) {
+  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+}
+
+const FORK_PULL = 'PR of a fork';
+
+/**
+ * @param {import('./adapters/index.mjs').PullRequest} pull
+ * @returns {[action: string, name: string]}
+ */
+function pullAction(pull) {
+  return pull.isCrossRepository ? [`review or close the ${FORK_PULL}`, ''] : ['merge or close the PR', pull.title];
+}
+
+/**
+ * @param {import('./adapters/index.mjs').PullRequest} pull
+ * @returns {FailedPull}
+ */
+function failedPull({ number, title, failedChecks, isCrossRepository }) {
+  return isCrossRepository
+    ? { number, title: FORK_PULL, checks: [String(failedChecks.length)] }
+    : { number, title: oneLine(title), checks: failedChecks.map(oneLine) };
+}
+
+/**
  * @param {TickState} state
  * @param {import('./config.mjs').FlowConfig} config
  * @param {number} now
@@ -1106,7 +1134,7 @@ function ownerQueue(state, config, now) {
         number: issue,
         since: since ?? first(key),
         blocks: blocksOf(issue),
-        action: name === '' ? action : `${action}: ${name}`,
+        action: name === '' ? action : `${action}: ${oneLine(name)}`,
       });
   };
   const approved = approvals(state, labels.planning);
@@ -1116,13 +1144,13 @@ function ownerQueue(state, config, now) {
   for (const { issue } of blockers) add('action', issue, undefined, actionText(scopes[issue]?.labels ?? [], labels));
   const owned = new Set([...slots, ...waits].map((slot) => slot.branch));
   const wait = settings.pullRequestHours * 60 * 60 * 1000;
-  const unowned = state.pullRequests.filter((pull) => !owned.has(pull.headRefName) && now - Date.parse(pull.createdAt) > wait);
-  const failedPulls = unowned
-    .filter((pull) => pull.failedChecks.length > 0)
-    .map(({ number, title, failedChecks }) => ({ number, title, checks: failedChecks }));
+  const unowned = state.pullRequests.filter(
+    (pull) => (pull.isCrossRepository || !owned.has(pull.headRefName)) && now - Date.parse(pull.createdAt) > wait,
+  );
+  const failedPulls = unowned.filter((pull) => pull.failedChecks.length > 0).map(failedPull);
   for (const pull of unowned)
     if (pull.failedChecks.length === 0 && (!pull.unfinished || Object.hasOwn(seen, `#${pull.number}`)))
-      add('pr', pull.number, pull.createdAt, 'merge or close the PR', pull.title);
+      add('pr', pull.number, pull.createdAt, ...pullAction(pull));
   for (const [job, failure] of Object.entries(outcome?.failures ?? {})) {
     const key = `deploy:${job}`;
     found.set(key, {
@@ -1298,7 +1326,7 @@ export function planTick(state, config, now) {
     ...kept.lines,
     ...workLines(state, sessions),
     ...waiting,
-  ];
+  ].map(oneLine);
   const marks = [...out.marks].map(([issue, fields]) => ({ issue, fields }));
   const unqueued = capped.filter((entry) => !state.queued.includes(entry.number));
   const firstCaps = unqueued.filter((entry, index) => unqueued.findIndex((other) => other.cause === entry.cause) === index);

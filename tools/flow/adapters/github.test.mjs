@@ -279,15 +279,31 @@ describe('createGithubTracker', () => {
     });
   });
 
-  it('reads the state of the newest pull request of the branch', () => {
-    const command = 'gh pr list -R acme/widgets --head chore/7-x --state all --json state --limit 1';
-    expect(fake({ [command]: '[]' }).tracker.pullRequestState('chore/7-x')).toBe('none');
-    expect(fake({ [command]: '[{"state":"MERGED"}]' }).tracker.pullRequestState('chore/7-x')).toBe('MERGED');
+  it('reads the state of the newest pull request of the branch in this repository', () => {
+    const command = 'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100';
+    const stateOf = (/** @type {{ state: string, isCrossRepository: boolean }[]} */ rows) =>
+      fake({ [command]: JSON.stringify(rows) }).tracker.pullRequestState('chore/7-x');
+    expect(stateOf([])).toBe('none');
+    expect(stateOf([{ state: 'CLOSED', isCrossRepository: false }])).toBe('CLOSED');
+    expect(
+      stateOf([
+        { state: 'OPEN', isCrossRepository: true },
+        { state: 'MERGED', isCrossRepository: false },
+        { state: 'CLOSED', isCrossRepository: false },
+      ]),
+    ).toBe('MERGED');
+    expect(
+      stateOf([
+        { state: 'OPEN', isCrossRepository: true },
+        { state: 'MERGED', isCrossRepository: true },
+      ]),
+    ).toBe('none');
   });
 
   describe('open pull requests', () => {
-    const command = 'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup';
-    const pull = { number: 9, title: 'Ship it', headRefName: 'chore/9-x', createdAt: '2026-12-08T07:03:12Z' };
+    const command =
+      'gh pr list -R acme/widgets --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup,isCrossRepository';
+    const pull = { number: 9, title: 'Ship it', headRefName: 'chore/9-x', createdAt: '2026-12-08T07:03:12Z', isCrossRepository: false };
     const open = (/** @type {Record<string, unknown>} */ fields) =>
       fake({ [command]: JSON.stringify([{ ...pull, ...fields }]) }).tracker.openPullRequests();
     const checks = (/** @type {unknown[]} */ ...rollup) => open({ statusCheckRollup: rollup })[0];
@@ -309,6 +325,11 @@ describe('createGithubTracker', () => {
 
     it('lists them with their head branch, creation time and check results and no raw rollup', () => {
       expect(open({ statusCheckRollup: [run('check', 'SUCCESS')] })).toEqual([{ ...pull, failedChecks: [], unfinished: false }]);
+    });
+
+    it('marks a pull request whose head is in another repository', () => {
+      expect(open({ isCrossRepository: true })[0]?.isCrossRepository).toBe(true);
+      expect(open({})[0]?.isCrossRepository).toBe(false);
     });
 
     it('names each failed check run and commit status', () => {

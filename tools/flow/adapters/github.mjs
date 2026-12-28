@@ -219,7 +219,9 @@ export function createGithubTracker(exec, board, baseRef, trustedBotId) {
     issueState: (number) => exec.read(['gh', 'issue', 'view', '-R', repo(), String(number), '--json', 'state', '--jq', '.state']),
     login: () => exec.read(['gh', 'api', 'user', '--jq', '.login']),
     pullRequestState: (branch) =>
-      readJson(['gh', 'pr', 'list', '-R', repo(), '--head', branch, '--state', 'all', '--json', 'state', '--limit', '1'])[0]?.state ?? 'none',
+      readJson(['gh', 'pr', 'list', '-R', repo(), '--head', branch, '--state', 'all', '--json', 'state,isCrossRepository', '--limit', '100']).find(
+        (/** @type {{ isCrossRepository: boolean }} */ pull) => pull.isCrossRepository === false,
+      )?.state ?? 'none',
     openPullRequests: () =>
       readJson([
         'gh',
@@ -232,7 +234,7 @@ export function createGithubTracker(exec, board, baseRef, trustedBotId) {
         '--limit',
         '100',
         '--json',
-        'number,title,headRefName,createdAt,statusCheckRollup',
+        'number,title,headRefName,createdAt,statusCheckRollup,isCrossRepository',
       ]).map((/** @type {{ statusCheckRollup?: Parameters<typeof checkResults>[0] | null }} */ { statusCheckRollup, ...pull }) => ({
         ...pull,
         ...checkResults(statusCheckRollup ?? []),
