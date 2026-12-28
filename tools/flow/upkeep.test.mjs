@@ -4,7 +4,9 @@ import {
   dependsOn,
   fixComment,
   keysOf,
+  PARK_COMMENT,
   planUpkeep,
+  UNPARK_COMMENT,
   UPKEEP_PREFIX,
   upkeepBatch,
   upkeepComment,
@@ -314,6 +316,55 @@ describe('planUpkeep unchanged keys', () => {
   });
 });
 
+describe('planUpkeep collaborators', () => {
+  const closed = { number: 2, state: 'CLOSED' };
+
+  it.each(
+    /** @type {[string, import('./upkeep.mjs').UpkeepIssue[], import('./upkeep.mjs').UpkeepState | null][]} */ ([
+      ['stale-park', [issue(5, { labels: ['paused'] }), issue(6, { labels: ['paused'] })], null],
+      ['scope', [issue(5, { scope: 'edited' }), issue(6, { scope: 'edited' })], plan([issue(5), issue(6)]).state],
+      ['new', [issue(1), issue(5), issue(6)], plan([issue(1)]).state],
+      ['closed-parent', [issue(5, { parent: closed }), issue(6, { parent: closed })], null],
+      ['cycle', [issue(5, { blockedBy: [6] }), issue(6, { blockedBy: [5] })], null],
+    ]),
+  )('stores no %s finding for an issue outside the collaborators and keeps it for one inside', (rule, issues, stored) => {
+    const result = plan(issues, { stored, collaborators: [1, 6] });
+    expect(result.state.issues['5']?.key).toBe(keysOf(issues).get(5));
+    expect(result.state.issues['5']?.findings).toEqual([]);
+    expect(result.state.issues['6']?.findings.map((finding) => finding.rule)).toEqual([rule]);
+    expect(upkeepLines(result.state).filter((line) => line.startsWith('#5 '))).toEqual([]);
+    expect(upkeepBatch(result.state)).toEqual({ 6: keysOf(issues).get(6) });
+  });
+
+  it('drops the stored findings of an issue outside the collaborators on an unchanged key', () => {
+    const issues = [issue(5, { labels: ['paused'] }), issue(6, { labels: ['paused'] })];
+    const stored = plan(issues).state;
+    const result = plan(issues, { stored, collaborators: [6] });
+    expect(result.changed).toBe(true);
+    expect(result.count).toBe(0);
+    expect(result.state.issues['5']).toEqual({ ...stored.issues['5'], findings: [] });
+    expect(result.state.issues['6']).toEqual(stored.issues['6']);
+  });
+
+  it('reports no change once the stored entry holds no finding and keeps its judged field', () => {
+    const issues = [issue(5, { labels: ['paused'] })];
+    const entry = /** @type {import('./upkeep.mjs').UpkeepEntry} */ (plan(issues).state.issues['5']);
+    const stored = { at: time, issues: { 5: { ...entry, judged: 'any' } } };
+    const first = plan(issues, { stored, collaborators: [] });
+    expect(first.state.issues['5']).toEqual({ ...entry, findings: [], judged: 'any' });
+    const second = plan(issues, { stored: first.state, collaborators: [] });
+    expect(second.changed).toBe(false);
+    expect(second.state.issues['5']).toEqual(first.state.issues['5']);
+  });
+
+  it('leaves no issue out without the input', () => {
+    const issues = [issue(5, { labels: ['paused'] }), issue(6, { parent: closed })];
+    const result = plan(issues);
+    expect(result).toEqual(plan(issues, { collaborators: [5, 6] }));
+    expect(upkeepLines(result.state)).toEqual(['#5 stale-park label paused, no open blocker', '#6 closed-parent parent #2 closed']);
+  });
+});
+
 describe('judged entries', () => {
   it('keeps judged on an unchanged key', () => {
     const issues = [issue(5)];
@@ -429,6 +480,11 @@ describe('verdictList', () => {
 describe('fixComment and upkeepLines', () => {
   it('builds the comment from the rule and the evidence', () => {
     expect(upkeepComment('park', 'text')).toBe('Upkeep: park. text');
+  });
+
+  it('holds the fixed comment text of park and unpark', () => {
+    expect(PARK_COMMENT).toBe('The issue waits on work that has no issue yet.');
+    expect(UNPARK_COMMENT).toBe('The reason for the wait is gone.');
   });
 
   it('starts the comment with the prefix', () => {

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
 export const UPKEEP_PREFIX = 'Upkeep: ';
+export const PARK_COMMENT = 'The issue waits on work that has no issue yet.';
+export const UNPARK_COMMENT = 'The reason for the wait is gone.';
 export const VERDICT_SHAPE =
   'The verdict file is { "verdicts": [ { "issue": <N> of the flow upkeep lines, "action": "link" | "park" | "unpark" | "keep", "blocker": <M> for link only, "evidence": "<one line>" } ] }.';
 const ACTIONS = ['link', 'park', 'unpark', 'keep'];
@@ -210,10 +212,20 @@ function findingsOf({ issue, union }, old, parkedLabel, cycle, seeded) {
 }
 
 /**
- * @param {{ issues: UpkeepIssue[], slotted: number[], stored: UpkeepState | null, parkedLabel: string, time: string }} input
+ * @param {UpkeepEntry} entry
+ * @param {number} number
+ * @param {number[] | undefined} collaborators
+ * @returns {UpkeepEntry}
+ */
+function storedEntry(entry, number, collaborators) {
+  return (collaborators?.includes(number) ?? true) ? entry : { ...entry, findings: [] };
+}
+
+/**
+ * @param {{ issues: UpkeepIssue[], slotted: number[], stored: UpkeepState | null, parkedLabel: string, time: string, collaborators?: number[] }} input
  * @returns {{ fixes: UpkeepFix[], state: UpkeepState, changed: boolean, count: number }}
  */
-export function planUpkeep({ issues, slotted, stored, parkedLabel, time }) {
+export function planUpkeep({ issues, slotted, stored, parkedLabel, time, collaborators }) {
   const all = records(issues);
   const cycle = cycleOf(all);
   const before = stored?.issues ?? {};
@@ -229,19 +241,20 @@ export function planUpkeep({ issues, slotted, stored, parkedLabel, time }) {
     const key = keyOf(record, members);
     const old = before[String(issue.number)];
     if (old?.key === key) {
-      next[String(issue.number)] = old;
+      next[String(issue.number)] = storedEntry(old, issue.number, collaborators);
       continue;
     }
     count += 1;
     for (const blocker of items) {
       if (!issue.blockedBy.includes(blocker) && !members?.includes(blocker)) fixes.push({ issue: issue.number, blocker });
     }
-    next[String(issue.number)] = {
+    const entry = {
       key,
       scope: issue.scope,
       findings: findingsOf(record, old, parkedLabel, members, stored !== null),
       ...(old?.judged === key ? { judged: key } : {}),
     };
+    next[String(issue.number)] = storedEntry(entry, issue.number, collaborators);
   }
   return { fixes, state: { at: time, issues: next }, changed: JSON.stringify(next) !== JSON.stringify(before), count };
 }

@@ -2353,8 +2353,10 @@ describe('cli', () => {
           return '';
         };
         const answers = factsAnswers({ order, scopes: current, roles, authors });
-        const listed = () => /** @type {string} */ (factsAnswers({ scopes: current })[scopesKey]);
-        const repo = statusRepo({ ...answers, [scopesKey]: listed }, write);
+        const fresh = (/** @type {string} */ key) => () => String(factsAnswers({ scopes: current, roles, authors })[key]);
+        const roleKeys = Object.keys(answers).filter((key) => key.endsWith('--jq .author_association'));
+        const live = Object.fromEntries([scopesKey, rolesKey, ...roleKeys].map((key) => [key, fresh(key)]));
+        const repo = statusRepo({ ...answers, ...live }, write);
         const stateRoot = join(repo.commonDir, stateDir);
         return { ...repo, stateRoot, upkeepFile: join(stateRoot, 'upkeep.json'), current, control, writes };
       }
@@ -2737,7 +2739,7 @@ describe('cli', () => {
           'gh issue edit -R acme/widgets 9 --add-blocked-by 10',
           `gh issue comment -R acme/widgets 9 --body Upkeep: link. Blocked by #10. "${quote}"`,
           'gh issue edit -R acme/widgets 11 --remove-label paused',
-          'gh issue comment -R acme/widgets 11 --body Upkeep: unpark. No blocker is open.',
+          'gh issue comment -R acme/widgets 11 --body Upkeep: unpark. The reason for the wait is gone.',
         ]);
         const entry = (/** @type {number} */ issue, /** @type {string} */ reason, /** @type {string} */ evidence) => ({
           time: expect.any(String),
@@ -2782,18 +2784,53 @@ describe('cli', () => {
       });
 
       it('a park add on an issue with no open dependency changes its stored key and is not flagged again', () => {
-        const { writes, flow, apply, entries } = applyRepo(flagged);
+        const { stateRoot, writes, flow, apply, entries } = applyRepo(flagged);
         const before = entries()['12']?.key;
         expect(apply({ verdicts: [{ issue: 12, action: 'park', evidence: 'The owner holds it.' }] })).toBe(
           ['#12 park', ...noVerdict(9, 11)].join('\n'),
         );
         expect(writes).toEqual([
           'gh issue edit -R acme/widgets 12 --add-label paused',
-          'gh issue comment -R acme/widgets 12 --body Upkeep: park. The owner holds it.',
+          'gh issue comment -R acme/widgets 12 --body Upkeep: park. The issue waits on work that has no issue yet.',
+        ]);
+        expect(upkeepLog(stateRoot)).toEqual([
+          { time: expect.any(String), action: 'upkeep', issue: 12, reason: 'park', evidence: 'The owner holds it.' },
         ]);
         expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 1');
         expect(entries()['12']?.key).not.toBe(before);
         expect(flow(['upkeep'])).not.toContain('#12');
+      });
+
+      it('an apply of a park and an unpark writes the fixed comments and keeps the verdict evidence in the log only', () => {
+        const marker = 'marker-7c1';
+        const { stateRoot, writes, apply } = applyRepo(flagged);
+        const verdicts = [
+          { issue: 11, action: 'unpark', evidence: `Unpark ${marker}.` },
+          { issue: 12, action: 'park', evidence: `Park ${marker}.` },
+        ];
+        expect(apply({ verdicts })).toBe(['#11 unpark', '#12 park', ...noVerdict(9)].join('\n'));
+        expect(writes).toHaveLength(4);
+        expect(writes.filter((line) => line.includes(marker))).toEqual([]);
+        expect(upkeepLog(stateRoot).map((entry) => entry.evidence)).toEqual([`Unpark ${marker}.`, `Park ${marker}.`]);
+      });
+
+      it.each(
+        /** @type {[string, Record<number, [number, string]>][]} */ ([
+          ['a user', {}],
+          ['the trusted bot', { 9: [700, 'Bot'] }],
+        ]),
+      )('a flagged issue of %s outside the collaborators prints no line in flow upkeep and one of the owner prints its line', (_author, authors) => {
+        const { repo, upkeepFile, flow } = upkeepRepo(
+          [
+            { number: 9, title: 'Nine', parent: closedParent },
+            { number: 12, title: 'Twelve', parent: closedParent },
+          ],
+          { roles: { 9: 'NONE' }, authors },
+        );
+        writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...fixture, trustedBotId: 700 }));
+        expect(flow(['tick']).split('\n').at(-1)).toBe('upkeep 2');
+        expect(JSON.parse(readFileSync(upkeepFile, 'utf8')).issues['9'].findings).toEqual([]);
+        expect(flow(['upkeep'])).toBe('#12 closed-parent parent #60 closed');
       });
 
       it('a listed issue with no verdict logs no verdict and an issue flagged after flow upkeep stays printed', () => {
@@ -2921,8 +2958,11 @@ describe('cli', () => {
         ]);
       });
 
-      it('a slotted issue and an issue of a non-collaborator author are refused, and a keep skips the author check', () => {
-        const { dir, writes, flow, apply } = applyRepo(flagged, { roles: { 11: 'NONE', 12: 'NONE' } });
+      it('a slotted issue and an issue whose author is no collaborator at the apply are refused, and a keep skips the author check', () => {
+        /** @type {Record<number, string>} */
+        const roles = {};
+        const { dir, writes, flow, apply } = applyRepo(flagged, { roles });
+        Object.assign(roles, { 11: 'NONE', 12: 'NONE' });
         writeFileSync(
           join(dir, '9.json'),
           JSON.stringify({ issue: 9, branch: 'chore/9-x', claimedAt: new Date().toISOString(), ready: true, pid: process.pid }),

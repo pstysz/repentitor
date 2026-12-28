@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileS
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
-import { repositoryOf } from './adapters/github.mjs';
+import { collaboratorRoles, repositoryOf } from './adapters/github.mjs';
 import { createAdapters } from './adapters/index.mjs';
 import { createPrintRunner } from './adapters/print.mjs';
 import { formsOf, GLOBAL_FLAGS, helpText, usageText } from './commands.mjs';
@@ -32,7 +32,19 @@ import { ownerWatch } from './owner.mjs';
 import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
 import { dueWaits, openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
-import { closesCycle, fixComment, keysOf, planUpkeep, upkeepBatch, upkeepComment, upkeepLines, VERDICT_SHAPE, verdictList } from './upkeep.mjs';
+import {
+  closesCycle,
+  fixComment,
+  keysOf,
+  PARK_COMMENT,
+  planUpkeep,
+  UNPARK_COMMENT,
+  upkeepBatch,
+  upkeepComment,
+  upkeepLines,
+  VERDICT_SHAPE,
+  verdictList,
+} from './upkeep.mjs';
 import { WATCH_POLL_MS, watchFacts, watchLoop } from './watch.mjs';
 
 export const flowPath = fileURLToPath(import.meta.url);
@@ -1991,16 +2003,17 @@ function trackerFacts({ config, read, commonDir }, slots, { tracker, sessions },
     pullRequests: tracker.openPullRequests(),
     deploy: deployReads(config, tracker, notices),
     issues: scopes,
+    roles,
   };
 }
 
 /**
  * @param {Context} context
  * @param {string} stateRoot
- * @param {{ known: boolean, log: import('./tick.mjs').LogEntry[], issues: import('./upkeep.mjs').UpkeepIssue[], slots: Slot[], now: number, reader: import('./adapters/index.mjs').Tracker }} state
+ * @param {{ known: boolean, log: import('./tick.mjs').LogEntry[], issues: import('./upkeep.mjs').UpkeepIssue[], roles: Record<number, string>, slots: Slot[], now: number, reader: import('./adapters/index.mjs').Tracker }} state
  * @returns {ReturnType<typeof planUpkeep> | undefined}
  */
-function runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader }) {
+function runUpkeep(context, stateRoot, { known, log, issues, roles, slots, now, reader }) {
   if (!known || openBlock(log) !== undefined) return undefined;
   const time = new Date(now).toISOString();
   const result = planUpkeep({
@@ -2009,6 +2022,7 @@ function runUpkeep(context, stateRoot, { known, log, issues, slots, now, reader 
     stored: readJson(join(stateRoot, `${UPKEEP}.json`)) ?? null,
     parkedLabel: context.config.labels.parked,
     time,
+    collaborators: issues.map((issue) => issue.number).filter((number) => collaboratorRoles.includes(roles[number] ?? '')),
   });
   if (result.fixes.length === 0) return result;
   const tracker = context.writeTracker();
@@ -2082,12 +2096,13 @@ function cycleRefusal(issues, number, blocker, parkedLabel) {
  * @param {string} reason
  * @param {string} evidence
  * @param {((tracker: import('./adapters/index.mjs').Tracker) => void) | undefined} write
+ * @param {string} [comment]
  */
-function upkeepWrite({ commonDir, config, writeTracker }, number, reason, evidence, write) {
+function upkeepWrite({ commonDir, config, writeTracker }, number, reason, evidence, write, comment = evidence) {
   if (write) {
     const tracker = writeTracker();
     write(tracker);
-    tracker.comment(number, upkeepComment(reason, evidence));
+    tracker.comment(number, upkeepComment(reason, comment));
   }
   appendLog(join(commonDir, config.stateDir), { time: new Date().toISOString(), action: UPKEEP, issue: number, reason, evidence });
 }
@@ -2185,7 +2200,10 @@ function verdictAction(context, issue, { action, blocker, evidence }, issues) {
   }
   const add = action === 'park';
   if (issue.labels.includes(parked) === add) return { line: noChange(context, issue.number, `${action} unchanged`) };
-  if (!context.dryRun) upkeepWrite(context, issue.number, action, evidence, (tracker) => tracker.label(issue.number, parked, add));
+  if (!context.dryRun) {
+    const comment = add ? PARK_COMMENT : UNPARK_COMMENT;
+    upkeepWrite(context, issue.number, action, evidence, (tracker) => tracker.label(issue.number, parked, add), comment);
+  }
   issue.labels = add ? [...issue.labels, parked] : issue.labels.filter((label) => label !== parked);
   return { line: `#${issue.number} ${action}` };
 }
@@ -2639,7 +2657,7 @@ function tick(context) {
   const pause = readPause(pausePath(commonDir, config.stateDir));
   const holdFile = holdPath(commonDir, config.stateDir);
   const hold = readHold(holdFile);
-  const { issues, ...facts } = known
+  const { issues, roles, ...facts } = known
     ? trackerFacts(context, slots, adapters, hold, notices)
     : {
         blocked: [],
@@ -2659,10 +2677,11 @@ function tick(context) {
         pullRequests: [],
         deploy: undefined,
         issues: [],
+        roles: {},
       };
   const pick = readJson(join(stateRoot, 'pick.json'));
   const plan = planTick({ slots, waits, tabs, stop, pause, hold, sessions, ...facts, groups, notices, log, ownId, mainRoot, pick }, config, now);
-  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, slots: [...slots, ...waits], now, reader: adapters.tracker });
+  const upkeep = runUpkeep(context, stateRoot, { known, log, issues, roles, slots: [...slots, ...waits], now, reader: adapters.tracker });
   const lifted = plan.lift && hold !== undefined && withLock(dir, () => clearHold(holdFile, hold));
   if (plan.lift && !lifted) return '';
   applyMarks(dir, stateRoot, plan, slots, time);
