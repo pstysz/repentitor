@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
+import { contentPolicyPlugin } from './content-policy.ts';
 import { legalPagesPlugin } from './legal-pages.ts';
 import en from './src/i18n/en.json' with { type: 'json' };
 import { pickLanguage } from './src/i18n/language.ts';
@@ -77,6 +78,7 @@ export default defineConfig({
     vanillaExtractPlugin(),
     versionPlugin(rootVersion),
     tokensPlugin(),
+    contentPolicyPlugin(),
     legalPagesPlugin(),
     VitePWA({
       strategies: 'injectManifest',

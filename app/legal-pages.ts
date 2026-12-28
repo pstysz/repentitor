@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
+import { LEGAL_PAGE_POLICY, policyMeta } from './content-policy.ts';
 import en from './src/i18n/en.json' with { type: 'json' };
 import pl from './src/i18n/pl.json' with { type: 'json' };
 import { LEGAL_LANGUAGES, LEGAL_TEXTS, type LegalLanguage, type LegalText, legalHref, legalPath } from './src/legal/links.ts';
@@ -108,6 +109,7 @@ function wrapPage(text: LegalText, language: LegalLanguage, version: string, bod
 <html lang="${language}">
   <head>
     <meta charset="UTF-8">
+    ${policyMeta(LEGAL_PAGE_POLICY)}
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="legal-version" content="${version}">
     <title>${title}</title>

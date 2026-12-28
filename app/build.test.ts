@@ -1,16 +1,22 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
 import type { Rolldown } from 'vite';
 import { build } from 'vite';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { contentPolicy, emulatorPorts, LEGAL_PAGE_POLICY } from './content-policy.ts';
 import { legalPages } from './legal-pages.ts';
+import { RECAPTCHA_ENTERPRISE_SCRIPT } from './src/boot/app-check.ts';
+import { BootError } from './src/boot/firebase-config.ts';
 import en from './src/i18n/en.json' with { type: 'json' };
 import pl from './src/i18n/pl.json' with { type: 'json' };
+import { GOOGLE_API_SCRIPT, GOOGLE_IDENTITY_SCRIPT } from './src/profile/picker.ts';
 import { tokens } from './src/theme/tokens.generated.ts';
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url));
@@ -40,14 +46,22 @@ function chunkCode(result: Rolldown.RolldownOutput): string {
   return result.output.flatMap((item) => (item.type === 'chunk' ? [item.code] : [])).join('\n');
 }
 
-const buildEnvNames = ['LEGAL_CONTROLLER_NAME', 'LEGAL_CONTACT_EMAIL', 'VITE_FCM_VAPID_KEY', 'NODE_ENV'] as const;
+const buildEnvNames = ['LEGAL_CONTROLLER_NAME', 'LEGAL_CONTACT_EMAIL', 'VITE_FCM_VAPID_KEY', 'VITE_FIREBASE_CONFIG', 'NODE_ENV'] as const;
 const testVapidKey = 'test-vapid-key-for-the-build';
+const testFirebaseConfig = JSON.stringify({
+  apiKey: 'test-api-key',
+  authDomain: 'auth.example.com',
+  projectId: 'test-project',
+  appId: 'test-app',
+  messagingSenderId: '1234567890',
+});
 
 beforeAll(async () => {
   const saved = buildEnvNames.map((name) => [name, process.env[name]] as const);
   process.env.LEGAL_CONTROLLER_NAME = 'Test Controller';
   process.env.LEGAL_CONTACT_EMAIL = 'contact@example.com';
   process.env.VITE_FCM_VAPID_KEY = testVapidKey;
+  process.env.VITE_FIREBASE_CONFIG = testFirebaseConfig;
   process.env.NODE_ENV = 'production';
   try {
     output = await buildTo(outDir);
@@ -175,6 +189,168 @@ test('the inline script shows the pl loading text and sets lang pl for a Polish 
 
 test('the inline script keeps the en loading text and lang en for an unsupported browser language', () => {
   expect(bootPage(['de-DE'])).toEqual({ text: en['loading.text'], lang: 'en' });
+});
+
+type HostingTarget = { target: string; headers?: { source?: string; headers: { key: string; value: string }[] }[] };
+
+const firebaseJson = JSON.parse(readFileSync(new URL('../firebase.json', import.meta.url), 'utf8')) as {
+  hosting: HostingTarget[];
+  emulators: Record<'auth' | 'firestore' | 'functions', { port: number }>;
+};
+const configEnv = { VITE_FIREBASE_CONFIG: testFirebaseConfig };
+const emulatorEnv = { VITE_EMULATORS: '1' };
+const policyMeta = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/g;
+
+function directives(policy: string): Record<string, string[]> {
+  return Object.fromEntries(
+    policy.split('; ').map((directive) => {
+      const [name = '', ...sources] = directive.split(' ');
+      return [name, sources];
+    }),
+  );
+}
+
+function pagePolicy(html: string): string {
+  const metas = [...html.matchAll(policyMeta)];
+  expect(metas).toHaveLength(1);
+  return metas[0]?.[1] ?? '';
+}
+
+function allows(sources: string[], url: string): boolean {
+  const { origin, pathname } = new URL(url);
+  return sources.some((source) => {
+    if (!source.startsWith('https://')) return false;
+    const allowed = new URL(source);
+    if (allowed.origin !== origin) return false;
+    if (!source.slice('https://'.length).includes('/')) return true;
+    return allowed.pathname.endsWith('/') ? pathname.startsWith(allowed.pathname) : pathname === allowed.pathname;
+  });
+}
+
+test('the content policy of a build names the auth domain and the functions host of its config', () => {
+  expect(directives(contentPolicy(configEnv, emulatorPorts(), ['abc=']))).toEqual({
+    'default-src': ["'self'"],
+    'script-src': [
+      "'self'",
+      "'sha256-abc='",
+      'https://www.google.com/recaptcha/',
+      'https://www.gstatic.com/recaptcha/',
+      'https://apis.google.com',
+      'https://accounts.google.com/gsi/client',
+    ],
+    'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
+    'img-src': ["'self'"],
+    'font-src': ["'self'"],
+    'connect-src': [
+      "'self'",
+      'https://*.googleapis.com',
+      `https://${FUNCTIONS_REGION}-test-project.cloudfunctions.net`,
+      'https://www.google.com/recaptcha/',
+      'https://accounts.google.com/gsi/',
+    ],
+    'frame-src': [
+      'https://auth.example.com',
+      'https://www.google.com/recaptcha/',
+      'https://recaptcha.google.com/recaptcha/',
+      'https://accounts.google.com/gsi/',
+      'https://docs.google.com',
+    ],
+    'worker-src': ["'self'"],
+    'manifest-src': ["'self'"],
+    'object-src': ["'none'"],
+    'base-uri': ["'self'"],
+    'form-action': ["'self'"],
+  });
+});
+
+test('the content policy covers each script URL that the app loads', () => {
+  const scriptSources = directives(contentPolicy(configEnv, emulatorPorts(), []))['script-src'] ?? [];
+  for (const url of [RECAPTCHA_ENTERPRISE_SCRIPT, GOOGLE_API_SCRIPT, GOOGLE_IDENTITY_SCRIPT]) expect(allows(scriptSources, url), url).toBe(true);
+  expect(allows(scriptSources, 'https://accounts.google.com/o/oauth2/auth')).toBe(false);
+});
+
+test('the script sources hold no unsafe-inline and no unsafe-eval', () => {
+  const policies = [
+    contentPolicy(configEnv, emulatorPorts(), ['abc=']),
+    contentPolicy(emulatorEnv, emulatorPorts(), ['abc=']),
+    pagePolicy(assetSource(output, 'index.html')),
+  ];
+  for (const policy of policies) {
+    const { 'script-src': scriptSources, 'default-src': defaultSources } = directives(policy);
+    expect(scriptSources).toContain("'self'");
+    for (const sources of [scriptSources, defaultSources]) {
+      expect(sources).not.toContain("'unsafe-inline'");
+      expect(sources).not.toContain("'unsafe-eval'");
+      expect(sources).not.toContain('*');
+    }
+  }
+});
+
+test('the content policy of an emulator build names the emulator ports of firebase.json', () => {
+  const { auth, firestore, functions } = firebaseJson.emulators;
+  expect(emulatorPorts()).toEqual({ auth: auth.port, firestore: firestore.port, functions: functions.port });
+  const policy = directives(contentPolicy({ ...configEnv, ...emulatorEnv }, { auth: 1001, firestore: 1002, functions: 1003 }, []));
+  expect(policy['frame-src']?.[0]).toBe('http://127.0.0.1:1001');
+  expect(policy['connect-src']).toEqual([
+    "'self'",
+    'https://*.googleapis.com',
+    'http://127.0.0.1:1003',
+    'https://www.google.com/recaptcha/',
+    'https://accounts.google.com/gsi/',
+    'http://127.0.0.1:1002',
+    'http://127.0.0.1:1001',
+  ]);
+  expect(JSON.stringify(policy)).not.toContain('example.com');
+  expect(JSON.stringify(policy)).not.toContain('cloudfunctions.net');
+});
+
+test('a build that is no emulator build fails without the Firebase config', () => {
+  expect(() => contentPolicy({}, emulatorPorts(), [])).toThrow(BootError);
+  expect(() => contentPolicy({ VITE_FIREBASE_CONFIG: '{"projectId":"test-project"}' }, emulatorPorts(), [])).toThrow(BootError);
+  expect(() => contentPolicy({ VITE_EMULATORS: '0' }, emulatorPorts(), [])).toThrow(BootError);
+});
+
+test('the page holds the content policy before its first script, style and link', () => {
+  const html = assetSource(output, 'index.html');
+  expect(html).toMatch(/<meta charset="UTF-8" \/>\s*<meta http-equiv="Content-Security-Policy" content="[^"]+">/);
+  const meta = html.indexOf('<meta http-equiv="Content-Security-Policy"');
+  for (const tag of ['<script', '<style', '<link']) expect(html.indexOf(tag), tag).toBeGreaterThan(meta);
+  expect(readFileSync(join(outDir, 'index.html'), 'utf8')).toBe(html);
+});
+
+test('the content policy holds the hash of each inline script of the page', () => {
+  const html = assetSource(output, 'index.html');
+  const inlineScripts = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((match) => match[1] ?? '');
+  expect(inlineScripts).toHaveLength(1);
+  const hashes = inlineScripts.map((script) => createHash('sha256').update(script).digest('base64'));
+  expect(pagePolicy(html)).toBe(contentPolicy(configEnv, emulatorPorts(), hashes));
+  for (const hash of hashes) expect(directives(pagePolicy(html))['script-src']).toContain(`'sha256-${hash}'`);
+});
+
+const responseHeaders = [
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
+];
+
+test('each hosting target sends the same five response headers', () => {
+  expect(firebaseJson.hosting.map((entry) => entry.target)).toEqual(['app', 'review']);
+  for (const entry of firebaseJson.hosting) {
+    expect(entry.headers).toHaveLength(1);
+    expect(entry.headers?.[0]?.headers).toEqual(responseHeaders);
+  }
+});
+
+test('the response headers leave out the reserved paths', () => {
+  for (const entry of firebaseJson.hosting) expect(entry.headers?.map((rule) => rule.source)).toEqual(['!/__/**']);
+});
+
+test('the hosting config sets no opener policy and holds no host name', () => {
+  const hosting = JSON.stringify(firebaseJson.hosting);
+  expect(hosting.toLowerCase()).not.toContain('cross-origin-opener-policy');
+  expect(hosting).not.toMatch(/:\/\/|[a-z0-9-]+\.[a-z]{2,}/i);
 });
 
 test('the build writes version.json with the root package version and the commit time of HEAD in ms', () => {
@@ -320,6 +496,17 @@ test('the legal pages load no script and no font file', () => {
   for (const path of legalPagePaths) {
     expect(assetSource(output, path)).not.toContain('<script');
     expect(assetSource(output, path)).not.toContain('@font-face');
+  }
+});
+
+test('each legal page holds a content policy that loads only its own styles and icon', () => {
+  expect(LEGAL_PAGE_POLICY).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'");
+  for (const path of legalPagePaths) {
+    const page = assetSource(output, path);
+    expect(pagePolicy(page)).toBe(LEGAL_PAGE_POLICY);
+    expect(page).toMatch(/<meta charset="UTF-8">\s*<meta http-equiv="Content-Security-Policy"/);
+    const meta = page.indexOf('<meta http-equiv="Content-Security-Policy"');
+    for (const tag of ['<style', '<link']) expect(page.indexOf(tag), tag).toBeGreaterThan(meta);
   }
 });
 

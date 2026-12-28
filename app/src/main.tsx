@@ -1,3 +1,4 @@
+import './boot/schema-config.ts';
 import '@fontsource/archivo/500.css';
 import '@fontsource/archivo/700.css';
 import '@fontsource/archivo/800.css';
