@@ -226,7 +226,7 @@ The daily sum is the third of the 4 [scheduled jobs](../parameters.md#project-li
 ### Stale reservations
 
 - The daily sum function releases stale reservations of the [cost guard](claude-integration.md#cost-guard) in `platform/usage`.
-- A batch reservation stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision).
+- A batch reservation stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision), or until the release of the next line.
 - The function keeps a batch reservation that is younger than the [Message Batch result retention](../parameters.md#vendor-limits) plus the [model call timeout](../parameters.md#project-limits). It releases one at that age, per the [cost guard](claude-integration.md#cost-guard).
 - The [cost recording bounds](../adr/0008-claude-api-cost-guards.md#cost-recording-invariants-and-bounds) of ADR 0008 rule out a rebuild of the month cost.
 

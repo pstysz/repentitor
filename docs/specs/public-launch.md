@@ -305,9 +305,11 @@ The cost report API needs an organization and an Admin key, so neither check use
 ### Day comparison
 
 The exit check compares the cost of one day D with model calls of the test learner.
-The app records a batch cost at collection, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision). The day the console books a batch is an [open check](#open-checks).
+The app books a batch cost in the hour of the settle that collects it, per [Usage buckets](platform.md#usage-buckets) and [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision). The collect of the cost of [Run failures](automation.md#run-failures) is such a settle and writes no `modelCall` line. The day the console books a batch is an [open check](#open-checks).
 
-1. The operator picks day D from the `syncRun` and `modelCall` logs of [Logs](automation.md#logs). Every batch sent on D was collected on D, and no batch collected on D was sent before D. Both days follow the console's day boundary, as in step 3.
+1. The operator picks day D from the `syncRun`, `syncError`, `syncSkipped` and `modelCall` logs of [Logs](automation.md#logs). Every batch sent on D was collected on D, and no batch collected on D was sent before D. Both days follow the console's day boundary, as in step 3.
+   - Day D holds no `syncRun` line with `result` `failed` and `batch` `open`, no `syncError` line of a sync run and no `syncSkipped` line with the reason `paused` for a source that may hold a batch.
+   - A batch whose `modelCall` lines fall on D had no such line on an earlier day.
 2. When the test session's day fails that rule, the test learner runs a session that makes a model call, such as a level 2 hint, on a later day, and that day is D.
 3. The comparison waits until D ends on the console's day boundary.
 4. Open the Usage page of the Claude Console at https://platform.claude.com, grouped by API key. When another key made a model call on D, pick another D.
