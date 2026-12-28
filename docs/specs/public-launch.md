@@ -429,10 +429,11 @@ The class follows the impact on the assets of the [Threat model](#threat-model).
 - The repository is public. An open finding lives only in a draft security advisory, which is not public.
 - The review record is a set of such drafts. Each summary starts with `Review record #1264`.
 - The record holds the results, the finding table and the run state.
-- Every start of #1264 finds the record by that prefix and reads it before it plans.
+- Every start of #1264, or of an issue that ships fixes of the review, finds the record by that prefix and reads it before it plans.
 - While a finding is open, no issue, PR, commit message, comment, branch name or tracked file names it, its attack path, its severity or its advisory.
 - Public text of a fix stays neutral until the fix is live in production.
-- A fix ships under #1264, one PR per subject.
+- A fix ships under #1264 or under an issue that the review opened for a group of fixes, one PR per subject. The record says which issue ships which fix.
+- The Context of each such issue names this section as "the Security review section of `docs/specs/public-launch.md`". Its Scope states the read of the record for every start of the issue. It also says that public text follows this subsection. The Open registration issue gets a native "blocked by" link to each such issue.
 - A draft closes once its finding is settled under [Severity](#severity). The review publishes no advisory.
 - The closing comment on #1264 holds the date, the reviewed commits and the finding count per severity, with no exploit detail.
 
