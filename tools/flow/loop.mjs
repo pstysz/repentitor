@@ -1,3 +1,4 @@
+import { authorProblem } from './start-issue.mjs';
 import { ORCHESTRATOR } from './tick.mjs';
 
 export const RUNNER_FAILED = 3;
@@ -168,11 +169,13 @@ export function loopWake({ run, judge, forward, config, first }) {
  *   sh: (command: string, args: string[]) => RunResult,
  *   ask: (kind: 'conflicts' | 'upkeep' | 'proposal', input: string, schema: Schema, model?: string) => Record<string, unknown> | undefined,
  *   write: (name: string, text: string) => string,
+ *   roles: () => Record<number, string> | undefined,
  *   forward: (line: string) => void,
- *   config: { slotCap: number, baseRef: string, repo: string },
+ *   config: { slotCap: number, baseRef: string, repo: string, parked: string },
  * }} Judging
  */
 
+const LINK_TEXT = 'Its Scope extends what that issue creates.';
 const VERDICTS = ['free', 'conflict', 'depends'];
 const MARKS = ['queued', 'home', 'borrow', 'next'];
 
@@ -326,8 +329,9 @@ function settle(call, candidates, verdicts) {
     if (verdict === undefined) continue;
     if (verdict.verdict === 'free') cleared.add(issue);
     else if (verdict.verdict === 'depends' && Number.isInteger(verdict.blocker)) {
-      const link = call(['upkeep', 'link', String(issue), String(verdict.blocker), datum(verdict.reason)]);
+      const link = call(['upkeep', 'link', String(issue), String(verdict.blocker), LINK_TEXT]);
       if (link.status !== 0) skips.push(String(issue), datum(verdict.reason), datum(trimmed(link.stdout)));
+      else call(['note', 'depends', String(issue), datum(verdict.reason), `#${verdict.blocker}`]);
     } else skips.push(String(issue), datum(verdict.reason), datum(verdict.evidence));
   }
   if (skips.length > 0) call(['note', 'skip', ...skips]);
@@ -421,6 +425,63 @@ export function judgeCandidates(deps, lines, all) {
 }
 
 /**
+ * @param {string} text
+ * @returns {any}
+ */
+function parsed(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @param {Record<number, string>} roles
+ * @returns {(issue: number) => boolean}
+ */
+const passing = (roles) => (issue) => authorProblem(roles[issue]) === null;
+
+/**
+ * @param {string} text
+ * @param {(issue: number) => boolean} passes
+ * @returns {string}
+ */
+function passingIssues(text, passes) {
+  const list = parsed(text);
+  return JSON.stringify(Array.isArray(list) ? list.filter((issue) => passes(issue?.number)) : []);
+}
+
+/**
+ * @param {unknown} entries
+ * @param {(issue: number) => boolean} passes
+ * @param {'issue' | 'number'} [key]
+ * @returns {unknown}
+ */
+function passingEntries(entries, passes, key = 'issue') {
+  return Array.isArray(entries) ? entries.filter((entry) => entry?.[key] == null || passes(entry[key])) : entries;
+}
+
+/**
+ * @param {Record<string, any>} status
+ * @param {(issue: number) => boolean} passes
+ * @returns {string}
+ */
+function passingStatus(status, passes) {
+  const { next, owner, approvals, parked, slots } = status;
+  const groups = passingEntries(status.groups, passes, 'number');
+  return JSON.stringify({
+    ...status,
+    ...(next && { next: { ...next, skipped: passingEntries(next.skipped, passes) } }),
+    owner: passingEntries(owner, passes),
+    approvals: passingEntries(approvals, passes),
+    parked: passingEntries(parked, passes),
+    slots: passingEntries(slots, passes),
+    groups: Array.isArray(groups) ? groups.map((group) => ({ ...group, chain: passingEntries(group.chain, passes) })) : groups,
+  });
+}
+
+/**
  * @param {Judging} deps
  */
 export function judgeUpkeep(deps) {
@@ -428,11 +489,13 @@ export function judgeUpkeep(deps) {
   const batch = call(['upkeep']);
   const printed = trimmed(batch.stdout);
   if (batch.status !== 0 || printed === '') return;
+  const note = (/** @type {string} */ text) => void call(['note', 'upkeep-refused', '-', datum(text)]);
+  const roles = deps.roles();
+  if (roles === undefined) return note('author roles unread');
   const issues = [...new Set([...printed.matchAll(/^#(\d+) /gm)].map((match) => Number(match[1])))];
   const titles = sh('gh', ['issue', 'list', '-R', config.repo, '--state', 'open', '--limit', '500', '--json', 'number,title']);
-  const files = [...issues.map((issue) => issueFile(deps, issue)), write('titles.json', titles.stdout)];
-  const input = `Upkeep lines:\n${printed}\n\n${named(files)}`;
-  const note = (/** @type {string} */ text) => void call(['note', 'upkeep-refused', '-', datum(text)]);
+  const files = [...issues.map((issue) => issueFile(deps, issue)), write('titles.json', passingIssues(titles.stdout, passing(roles)))];
+  const input = `Upkeep lines:\n${printed}\n\nParked label: ${config.parked}\n\n${named(files)}`;
   let refusal = '';
   for (const attempt of [0, 1]) {
     const verdict = ask('upkeep', attempt === 0 ? input : `${input}\n\nThe last report was refused: ${refusal}`, UPKEEP_SCHEMA, 'haiku');
@@ -451,7 +514,11 @@ export function judgeUpkeep(deps) {
  */
 export function judgeProposal(deps, line) {
   const { call, sh, ask, write, forward, config } = deps;
-  const status = call(['status', '--json']);
+  const status = parsed(call(['status', '--json']).stdout);
+  if (status === null || typeof status !== 'object' || Array.isArray(status)) return;
+  const roles = deps.roles();
+  if (roles === undefined) return;
+  const passes = passing(roles);
   const issues = sh('gh', [
     'issue',
     'list',
@@ -464,7 +531,7 @@ export function judgeProposal(deps, line) {
     '--json',
     'number,title,milestone,labels,assignees',
   ]);
-  const files = [write('status.json', status.stdout), write('open-issues.json', issues.stdout)];
+  const files = [write('status.json', passingStatus(status, passes)), write('open-issues.json', passingIssues(issues.stdout, passes))];
   const input = `${line}\n\n${named(files)}`;
   let refusal = '';
   for (const attempt of [0, 1]) {
