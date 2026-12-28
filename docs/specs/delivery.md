@@ -31,6 +31,8 @@ The operator creates the bucket before the first function deploys, per step 1 of
 - The build writes `app/dist/version.json`, which holds that version and `commitAt`, the commit time of the built commit in ms. [Shipped fix](error-reports.md#shipped-fix) reads it.
 - `firebase.json` gets a `hosting` list with the targets `app` and `review`. Each sets `public` to `app/dist`.
 - The Hosting emulator serves each entry. `app` gets the configured port.
+- Each target sends the same response headers on every path outside `/__/`: `Content-Security-Policy` with `frame-ancestors 'none'`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy`. The paths under `/__/` belong to Hosting, and the sign-in of the Auth SDK frames `/__/auth/iframe`.
+- The build writes a `Content-Security-Policy` meta element into `index.html` and into each legal page. The policy of `index.html` holds the hash of each inline script and the hosts of the build's Firebase config. So `firebase.json` holds no domain, per [Domain](#domain). A build with `VITE_EMULATORS=1` holds the emulator ports of `firebase.json` instead. Any other build fails without a valid `VITE_FIREBASE_CONFIG`.
 - The "App MVP" stage replaces the page and keeps the build command, the folder and `version.json`.
 
 ## Workload Identity Federation
