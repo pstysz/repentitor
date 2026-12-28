@@ -204,7 +204,7 @@ Each [exit criterion](../roadmap.md#stage-10-cutover) has one check. `close-stag
   `docs/legacy-app.md` names a daily reminder. The remote-trigger list of 2026-11-30 holds no reminder trigger.
 - Before the import day, the owner names the claude.ai click path that pauses and resumes a trigger. It is the fallback of step 7 and of Rollback.
 - The production legacy app differs from `legacy/index.html`, per [Notes](../legacy-app.md#notes). Step 1 and Rollback rely on its Export view and backup import.
-- Where the operator reads the sent sections of a sync run comes from the Stage 8 spec, per [Handoffs](#handoffs). Step 6 names that place before the link day.
+- The operator reads the sent section ids of a sync run in its `syncRun` line, per [Logs](automation.md#logs) of the Automation stage spec.
 
 ## Sources
 

@@ -327,6 +327,7 @@ Comparison and decision:
 - The Previous run of prompt version 1 on unchanged text kept 73 of 73 item ids and 51 of 51 exercise ids. That stays the upper bound.
 - Decision of the owner, 2026-11-24, #265: the prompt and the rule stay.
 - 2026-12-16, #984: the legacy previous JSON occurs at the first sync of each sent section with an imported lesson, per step 6 of [Cutover](../migration.md#cutover). On 2026-11-24 it was expected only for the sections changed after the export. The owner approved this change on 2026-12-16.
+- 2026-12-28: the seed of the [Cutover stage spec](cutover.md#source-seed) never ran. The legacy previous JSON occurred at the scheduled sync of 2026-12-28 for the 19 resynced sections, per step 6 of [Cutover](../migration.md#cutover).
 
 ## Tests
 
