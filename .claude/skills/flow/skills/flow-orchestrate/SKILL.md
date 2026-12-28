@@ -53,7 +53,7 @@ The tick logs its own `ask`, `push` and `propose` lines. The worker logged each 
 
 You judge which candidates can start beside the work in progress. You read files only. You run no command and change nothing. This is a judgment from the code, not a match of paths.
 
-The input holds the candidate lines in tick order, the `work #<N>` lines and the paths of the evidence files. The files are `worktrees.txt`, one diff file per worktree branch and one issue read per candidate and per work issue. A diff file holds `git diff <base ref>...<branch>` and the uncommitted diff of the worktree.
+The input holds the candidate lines in tick order, the `work #<N>` lines and the paths of the evidence files. The files are `worktrees.txt`, one diff file per worktree branch and one issue read per candidate and per work issue. A diff file holds `git diff <base ref>...<branch>` and the uncommitted diff of the worktree. The working directory holds the tracked files of the base ref.
 
 - Work in progress is every worktree branch of `worktrees.txt` except the main checkout, with or without an issue. A branch with an empty diff file is no work. Add what the Scope of its issue still names. An issue of a `work #<N>` line counts by its Scope, also with no worktree.
 - A worktree branch whose issue has the parked label of `flow.config.json` and has no `work #<N>` line is no work in progress.
@@ -82,7 +82,7 @@ The loop process starts what the judge cleared. It holds the rules in code.
 
 1. The free slots are `slotCap` of the effective config minus the `work #<N>` lines and the `candidate <N> resume` lines.
 2. A `candidate <N> resume` line runs `flow resume-claim <N>`, in the order of the tick, before the judged lines. An answered worker prints first. For an answered worker it reopens the session with `claude --resume <sessionId>` and the stored answer. A refusal gets `flow note start-refused <N> "<refusal>"`.
-3. All `conflict` verdicts go in one call, `flow note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip. A `depends` verdict runs `flow upkeep link <N> <M> "<reason>"`. Its `blocked by` or `already blocked by` line links the candidate and gets no triple. A refused link gets a triple with the refusal as evidence.
+3. All `conflict` verdicts go in one call, `flow note skip <N> "<reason>" "<evidence>" <N> "<reason>" "<evidence>" ...`, with one triple per skip. A `depends` verdict runs `flow upkeep link <N> <M> "Its Scope extends what that issue creates."`. Its `blocked by` or `already blocked by` line links the candidate and gets no triple. Then `flow note depends <N> "<reason>" "#<M>"` logs the reason of the judge. A refused link gets a triple with the refusal as evidence and no `depends` note.
 4. The cleared candidates start in the order of the tick, up to the free slots left.
    - A skipped `home #<P>` or `borrow #<P>` line gets a stand-in. It is the first later candidate line of `#<P>`: a `borrow #<P>` line, or else the `next #<P>` line. When it is cleared, it starts in the place of the skipped line, before the later lines of other groups.
    - A `next #<P>` line starts only as such a stand-in.
@@ -124,7 +124,7 @@ A declined question gets no `flow answer`. The tick prints its `question` line a
 
 A `propose <n> free slots` line opens a free-slot spell: a slot is free and no issue is ready. An issue skipped in [Conflicts](#conflicts) counts as not ready. Each `skipped #<N> <reason>` part of the line names one. The owner gets one proposal per spell.
 
-You write the proposal. You read files only. You run no command and change nothing. The input holds the `propose` line and the paths of `status.json`, the output of `flow status --json`, and `open-issues.json`, the open issues with number, title, milestone, labels and assignees. The files hold no issue body.
+You write the proposal. You read files only. You run no command and change nothing. The input holds the `propose` line and the paths of `status.json`, the output of `flow status --json`, and `open-issues.json`, the open issues with number, title, milestone, labels and assignees. Both files hold only the issues that pass the author check of the start. The files hold no issue body.
 
 1. Read `owner` and `next.skipped` of `status.json`.
 2. Value: up to 3 open issues that deliver the most. Order them by milestone, with the open milestones in natural title order, then by the Scope that the title and labels show.
@@ -137,12 +137,12 @@ You write the proposal. You read files only. You run no command and change nothi
 
 An `upkeep <count>` line runs a judge call. You judge the findings of issues. You read only the files that the input names. You write nothing and run no command.
 
-The input holds the lines of the batch, one per finding as `#<N> <rule> <evidence>`, the paths of one issue file per issue of the batch, and the path of `titles.json`, the open issues with number and title.
+The input holds the lines of the batch, one per finding as `#<N> <rule> <evidence>`, the line `Parked label: <label>`, the paths of one issue file per issue of the batch, and the path of `titles.json`. The `Parked label:` line names the parked label. `titles.json` holds the open issues that pass the author check of the start, with number and title.
 
 Give one verdict per issue, not per line:
 
 - `link`: the body names an open issue `<M>` that the issue needs first. `blocker` is `<M>`. The evidence is that sentence, copied from the body word for word.
-- `park`: the issue waits on work that has no issue yet, and it lacks the parked label of `flow.config.json`.
+- `park`: the issue waits on work that has no issue yet, and it lacks the parked label.
 - `unpark`: the issue has the parked label, and the reason is gone.
 - `keep`: no change fits. The evidence says why. A `closed-parent` or `cycle` finding gets `keep`.
 
