@@ -13,6 +13,7 @@
     "tools": {
       "entry": [
         "alerts/apply.ts",
+        "check-grants.ts",
         "import-legacy/cli.ts",
         "legal-versions.ts",
         "pipeline/cli.ts",

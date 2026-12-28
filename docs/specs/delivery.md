@@ -187,6 +187,10 @@ Workflow `deploy` runs on every push to `main` and on a manual run.
   - `roles/run.invoker` on the service of each event-triggered function. The deploy leaves that service without an invoker.
     The operator grants it after the deploy:
     `gcloud run services add-iam-policy-binding <function name in lower case> --region=<region> --member=serviceAccount:functions-runtime@<project id>.iam.gserviceaccount.com --role=roles/run.invoker --project <project id>`.
+- `node tools/check-grants.ts --project <project id>` checks the grants of `functions-runtime` and `doc-sync` that the task queues and the changes of Auth users need.
+  It reads the IAM policy of the project, of each task queue with its service and of both service accounts, and the custom role `runtimeAuthUsers`. It changes nothing.
+  It prints one line per grant, `ok` or `missing`, and exits 1 on a missing one.
+  The operator runs it with the operator's credentials after each production deploy and after each grant by hand.
 - The first deploy of a function in a new region fails after every function is live, with `could not set up cleanup policy in location <region>`.
   firebase-tools then wants a cleanup policy for the container images of that region, and a non-interactive deploy cannot answer its question.
   The operator sets the policy once per region and then runs "Re-run failed jobs":
