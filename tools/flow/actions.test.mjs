@@ -53,6 +53,8 @@ const fixture = {
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const modelConfig = parseConfig(JSON.stringify({ ...fixture, workerModel: 'm-1' }), 'fixture.json');
 const minute = 60 * 1000;
+const rolesRead =
+  'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null), .user.id, .user.type] | @tsv';
 
 function deadPid() {
   return spawnSync(process.execPath, ['-e', '']).pid;
@@ -98,7 +100,7 @@ function flowRepo(answers = {}, write = undefined) {
   const table = {
     'git rev-parse --path-format=absolute --git-common-dir': commonDir,
     'claude agents --json': () => JSON.stringify(sessions),
-    'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup': '[]',
+    'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup,isCrossRepository': '[]',
     'git worktree list --porcelain': '',
     'git remote': 'upstream\n',
     'git remote get-url upstream': 'git@github-personal:o/r.git',
@@ -144,6 +146,7 @@ function fallback(key) {
   if (/^gh issue view -R o\/r \d+ --json title,state,assignees,labels,url,projectItems,parent$/.test(key)) {
     return JSON.stringify({ title: 'Task', state: 'OPEN', assignees: [], labels: [], url: '', projectItems: [] });
   }
+  if (key === rolesRead) return '12\tOWNER\tfalse\t1\tUser\n77\tOWNER\tfalse\t1\tUser';
   return undefined;
 }
 
@@ -318,6 +321,37 @@ describe('start', () => {
     const { flow, reads } = flowRepo();
     flow(['start', '12', 'feat/12-a-b', '--dry-run']);
     expect(reads.filter((key) => key.startsWith('gh issue view -R o/r 12 --json title'))).toEqual([]);
+    expect(reads.filter((key) => key.startsWith('gh api --paginate'))).toEqual([]);
+  });
+
+  it('refuses a start of an issue whose author is no collaborator', () => {
+    const { flow, slot, log } = flowRepo({ [rolesRead]: '12\tNONE\tfalse\t9\tUser' });
+    expect(() => flow(['start', '12', 'feat/12-a-b'])).toThrow('issue 12: author NONE');
+    expect(slot(12)).toBeUndefined();
+    expect(lines()).toEqual([]);
+    expect(log()).toEqual([]);
+  });
+
+  it('refuses a start of an open issue with no role', () => {
+    const { flow, slot } = flowRepo({ [rolesRead]: '77\tOWNER\tfalse\t1\tUser' });
+    expect(() => flow(['start', '12', 'feat/12-a-b'])).toThrow('issue 12: author unknown');
+    expect(slot(12)).toBeUndefined();
+  });
+
+  it('names the state of a closed issue and reads no role', () => {
+    const { flow, slot, reads, log } = flowRepo({ ...issueView(12, 'CLOSED', []), [rolesRead]: '77\tOWNER\tfalse\t1\tUser' });
+    expect(() => flow(['start', '12', 'feat/12-a-b'])).toThrow('issue 12 is CLOSED');
+    expect(reads.filter((key) => key === rolesRead)).toEqual([]);
+    expect(slot(12)).toBeUndefined();
+    expect(lines()).toEqual([]);
+    expect(log()).toEqual([]);
+  });
+
+  it('starts an issue of the trusted bot', () => {
+    const repo = flowRepo({ [rolesRead]: '12\tNONE\tfalse\t700\tBot' });
+    const tracker = createGithubTracker({ read: repo.read, write: () => '' }, config.board, config.baseRef, 700);
+    actions.start?.(['12', 'feat/12-a-b'], deps(repo, { tracker }));
+    expect(repo.slot(12)).toMatchObject({ branch: 'feat/12-a-b', reserved: true });
   });
 
   it('refuses a start while the slots are full', () => {
@@ -1582,8 +1616,7 @@ describe('a tick from no running session', () => {
       'gh issue list -R o/r --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
       'gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
       'git worktree list --porcelain': ['branch refs/heads/chore/3-x', 'branch refs/heads/chore/4-x'].join('\n'),
-      'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null), .user.id, .user.type] | @tsv':
-        '',
+      [rolesRead]: queue.map(({ number }) => `${number}\tOWNER\tfalse\t1\tUser`).join('\n'),
       'git branch --format=%(refname:short)': '',
       'git branch -r --format=%(refname:short)': '',
     });

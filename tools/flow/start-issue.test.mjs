@@ -304,6 +304,7 @@ describe('start', () => {
       failHc: false,
       labels: [{ name: 'tools' }],
       board: 'Todo',
+      roles: '12\tOWNER\tfalse\t1\tUser',
       failSetup: false,
       exists: false,
       /** @type {number[] | null} */
@@ -346,6 +347,8 @@ describe('start', () => {
           url: 'https://github.com/o/r/issues/12',
           projectItems: [{ title: 'Board', status: { name: env.board } }],
         }),
+      'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null), .user.id, .user.type] | @tsv':
+        () => env.roles,
       'git worktree list --porcelain': () => {
         env.heldAtCheck = listSlots(dir).map((slot) => slot.issue);
         return env.worktrees;
@@ -708,6 +711,30 @@ describe('start', () => {
     env.labels = [{ name: 'paused' }];
     expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow(/issue is parked: label paused/);
     expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('refuses an issue whose author is no collaborator', () => {
+    const { io, env, writes, dir } = fake();
+    env.roles = '12\tNONE\tfalse\t9\tUser';
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow('https://github.com/o/r/issues/12: author NONE');
+    expect(listSlots(dir)).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses an issue with no author role', () => {
+    const { io, env, writes, dir } = fake();
+    env.roles = '';
+    expect(() => start(['--config', configPath, 'chore/12-x'], io, {})).toThrow('https://github.com/o/r/issues/12: author unknown');
+    expect(listSlots(dir)).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it('starts an issue of the trusted bot', () => {
+    const { io, env, path } = fake();
+    const botPath = join(mkdtempSync(join(tmpdir(), 'start-issue-bot-')), 'flow.config.json');
+    writeFileSync(botPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), trustedBotId: 700 }));
+    env.roles = '12\tNONE\tfalse\t700\tBot';
+    expect(start(['--config', botPath, 'chore/12-x'], io, {})).toBe(path);
   });
 
   it('refuses while paused', () => {

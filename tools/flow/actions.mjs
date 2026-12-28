@@ -41,6 +41,7 @@ import {
   writeWait,
 } from './flow.mjs';
 import { liveSession, openTab, resume, sessionsKnown, startTab, tabName } from './resume.mjs';
+import { authorProblem } from './start-issue.mjs';
 import { ORCHESTRATOR, recordSession } from './tick.mjs';
 
 /** @typedef {import('./tick.mjs').LogEntry} LogEntry */
@@ -140,7 +141,10 @@ function knownSessions({ sessions, env }) {
  * @returns {{ key: string, name: string } | undefined}
  */
 function startGroup({ dir, tracker, config }, issue) {
-  const { labels, group } = tracker.issue(issue);
+  const { state, labels, group } = tracker.issue(issue);
+  if (state !== 'OPEN') throw new Error(`issue ${issue} is ${state}`);
+  const author = authorProblem(tracker.authorRoles()[issue]);
+  if (author) throw new Error(`issue ${issue}: ${author}`);
   return claimGroup(dir, issue, labels, group, config.labels.priority);
 }
 

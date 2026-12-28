@@ -1206,6 +1206,27 @@ describe('planTick', () => {
       const plan = planTick(state({ slots: [slot(5, asked)], labels: { 5: ['plan-label'] }, scopes: titled([5]), log }), planConfig, now);
       expect(plan.approvals).toBeUndefined();
     });
+
+    it('lists the title of an owner action, an approval and a parked issue without its line break', () => {
+      const plan = planTick(
+        state({
+          slots: [slot(5, asked)],
+          sessions: [own, session(5, 'idle')],
+          labels: { 5: ['plan-label'] },
+          scopes: {
+            5: { title: 'x\ny', scope: 's5', labels: [] },
+            11: { title: 'x\r\ny', scope: 's11', labels: [] },
+            12: { title: 'x\u2028y', scope: 's12', labels: [planConfig.labels.parked] },
+          },
+          assigned: [11],
+        }),
+        planConfig,
+        now,
+      );
+      expect(plan.approvals).toEqual([{ issue: 5, title: 'x y' }]);
+      expect(plan.owner).toEqual([{ issue: 11, title: 'x y', blocks: [] }]);
+      expect(plan.parked).toEqual([{ issue: 12, title: 'x y' }]);
+    });
   });
 
   describe('owner queue', () => {
@@ -1235,6 +1256,7 @@ describe('planTick', () => {
       createdAt: hoursAgo(hours),
       failedChecks: [],
       unfinished: false,
+      isCrossRepository: false,
       ...fields,
     });
     const red = { failedChecks: ['check', 'e2e'] };
@@ -1325,11 +1347,49 @@ describe('planTick', () => {
       expect(plan.ownerQueue?.map((entry) => entry.number)).toEqual([42]);
     });
 
+    it('names a pull request of a fork without its title', () => {
+      const plan = queueTick({ pullRequests: [pullRequest(40, 'feat/lonely', 25, { isCrossRepository: true, title: 'Any' })] });
+      expect(plan.ownerQueue).toEqual([
+        { kind: 'pr', key: '#40', number: 40, since: hoursAgo(25), blocks: 0, action: 'review or close the PR of a fork' },
+      ]);
+    });
+
+    it('lists a pull request of a fork on the branch of a slot', () => {
+      const onSlotBranch = (/** @type {boolean} */ isCrossRepository) =>
+        queueTick({
+          slots: [slot(5, { branch: 'chore/5-x' })],
+          sessions: [own, session(5, 'busy')],
+          pullRequests: [pullRequest(41, 'chore/5-x', 30, { isCrossRepository })],
+        }).ownerQueue?.map(({ kind, number }) => [kind, number]);
+      expect(onSlotBranch(true)).toEqual([['pr', 41]]);
+      expect(onSlotBranch(false)).toEqual([]);
+    });
+
+    it('leaves out a pull request of a fork younger than the wait', () => {
+      const plan = queueTick({ pullRequests: [pullRequest(40, 'feat/new', 23, { isCrossRepository: true })] });
+      expect(plan.ownerQueue).toEqual([]);
+    });
+
     it('holds a pull request with a failed check out of the queue and names its failed checks', () => {
       const plan = queueTick({ pullRequests: [pullRequest(40, 'feat/lonely', 25, red)], notices: { ownerQueue: { '#40': hoursAgo(5) } } });
       expect(plan.ownerQueue).toEqual([]);
       expect(plan.notices.ownerQueue).toEqual({});
       expect(plan.failedPulls).toEqual([{ number: 40, title: 'PR 40', checks: ['check', 'e2e'] }]);
+    });
+
+    it('names a failed pull request and its failed checks without a line break', () => {
+      const plan = queueTick({
+        pullRequests: [pullRequest(40, 'feat/lonely', 25, { title: 'PR\n40', failedChecks: ['check\r\none', 'e2e\u2028two'] })],
+      });
+      expect(plan.failedPulls).toEqual([{ number: 40, title: 'PR 40', checks: ['check one', 'e2e two'] }]);
+    });
+
+    it('names a failed pull request of a fork by a fixed title and the count of its failed checks', () => {
+      const plan = queueTick({
+        pullRequests: [pullRequest(40, 'feat/lonely', 25, { isCrossRepository: true, title: 'Any', failedChecks: ['one', 'two'] })],
+      });
+      expect(plan.ownerQueue).toEqual([]);
+      expect(plan.failedPulls).toEqual([{ number: 40, title: 'PR of a fork', checks: ['2'] }]);
     });
 
     it('names no failed pull request of a slot branch or younger than the wait', () => {
@@ -1531,6 +1591,28 @@ describe('planTick', () => {
         });
         expect(ownerPushes(third)).toEqual([]);
         expect(third.log.filter((entry) => entry.action === 'push')).toEqual([]);
+      });
+
+      const splitTitle = (/** @type {string} */ separator) =>
+        pushTick({
+          pullRequests: [pullRequest(41, 'feat/other', 25, { title: `x${separator}y` })],
+          notices: pushTick({}).notices,
+        });
+
+      it('keeps a pull request title with a line break on one push line', () => {
+        const second = splitTitle('\n');
+        const printed = second.lines.join('\n').split('\n');
+        expect(printed).toEqual(['push owner pr #41 25h blocks 0 merge or close the PR: x y', 'propose 5 free slots']);
+        expect(second.ownerQueue?.map((entry) => entry.action)).toEqual(['merge or close the PR: x y']);
+        expect(second.log.filter((entry) => entry.action === 'push').map((entry) => entry.reason)).toEqual([
+          'owner pr #41 25h blocks 0 merge or close the PR: x y',
+        ]);
+      });
+
+      it.each(['\r', '\u2028', '\t', '\r\n'])('turns the separator %j of a pull request title into one space', (separator) => {
+        const second = splitTitle(separator);
+        expect(ownerPushes(second)).toEqual(['push owner pr #41 25h blocks 0 merge or close the PR: x y']);
+        expect(second.ownerQueue?.map((entry) => entry.action)).toEqual(['merge or close the PR: x y']);
       });
 
       it('pushes a pull request with a failed check only once its checks pass', () => {
@@ -3464,9 +3546,31 @@ describe('owner wait', () => {
     });
 
     it('lists no old pull request of the branch of a wait record', () => {
-      const pullRequest = { number: 40, title: 'PR 40', headRefName: 'chore/3-x', createdAt: ago(25 * 60), failedChecks: [], unfinished: false };
+      const pullRequest = {
+        number: 40,
+        title: 'PR 40',
+        headRefName: 'chore/3-x',
+        createdAt: ago(25 * 60),
+        failedChecks: [],
+        unfinished: false,
+        isCrossRepository: false,
+      };
       const plan = planTick(state({ waits: [wait(3)], scopes: open([3]), pullRequests: [pullRequest] }), config, now);
       expect(plan.ownerQueue?.filter((entry) => entry.kind === 'pr')).toEqual([]);
+    });
+
+    it('lists an old pull request of a fork on the branch of a wait record', () => {
+      const pullRequest = {
+        number: 40,
+        title: 'PR 40',
+        headRefName: 'chore/3-x',
+        createdAt: ago(25 * 60),
+        failedChecks: [],
+        unfinished: false,
+        isCrossRepository: true,
+      };
+      const plan = planTick(state({ waits: [wait(3)], scopes: open([3]), pullRequests: [pullRequest] }), config, now);
+      expect(plan.ownerQueue?.filter((entry) => entry.kind === 'pr').map((entry) => entry.key)).toEqual(['#40']);
     });
 
     it('prints no lost-claim resume line and stores no lost entry for an issue with a wait record', () => {
@@ -3732,7 +3836,7 @@ describe('cli tick', () => {
             blockedBy: { nodes: [] },
           },
         ]),
-      'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup': '[]',
+      'gh pr list -R o/r --state open --limit 100 --json number,title,headRefName,createdAt,statusCheckRollup,isCrossRepository': '[]',
       'git worktree list --porcelain': [
         `worktree ${repo}`,
         'HEAD abc',
@@ -3780,6 +3884,12 @@ describe('cli tick', () => {
     const second = flow().split('\n');
     expect(starting(second, 'kept')).toEqual(['kept 9 same config file as #3']);
     expect(starting(second, 'candidate')).toEqual([]);
+  });
+
+  it('keeps an issue title with a line break on one candidate line', () => {
+    const { table, flow } = tickRepo();
+    table['make order --json'] = JSON.stringify({ issues: [{ number: 9, title: 'Nine\nx', labels: [] }], closable: [] });
+    expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 home #9 [] Nine x']);
   });
 
   it('asks for judgment again after a changed diff', () => {

@@ -182,6 +182,8 @@ function readIssue(tracker, issue, parkedLabel) {
   const state = tracker.issue(issue);
   const problem = claimProblem(state, tracker.login());
   if (problem) throw new Error(`${state.url}: ${problem}`);
+  const author = authorProblem(tracker.authorRoles()[issue]);
+  if (author) throw new Error(`${state.url}: ${author}`);
   const parked = parkedProblem(state.labels, parkedLabel);
   if (parked) throw new Error(`${state.url}: ${parked}`);
   const blockers = blockerProblem(tracker.blockers(issue));
