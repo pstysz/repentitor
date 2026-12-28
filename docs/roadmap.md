@@ -182,7 +182,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   The milestone's cleanup issues are closed.
 - Cleanup issues: one for step 7 of [Cutover](migration.md#cutover).
   One that removes `legacy/index.html`, `sync/*.md` and the one-time tools of the stage spec when the [Rollback](migration.md#rollback) window ends.
-  One that removes the link day source seed after the link day closes.
+  One that closes the link day and removes its one-time tools.
 - Dependencies: the import day depends on no stage. The link day depends on the "Automation" stage.
 
 ## Stage 11: Public launch

@@ -61,7 +61,7 @@ One run handles one source of one learner.
 9. A section that fails in 3 runs in a row is held. An API failure other than a timed-out single call does not count toward the 3 runs. A held section is sent again only when its text changes. The run report lists held sections.
 
 - A section edited while its batch runs gets a lesson for the old text. The next run sees the new hash as a change.
-- The link day seed stores a placeholder hash for each imported lesson, and no first import mark. So its source is never a first import. Each such section is changed, per [Source seed](cutover.md#source-seed).
+- The resync of [Source seed](cutover.md#source-seed) stored a placeholder hash for each imported lesson that the first sync had not imported. Such a section is changed. A short one keeps the hash until it grows.
 - Loading not imported sections on demand is outside this stage.
 
 ## Requests
@@ -82,8 +82,7 @@ One run handles one source of one learner.
 |---|---|
 | a first import, whatever its trigger | Batch |
 | the sync check schedule | Batch |
-| a Doc link to a source that the link day seed wrote | Batch |
-| a Doc link to any other source that is not a first import | Batch |
+| a Doc link to any source that is not a first import | Batch |
 | "Refresh" | single calls |
 
 - A Doc link run that is not a first import draws on the learner's sync budget, as a schedule run does. A re-link and a new Doc that holds a moved section reach it, per [ADR 0023](../adr/0023-several-sources-per-account.md).
