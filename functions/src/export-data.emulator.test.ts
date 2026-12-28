@@ -75,6 +75,13 @@ describe('the exportData callable on the emulator', () => {
     expect(Object.keys(result.documents).some((path) => path.includes(B))).toBe(false);
   });
 
+  test('a uid of another account in the data is ignored and the caller gets the own documents', async () => {
+    const result = await createExportData({ db, auth, now: () => T })(B, { uid: A });
+    expect(result.auth.uid).toBe(B);
+    expect(result.documents).toStrictEqual(plainSeedOf(B));
+    expect(JSON.stringify(result)).not.toContain(A);
+  });
+
   test('a grant document exports without its token and keeps its other fields', async () => {
     const path = grantPath(A);
     expect((await db.doc(path).get()).data()).toHaveProperty('token', 'ciphertext');

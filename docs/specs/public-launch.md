@@ -21,12 +21,13 @@ Each section below that has repository files ships in one PR.
 4. Heartbeat consent, after Legal pages.
 5. Consent screen, after Legal pages is deployed and after the Auth domain issue closes.
 6. Cost monitoring, after the Statistics tab of the Platform stage.
-7. Open registration, after all sections above and after the milestones of the Platform and Cutover stages close.
-8. Exit checks, last.
+7. Security review. It starts with no wait and ends after all sections above.
+8. Open registration, after all sections above and after the milestones of the Platform and Cutover stages close.
+9. Exit checks, last.
 
 - #15 is the Cookie check issue. `/create-issues 11` edits its body to the operator review of [Cookie check](#cookie-check) and adds its blockers.
 - The Order of work names no issue of another milestone. Auth domain, Consent screen and Cookie check name their waits in their sections.
-- Auth domain holds two PRs and operator steps. Processor terms, Consent screen, Cookie check and Cost monitoring hold operator steps only. Each step list ends with a check and a record on its issue.
+- Auth domain holds two PRs and operator steps. Security review holds one PR for its section and tests, then one PR per fix subject. Processor terms, Consent screen, Cookie check and Cost monitoring hold operator steps only. Each step list ends with a check and a record on its issue.
 - Handoffs, Tests and Open checks hold no issue of their own. Each test ships with the section that holds its mechanism. Each open check goes to the issue its row names.
 
 ## Legal pages
@@ -324,6 +325,127 @@ The [Exit checks](#exit-checks) run it again for the fresh test account.
 - The check needs no Admin key.
 - The first monthly check follows the first full month after the launch.
 
+## Security review
+
+Registration opens the app to strangers. Before that, one review covers the whole system: the app, the backend, the cloud project and the repository.
+Source: #1264. It holds the scope and the Done when of the review. This section holds the method and the rules for findings.
+[Open registration](#open-registration) waits for the review.
+
+### Threat model
+
+The model names what the review protects, where input enters, where trust changes and who attacks.
+The known threats, with their controls and residual risks, are in [Threats](../architecture.md#threats). This subsection copies no row of that table.
+The parts of the system are in [Containers](../architecture.md#containers) and [Functions](../architecture.md#functions).
+
+Assets:
+
+- Learner data: the account, the profile, the training data, the lessons, the reports and the consent record.
+- The Doc grants and the Doc text that they open.
+- The admin right and the audit log.
+- The secrets: the model key, the OAuth client, the GitHub App key, the key that encrypts the Doc grants and the deploy identity of CI.
+- The operator's money: the model spend and the Google Cloud bill.
+- The service state, which decides whether the service works for every learner.
+- The repository: `main`, the workflows, the versions and the issues that the app files.
+- The operator's machine: its cloud and GitHub credentials, the admin scripts and the agent harness.
+
+Entry points:
+
+- The PWA on Hosting: production, the review site and the PR preview channels.
+- Google sign-in and the blocking function `beforeUserCreated`.
+- Firestore through the client SDK.
+- The callable functions.
+- The functions with no client call: scheduled, task queue, Pub/Sub, Firestore trigger and Auth trigger.
+- Text on its way into a model prompt: Doc text, learner answers and reports.
+- Model output on its way to Firestore, the UI and GitHub issues.
+- The Doc link: the Google consent, the Picker and the stored grant.
+- GitHub: fork PRs, public issues and comments, the workflows and the dependencies.
+- The local tools: the admin scripts in `tools/` and the agent harness.
+
+Trust boundaries:
+
+- The browser and the backend.
+- One account and another account.
+- A learner and the admin.
+- The fields that a learner writes and the fields that only the server writes.
+- The backend and the model: prompt text on the way out, model output on the way back.
+- The backend and Google Docs: the Doc that the learner picked and every other Doc.
+- The backend and GitHub: report text and a public issue.
+- A fork PR and the secrets, the deploy identity and the preview channels of CI.
+- CI and the production project.
+- Public issue and comment text and an agent that holds local credentials.
+- A signed-in device and the same device after sign-out.
+
+Attackers:
+
+- An anonymous caller. This caller holds no account and reaches Hosting, the function endpoints and the Firestore API.
+- A signed-in stranger. Anyone with a Google account becomes a learner once registration is open. This learner holds a valid ID token and can script calls outside the app.
+- A blocked learner. The admin blocked the account. The learner keeps the device, the browser storage and the Google account.
+- A person who writes a hostile Doc that a learner links. The text reaches the model.
+- The author of a fork PR. This person controls the code and the text of a PR.
+
+The review treats the operator and the vendors Google, Anthropic and GitHub as trusted.
+
+### Areas
+
+Each area is checked in the code. An area with live settings is also read in production, read-only.
+
+1. Data isolation: `firestore.rules` against every collection and field, reads and writes across accounts, field validation, size limits and the fields that only the server may write.
+2. Sign-in and registration: `beforeUserCreated`, the registration switch, the daily account cap, blocked accounts, session revocation and the auth domain.
+3. Every function that `functions/src/index.ts` exports: authentication, App Check, input validation, rate limits, access to objects of another account, error messages, and who may invoke the scheduled, queue and Pub/Sub functions.
+4. Admin: how the admin right is granted and checked, every action in `functions/src/admin/` and the completeness of the audit log.
+5. Cost abuse: the guards of [ADR 0008](../adr/0008-claude-api-cost-guards.md) under parallel calls and many accounts, the budget stop and the shared pool of first imports.
+6. Model input and output: prompt injection through Doc text, learner answers and reports. Model output as untrusted data on its way to Firestore, the UI and GitHub issues.
+7. Google Doc access: the OAuth flow, the scopes, the encryption of grants, revocation and access to a Doc that the learner did not pick.
+8. Privacy: data export, account deletion with its second pass, the consent record, backups, and personal data in logs, reports and public GitHub issues.
+9. PWA client: XSS, the rendering of Doc and model text, security headers and CSP, the service worker, local data after sign-out, open redirects and secrets in the bundle.
+10. Google Cloud and Firebase settings: the IAM roles of each service account, API key restrictions, App Check enforcement, public resources, secrets, authorized domains, backups and alerts.
+11. Supply chain and CI: workflow permissions, fork PRs, preview channels, deploy credentials, pinned actions, dependencies with open alerts and the git history for secrets.
+12. Local tools and the agent harness: access to production credentials and tokens, the admin scripts in `tools/`, and input from public issues and comments that reaches an agent.
+
+### Method
+
+- The record holds the reviewed commit of each pass.
+- One reviewer with a fresh context takes each group of areas. A separate reviewer tries to refute each finding.
+- Attack cases run against the emulators, with at least two learner accounts and one anonymous caller.
+- No attack and no load runs against production. A production read covers settings and metadata only. No production Firestore document is read.
+- Each confirmed finding has a severity, an attack path, the evidence and a fix.
+- Every exported function and every Firestore collection has a row in the results.
+- Each area has a recorded result, also when it has no finding.
+- Load tests, denial of service against production and a paid external penetration test are out of scope.
+
+### Severity
+
+The class follows the impact on the assets of the [Threat model](#threat-model). The reviewer and the refuter each name a class. When they differ, a separate judge decides.
+
+| Class | Meaning | Rule |
+|---|---|---|
+| Critical | A stranger reads or writes data of another account, gains the admin right, runs code or reads a secret, with no precondition | Fixed, covered by a regression test where one is possible, and live in production before Open registration |
+| High | The same with a realistic precondition. Spend past the cost guards with no bound. Personal data that survives deletion | The rule of a critical finding |
+| Medium | Limited impact, a hard precondition, or a missing second control while a first one holds | Fixed and merged before Open registration, or accepted by the operator with a reason. A merged fix goes live with the next version |
+| Low | Hardening with no shown attack path | Recorded. It does not block |
+
+### Findings and records
+
+- The repository is public. An open finding lives only in a draft security advisory, which is not public.
+- The review record is a set of such drafts. Each summary starts with `Review record #1264`.
+- The record holds the results, the finding table and the run state.
+- Every start of #1264 finds the record by that prefix and reads it before it plans.
+- While a finding is open, no issue, PR, commit message, comment, branch name or tracked file names it, its attack path, its severity or its advisory.
+- Public text of a fix stays neutral until the fix is live in production.
+- A fix ships under #1264, one PR per subject.
+- A draft closes once its finding is settled under [Severity](#severity). The review publishes no advisory.
+- The closing comment on #1264 holds the date, the reviewed commits and the finding count per severity, with no exploit detail.
+
+### Second pass
+
+- The second pass starts when every other issue that blocks Open registration is closed.
+- It covers every change from the first reviewed commit to the head of `main` at that start.
+- Each group of areas with a changed path gets a reviewer. Each finding gets a refuter, per [Method](#method).
+- Each live setting that a change since the first pass could alter is read again.
+- A new critical, high or medium finding follows its rule in [Severity](#severity) before the pass ends.
+- The pass ends with no open critical or high finding, and with `npm run check` and the emulator tests passing on that head.
+- The commits after that head belong to the Open registration issue. Its worker runs the extra security reviewer of [Flow steps](../../AGENTS.md#flow-steps) on the range from that head to the head that its version deploys.
+
 ## Open registration
 
 - The sign-in view loses the fixed notice `signIn.closed`.
@@ -370,6 +492,8 @@ The Platform stage builds what this stage uses. The [Platform stage spec](platfo
 - Component tests of the banner, the refusal state and the way back, of the withdrawal controls in Settings and the sign-in view, and of the reload of another tab on a `storage` event.
 - `e2e/storage-consent.spec.ts` runs with no stored answer. A first launch shows the banner, makes no emulator request and holds no `firebase*` database. A refusal holds the same. Accept creates `firebase-heartbeat-database`, which is the positive control. A withdrawal in Settings deletes it and shows the banner. `playwright.config.ts` seeds an accept for the other specs.
 - `e2e/closed-registration.spec.ts` and `newLearner` of `e2e/support.ts` check both onboarding checkboxes by label.
+- `test/rules/isolation.test.ts` holds one row per Firestore collection. An anonymous caller and a second learner are refused a get, a list, a create, an update and a delete in each collection, on the first learner's documents and on the platform documents, except the get of `platform/config` by the second learner. A signed-in account reads that document by design, and `test/rules/function-only.test.ts` holds the case. One case fails when a path builder of `packages/core/src/store/paths.ts` has no row.
+- `functions/src/callers.emulator.test.ts` holds one row per callable. Every callable refuses a request without `auth`. Every admin callable refuses a learner and writes no audit log entry. Its object cases call a callable with an object of another account. Each call is refused and leaves the object as it was. One case fails when a callable export of `functions/src/index.ts` has no row.
 
 ## Exit checks
 
@@ -383,6 +507,7 @@ They wait for the closed milestones of the Platform and Cutover stages, per [Rel
 | The operator has reviewed the policy and the terms | The Legal pages issue records the review and the reviewed versions |
 | The operator has accepted the Google and Anthropic data processing terms | The Processor terms issue records the Google result with its date and the Commercial Terms acceptance date |
 | A test model call shows the same cost in the admin panel and the console | The [Day comparison](#day-comparison) of a day with the test learner's calls passes. The Exit checks issue records day D and both costs |
+| The security review has no open critical or high finding, and each medium finding is fixed or accepted by the operator | The closing comment on #1264 records the date, the reviewed commits and the finding count per severity, per [Findings and records](#findings-and-records) |
 
 ## Open checks
 

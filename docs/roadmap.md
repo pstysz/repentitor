@@ -198,6 +198,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - The data processing terms of [ADR 0011](adr/0011-privacy-and-data-rights.md#processor-agreements).
   - Open registration, which removes the closed notice of the sign-in view.
   - Cost monitoring, with a monthly cost check.
+  - The [security review](specs/public-launch.md#security-review) of the whole system.
   - A design step with mockups of the sign-in view, the onboarding checkbox, the consent dialog and the storage consent banner for owner review, before any view code of the stage.
   - The Google OAuth consent screen moves to production status, per the test user cap in [ADR 0009](adr/0009-google-doc-access.md#context).
     The same consent screen serves Google sign-in and the Picker.
@@ -206,6 +207,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   The operator has reviewed the privacy policy and the terms.
   The operator has accepted the Google and Anthropic data processing terms.
   A test model call shows the same cost in the admin panel and in the Anthropic console.
+  The [security review](specs/public-launch.md#security-review) of the stage spec has no open critical or high finding, and each medium finding is fixed or accepted by the operator.
 - Dependencies: the "Platform" and "Cutover" stages.
 
 ## Stage 12: Publish the repository

@@ -372,6 +372,16 @@ describe('Report patch with a stubbed model client', () => {
     expect(await counters()).toStrictEqual({ openReports: 0, answeredReports: 1 });
   });
 
+  test('a lesson that only another learner holds gives rejected with missing and stays as it was', async () => {
+    await seed({ lesson: null });
+    await db.doc(lessonPath('learner-2', 'L01')).set(storedLesson());
+    const h = harness(answer(FIX));
+    await create(h);
+    expect(h.stream).not.toHaveBeenCalled();
+    expect(await report()).toMatchObject({ status: 'rejected', resolution: { at: T, by: 'code', code: 'missing' } });
+    expect((await db.doc(lessonPath('learner-2', 'L01')).get()).data()).toEqual(storedLesson());
+  });
+
   test('a day limit gives limited with limitedBy and starts no model call', async () => {
     await seed();
     await db.doc(usagePath(UID)).set(learnerUsage({ requests: LIMITS.dailyRequests }));
