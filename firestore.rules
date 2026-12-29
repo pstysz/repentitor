@@ -225,9 +225,19 @@ service cloud.firestore {
             : ['schemaVersion'];
         }
 
+        function monthOk() {
+          let days = request.resource.data.get('activeDays', []);
+          let monthDays = [docId + '-01', docId + '-02', docId + '-03', docId + '-04', docId + '-05', docId + '-06', docId + '-07', docId + '-08', docId + '-09', docId + '-10', docId + '-11', docId + '-12', docId + '-13', docId + '-14', docId + '-15', docId + '-16', docId + '-17', docId + '-18', docId + '-19', docId + '-20', docId + '-21', docId + '-22', docId + '-23', docId + '-24', docId + '-25', docId + '-26', docId + '-27', docId + '-28', docId + '-29', docId + '-30', docId + '-31'];
+          return docId.matches('^\\d{4}-(?:0[1-9]|1[0-2])$')
+            && days is list
+            && days.size() <= monthDays.size()
+            && days.hasOnly(monthDays)
+            && request.resource.data.get('days', {}) is map;
+        }
+
         allow read: if signedInAs(uid);
-        allow create: if signedInAs(uid) && createsOnly(fields(), required()) && versionOk();
-        allow update: if signedInAs(uid) && updatesOnly(fields()) && versionOk();
+        allow create: if signedInAs(uid) && createsOnly(fields(), required()) && versionOk() && (docId == 'summary' || monthOk());
+        allow update: if signedInAs(uid) && updatesOnly(fields()) && versionOk() && (docId == 'summary' || monthOk());
       }
 
       match /reviewLog/{day} {

@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { accountSchema, PUSH_TOKEN_CAP, PUSH_TOKEN_MAX } from './account.ts';
+import { MONTH_KEY } from './ids.ts';
 import { cefrLevel, INTEREST_CAP, INTEREST_MAX, learnerSchema, NATIVE_LANGUAGE_MAX } from './learner.ts';
 import { progressSchema } from './progress.ts';
 import { removedSchema } from './removed.ts';
@@ -31,6 +32,7 @@ export type RuleConstants = {
   fields: Record<string, string[]>;
   lists: Record<string, string[] | number[]>;
   scalars: Record<string, number>;
+  patterns: Record<string, string>;
 };
 
 export const ruleConstants = (): RuleConstants => ({
@@ -54,4 +56,5 @@ export const ruleConstants = (): RuleConstants => ({
     interestMax: INTEREST_MAX,
     ...Object.fromEntries(Object.entries(REPORT_TEXT_MAX).map(([field, max]) => [`reportMax.${field}`, max])),
   },
+  patterns: { monthKey: MONTH_KEY.source },
 });

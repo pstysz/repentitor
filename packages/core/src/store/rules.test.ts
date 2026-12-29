@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { MONTH_KEY } from './ids.ts';
 import { ruleConstants } from './rules.ts';
 
 const reportFields = [
@@ -74,5 +75,9 @@ describe('ruleConstants', () => {
       'reportMax.userAnswer': 500,
       'reportMax.verdict': 8,
     });
+  });
+
+  test('holds the source of the month key as a pattern', () => {
+    expect(ruleConstants().patterns).toEqual({ monthKey: MONTH_KEY.source });
   });
 });

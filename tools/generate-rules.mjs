@@ -50,7 +50,7 @@ function renderRepeat(name, scalars, used) {
  * @param {RuleConstants} constants
  * @returns {string}
  */
-export function render(template, { fields, lists, scalars }) {
+export function render(template, { fields, lists, scalars, patterns }) {
   /** @type {Set<string>} */
   const used = new Set();
   const body = template.replace(/\{\{([^}]+)\}\}/g, (_match, /** @type {string} */ name) => {
@@ -58,11 +58,13 @@ export function render(template, { fields, lists, scalars }) {
     if (repeat !== undefined) return repeat;
     const list = Object.hasOwn(lists, name) ? lists[name] : undefined;
     const scalar = Object.hasOwn(scalars, name) ? scalars[name] : undefined;
-    if (list === undefined && scalar === undefined) return renderField(name, fields);
+    const pattern = Object.hasOwn(patterns, name) ? patterns[name] : undefined;
+    if (list === undefined && scalar === undefined && pattern === undefined) return renderField(name, fields);
     used.add(name);
+    if (pattern !== undefined) return `'${pattern.replaceAll('\\', '\\\\')}'`;
     return list === undefined ? String(scalar) : renderList(list);
   });
-  const unused = [...Object.keys(lists), ...Object.keys(scalars)].filter((name) => !used.has(name));
+  const unused = [...Object.keys(lists), ...Object.keys(scalars), ...Object.keys(patterns)].filter((name) => !used.has(name));
   if (unused.length > 0) throw new Error(`unused constant ${unused.join(', ')}`);
   return `${HEADER}\n${body}`;
 }
