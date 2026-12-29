@@ -5,7 +5,7 @@ import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/pa
 import { modelSettingsOf } from '@repentitor/core/store/platform-config';
 import { releaseBatch } from '@repentitor/pipeline/batch';
 import type { BatchRecord } from '@repentitor/pipeline/run';
-import { type Auth, getAuth } from 'firebase-admin/auth';
+import { type Auth, getAuth, type UserRecord } from 'firebase-admin/auth';
 import { type BulkWriter, type DocumentReference, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { getFunctions } from 'firebase-admin/functions';
 import { type LogEntry, write } from 'firebase-functions/logger';
@@ -84,8 +84,15 @@ export const cleanupAccount = async (db: Firestore, uid: string): Promise<Record
 
 const uidOf = (data: unknown): string | undefined => (isRecord(data) && typeof data.uid === 'string' && data.uid !== '' ? data.uid : undefined);
 
+type DeletionPassDeps = {
+  db: Firestore;
+  auth: Pick<Auth, 'getUser' | 'deleteUser'>;
+  cleanup: (uid: string) => Promise<Record<string, number>>;
+  log: (entry: LogEntry) => void;
+};
+
 export const createDeletionPass =
-  ({ cleanup, log }: { cleanup: (uid: string) => Promise<unknown>; log: (entry: LogEntry) => void }) =>
+  ({ db, auth, cleanup, log }: DeletionPassDeps) =>
   async (data: unknown): Promise<void> => {
     const uid = uidOf(data);
     if (uid === undefined) {
@@ -93,7 +100,19 @@ export const createDeletionPass =
       return;
     }
     try {
-      await cleanup(uid);
+      const user = await unlessMissing(auth.getUser(uid));
+      if (user === undefined) {
+        await cleanup(uid);
+        return;
+      }
+      const marker = user.disabled ? deletionMarkerOf(user) : undefined;
+      if (marker === undefined) {
+        log({ severity: 'ERROR', message: 'accountDeletionRefused', uid, pass: 'second' });
+        return;
+      }
+      const counts = await cleanup(uid);
+      const deleted = await unlessMissing(auth.deleteUser(uid).then(() => true));
+      if (deleted === true) await writeAudit(db, { ...marker, counts });
     } catch (error) {
       log({ severity: 'ERROR', message: 'accountDeletionFailed', uid, pass: 'second' });
       throw error;
@@ -110,7 +129,7 @@ export const enqueueDeletionPass: DeletionEnqueue = (task, options) =>
 
 type DeleteAccountDeps = {
   db: Firestore;
-  auth: Pick<Auth, 'updateUser' | 'revokeRefreshTokens' | 'deleteUser'>;
+  auth: Pick<Auth, 'updateUser' | 'revokeRefreshTokens' | 'setCustomUserClaims' | 'deleteUser'>;
   enqueue: DeletionEnqueue;
   now: () => number;
   log: (entry: LogEntry) => void;
@@ -124,10 +143,31 @@ const targetOf = (data: unknown): { uid?: string } | undefined => {
 
 const isRecent = (authTime: unknown, nowMs: number): boolean => typeof authTime === 'number' && nowMs / 1000 - authTime <= RECENT_SIGN_IN_SECONDS;
 
-const unlessMissing = (call: Promise<unknown>): Promise<unknown> =>
+export const unlessMissing = <T>(call: Promise<T>): Promise<T | undefined> =>
   call.catch((error: unknown) => {
     if ((error as { code?: unknown }).code !== 'auth/user-not-found') throw error;
+    return undefined;
   });
+
+const DELETION_CLAIM = 'deletion';
+
+type DeletionMarker = { actor: 'self' } | { actor: 'admin'; actorUid: string };
+
+export const deletionMarkerOf = (user: Pick<UserRecord, 'customClaims'>): DeletionMarker | undefined => {
+  const marker = user.customClaims?.[DELETION_CLAIM] as unknown;
+  if (!isRecord(marker)) return undefined;
+  const { actor, actorUid, ...rest } = marker;
+  if (Object.keys(rest).length > 0) return undefined;
+  if (actor === 'self' && actorUid === undefined) return { actor };
+  if (actor === 'admin' && typeof actorUid === 'string' && actorUid !== '' && actorUid.length <= MAX_ID_LENGTH) return { actor, actorUid };
+  return undefined;
+};
+
+const startDeletion = async (auth: DeleteAccountDeps['auth'], uid: string, marker: DeletionMarker): Promise<void> => {
+  const user = await unlessMissing(auth.updateUser(uid, { disabled: true }));
+  await unlessMissing(auth.revokeRefreshTokens(uid));
+  if (user !== undefined) await unlessMissing(auth.setCustomUserClaims(uid, { ...user.customClaims, [DELETION_CLAIM]: marker }));
+};
 
 export const writeAudit = (
   db: Firestore,
@@ -158,13 +198,13 @@ export const createDeleteAccount =
     const isSelf = uid === caller.uid;
     if (!isSelf && caller.token.admin !== true) throw new HttpsError('permission-denied', 'PERMISSION_DENIED');
     if (isSelf && !isRecent(caller.token.auth_time, now())) throw new HttpsError('failed-precondition', 'RECENT_SIGN_IN');
+    const marker: DeletionMarker = isSelf ? { actor: 'self' } : { actor: 'admin', actorUid: caller.uid };
     try {
-      await unlessMissing(auth.updateUser(uid, { disabled: true }));
-      await unlessMissing(auth.revokeRefreshTokens(uid));
+      await startDeletion(auth, uid, marker);
       await enqueue({ uid }, { scheduleDelaySeconds: SECOND_PASS_DELAY_SECONDS });
       const counts = await cleanupAccount(db, uid);
       await unlessMissing(auth.deleteUser(uid));
-      await writeAudit(db, isSelf ? { actor: 'self', counts } : { actor: 'admin', actorUid: caller.uid, counts });
+      await writeAudit(db, { ...marker, counts });
     } catch (error) {
       log({ severity: 'ERROR', message: 'accountDeletionFailed', uid, pass: 'first' });
       throw error;
@@ -183,7 +223,12 @@ export const deletionPass = onTaskDispatched(
     retryConfig: { maxAttempts: 3 },
   },
   (request) => {
-    handler ??= createDeletionPass({ cleanup: (uid) => cleanupAccount(getFirestore(), uid), log: write });
+    handler ??= createDeletionPass({
+      db: getFirestore(),
+      auth: getAuth(),
+      cleanup: (uid) => cleanupAccount(getFirestore(), uid),
+      log: write,
+    });
     return handler(request.data);
   },
 );

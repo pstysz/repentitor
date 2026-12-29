@@ -11,6 +11,7 @@ import { type LearnerUsage, learnerUsageSchema, newLearnerUsage, usageFigures } 
 import { type Auth, getAuth, type UserRecord } from 'firebase-admin/auth';
 import { FieldValue, type Firestore, getFirestore, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { deletionMarkerOf } from '../platform/delete-account.ts';
 import { ADMIN_CALLABLE_OPTIONS, type AdminActionDefinition, type AdminRequest, adminAction } from './action.ts';
 
 const DAY_MS = 86_400_000;
@@ -23,6 +24,11 @@ const userNotFound = (error: unknown): unknown =>
 
 const setDisabled = (auth: Auth, uid: string, disabled: boolean): Promise<UserRecord> =>
   auth.updateUser(uid, { disabled }).catch((error: unknown) => {
+    throw userNotFound(error);
+  });
+
+const getUser = (auth: Auth, uid: string): Promise<UserRecord> =>
+  auth.getUser(uid).catch((error: unknown) => {
     throw userNotFound(error);
   });
 
@@ -96,11 +102,7 @@ export const setLimitOverrideDefinition = (auth: () => Auth): AdminActionDefinit
       const ref = db.doc(usagePath(uid));
       if ((await tx.get(ref)).exists) tx.update(ref, { override: override ?? FieldValue.delete() });
       else if (override !== null) {
-        const user = await auth()
-          .getUser(uid)
-          .catch((error: unknown) => {
-            throw userNotFound(error);
-          });
+        const user = await getUser(auth(), uid);
         tx.set(ref, { ...(await newUsage(db, tx, user)), override });
       }
       audit.inTransaction(tx, { subjectUid: uid, details: override ?? {} });
@@ -112,6 +114,8 @@ export const unblockAccountDefinition = (auth: () => Auth): AdminActionDefinitio
   input: accountInput,
   run: async ({ db, input: { uid }, audit }) => {
     const settle = await audit.pending({ subjectUid: uid, details: {} });
+    const user = await getUser(auth(), uid);
+    if (deletionMarkerOf(user) !== undefined) throw new HttpsError('failed-precondition', 'DELETION_STARTED');
     await setDisabled(auth(), uid, false);
     await db.runTransaction(async (tx) => {
       const ref = db.doc(usagePath(uid));
