@@ -57,6 +57,7 @@ The reserve-and-settle rule and its bounds are in [Cost recording](../adr/0008-c
 - The daily sum releases it in `platform/usage`, per the [Platform stage spec](platform.md#stale-reservations).
 - The model call timeout rule above never makes a batch reservation stale. The reservation stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision), or until the release of the next line.
 - A batch reservation not settled within the [Message Batch result retention](../parameters.md#vendor-limits) plus the model call timeout is released the same two ways. The guard check releases it in `usage/{uid}` and `platform/usage`. The daily sum releases it in `platform/usage`. The release records no cost.
+- An account deletion settles the batch reservations of the account at their reserved maximum, per [Account deletion](platform.md#account-deletion) of the Platform stage spec. That settle is one more transaction of the Firestore guard. The port keeps its two operations.
 
 ### Admin calls
 
@@ -303,6 +304,7 @@ Emulator tests with a stubbed model client prove the callables:
 - A model outside the allowlist sends no request.
 - A failed model call settles its actual cost and releases the reservation.
 - A stale reservation is released by the next guard check.
+- The settle at the reserved maximum books a sync batch reservation in `usage/{uid}`, in `platform/usage` and in the hour of the settle, and counts no request. A pool reservation adds its maximum to the pool cost, and a later first import over the room left is refused with `importPool`. An unknown id, an already settled id and a missing `usage/{uid}` write nothing. A reservation that `platform/usage` does not hold is removed and books nothing.
 - `suggestLevel` writes `levelSuggestion` and leaves `level` unchanged. The rules reject a learner write of `levelSuggestion`.
 - `explain` writes one explanation by field path, sets `updatedAt` and fails on a missing document.
 - The Doc link rejects link access, accepts a named editor and rejects a Doc linked to another account.

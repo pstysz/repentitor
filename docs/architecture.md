@@ -493,7 +493,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0012. Repetition algorithm](adr/0012-repetition-algorithm.md) | Superseded by 0014 | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
 | [0013. Platform: Firebase on Blaze](adr/0013-platform-firebase-on-blaze.md) | Accepted | Hosting, Firestore, Auth with Identity Platform and Functions 2nd gen on the Blaze plan |
 | [0014. Repetition algorithm](adr/0014-repetition-algorithm.md) | Accepted | FSRS through `ts-fsrs`, the rating rule, the legacy mapping, the review log |
-| [0015. Batch API for unattended syncs](adr/0015-batch-api-for-unattended-syncs.md) | Accepted | the Batch API for the sync check schedule and the first import, single calls for "Refresh", one reservation per batch |
+| [0015. Batch API for unattended syncs](adr/0015-batch-api-for-unattended-syncs.md) | Accepted | the Batch API for the sync check schedule and the first import, single calls for "Refresh", one reservation per batch. ADR 0027 books the reserved cost of a batch at an account deletion |
 | [0016. Location of the _Required log bucket](adr/0016-required-log-bucket-location.md) | Accepted | the `_Required` bucket stays in `global` within measured bounds, with operator audit data only |
 | [0017. Removal marks](adr/0017-removal-marks.md) | Accepted | removal marks in their own learner collection, outside progress documents |
 | [0018. Task flow runner, state and questions](adr/0018-task-flow-runner-state-and-questions.md) | Proposed | interactive worker tabs without Remote Control, state from `claude agents --json`, owner questions as picks relayed by the orchestrator, the CLI under `tools/` with skills and hooks under `.claude/skills/` |
@@ -505,6 +505,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0024. Learner grant for Doc reads](adr/0024-learner-grant-for-doc-reads.md) | Proposed | sync reads the Doc with the learner's own drive.file grant, a refresh token encrypted with a Cloud KMS key that only doc-sync uses, no share with a service account |
 | [0025. Consent to the Firebase heartbeat database](adr/0025-heartbeat-database-consent.md) | Accepted | a banner before Firebase starts, a refusal starts nothing, a withdrawal deletes the database. It supersedes two sentences of ADR 0010 |
 | [0026. Task queue function region](adr/0026-task-queue-region.md) | Accepted | every task queue function and its Cloud Tasks queue run in `europe-west1`. It supersedes two parts of ADR 0002 for them |
+| [0027. Batch cost at account deletion](adr/0027-batch-cost-at-account-deletion.md) | Accepted | an account deletion settles the reservation of each batch of the account at its reserved maximum. It supersedes two parts of ADR 0015 for it |
 
 ## Work plan
 
