@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.14.2](https://github.com/pstysz/repentitor/compare/v0.14.1...v0.14.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **app:** add response headers and a page content policy ([#1275](https://github.com/pstysz/repentitor/issues/1275)) ([818c76f](https://github.com/pstysz/repentitor/commit/818c76faff9caf89df630746901a81c3b68c8da0)), refs [#1272](https://github.com/pstysz/repentitor/issues/1272)
+* enqueue the second pass from the deletion trigger ([#1280](https://github.com/pstysz/repentitor/issues/1280)) ([37f6962](https://github.com/pstysz/repentitor/commit/37f69620ee394d226595603914c99048daf0f2d5)), refs [#1264](https://github.com/pstysz/repentitor/issues/1264)
+* **functions:** settle an ended batch when a sync run exits early ([#1278](https://github.com/pstysz/repentitor/issues/1278)) ([8d54831](https://github.com/pstysz/repentitor/commit/8d54831ae1a8a702982495c9e90fcb1828ca2f99)), refs [#1271](https://github.com/pstysz/repentitor/issues/1271)
+
 ## [0.14.1](https://github.com/pstysz/repentitor/compare/v0.14.0...v0.14.1) (2026-12-23)
 
 
