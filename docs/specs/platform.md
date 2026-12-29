@@ -522,6 +522,7 @@ The callable:
 - The PR sets the timeout and `maxInstances` and adds them to [Project limits](../parameters.md#project-limits).
 - Operator steps: grant `functions-runtime` `roles/cloudtasks.enqueuer` on the queue `deletionPass` and the invoker role on the service `deletionpass`. The grants of [Sync queue](automation.md#sync-queue) are per queue and per service. The account holds Service Account User on itself from that section.
 - Operator step: turn off end-user deletion of the Auth user. Over the API it is `client.permissions.disabledUserDeletion` set to `true` in the Identity Platform project config. In the Firebase console it is the user actions setting of the Authentication settings page. Sign-up stays on.
+- With end-user deletion off, a call of an account that deletes its own Auth user returns an error, per the Firebase page of [Sources](#sources). For Web API calls the code is `auth/admin-restricted-operation`. The function deletes the Auth user with the Admin SDK. With end-user deletion off, a delete of an Auth user with the Admin SDK passed on production on 2026-12-29.
 
 The app:
 
@@ -725,4 +726,4 @@ Read on 2026-12-06.
 - https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps (spend caps per project and service, Cloud Run functions supported, manual lift, persistent resources keep running)
 - https://firebase.google.com/docs/app-check/enable-enforcement (enforcement per product in the console, up to 15 minutes, check the metrics first)
 - https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/Config (`client.permissions` holds `disabledUserSignup` and `disabledUserDeletion`), read on 2026-12-29
-- https://firebase.google.com/docs/auth/users (the user actions setting is on the Authentication settings page of the Firebase console), read on 2026-12-29
+- https://firebase.google.com/docs/auth/users (users can sign up and delete their accounts by default, the user actions setting is on the Authentication settings page of the Firebase console, a disabled action returns `auth/admin-restricted-operation` for Web API calls), read on 2026-12-29
