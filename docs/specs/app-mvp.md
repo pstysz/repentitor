@@ -345,7 +345,7 @@ Each production flag refuses to run when `FIRESTORE_EMULATOR_HOST` is set, so a 
 - The table goes into this section. The same PR updates the status of ADR 0010, per its follow-up.
 - A comment on issue #15 links the table.
 - This PR deletes the production switch of the build. Production builds then load [App Check](#app-check) and the Performance Monitoring opt-in.
-  The `production` job of the [Delivery stage spec](delivery.md#production-deploy) passes the site key.
+  Job `build` of the [Delivery stage spec](delivery.md#production-deploy) passes the site key.
   The next version ships both to production.
   Release PRs merge as usual before it.
 

@@ -142,7 +142,7 @@ The exit check of the budget message and [Spend cap evaluation](#spend-cap-evalu
 1. Create the scratch project on Blaze. Its Scheduler jobs count on the billing account, per the Cloud Scheduler row of [Prices](../parameters.md#prices).
 2. Repeat steps 1 to 3 of [Sign-in and registration](app-mvp.md#sign-in-and-registration), steps 1 to 3 of [Admin claim script](app-mvp.md#admin-claim-script), the service accounts and grants of [Sync queue](automation.md#sync-queue) and [Model calls](claude-integration.md#model-calls), and the grants and the Auth setting of this stage.
 3. Register one web app. Dummy values for the model key, `GOOGLE_OAUTH_CLIENT` and `GITHUB_ISSUES_APP` let the deploy pass. No model call runs there.
-4. Deploy the rules and the functions with `--project` of the scratch project. Run the operator steps above with a 1 USD budget.
+4. Run `npm run functions:build`. Then deploy the rules and the functions with `--project` of the scratch project. Run the operator steps above with a 1 USD budget.
 5. Create one Auth account there with the Admin SDK and set its `admin` claim with `tools/set-admin.ts`.
 
 `tools/admin-call.ts --project <id> --app <app id> --uid <uid> <action> <json>` calls an admin action without the app.
