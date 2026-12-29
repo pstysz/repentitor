@@ -61,6 +61,10 @@ The Firebase terms can be accepted only in the console.
 - firebase-tools reads the model key secret, the `GOOGLE_OAUTH_CLIENT` secret and the `GITHUB_ISSUES_APP` secret before a functions deploy. `roles/secretmanager.viewer` allows that read, per [Model calls](claude-integration.md#model-calls), [Doc grant](claude-integration.md#doc-grant) and [Automatic issue](platform.md#automatic-issue).
 - The condition uses the numeric repository id, because a repository name can be claimed again.
 - Only code on `main` gets a token. A `pull_request` run carries `refs/pull/<n>/merge` and gets none.
+- A job that holds `id-token: write` installs with `npm ci --ignore-scripts`. Its only `npm` and `npx` commands are that install and the Firebase CLI.
+  A job without the permission runs the builds and hands the output over as an artifact. `test/ci/deploy-jobs.test.ts` holds the rule.
+- `firebase.json` sets no `predeploy` and no `postdeploy` hook, because the CLI runs a hook in the job that deploys.
+  A deploy by hand runs `npm run functions:build` first. Without it the deploy ships the `functions/lib` that is on the disk.
 - GitHub Free has no environments for a private repository, so this condition is the only gate.
 - Each service account grants `roles/iam.workloadIdentityUser` to `principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/github/attribute.workflow/<name>`.
   The preview account uses the workflow name `preview`, the production account `deploy`.
@@ -118,12 +122,12 @@ The review site is the one preview where sign-in works.
 - The committed `.firebaserc` maps them only for `demo-repentitor`. The real site ids never enter git.
 - CI maps each target with `firebase target:apply hosting <target> <site id> --project <project id>` before a deploy. A deploy of an unmapped target fails.
 - `preview` also runs on a push to `main` that changes `app/**`, `packages/**`, `firebase.json`, `package-lock.json`, `.nvmrc`, `tsconfig.base.json` or its own workflow file.
-  Job `review` then builds `main` and deploys it to the review site. PR builds never reach it.
-  A guard first fails the job when `REVIEW_SITE_ID` is empty or equals the project id. Three more guards fail it when `FIREBASE_WEB_CONFIG`, `RECAPTCHA_SITE_KEY`, `LEGAL_CONTROLLER_NAME` or `LEGAL_CONTACT_EMAIL` is empty.
-  The job then runs `firebase deploy --only hosting:review --non-interactive --project <project id>`.
+  Job `review-build` then builds `main` and uploads `app/dist` as an artifact. Job `review` downloads it and deploys it to the review site. PR builds never reach it.
+  Three guards fail job `review-build` when `FIREBASE_WEB_CONFIG`, `RECAPTCHA_SITE_KEY`, `LEGAL_CONTROLLER_NAME` or `LEGAL_CONTACT_EMAIL` is empty. A guard fails job `review` before the auth step when `REVIEW_SITE_ID` is empty or equals the project id.
+  Job `review` then runs `firebase deploy --only hosting:review --non-interactive --project <project id>`.
 - The live channel of a site does not expire, so the domain stays fixed.
 - The operator adds the domain of the review site to the Auth authorized domains once, in the Firebase console.
-- The newest build wins. A concurrency group `review` keeps one deploy at a time.
+- The newest build wins. A concurrency group `review` on the workflow keeps one push run at a time, with its build and its deploy.
 - The owner signs in there with the operator's account, which holds the `admin` claim.
   That session reads and writes production data under the production rules.
 - A defect in merged code can damage the operator's own data.
@@ -158,11 +162,13 @@ The owner creates the GitHub App once.
 Workflow `deploy` runs on every push to `main` and on a manual run.
 
 1. Job `release-please` runs only on a push. It makes an App token with `actions/create-github-app-token` and runs release-please.
-2. Job `production` runs when `release_created` is `true` or on a manual run.
-   After a release it checks out the merge commit, which carries the tag. A manual run checks out the run's commit on `main` and takes the version from `package.json`.
-   It runs `npm ci` and the build.
+2. Job `build` runs when `release_created` is `true` or on a manual run.
+   After a release it checks out the merge commit, which carries the tag. A manual run checks out the run's commit on `main`.
+   It runs `npm ci`, the app build and `npm run functions:build`. It uploads `app/dist` and `functions/lib` as artifacts.
    It fails when `FIREBASE_WEB_CONFIG`, `RECAPTCHA_SITE_KEY`, `LEGAL_CONTROLLER_NAME` or `LEGAL_CONTACT_EMAIL` is empty.
-3. It authenticates as the production account and maps target `app` to the default site.
+3. Job `production` runs after job `build` passed.
+   It checks out the same commit, installs with `npm ci --ignore-scripts` and downloads both artifacts. A manual run takes the version from `package.json`.
+   It authenticates as the production account and maps target `app` to the default site.
    It runs `firebase deploy --only firestore,functions,hosting:app --non-interactive --project <project id>`.
    A manual run with the input `force` adds `--force`.
 4. It fetches `https://<project id>.web.app/version.json` up to 10 times, 30 seconds apart, and fails unless one response equals the new version.
@@ -176,6 +182,9 @@ Workflow `deploy` runs on every push to `main` and on a manual run.
   Its deploy phase creates the ruleset and deploys the indexes. Its release phase then releases the rules, the functions and Hosting.
 - A failure stops the deploy. Earlier steps stay live. Rules accept the previous `schemaVersion`, so the old client keeps working, per the [invariants of ADR 0007](../adr/0007-data-model.md#invariants).
 - "Re-run failed jobs" repeats the deploy. Each step is idempotent, except the invoker of a callable below.
+  A re-run of job `production` alone needs the artifacts of job `build`. They stay for 30 days.
+  When the job cannot read them, a re-run of job `build` builds the same commit again and runs job `production` after it.
+  A manual run of `deploy.yml` builds and deploys the head of `main`, not the commit of the release.
 - firebase-tools sets the public invoker of a callable only when it creates the function.
   A deploy that fails after the function exists can leave it without that invoker. Cloud Run then refuses each request before the function runs.
   The operator then grants `roles/run.invoker` to `allUsers` on the service of each callable:
@@ -254,6 +263,8 @@ Each fact below is unconfirmed. The PR that first depends on it runs the check.
 - https://docs.cloud.google.com/logging/docs/default-settings (default location needs an organization or folder)
 - https://docs.github.com/en/actions/concepts/security/github_token (`GITHUB_TOKEN` events start no workflow)
 - https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments (no environments for private repositories on GitHub Free)
+- https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs (a re-run up to 30 days after the first run, a re-run of one job also re-runs the jobs that depend on it)
+- https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference (cooldown, `default-days` for npm and github-actions)
 - https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md (manifest config)
 - https://github.com/googleapis/release-please/blob/v17.13.1/src/strategies/base.ts (`initialReleaseVersion` returns `1.0.0` unless `initial-version` is set). release-please-action v5.0.4 bundles release-please 17.13.1
 - https://github.com/googleapis/release-please/blob/v17.13.1/src/updaters/node/package-json.ts (sets `version` without a check, so a missing key lands last)

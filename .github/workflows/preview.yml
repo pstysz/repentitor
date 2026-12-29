@@ -17,6 +17,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: ${{ github.event_name == 'push' && 'review' || format('preview-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   pr:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
@@ -48,7 +52,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -114,16 +118,12 @@ jobs:
             gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
           fi
 
-  review:
+  review-build:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write
-    concurrency:
-      group: review
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -133,15 +133,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Check the review site variable
-        env:
-          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-          REVIEW_SITE_ID: ${{ vars.REVIEW_SITE_ID }}
-        run: |
-          if [ -z "$REVIEW_SITE_ID" ] || [ "$REVIEW_SITE_ID" = "$PROJECT_ID" ]; then
-            echo "::error::Repository variable REVIEW_SITE_ID is empty or names the default site."
-            exit 1
-          fi
       - name: Check the Firebase config variable
         env:
           FIREBASE_WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
@@ -177,6 +168,44 @@ jobs:
           VITE_FCM_VAPID_KEY: ${{ vars.FCM_VAPID_KEY }}
           LEGAL_CONTROLLER_NAME: ${{ vars.LEGAL_CONTROLLER_NAME }}
           LEGAL_CONTACT_EMAIL: ${{ vars.LEGAL_CONTACT_EMAIL }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-dist
+          path: app/dist
+          retention-days: 1
+          include-hidden-files: true
+          if-no-files-found: error
+
+  review:
+    needs: review-build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check the review site variable
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          REVIEW_SITE_ID: ${{ vars.REVIEW_SITE_ID }}
+        run: |
+          if [ -z "$REVIEW_SITE_ID" ] || [ "$REVIEW_SITE_ID" = "$PROJECT_ID" ]; then
+            echo "::error::Repository variable REVIEW_SITE_ID is empty or names the default site."
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-dist
+          path: app/dist
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
