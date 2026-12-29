@@ -1,8 +1,8 @@
-import { ACCOUNT_LOCATIONS } from '@repentitor/core/store/account-locations';
+import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/account-locations';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { cleanupAccount } from './delete-account.ts';
+import { cleanupAccount, createDeletionPass, type DeletionEnqueue, SECOND_PASS_DELAY_SECONDS } from './delete-account.ts';
 import { createDeletionSafetyNet } from './deletion-safety-net.ts';
 
 const UID = 'safety-net-a';
@@ -15,9 +15,16 @@ const clean = async (): Promise<void> => {
   for (const name of ['accounts', 'learners', 'usage', 'grants', 'docLinks', 'auditLog']) await db.recursiveDelete(db.collection(name));
 };
 
+const holds = async (location: AccountLocation, uid: string): Promise<number> => {
+  if (location.find === 'path') return (await db.doc(location.path(uid)).get()).exists ? 1 : 0;
+  if (location.find === 'collection') return (await db.collection(location.path(uid)).get()).size;
+  return (await db.collection(location.collection).where(location.field, '==', uid).get()).size;
+};
+
 const setup = () => {
+  const enqueue = vi.fn<DeletionEnqueue>(async () => undefined);
   const log = vi.fn();
-  return { log, handler: createDeletionSafetyNet({ db, cleanup: (uid) => cleanupAccount(db, uid), log }) };
+  return { enqueue, log, handler: createDeletionSafetyNet({ db, enqueue, cleanup: (uid) => cleanupAccount(db, uid), log }) };
 };
 
 beforeAll(() => {
@@ -56,20 +63,63 @@ describe('deletionSafetyNet on the emulator', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  test('writes no entry for a uid with no data', async () => {
-    const { handler } = setup();
+  test('writes no entry for a uid with no data and enqueues the second pass once', async () => {
+    const { enqueue, handler } = setup();
 
     await handler(UID);
 
     expect((await db.collection('auditLog').get()).size).toBe(0);
+    expect(enqueue).toHaveBeenCalledOnce();
+  });
+
+  test('enqueues the second pass for the uid once, before the cleanup', async () => {
+    const order: string[] = [];
+    const enqueue = vi.fn<DeletionEnqueue>(async () => {
+      await Promise.resolve();
+      order.push('enqueue');
+    });
+    const cleanup = (uid: string) => {
+      order.push('cleanup');
+      return cleanupAccount(db, uid);
+    };
+    const handler = createDeletionSafetyNet({ db, enqueue, cleanup, log: vi.fn() });
+
+    await handler(UID);
+
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith({ uid: UID }, { scheduleDelaySeconds: SECOND_PASS_DELAY_SECONDS });
+    expect(order).toStrictEqual(['enqueue', 'cleanup']);
+  });
+
+  test('the enqueued second pass removes a document written after the trigger run', async () => {
+    await db.doc(`accounts/${UID}`).set({ timezone: 'Europe/Berlin' });
+    const { enqueue, log, handler } = setup();
+
+    await handler(UID);
+    await db.doc(`learners/${UID}/progress/L01`).set({ done: true });
+    await createDeletionPass({ cleanup: (uid) => cleanupAccount(db, uid), log })(enqueue.mock.calls[0]?.[0]);
+
+    for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, UID), location.key).toBe(0);
+    expect(log).not.toHaveBeenCalled();
   });
 
   test('logs accountDeletionFailed for the trigger pass and rethrows', async () => {
-    const log = vi.fn();
-    const handler = createDeletionSafetyNet({ db, cleanup: () => Promise.reject(new Error('down')), log });
+    const { enqueue, log } = setup();
+    const handler = createDeletionSafetyNet({ db, enqueue, cleanup: () => Promise.reject(new Error('down')), log });
 
     await expect(handler(UID)).rejects.toThrow('down');
 
     expect(log).toHaveBeenCalledExactlyOnceWith({ severity: 'ERROR', message: 'accountDeletionFailed', uid: UID, pass: 'trigger' });
+  });
+
+  test('a rejected enqueue logs accountDeletionFailed for the trigger pass, rethrows and runs no cleanup', async () => {
+    const log = vi.fn();
+    const cleanup = vi.fn((uid: string) => cleanupAccount(db, uid));
+    const enqueue: DeletionEnqueue = () => Promise.reject(new Error('queue down'));
+    const handler = createDeletionSafetyNet({ db, enqueue, cleanup, log });
+
+    await expect(handler(UID)).rejects.toThrow('queue down');
+
+    expect(log).toHaveBeenCalledExactlyOnceWith({ severity: 'ERROR', message: 'accountDeletionFailed', uid: UID, pass: 'trigger' });
+    expect(cleanup).not.toHaveBeenCalled();
   });
 });

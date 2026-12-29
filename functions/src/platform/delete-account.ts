@@ -101,9 +101,12 @@ export const createDeletionPass =
   };
 
 const RECENT_SIGN_IN_SECONDS = numberOf('Recent sign-in for self-service deletion', /^within the last (\d+) minutes$/) * 60;
-const SECOND_PASS_DELAY_SECONDS = numberOf('Firebase ID token validity', /^up to (\d+) hours?$/) * 3600;
+export const SECOND_PASS_DELAY_SECONDS = numberOf('Firebase ID token validity', /^up to (\d+) hours?$/) * 3600;
 
-type DeletionEnqueue = (task: { uid: string }, options: { scheduleDelaySeconds: number }) => Promise<void>;
+export type DeletionEnqueue = (task: { uid: string }, options: { scheduleDelaySeconds: number }) => Promise<void>;
+
+export const enqueueDeletionPass: DeletionEnqueue = (task, options) =>
+  getFunctions().taskQueue<{ uid: string }>(`locations/${TASK_QUEUE_REGION}/functions/deletionPass`).enqueue(task, options);
 
 type DeleteAccountDeps = {
   db: Firestore;
@@ -189,8 +192,7 @@ export const deleteAccount = onCall(ADMIN_CALLABLE_OPTIONS, (request) => {
   deleteHandler ??= createDeleteAccount({
     db: getFirestore(),
     auth: getAuth(),
-    enqueue: (task, options) =>
-      getFunctions().taskQueue<{ uid: string }>(`locations/${TASK_QUEUE_REGION}/functions/deletionPass`).enqueue(task, options),
+    enqueue: enqueueDeletionPass,
     now: Date.now,
     log: write,
   });

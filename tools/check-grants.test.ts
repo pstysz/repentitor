@@ -19,6 +19,8 @@ const SYNC_QUEUE = 'tasks queues get-iam-policy syncSource';
 const SYNC_SERVICE = 'run services get-iam-policy syncsource';
 const RUNTIME_ACCOUNT = `iam service-accounts get-iam-policy ${address('functions-runtime')}`;
 const DOC_SYNC_ACCOUNT = `iam service-accounts get-iam-policy ${address('doc-sync')}`;
+const CONFIG = 'https://identitytoolkit.googleapis.com/admin/v2/projects/demo/config';
+const SETTING = 'setting/auth client.permissions.disabledUserDeletion';
 
 const EMPTY_POLICY = { etag: 'ACAB' };
 const CONDITION = { title: 'until', expression: 'request.time < timestamp("2030-01-01T00:00:00Z")' };
@@ -45,6 +47,7 @@ const held = (): Record<string, object> => ({
   [SYNC_SERVICE]: policy('roles/run.invoker', [DS, RT]),
   [RUNTIME_ACCOUNT]: policy('roles/iam.serviceAccountUser', [RT]),
   [DOC_SYNC_ACCOUNT]: policy('roles/iam.serviceAccountUser', [DS]),
+  [CONFIG]: { client: { permissions: { disabledUserDeletion: true } } },
 });
 
 const OK_LINES = [
@@ -64,11 +67,13 @@ const OK_LINES = [
   'ok service/syncsource roles/run.invoker doc-sync',
   'ok serviceAccount/functions-runtime roles/iam.serviceAccountUser functions-runtime',
   'ok serviceAccount/doc-sync roles/iam.serviceAccountUser doc-sync',
+  `ok ${SETTING}`,
 ];
 
 function setup(changed: Record<string, object> = {}) {
   const answers = { ...held(), ...changed };
   const calls: string[][] = [];
+  const gets: string[] = [];
   const lines: string[] = [];
   const errors: string[] = [];
   const deps = {
@@ -80,20 +85,28 @@ function setup(changed: Record<string, object> = {}) {
       if (answer instanceof Error) throw answer;
       return JSON.stringify(answer);
     },
+    get: async (url: string): Promise<string> => {
+      gets.push(url);
+      const answer = answers[url];
+      if (answer === undefined) throw new Error(`unexpected GET: ${url}`);
+      if (answer instanceof Error) throw answer;
+      return JSON.stringify(answer);
+    },
     log: (line: string) => lines.push(line),
     error: (line: string) => errors.push(line),
   };
-  return { calls, lines, errors, deps };
+  return { calls, gets, lines, errors, deps };
 }
 
 const withLine = (replaced: string): string[] => OK_LINES.map((line) => (line === `ok ${replaced}` ? `missing ${replaced}` : line));
 
 describe('check grants', () => {
   test('no --project prints the usage, returns 2 and makes no gcloud call', async () => {
-    const { deps, calls, lines } = setup();
+    const { deps, calls, gets, lines } = setup();
     expect(await main([], deps)).toBe(2);
     expect(await main(['--project'], deps)).toBe(2);
     expect(calls).toEqual([]);
+    expect(gets).toEqual([]);
     expect(lines[0]).toContain('usage:');
   });
 
@@ -101,6 +114,7 @@ describe('check grants', () => {
     const { deps, lines } = setup();
     expect(await main(ARGS, deps)).toBe(0);
     expect(lines).toEqual(OK_LINES);
+    expect(lines).toHaveLength(17);
   });
 
   test('each resource is read once as JSON, and a queue and a service in the task queue region', async () => {
@@ -237,6 +251,55 @@ describe('check grants', () => {
     });
     expect(await main(ARGS, deps)).toBe(0);
     expect(lines).toEqual(OK_LINES);
+  });
+
+  test('the Auth config is read once with one GET', async () => {
+    const { deps, gets } = setup();
+    await main(ARGS, deps);
+    expect(gets).toEqual([CONFIG]);
+  });
+
+  test.each([
+    ['absent', { client: { permissions: {} } }],
+    ['absent with no client', {}],
+    ['false', { client: { permissions: { disabledUserDeletion: false } } }],
+    ['the text true', { client: { permissions: { disabledUserDeletion: 'true' } } }],
+  ])('the Auth setting with the value %s returns 1 and prints its missing line', async (_, config) => {
+    const { deps, lines } = setup({ [CONFIG]: config });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(lines).toEqual(withLine(SETTING));
+  });
+
+  test('a failed read of the Auth config returns 1, prints its missing line and one error line, and runs every gcloud read', async () => {
+    const failure = Object.assign(new Error('request failed'), { code: 403 });
+    const { deps, calls, gets, lines, errors } = setup({ [CONFIG]: failure });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(lines).toEqual(withLine(SETTING));
+    expect(errors).toEqual([`read failed (403): GET ${CONFIG}`]);
+    expect(calls).toHaveLength(9);
+    expect(gets).toEqual([CONFIG]);
+  });
+
+  test('a failed read of the Auth config prints only the code of its error', async () => {
+    const failure = Object.assign(new Error('request failed with the header Bearer demo-token-text'), { code: 401 });
+    const { deps, lines, errors } = setup({ [CONFIG]: failure });
+    expect(await main(ARGS, deps)).toBe(1);
+    expect(errors).toEqual([`read failed (401): GET ${CONFIG}`]);
+    expect([...lines, ...errors].join('\n')).not.toContain('demo-token-text');
+    expect([...lines, ...errors].join('\n')).not.toContain('Bearer');
+  });
+
+  test('no output line holds another field of the Auth config', async () => {
+    const { deps, lines, errors } = setup({
+      [CONFIG]: {
+        client: { apiKey: 'demo-key', permissions: { disabledUserDeletion: true } },
+        authorizedDomains: ['demo.example.com'],
+      },
+    });
+    expect(await main(ARGS, deps)).toBe(0);
+    expect(lines).toEqual(OK_LINES);
+    expect([...lines, ...errors].join('\n')).not.toContain('demo-key');
+    expect([...lines, ...errors].join('\n')).not.toContain('example.com');
   });
 
   test('no output line holds another member of a policy', async () => {
