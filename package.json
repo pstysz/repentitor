@@ -33,6 +33,7 @@
     "tokens:generate": "node tools/generate-tokens.mjs",
     "tokens:check": "node tools/generate-tokens.mjs --check",
     "i18n:check": "node tools/check-i18n.mjs",
+    "grants:check": "node tools/check-grants.ts",
     "functions:lock": "node tools/generate-functions-lock.mjs",
     "functions:lock:check": "node tools/generate-functions-lock.mjs --check",
     "functions:build": "vite build --config functions/vite.config.ts",

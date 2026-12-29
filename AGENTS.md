@@ -30,7 +30,7 @@ Read a file when the task touches its subject.
 - The Impeccable and ponytail plugins are pinned by commit SHA, because a tag can be moved upstream.
 - Local tools: gitleaks 8.19 or newer, because the hooks use `--pre-commit` and `--ignore-gitleaks-allow`.
 - gh 2.94.0 or newer, because blocker links use `gh issue create --blocked-by` and `gh issue edit --add-blocked-by`.
-- Claude Code 2.1.325 or newer, because the Bash sandbox fully protects worktree settings and hooks from that version.
+- Claude Code 2.1.341 or newer. The Bash sandbox fully protects worktree settings and hooks from 2.1.325. It hides saved cloud logins from its commands from 2.1.341.
 - The Bash sandbox is on. `git worktree add` and `remove`, `git branch -D`, `npm ci` and a git command that rewrites harness files fail inside it. They run with `dangerouslyDisableSandbox: true`. In auto mode the classifier reviews each such call.
 - In a worktree, a Bash call holds one command or a pipe. It has no loop, heredoc, brace group or `$` expansion such as `$(...)`, `$?` or `$TMPDIR`. Multi-step work goes in a script file written with Write and run with one plain command.
 - Project settings hold no `allow` rule for Bash. Local settings must hold none either. Such a rule approves an unsandboxed call without the classifier.

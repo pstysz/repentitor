@@ -31,10 +31,12 @@ const hooksPath = ['core', 'hooksPath'].join('.');
 
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const anyTextPattern = (pattern: string): RegExp => new RegExp(`^${pattern.split('*').map(literal).join('[\\s\\S]*')}$`);
+
 const bashPattern = (pattern: string): RegExp => {
   const prefix = pattern.endsWith(' *') ? pattern.slice(0, -2) : undefined;
   if (prefix !== undefined && !prefix.includes('*')) return new RegExp(`^${literal(prefix)}(?: [\\s\\S]*)?$`);
-  return new RegExp(`^${pattern.split('*').map(literal).join('[\\s\\S]*')}$`);
+  return anyTextPattern(pattern);
 };
 
 const pathToken = (part: string) => {
@@ -45,10 +47,11 @@ const pathToken = (part: string) => {
 };
 
 const pathPattern = (pattern: string): RegExp => {
-  if (!pattern.startsWith('/')) throw new Error(`unanchored path rule: ${pattern}`);
+  const home = pattern.startsWith('~/') ? '~/' : '';
+  if (!home && !pattern.startsWith('/')) throw new Error(`unanchored path rule: ${pattern}`);
   return new RegExp(
-    `^${pattern
-      .slice(1)
+    `^${home}${pattern
+      .slice(home.length || 1)
       .split(/(\*\*\/|\/\*\*$|\*)/)
       .map(pathToken)
       .join('')}$`,
@@ -56,6 +59,7 @@ const pathPattern = (pattern: string): RegExp => {
 };
 
 const parseRule = (rule: string) => {
+  if (/^mcp__[^()]+$/.test(rule)) return { tool: 'mcp', pattern: rule };
   const parsed = /^(Bash|Edit|Read)\((.+)\)$/.exec(rule);
   if (!parsed?.[1] || !parsed[2]) throw new Error(`unknown rule: ${rule}`);
   return { tool: parsed[1], pattern: parsed[2] };
@@ -63,8 +67,11 @@ const parseRule = (rule: string) => {
 
 const ruleMatcher = (rule: string): RegExp => {
   const { tool, pattern } = parseRule(rule);
+  if (tool === 'mcp') return anyTextPattern(pattern);
   return tool === 'Bash' ? bashPattern(pattern) : pathPattern(pattern);
 };
+
+const projectAnchored = (rule: string) => rule.startsWith('Edit(/') || rule.startsWith('Read(/');
 
 const anchoredMatch = (rule: string, anchor: string, file: string) => {
   const anchoredPath = relative(anchor, file);
@@ -77,7 +84,7 @@ const otherWorktree = '/repo/.claude/worktrees/y';
 
 const guarded = [...settings.permissions.ask, ...settings.permissions.deny];
 const bashRules = guarded.filter((rule) => rule.startsWith('Bash('));
-const pathRules = guarded.filter((rule) => !rule.startsWith('Bash('));
+const pathRules = guarded.filter(projectAnchored);
 
 const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = {
   'Bash(git clean *)': { match: ['git clean', 'git clean -n'], miss: ['git cleanup', 'git status'] },
@@ -102,6 +109,28 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
   'Bash(gcloud billing budgets update *)': {
     match: ['gcloud billing budgets update b --budget-amount=10'],
     miss: ['gcloud billing budgets list'],
+  },
+  'Bash(*node tools/*.ts *--project*)': {
+    match: [
+      'node tools/set-admin.ts --project p --uid u',
+      'node tools/restore-learner/cli.ts --project p --from r --uid u --dry-run',
+      'FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node tools/platform-config.ts --project demo-x',
+    ],
+    miss: [
+      'node tools/flow/flow.mjs config set k v --project',
+      'npx vitest run tools/set-admin.test.ts --project tools',
+      'npm run grants:check -- --project p',
+      'npm run test:emulator',
+    ],
+  },
+  'Bash(*auth:export*)': { match: ['firebase auth:export users.json --project p'], miss: ['firebase projects:list'] },
+  'Bash(*firestore export*)': {
+    match: ['gcloud firestore export gs://b --project p'],
+    miss: ['gcloud firestore backups list --project p'],
+  },
+  'Bash(*logging read*)': {
+    match: ["gcloud logging read 'severity>=ERROR' --limit 5 --project p", 'gcloud beta logging read x'],
+    miss: ['gcloud logging metrics list'],
   },
   'Edit(/**/.githooks/**)': {
     match: ['.githooks/pre-push', '.claude/worktrees/x/.githooks/pre-commit'],
@@ -138,6 +167,40 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
     match: ['gh auth status -at', 'gh auth status -h github.com -at'],
     miss: ['gh auth status', 'gh auth status -a', 'gh auth status --active', 'gh pr comment 5 -b "the auth status -at flag"'],
   },
+  'Bash(*git credential*)': {
+    match: ['git credential fill', 'git credential-osxkeychain get'],
+    miss: ['git config --get credential.helper', 'git status'],
+  },
+  'Bash(*git-credential*)': {
+    match: ['gh auth git-credential get', 'git-credential-osxkeychain get'],
+    miss: ['gh auth status', 'git config --get credential.helper'],
+  },
+  'Bash(security *)': {
+    match: ['security find-generic-password -s x -w', 'security dump-keychain', 'security'],
+    miss: ['gh pr create --title "docs: add the security review section"', 'gh api repos/o/r/security-advisories'],
+  },
+  'Bash(*/security *)': {
+    match: ['/usr/bin/security find-internet-password -s x'],
+    miss: ['gh api repos/o/r/security-advisories', 'cat docs/security.md'],
+  },
+  'Bash(*print-access-token*)': {
+    match: ['gcloud auth print-access-token', 'gcloud auth application-default print-access-token'],
+    miss: ['gcloud auth list'],
+  },
+  'Bash(*print-identity-token*)': { match: ['gcloud auth print-identity-token'], miss: ['gcloud auth list'] },
+  'Bash(*secrets:access*)': {
+    match: ['firebase functions:secrets:access API_KEY'],
+    miss: ['firebase functions:secrets:get API_KEY'],
+  },
+  'Bash(*secrets versions access*)': {
+    match: ['gcloud secrets versions access latest --secret=k'],
+    miss: ['gcloud secrets versions list k', 'gcloud secrets list'],
+  },
+  'Bash(*get-key-string*)': { match: ['gcloud services api-keys get-key-string k'], miss: ['gcloud services api-keys list'] },
+  'Bash(*gcloud kms *decrypt*)': {
+    match: ['gcloud kms decrypt --key k --ciphertext-file c --plaintext-file -', 'gcloud kms asymmetric-decrypt --key k'],
+    miss: ['gcloud kms keys list --keyring k --location l', 'gcloud kms keys get-iam-policy k'],
+  },
   'Bash(rm * private*)': { match: ['rm -rf private', 'rm -f a private/x'], miss: ['rm -rf /private/tmp/x'] },
   'Bash(* .env*)': { match: ['cat .env', 'source .env.local', 'cat .envrc'], miss: ['grep -rn process.env src', 'cat .gitignore'] },
   'Bash(*/.env*)': { match: ['cat ./.env', 'cat app/.env.local'], miss: ['grep -rn process.env src', 'cat app/env.ts'] },
@@ -160,6 +223,27 @@ const table: Record<string, { match: [string, ...string[]]; miss: string[] }> = 
   'Edit(/**/.gitleaksignore)': { match: ['.gitleaksignore', 'a/.gitleaksignore'], miss: ['.gitleaks.toml'] },
   'Read(/.env*)': { match: ['.env', '.env.local'], miss: ['app/.env', 'env.ts'] },
   'Read(/**/.env*)': { match: ['.env', 'functions/.env.production'], miss: ['src/dotenv.ts', 'docs/env.md'] },
+  'Read(~/.config/gcloud/**)': {
+    match: ['~/.config/gcloud/credentials.db', '~/.config/gcloud/legacy_credentials/a/adc.json'],
+    miss: ['~/.config/gh/hosts.yml', '.config/gcloud/credentials.db'],
+  },
+  'Read(~/.config/configstore/**)': {
+    match: ['~/.config/configstore/firebase-tools.json'],
+    miss: ['~/.config/gh/config.yml', '.config/configstore/firebase-tools.json'],
+  },
+  'mcp__claude_ai_*': {
+    match: [
+      'mcp__claude_ai_Google_Drive__read_file_content',
+      'mcp__claude_ai_Gmail__authenticate',
+      'mcp__claude_ai_Google_Calendar__authenticate',
+      'mcp__claude_ai_Claude_Docs__read',
+    ],
+    miss: ['mcp__claude-artifacts__guide', 'mcp__plugin_claude-platform_docs__search_docs'],
+  },
+  'mcp__plugin_atlassian_atlassian__*': {
+    match: ['mcp__plugin_atlassian_atlassian__discover'],
+    miss: ['mcp__plugin_claude-platform_docs__search_docs', 'mcp__claude-artifacts__guide'],
+  },
 };
 
 const unguardedCommands = [
@@ -173,6 +257,14 @@ const unguardedCommands = [
   'cat .claude/settings.json',
   'git show x | python3 -c y',
   'git switch -c x',
+  'gh api repos/o/r/security-advisories',
+  'gh pr create --title "docs: add the security review section" --body-file b.md',
+  'gcloud kms keys list --keyring k --location l',
+  'gcloud auth list',
+  'node tools/flow/flow.mjs config set k v --project',
+  'npx vitest run tools/set-admin.test.ts --project tools',
+  'npm run grants:check -- --project p',
+  'gcloud logging metrics list',
 ];
 
 const unguardedMainCheckoutPaths = ['.claude/worktrees/x/.claude/settings.json', '.claude/worktrees/x/.claude/hooks/a.mjs'];
@@ -206,7 +298,7 @@ describe.each(Object.entries(table))('%s', (rule, { match, miss }) => {
   });
 });
 
-describe.each(Object.entries(table).filter(([rule]) => !rule.startsWith('Bash(')))('%s across anchors', (rule, { match }) => {
+describe.each(Object.entries(table).filter(([rule]) => projectAnchored(rule)))('%s across anchors', (rule, { match }) => {
   const sample = match[0];
 
   it('with the worktree as anchor, matches the worktree copy and not the main or other worktree copy', () => {
