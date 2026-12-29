@@ -6,6 +6,7 @@ import { FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-ad
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createLinkDoc, SOURCES_PER_ACCOUNT, writeDocLink } from './doc-link.ts';
 import type { Enqueue } from './sync/enqueue.ts';
+import { createRefreshSync } from './sync/refresh.ts';
 
 const A = 'doc-link-a';
 const B = 'doc-link-b';
@@ -21,6 +22,9 @@ const INPUT = { docId: DOC_ID, token: TOKEN };
 const EDITOR = { type: 'user', role: 'writer', emailAddress: EMAIL };
 const SAVED = Timestamp.fromMillis(Date.parse('2026-11-30T08:00:00+01:00'));
 const LINKED_AT = expect.any(Timestamp);
+const REQUESTED_AT = expect.any(Timestamp);
+const MINUTE = 60_000;
+const TIMEOUT = 1_800_000;
 
 type Permission = { type?: string; role?: string; emailAddress?: string };
 type Stub = {
@@ -38,6 +42,8 @@ const linkDocWith = ({ mimeType = DOC_MIME, permissions = [EDITOR], title = TITL
   createLinkDoc({
     db,
     enqueue,
+    now: Date.now,
+    timeoutMs: TIMEOUT,
     drive: {
       fileOf: async () => ({ mimeType, ...(title === null ? {} : { name: title }) }),
       permissionsOf: async () => permissions,
@@ -108,7 +114,12 @@ describe('the linkDoc callable on the emulator', () => {
     expect(sourceId).toBe(key);
     expect(createdAt).toBeInstanceOf(Timestamp);
     expect(Math.abs((createdAt as Timestamp).toMillis() - before)).toBeLessThan(60_000);
-    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {}, sync: { title: TITLE }, linkedAt: createdAt });
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({
+      docId: DOC_ID,
+      sections: {},
+      sync: { title: TITLE, requestedAt: REQUESTED_AT },
+      linkedAt: createdAt,
+    });
   });
 
   test('refuses link access only with NOT_EDITOR and writes nothing', async () => {
@@ -132,7 +143,7 @@ describe('the linkDoc callable on the emulator', () => {
     expect(await dataOf(sourcePath(A, key))).toStrictEqual({
       docId: DOC_ID,
       sections,
-      sync: { lastRunAt: SAVED, title: TITLE },
+      sync: { lastRunAt: SAVED, title: TITLE, requestedAt: REQUESTED_AT },
       linkedAt: LINKED_AT,
     });
   });
@@ -164,6 +175,59 @@ describe('the linkDoc callable on the emulator', () => {
     await linkDocWith({}, enqueue)(CALLER, INPUT);
     expect(seen).toStrictEqual([]);
     expect((await dataOf(docLinkPath(key)))?.uid).toBe(A);
+    expect((await dataOf(sourcePath(A, key)))?.sync).toStrictEqual({ title: TITLE });
+  });
+
+  test('a second link of the same Doc right after the first enqueues no second task', async () => {
+    const { enqueue, seen } = recorder();
+    const linkDoc = linkDocWith({}, enqueue);
+    await linkDoc(CALLER, INPUT);
+    await expect(linkDoc(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: true });
+    expect(seen).toStrictEqual([{ task: { uid: A, sourceId: key, trigger: 'link' }, linked: true }]);
+  });
+
+  test('a link of a source with a lease younger than the sync timeout enqueues nothing', async () => {
+    await db.doc(sourcePath(A, key)).set({ sections: {}, lease: { runId: 'run-1', at: Date.now() - MINUTE } });
+    const { enqueue, seen } = recorder();
+    await expect(linkDocWith({}, enqueue)(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: false });
+    expect(seen).toStrictEqual([]);
+    expect((await dataOf(sourcePath(A, key)))?.sync).toStrictEqual({ title: TITLE });
+  });
+
+  test('a link of a source whose last run ended after its request enqueues one task', async () => {
+    const requestedAt = Timestamp.fromMillis(Date.now() - 10 * MINUTE);
+    const lastRunAt = Timestamp.fromMillis(Date.now() - MINUTE);
+    await db.doc(sourcePath(A, key)).set({ sections: {}, sync: { requestedAt, lastRunAt } });
+    const { enqueue, seen } = recorder();
+    await linkDocWith({}, enqueue)(CALLER, INPUT);
+    expect(seen).toStrictEqual([{ task: { uid: A, sourceId: key, trigger: 'link' }, linked: true }]);
+  });
+
+  test('a link of a source with a request older than the sync timeout enqueues one task', async () => {
+    const requestedAt = Timestamp.fromMillis(Date.now() - TIMEOUT - MINUTE);
+    await db.doc(sourcePath(A, key)).set({ sections: {}, sync: { requestedAt } });
+    const { enqueue, seen } = recorder();
+    await linkDocWith({}, enqueue)(CALLER, INPUT);
+    expect(seen).toStrictEqual([{ task: { uid: A, sourceId: key, trigger: 'link' }, linked: true }]);
+  });
+
+  test('a rejected enqueue leaves no requestedAt and the next refreshSync call starts a run', async () => {
+    const rejected: Enqueue = async () => {
+      throw new Error('queue down');
+    };
+    await linkDocWith({}, rejected)(CALLER, INPUT);
+    expect((await dataOf(sourcePath(A, key)))?.sync).toStrictEqual({ title: TITLE });
+    const tasks: SyncTask[] = [];
+    const refreshSync = createRefreshSync({
+      db,
+      now: Date.now,
+      timeoutMs: TIMEOUT,
+      enqueue: async (task) => {
+        tasks.push(task);
+      },
+    });
+    await expect(refreshSync({ uid: A }, { sourceId: key })).resolves.toBeUndefined();
+    expect(tasks).toStrictEqual([{ uid: A, sourceId: key, trigger: 'refresh' }]);
   });
 
   test('enqueues nothing in hardStop', async () => {
@@ -219,7 +283,9 @@ describe('the linkDoc callable on the emulator', () => {
     await reset();
     await expect(writeDocLink(db, A, DOC_ID, TITLE)).resolves.toStrictEqual({ sourceId: key, relinked: false });
     const direct = { link: await dataOf(docLinkPath(key)), source: await dataOf(sourcePath(A, key)) };
-    expect({ ...direct.source, linkedAt: undefined }).toStrictEqual({ ...viaCallable.source, linkedAt: undefined });
+    const { requestedAt, ...sync } = (viaCallable.source as { sync: Record<string, unknown> }).sync;
+    expect(requestedAt).toBeInstanceOf(Timestamp);
+    expect({ ...direct.source, linkedAt: undefined }).toStrictEqual({ ...viaCallable.source, sync, linkedAt: undefined });
     expect(direct.source?.linkedAt).toStrictEqual(direct.link?.createdAt);
     expect({ ...direct.link, createdAt: undefined }).toStrictEqual({ ...viaCallable.link, createdAt: undefined });
     expect(direct.link?.createdAt).toBeInstanceOf(Timestamp);
@@ -229,11 +295,16 @@ describe('the linkDoc callable on the emulator', () => {
     await linkDocWith()(CALLER, INPUT);
     await linkDocWith({ title: OTHER_TITLE })(CALLER, { docId: OTHER_DOC_ID, token: TOKEN });
     expect((await sourceIdsOf(A)).toSorted()).toStrictEqual([key, otherKey].toSorted());
-    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {}, sync: { title: TITLE }, linkedAt: LINKED_AT });
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({
+      docId: DOC_ID,
+      sections: {},
+      sync: { title: TITLE, requestedAt: REQUESTED_AT },
+      linkedAt: LINKED_AT,
+    });
     expect(await dataOf(sourcePath(A, otherKey))).toStrictEqual({
       docId: OTHER_DOC_ID,
       sections: {},
-      sync: { title: OTHER_TITLE },
+      sync: { title: OTHER_TITLE, requestedAt: REQUESTED_AT },
       linkedAt: LINKED_AT,
     });
     expect((await dataOf(docLinkPath(key)))?.uid).toBe(A);
@@ -259,7 +330,12 @@ describe('the linkDoc callable on the emulator', () => {
     const sections = { L01: { hash: 'a'.repeat(64) } };
     await db.doc(sourcePath(A, key)).set({ sections });
     await expect(linkDocWith()(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: false });
-    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections, sync: { title: TITLE }, linkedAt: LINKED_AT });
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({
+      docId: DOC_ID,
+      sections,
+      sync: { title: TITLE, requestedAt: REQUESTED_AT },
+      linkedAt: LINKED_AT,
+    });
   });
 
   test('a re-link at the source limit succeeds, keeps createdAt and writes the new title', async () => {
@@ -268,12 +344,12 @@ describe('the linkDoc callable on the emulator', () => {
     const first = await dataOf(docLinkPath(key));
     await expect(linkDocWith({ title: OTHER_TITLE })(CALLER, INPUT)).resolves.toStrictEqual({ sourceId: key, relinked: true });
     expect(await dataOf(docLinkPath(key))).toStrictEqual(first);
-    expect((await dataOf(sourcePath(A, key)))?.sync).toStrictEqual({ title: OTHER_TITLE });
+    expect((await dataOf(sourcePath(A, key)))?.sync).toStrictEqual({ title: OTHER_TITLE, requestedAt: REQUESTED_AT });
   });
 
-  test('links a file without a name and writes no sync map', async () => {
+  test('links a file without a name and writes no title', async () => {
     await linkDocWith({ title: null })(CALLER, INPUT);
-    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {}, linkedAt: LINKED_AT });
+    expect(await dataOf(sourcePath(A, key))).toStrictEqual({ docId: DOC_ID, sections: {}, sync: { requestedAt: REQUESTED_AT }, linkedAt: LINKED_AT });
   });
 
   test('a re-link by the same account succeeds and keeps createdAt', async () => {

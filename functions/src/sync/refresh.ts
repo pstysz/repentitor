@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { FUNCTIONS_REGION } from '@repentitor/core/platform/client-error';
+import type { SyncTask } from '@repentitor/core/platform/sync-task';
 import { DOC_LINK_KEY } from '@repentitor/core/store/ids';
 import { sourcePath } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
@@ -23,56 +24,57 @@ const sourceIdOf = (data: unknown): string | undefined => {
 
 const unavailable = (): HttpsError => new HttpsError('unavailable', 'SERVICE_UNAVAILABLE');
 
+type RunDeps = { db: Firestore; enqueue: Enqueue; now: () => number; timeoutMs: number; write?: LogWrite };
+
+export const requestRun = async (
+  { db, enqueue, now, timeoutMs, write }: RunDeps,
+  task: SyncTask,
+): Promise<'requested' | 'inProgress' | 'noSource'> => {
+  const ref = db.doc(sourcePath(task.uid, task.sourceId));
+  const outcome = await db.runTransaction(async (tx) => {
+    const source = await tx.get(ref);
+    if (typeof source.get('docId') !== 'string') return 'noSource';
+    const at = now();
+    const leasedAt: unknown = source.get('lease.at');
+    const requestedAt: unknown = source.get('sync.requestedAt');
+    const lastRunAt: unknown = source.get('sync.lastRunAt');
+    const leased = typeof leasedAt === 'number' && at - leasedAt < timeoutMs;
+    const requested =
+      requestedAt instanceof Timestamp &&
+      (!(lastRunAt instanceof Timestamp) || requestedAt.toMillis() > lastRunAt.toMillis()) &&
+      at - requestedAt.toMillis() < timeoutMs;
+    if (leased || requested) return 'inProgress';
+    tx.update(ref, { 'sync.requestedAt': FieldValue.serverTimestamp() });
+    return { lastRunAt };
+  });
+  if (typeof outcome === 'string') return outcome;
+  try {
+    await enqueue(task);
+  } catch (error) {
+    await db
+      .runTransaction(async (tx) => {
+        const source = await tx.get(ref);
+        if (source.exists && isDeepStrictEqual(source.get('sync.lastRunAt'), outcome.lastRunAt)) {
+          tx.update(ref, { 'sync.requestedAt': FieldValue.delete() });
+        }
+      })
+      .catch((removalError: unknown) => logRefreshMarkNotRemoved({ uid: task.uid, sourceId: task.sourceId, error: removalError }, write));
+    throw error;
+  }
+  return 'requested';
+};
+
 export const createRefreshSync =
-  ({
-    db,
-    enqueue,
-    now,
-    timeoutMs,
-    write,
-  }: {
-    db: Firestore;
-    enqueue: Enqueue;
-    now: () => number;
-    timeoutMs: number;
-    write?: LogWrite;
-  }): ((caller: Caller | undefined, data: unknown) => Promise<void>) =>
+  (deps: RunDeps): ((caller: Caller | undefined, data: unknown) => Promise<void>) =>
   async (caller, data) => {
     if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
     const sourceId = sourceIdOf(data);
     if (sourceId === undefined) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
-    if (serviceStateOf(await readConfig(db)) !== 'normal') throw unavailable();
+    if (serviceStateOf(await readConfig(deps.db)) !== 'normal') throw unavailable();
     if (!DOC_LINK_KEY.test(sourceId)) throw new HttpsError('failed-precondition', 'NO_SOURCE');
-    const ref = db.doc(sourcePath(caller.uid, sourceId));
-    const lastRunAtBefore = await db.runTransaction(async (tx) => {
-      const source = await tx.get(ref);
-      if (typeof source.get('docId') !== 'string') throw new HttpsError('failed-precondition', 'NO_SOURCE');
-      const at = now();
-      const leasedAt: unknown = source.get('lease.at');
-      const requestedAt: unknown = source.get('sync.requestedAt');
-      const lastRunAt: unknown = source.get('sync.lastRunAt');
-      const leased = typeof leasedAt === 'number' && at - leasedAt < timeoutMs;
-      const requested =
-        requestedAt instanceof Timestamp &&
-        (!(lastRunAt instanceof Timestamp) || requestedAt.toMillis() > lastRunAt.toMillis()) &&
-        at - requestedAt.toMillis() < timeoutMs;
-      if (leased || requested) throw new HttpsError('already-exists', 'SYNC_IN_PROGRESS');
-      tx.update(ref, { 'sync.requestedAt': FieldValue.serverTimestamp() });
-      return lastRunAt;
-    });
-    try {
-      await enqueue({ uid: caller.uid, sourceId, trigger: 'refresh' });
-    } catch (error) {
-      await db
-        .runTransaction(async (tx) => {
-          const source = await tx.get(ref);
-          if (source.exists && isDeepStrictEqual(source.get('sync.lastRunAt'), lastRunAtBefore)) {
-            tx.update(ref, { 'sync.requestedAt': FieldValue.delete() });
-          }
-        })
-        .catch((removalError: unknown) => logRefreshMarkNotRemoved({ uid: caller.uid, sourceId, error: removalError }, write));
-      throw error;
-    }
+    const outcome = await requestRun(deps, { uid: caller.uid, sourceId, trigger: 'refresh' });
+    if (outcome === 'noSource') throw new HttpsError('failed-precondition', 'NO_SOURCE');
+    if (outcome === 'inProgress') throw new HttpsError('already-exists', 'SYNC_IN_PROGRESS');
   };
 
 let handler: ReturnType<typeof createRefreshSync> | undefined;
