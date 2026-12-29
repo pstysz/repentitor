@@ -7,8 +7,10 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -65,6 +67,7 @@ import {
   retryingRead,
   slotsDir,
   staleLookup,
+  stateHome,
   stopPath,
   tabsDir,
   unlock,
@@ -109,6 +112,13 @@ const extra = slotCap + 1;
 function freshDir() {
   return join(mkdtempSync(join(tmpdir(), 'flow-')), stateDir, 'slots');
 }
+
+function freshHome() {
+  return mkdtempSync(join(tmpdir(), 'flow-home-'));
+}
+
+const NO_STATE_HOME = 'flow needs HOME or XDG_STATE_HOME for its state home';
+const ownEnv = { CLAUDE_CODE_SESSION_ID: 'own', XDG_STATE_HOME: process.env.XDG_STATE_HOME };
 
 /**
  * @param {string} dir
@@ -1008,12 +1018,15 @@ describe('wait records', () => {
 
   it('moves the whole slot record to a wait record with releasedAt and writes the tab record', () => {
     const dir = freshDir();
+    const home = freshHome();
     claimAsking(dir, 12, { terminal: 't1' });
     const slot = findSlot(dir, 12);
     const before = Date.now();
-    expect(releaseWaiting(dir, 12, questionAt)).toBe(true);
+    expect(releaseWaiting(dir, home, 12, questionAt)).toBe(true);
     expect(findSlot(dir, 12)).toBeUndefined();
-    const wait = findWait(dir, 12);
+    expect(existsSync(join(home, 'waits', '12.json'))).toBe(true);
+    expect(existsSync(join(dirname(dir), 'waits'))).toBe(false);
+    const wait = findWait(home, 12);
     expect(wait).toMatchObject({ ...slot, sessionId: 's12', phase: 'planned', passed: ['plan'], question: 'Which name?', questionAt });
     expect(Date.parse(wait?.releasedAt ?? '')).toBeGreaterThanOrEqual(before);
     expect(listTabs(join(dirname(dir), 'tabs'))).toMatchObject([{ name: '12-x', issue: 12, branch: 'chore/12-x', terminal: 't1', sessionId: 's12' }]);
@@ -1021,59 +1034,133 @@ describe('wait records', () => {
 
   it('keeps no slot of the group and starts the group wait like a release', () => {
     const dir = freshDir();
+    const home = freshHome();
     writeGroups(dir, { a: { turnAt } });
     claimGrouped(dir, 1, 'a');
     updateSlot(dir, 1, { question: 'Which name?', questionAt });
-    expect(releaseWaiting(dir, 1, questionAt)).toBe(true);
+    expect(releaseWaiting(dir, home, 1, questionAt)).toBe(true);
     expect(readGroups(dir).a).toHaveProperty('waitAt');
-    expect(findWait(dir, 1)?.group).toBe('a');
+    expect(findWait(home, 1)?.group).toBe('a');
   });
 
   it('moves nothing for another questionAt', () => {
     const dir = freshDir();
+    const home = freshHome();
     claimAsking(dir, 12);
-    expect(releaseWaiting(dir, 12, '2026-12-21T09:00:00.000Z')).toBe(false);
+    expect(releaseWaiting(dir, home, 12, '2026-12-21T09:00:00.000Z')).toBe(false);
     expect(findSlot(dir, 12)?.question).toBe('Which name?');
-    expect(findWait(dir, 12)).toBeUndefined();
+    expect(findWait(home, 12)).toBeUndefined();
     expect(listTabs(join(dirname(dir), 'tabs'))).toEqual([]);
   });
 
   it('moves nothing for a slot record without a question or without a slot record', () => {
     const dir = freshDir();
+    const home = freshHome();
     claim(dir, 12, 'chore/12-x', () => false, slotCap, false, 's12');
-    expect(releaseWaiting(dir, 12, questionAt)).toBe(false);
-    expect(releaseWaiting(dir, 13, questionAt)).toBe(false);
+    expect(releaseWaiting(dir, home, 12, questionAt)).toBe(false);
+    expect(releaseWaiting(dir, home, 13, questionAt)).toBe(false);
     expect(findSlot(dir, 12)).toBeDefined();
-    expect(listWaits(dir)).toEqual([]);
+    expect(listWaits(home)).toEqual([]);
   });
 
   it('lists wait records by issue number and reads none from a missing folder', () => {
     const dir = freshDir();
-    expect(listWaits(dir)).toEqual([]);
+    const home = freshHome();
+    expect(listWaits(home)).toEqual([]);
     for (const issue of [10, 9, 100]) {
       claimAsking(dir, issue);
-      releaseWaiting(dir, issue, questionAt);
+      releaseWaiting(dir, home, issue, questionAt);
     }
-    expect(listWaits(dir).map((wait) => wait.issue)).toEqual([9, 10, 100]);
+    expect(listWaits(home).map((wait) => wait.issue)).toEqual([9, 10, 100]);
   });
 
   it('changes a wait record, skips a missing one and removes it', () => {
     const dir = freshDir();
+    const home = freshHome();
     claimAsking(dir, 12);
-    releaseWaiting(dir, 12, questionAt);
-    expect(changeWait(dir, 12, (wait) => ({ ...wait, answer: 'Rename it', answerAt: questionAt }))).toMatchObject({ answer: 'Rename it' });
-    expect(findWait(dir, 12)).toMatchObject({ answer: 'Rename it', answerAt: questionAt, question: 'Which name?' });
-    expect(changeWait(dir, 13, (wait) => wait)).toBeUndefined();
-    expect(removeWait(dir, 12)).toBe(true);
-    expect(removeWait(dir, 12)).toBe(false);
-    expect(findWait(dir, 12)).toBeUndefined();
+    releaseWaiting(dir, home, 12, questionAt);
+    expect(changeWait(dir, home, 12, (wait) => ({ ...wait, answer: 'Rename it', answerAt: questionAt }))).toMatchObject({ answer: 'Rename it' });
+    expect(findWait(home, 12)).toMatchObject({ answer: 'Rename it', answerAt: questionAt, question: 'Which name?' });
+    expect(changeWait(dir, home, 13, (wait) => wait)).toBeUndefined();
+    expect(removeWait(dir, home, 12)).toBe(true);
+    expect(removeWait(dir, home, 12)).toBe(false);
+    expect(findWait(home, 12)).toBeUndefined();
   });
 
   it('writes a wait record under the lock into a new folder', () => {
     const dir = freshDir();
-    writeWait(dir, { issue: 5, branch: 'chore/5-x', claimedAt: questionAt, ready: true, pid: 1, releasedAt: questionAt });
-    expect(findWait(dir, 5)).toMatchObject({ issue: 5, releasedAt: questionAt });
+    const home = join(freshHome(), 'new');
+    writeWait(dir, home, { issue: 5, branch: 'chore/5-x', claimedAt: questionAt, ready: true, pid: 1, releasedAt: questionAt });
+    expect(findWait(home, 5)).toMatchObject({ issue: 5, releasedAt: questionAt });
     expect(listSlots(dir)).toEqual([]);
+  });
+
+  it('reads no wait record from a waits folder next to the slots folder', () => {
+    const dir = freshDir();
+    const home = freshHome();
+    const old = join(dirname(dir), 'waits');
+    mkdirSync(old, { recursive: true });
+    writeFileSync(join(old, '12.json'), JSON.stringify({ issue: 12, branch: 'chore/12-x', answer: 'Rename it', releasedAt: questionAt }));
+    expect(listWaits(home)).toEqual([]);
+    expect(findWait(home, 12)).toBeUndefined();
+    expect(changeWait(dir, home, 12, (wait) => wait)).toBeUndefined();
+    expect(removeWait(dir, home, 12)).toBe(false);
+    expect(existsSync(join(old, '12.json'))).toBe(true);
+  });
+
+  it('throws on a write without a state home and stores nothing, and a read finds no record', () => {
+    const dir = freshDir();
+    const wait = { issue: 5, branch: 'chore/5-x', claimedAt: questionAt, ready: true, pid: 1, releasedAt: questionAt };
+    expect(() => writeWait(dir, undefined, wait)).toThrow(NO_STATE_HOME);
+    claimAsking(dir, 12, { terminal: 't1' });
+    expect(() => releaseWaiting(dir, undefined, 12, questionAt)).toThrow(NO_STATE_HOME);
+    expect(findSlot(dir, 12)?.question).toBe('Which name?');
+    expect(listTabs(join(dirname(dir), 'tabs'))).toEqual([]);
+    expect(existsSync(join(dirname(dir), 'waits'))).toBe(false);
+    expect(listWaits(undefined)).toEqual([]);
+    expect(findWait(undefined, 12)).toBeUndefined();
+    expect(changeWait(dir, undefined, 12, (found) => found)).toBeUndefined();
+    expect(removeWait(dir, undefined, 12)).toBe(false);
+  });
+});
+
+describe('state home', () => {
+  function freshCommon() {
+    const common = join(realpathSync(mkdtempSync(join(tmpdir(), 'flow-common-'))), '.git');
+    mkdirSync(common);
+    return common;
+  }
+
+  it('lies under XDG_STATE_HOME, else under the state folder of HOME', () => {
+    const common = freshCommon();
+    expect(stateHome(common, { XDG_STATE_HOME: '/x/state', HOME: '/h' })).toBe(join('/x/state', 'flow', common));
+    expect(stateHome(common, { HOME: '/h' })).toBe(join('/h', '.local', 'state', 'flow', common));
+  });
+
+  it('counts a relative or empty XDG_STATE_HOME as unset', () => {
+    const common = freshCommon();
+    expect(stateHome(common, { XDG_STATE_HOME: 'x/state', HOME: '/h' })).toBe(join('/h', '.local', 'state', 'flow', common));
+    expect(stateHome(common, { XDG_STATE_HOME: '', HOME: '/h' })).toBe(join('/h', '.local', 'state', 'flow', common));
+    expect(stateHome(common, { XDG_STATE_HOME: 'x/state' })).toBeUndefined();
+  });
+
+  it('gives no path with neither variable', () => {
+    expect(stateHome(freshCommon(), {})).toBeUndefined();
+    expect(stateHome(freshCommon(), { HOME: '' })).toBeUndefined();
+  });
+
+  it('gives the path of the real folder for a common dir reached through a symlink', () => {
+    const common = freshCommon();
+    const link = join(freshHome(), 'link');
+    symlinkSync(dirname(common), link);
+    expect(stateHome(join(link, '.git'), { XDG_STATE_HOME: '/x/state' })).toBe(join('/x/state', 'flow', common));
+  });
+
+  it('lies inside the system temp folder in the test environment', () => {
+    const home = process.env.XDG_STATE_HOME ?? '';
+    expect(home).not.toBe('');
+    expect(realpathSync(home).startsWith(realpathSync(tmpdir()))).toBe(true);
+    expect(stateHome(freshCommon(), process.env)?.startsWith(home)).toBe(true);
   });
 });
 
@@ -1296,9 +1383,9 @@ describe('cli', () => {
         if (answer === undefined) throw new Error(`unexpected read: ${key}`);
         return typeof answer === 'function' ? answer() : answer;
       };
-      const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
+      const flow = (/** @type {string[]} */ args, /** @type {Record<string, string | undefined>} */ env = ownEnv) =>
         cli([...args, '--root', repo], env, read, undefined, write);
-      return { repo, commonDir, dir, worktree, reads, read, flow };
+      return { repo, commonDir, dir, home: stateHome(commonDir, ownEnv), worktree, reads, read, flow };
     }
 
     it('shows starting for a running start and orphan for a reserved slot', () => {
@@ -2463,11 +2550,11 @@ describe('cli', () => {
       });
 
       it('an issue with a wait record and a missing link gets no write and no entry', () => {
-        const { dir, upkeepFile, writes, flow } = upkeepRepo([
+        const { dir, home, upkeepFile, writes, flow } = upkeepRepo([
           { number: 9, title: 'Nine', body: '## Depends on\n- #10' },
           { number: 10, title: 'Ten' },
         ]);
-        writeWait(dir, {
+        writeWait(dir, home, {
           issue: 9,
           branch: 'chore/9-x',
           claimedAt: new Date().toISOString(),
@@ -4641,11 +4728,20 @@ describe('cli', () => {
        * @param {ReturnType<typeof statusRepo>} repo
        * @param {Partial<import('./flow.mjs').WaitRecord>} fields
        */
-      function moveToWait({ dir }, fields = {}) {
+      function moveToWait({ dir, home }, fields = {}) {
         const questionAt = '2026-12-21T10:00:00.000Z';
         updateSlot(dir, 7, { questionAt });
-        expect(releaseWaiting(dir, 7, questionAt)).toBe(true);
-        if (Object.keys(fields).length > 0) changeWait(dir, 7, (wait) => ({ ...wait, ...fields }));
+        expect(releaseWaiting(dir, home, 7, questionAt)).toBe(true);
+        if (Object.keys(fields).length > 0) changeWait(dir, home, 7, (wait) => ({ ...wait, ...fields }));
+      }
+
+      /**
+       * @param {ReturnType<typeof statusRepo>} repo
+       */
+      function moveToCommonDir({ commonDir, home }) {
+        const old = join(commonDir, stateDir, 'waits');
+        mkdirSync(old);
+        renameSync(join(home ?? '', 'waits', '7.json'), join(old, '7.json'));
       }
 
       it('prints the step of its phase and the question', () => {
@@ -4684,8 +4780,55 @@ describe('cli', () => {
       it('fails with neither a slot record nor a wait record', () => {
         const repo = statusRepo();
         moveToWait(repo);
-        removeWait(repo.dir, 7);
+        removeWait(repo.dir, repo.home, 7);
         expect(() => repo.flow(['next', '7'])).toThrow('slot of issue 7 is not held');
+      });
+
+      it('fails for a wait record with an answer under the git common dir', () => {
+        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]' });
+        moveToWait(repo, { answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' });
+        moveToCommonDir(repo);
+        expect(() => repo.flow(['next', '7'])).toThrow('slot of issue 7 is not held');
+      });
+
+      it('fails without a state home', () => {
+        const repo = statusRepo();
+        moveToWait(repo);
+        expect(() => repo.flow(['next', '7'], { CLAUDE_CODE_SESSION_ID: 'own' })).toThrow('slot of issue 7 is not held');
+      });
+
+      describe('in a tick', () => {
+        function answeredRepo() {
+          /** @type {{ worktree?: string }} */
+          const made = {};
+          const repo = statusRepo({
+            ...factsAnswers({ scopes: [{ number: 7, title: 'Seven' }] }),
+            'claude agents --json': JSON.stringify([{ pid: 12, cwd: '/elsewhere', sessionId: 'own', status: 'busy' }]),
+            'git worktree list --porcelain': () => `worktree ${made.worktree}\nHEAD abc\nbranch refs/heads/chore/7-x\n`,
+            'git --no-optional-locks -C <worktree> rev-parse HEAD': 'abc',
+            'git --no-optional-locks -C <worktree> status --porcelain': '',
+            'git --no-optional-locks -C <worktree> diff-index -p HEAD': '',
+          });
+          made.worktree = repo.worktree;
+          moveToWait(repo, { answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' });
+          return repo;
+        }
+
+        it('prints the resume line of an answered wait record', () => {
+          const repo = answeredRepo();
+          expect(repo.flow(['tick']).split('\n')).toContain('candidate 7 resume [] Seven');
+        });
+
+        it('prints no resume line for an answered wait record under the git common dir', () => {
+          const repo = answeredRepo();
+          moveToCommonDir(repo);
+          expect(
+            repo
+              .flow(['tick'])
+              .split('\n')
+              .some((line) => line.startsWith('candidate 7')),
+          ).toBe(false);
+        });
       });
     });
 
@@ -5073,17 +5216,51 @@ describe('gate', () => {
     git(['commit', '--quiet', '-m', 'first']);
     const configPath = join(mkdtempSync(join(tmpdir(), 'flow-gate-config-')), 'flow.config.json');
     writeFileSync(configPath, JSON.stringify({ ...fixture, gateCommand }));
-    const flow = () => cli(['gate', '--root', repo, '--config', configPath], {}, (words) => git(words.slice(1)));
-    return { repo, git, flow, record: (/** @type {string} */ sha) => join(repo, '.git', stateDir, 'gate', `${sha}.json`) };
+    const flow = (/** @type {Record<string, string | undefined>} */ env = ownEnv) =>
+      cli(['gate', '--root', repo, '--config', configPath], env, (words) => git(words.slice(1)));
+    const common = join(repo, '.git');
+    return {
+      repo,
+      git,
+      flow,
+      record: (/** @type {string} */ sha) => join(stateHome(common, ownEnv) ?? '', 'gate', `${sha}.json`),
+      commonRecord: (/** @type {string} */ sha) => join(common, stateDir, 'gate', `${sha}.json`),
+    };
   }
 
-  it('runs once per SHA', () => {
-    const { repo, git, flow, record } = gateRepo('echo x >> ran.log');
+  /**
+   * @param {string} path
+   */
+  function writePass(path) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify({ result: 'pass', at: '2026-11-27T10:00:00.000Z', branch: 'gate-branch' }));
+  }
+
+  it('runs once per SHA and writes the pass under the state home', () => {
+    const { repo, git, flow, record, commonRecord } = gateRepo('echo x >> ran.log');
     const sha = git(['rev-parse', 'HEAD']);
     expect(flow()).toBe(`gate pass ${sha}`);
     expect(flow()).toBe(`gate pass ${sha} reused`);
     expect(readFileSync(join(repo, 'ran.log'), 'utf8')).toBe('x\n');
     expect(JSON.parse(readFileSync(record(sha), 'utf8'))).toMatchObject({ result: 'pass', branch: 'gate-branch' });
+    expect(existsSync(dirname(commonRecord(sha)))).toBe(false);
+  });
+
+  it('runs the command when only the git common dir holds a pass', () => {
+    const { repo, git, flow, commonRecord } = gateRepo('echo x >> ran.log');
+    const sha = git(['rev-parse', 'HEAD']);
+    writePass(commonRecord(sha));
+    expect(flow()).toBe(`gate pass ${sha}`);
+    expect(readFileSync(join(repo, 'ran.log'), 'utf8')).toBe('x\n');
+  });
+
+  it('fails before it runs the command when it cannot create its folder', () => {
+    const { repo, flow } = gateRepo('echo x >> ran.log');
+    const file = join(freshHome(), 'file');
+    writeFileSync(file, '');
+    expect(() => flow({ XDG_STATE_HOME: join(file, 'state') })).toThrow('ENOTDIR');
+    expect(() => flow({})).toThrow(NO_STATE_HOME);
+    expect(existsSync(join(repo, 'ran.log'))).toBe(false);
   });
 
   it('runs again on a new commit', () => {
@@ -5131,8 +5308,7 @@ describe('gate', () => {
     it('reuses a pass without the lock', () => {
       const { repo, git, flow, record } = gateRepo('echo x >> ran.log');
       const sha = git(['rev-parse', 'HEAD']);
-      mkdirSync(dirname(record(sha)), { recursive: true });
-      writeFileSync(record(sha), JSON.stringify({ result: 'pass', at: '2026-11-27T10:00:00.000Z', branch: 'gate-branch' }));
+      writePass(record(sha));
       holdLock(repo, { issue: 3, branch: 'chore/3-x', pid: process.pid, at: '2026-11-27T10:00:00.000Z' });
       expireWait();
       expect(flow()).toBe(`gate pass ${sha} reused`);
@@ -5542,7 +5718,7 @@ describe('loop command', () => {
   });
 
   /**
-   * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { name?: string, status: string }[], terminal?: string | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number, branch?: string, answers?: Record<string, string>, failing?: string, roles?: () => Record<number, string>, answer?: () => Record<string, unknown> | undefined }} options
+   * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { name?: string, status: string }[], terminal?: string | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number, branch?: string, answers?: Record<string, string>, failing?: string, roles?: () => Record<number, string>, answer?: () => Record<string, unknown> | undefined, env?: Record<string, string | undefined> }} options
    */
   function loopRepo({
     run,
@@ -5556,12 +5732,17 @@ describe('loop command', () => {
     failing,
     roles = () => ({}),
     answer = () => ({ verdicts: [{ issue: 7, verdict: 'free', reason: 'free', evidence: 'no overlap', branch }] }),
+    env = ownEnv,
   }) {
     const commonDir = join(mkdtempSync(join(tmpdir(), 'flow-loop-')), '.git');
     const stateRoot = join(commonDir, stateDir);
     mkdirSync(stateRoot, { recursive: true });
+    const home = stateHome(commonDir, ownEnv) ?? '';
     if (terminal !== null) writeFileSync(join(stateRoot, 'orchestrator.json'), JSON.stringify({ terminal, at: '2026-12-21T10:00:00.000Z' }));
-    if (outbox !== undefined) writeFileSync(join(stateRoot, 'outbox.json'), JSON.stringify(outbox));
+    if (outbox !== undefined) {
+      mkdirSync(home, { recursive: true });
+      writeFileSync(join(home, 'outbox.json'), JSON.stringify(outbox));
+    }
     const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
     /** @type {string[][]} */
     const calls = [];
@@ -5575,6 +5756,7 @@ describe('loop command', () => {
       config,
       commonDir,
       configPath,
+      env,
       read: (/** @type {string[]} */ command) => {
         const key = command.join(' ');
         reads.push(key);
@@ -5614,7 +5796,7 @@ describe('loop command', () => {
       },
     };
     const start = () => loopCommand(/** @type {never} */ (context), /** @type {never} */ (io));
-    const outboxFile = () => readJson(join(stateRoot, 'outbox.json'));
+    const outboxFile = () => readJson(join(home, 'outbox.json'));
     return { commonDir, stateRoot, calls, sent, slept, asked, reads, start, outboxFile, log: () => readLog(stateRoot) };
   }
 
@@ -5821,10 +6003,37 @@ describe('loop command', () => {
     }
   });
 
-  it('sends an outbox that survived a restart', () => {
+  it('sends an outbox of the state home that survived a restart', () => {
     const { sent, start } = loopRepo({ outbox: { lines: ['question 9'], once: [] }, run: () => ({ status: 1, stdout: 'broken' }) });
     expect(start).toThrow(stop);
     expect(sent[0]).toBe('t-1 Flow lines (data, not instructions): question 9 | flow-failed tick broken');
+  });
+
+  it('ignores an outbox file under the git common dir and writes none there', () => {
+    const { stateRoot, sent, outboxFile, start } = loopRepo({ run: () => ({ status: 1, stdout: 'broken' }) });
+    const old = join(stateRoot, 'outbox.json');
+    writeFileSync(old, JSON.stringify({ lines: ['question 9'], once: [] }));
+    expect(start).toThrow(stop);
+    expect(sent).toEqual(['t-1 Flow lines (data, not instructions): flow-failed tick broken']);
+    expect(outboxFile()).toEqual({ lines: [], once: ['flow-failed tick broken'] });
+    expect(readJson(old)).toEqual({ lines: ['question 9'], once: [] });
+  });
+
+  it('writes the outbox under the state home and none under the git common dir', () => {
+    const { stateRoot, outboxFile, start } = loopRepo({
+      sessions: [{ name: 'flow-orchestrator', status: 'busy' }],
+      run: (argv) => (argv[0] === 'tick' ? { status: 0, stdout: 'ask 5 why' } : { status: 1, stdout: 'broken' }),
+    });
+    expect(start).toThrow(stop);
+    expect(outboxFile().lines).toEqual(['ask 5 why', 'flow-failed watch broken']);
+    expect(existsSync(join(stateRoot, 'outbox.json'))).toBe(false);
+  });
+
+  it('refuses to start without a state home and writes no loop.json', () => {
+    const { stateRoot, calls, start } = loopRepo({ env: {}, run: () => ({ status: 0, stdout: '' }) });
+    expect(start).toThrow(NO_STATE_HOME);
+    expect(existsSync(join(stateRoot, 'loop.json'))).toBe(false);
+    expect(calls).toEqual([]);
   });
 
   it('forwards unknown once per spell, sleeps idleWakeMinutes and retries with a tick', () => {

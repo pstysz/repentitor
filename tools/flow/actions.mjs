@@ -34,6 +34,7 @@ import {
   removeTab,
   removeWait,
   staleLookup,
+  stateHome,
   stopPath,
   tabsDir,
   writeState,
@@ -202,7 +203,7 @@ function resumeClaim([issueArg], deps) {
   const { branch, path } = tree;
   if (!existsSync(path)) throw new Error(`worktree ${path} of issue ${issue} is missing`);
   if (findSlot(dir, issue)) throw new Error(`issue ${issue} holds a slot record`);
-  const wait = findWait(dir, issue);
+  const wait = findWait(stateHome(commonDir, env), issue);
   if (wait && wait.answer === undefined) throw new Error(`issue ${issue} waits for the owner answer`);
   if (liveSession(wait?.sessionId, branch, path, knownSessions(deps))) throw new Error(`issue ${issue} has a live session in ${path}`);
   const result = dryRun
@@ -221,16 +222,17 @@ function resumeClaim([issueArg], deps) {
  * @param {number} issue
  * @param {import('./flow.mjs').WaitRecord | undefined} wait
  */
-function openClaim({ config, commonDir, dir, runner, now }, issue, wait) {
+function openClaim({ config, commonDir, dir, env, runner, now }, issue, wait) {
+  const home = stateHome(commonDir, env);
   markReady(dir, issue, wait ? restored(wait) : { resumedClaim: true });
   try {
     openTab({ dir, mainRoot: dirname(commonDir), runner, now, args: workerArgs(config) }, heldSlot(dir, issue));
   } catch (error) {
     release(dir, issue, false);
-    if (wait) writeWait(dir, wait);
+    if (wait) writeWait(dir, home, wait);
     throw error;
   }
-  if (wait) removeWait(dir, issue);
+  if (wait) removeWait(dir, home, issue);
 }
 
 /** @type {(keyof import('./flow.mjs').Slot)[]} */
@@ -276,7 +278,7 @@ function ownerLabel({ config, tracker }, issue, add) {
 function ask([issueArg, file], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   if (!file) throw new Error(deps.usage);
-  const { dir, now, dryRun } = deps;
+  const { commonDir, dir, env, now, dryRun } = deps;
   const held = heldSlot(dir, issue);
   const input = JSON.parse(readFileSync(resolve(file), 'utf8'));
   if (!Array.isArray(input?.questions) || input.questions.length === 0) throw new Error(`${file} holds no questions`);
@@ -284,7 +286,7 @@ function ask([issueArg, file], deps) {
   const questionAt = new Date(now).toISOString();
   const asking = (/** @type {import('./flow.mjs').Slot} */ slot) =>
     slot.resumedClaim === true
-      ? [...listSlots(dir), ...listWaits(dir).filter((wait) => wait.answer === undefined)].find(
+      ? [...listSlots(dir), ...listWaits(stateHome(commonDir, env)).filter((wait) => wait.answer === undefined)].find(
           (other) => other.issue !== issue && other.resumedClaim === true && other.question !== undefined,
         )?.issue
       : undefined;
@@ -311,14 +313,15 @@ function answer([issueArg, file], deps) {
     .replace(/\s*\n\s*/g, ' ')
     .trim();
   if (text === '') throw new Error(deps.usage);
-  const { dir, runner, now, dryRun } = deps;
+  const { commonDir, dir, env, runner, now, dryRun } = deps;
+  const home = stateHome(commonDir, env);
   const slot = findSlot(dir, issue);
   if (slot) {
     if (!slot.terminal) throw new Error(`issue ${issue} has no terminal`);
     runner.send(slot.terminal, text);
     if (!dryRun) changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...held }) => held);
-  } else if (!findWait(dir, issue)) throw new Error(`slot of issue ${issue} is not held`);
-  else if (!dryRun) changeWait(dir, issue, (wait) => ({ ...wait, answer: text, answerAt: new Date(now).toISOString() }));
+  } else if (!findWait(home, issue)) throw new Error(`slot of issue ${issue} is not held`);
+  else if (!dryRun) changeWait(dir, home, issue, (wait) => ({ ...wait, answer: text, answerAt: new Date(now).toISOString() }));
   return finish(deps, 'answer', issue, 'owner answered', ownerLabel(deps, issue, false) ?? text);
 }
 

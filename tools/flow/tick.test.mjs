@@ -18,6 +18,7 @@ import {
   readHold,
   release,
   slotsDir,
+  stateHome,
   updateSlot,
   writeTurns,
 } from './flow.mjs';
@@ -3861,8 +3862,10 @@ describe('cli tick', () => {
       if (answer === undefined) throw new Error(`unexpected read: ${key}`);
       return typeof answer === 'function' ? answer() : answer;
     };
-    const flow = () => cli(['tick', '--root', repo], { CLAUDE_CODE_SESSION_ID: ownId }, read);
-    return { repo, loose, stateRoot: join(commonDir, fixture.stateDir), dir, table, reads, buffers, read, flow };
+    const env = { CLAUDE_CODE_SESSION_ID: ownId, XDG_STATE_HOME: process.env.XDG_STATE_HOME };
+    const flow = () => cli(['tick', '--root', repo], env, read);
+    const home = stateHome(commonDir, env) ?? '';
+    return { repo, loose, stateRoot: join(commonDir, fixture.stateDir), home, dir, table, reads, buffers, read, flow };
   }
 
   it('keeps a skip verdict on a second run with the same facts', () => {
@@ -4092,7 +4095,7 @@ describe('cli tick', () => {
     /** @param {Partial<Slot>} [fields] */
     function waitRepo(fields = {}) {
       const setup = tickRepo();
-      const { repo, stateRoot, dir, table } = setup;
+      const { repo, stateRoot, home, dir, table } = setup;
       writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...fixture, slotCap: 3 }));
       const tree = join(repo, '.claude/worktrees/chore+7-x');
       mkdirSync(tree, { recursive: true });
@@ -4137,7 +4140,7 @@ describe('cli tick', () => {
         }),
       );
       writeFileSync(join(stateRoot, 'HOLD'), JSON.stringify({ at: new Date(now - minute).toISOString(), issues: [7] }));
-      const waitFile = join(stateRoot, 'waits', '7.json');
+      const waitFile = join(home, 'waits', '7.json');
       const readLogFile = () =>
         readFileSync(join(stateRoot, 'log.jsonl'), 'utf8')
           .trim()

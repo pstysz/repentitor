@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +18,7 @@ import {
   pausePath,
   RunnerError,
   slotsDir,
+  stateHome,
   stopPath,
   tabsDir,
   worktreePath,
@@ -53,6 +54,7 @@ const fixture = {
 const config = parseConfig(JSON.stringify(fixture), 'fixture.json');
 const modelConfig = parseConfig(JSON.stringify({ ...fixture, workerModel: 'm-1' }), 'fixture.json');
 const minute = 60 * 1000;
+const ownEnv = { CLAUDE_CODE_SESSION_ID: 'own', XDG_STATE_HOME: process.env.XDG_STATE_HOME };
 const rolesRead =
   'gh api --paginate repos/o/r/issues?state=open&per_page=100 --jq .[] | [.number, .author_association, (.pull_request != null), .user.id, .user.type] | @tsv';
 
@@ -115,7 +117,7 @@ function flowRepo(answers = {}, write = undefined) {
     if (answer === undefined) throw new Error(`unexpected read: ${key}`);
     return typeof answer === 'function' ? answer() : answer;
   };
-  const flow = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
+  const flow = (/** @type {string[]} */ args, /** @type {Record<string, string | undefined>} */ env = ownEnv) =>
     cli([...args, '--root', repo, '--config', configPath], env, read, undefined, write);
   /**
    * @param {number} issue
@@ -134,7 +136,22 @@ function flowRepo(answers = {}, write = undefined) {
           .split('\n')
           .map((line) => JSON.parse(line))
       : [];
-  return { repo, commonDir, dir, stateRoot, sessions, table, reads, read, flow, hold, slot, log, stopFile: stopPath(commonDir, fixture.stateDir) };
+  return {
+    repo,
+    commonDir,
+    dir,
+    home: stateHome(commonDir, ownEnv),
+    stateRoot,
+    sessions,
+    table,
+    reads,
+    read,
+    flow,
+    hold,
+    slot,
+    log,
+    stopFile: stopPath(commonDir, fixture.stateDir),
+  };
 }
 
 /**
@@ -192,7 +209,7 @@ function deps({ commonDir, dir, read, sessions }, fields) {
     commonDir,
     dir,
     read,
-    env: { CLAUDE_CODE_SESSION_ID: 'own' },
+    env: ownEnv,
     runner: fakeRunner(),
     tracker: createGithubTracker({ read, write: () => '' }, config.board, config.baseRef),
     sessions: { list: () => sessions, loginExpiresAt: () => undefined },
@@ -622,8 +639,8 @@ describe('ask', () => {
     const now = Date.parse('2026-12-02T13:00:00+01:00');
 
     /** @param {ReturnType<typeof flowRepo>} repo */
-    function waiting({ dir }) {
-      writeWait(dir, {
+    function waiting({ dir, home }) {
+      writeWait(dir, home, {
         issue: 7,
         branch: 'chore/7-x',
         claimedAt: '2026-12-02T09:00:00.000Z',
@@ -644,7 +661,9 @@ describe('ask', () => {
       const send = vi.fn();
       actions.answer?.(['7', answerFile('Which one?\nA')], deps(repo, { tracker, runner: fakeRunner({ send }), now }));
       expect(send).not.toHaveBeenCalled();
-      expect(findWait(repo.dir, 7)).toMatchObject({ answer: 'Which one? A', answerAt: new Date(now).toISOString(), sessionId: 's-7' });
+      expect(findWait(repo.home, 7)).toMatchObject({ answer: 'Which one? A', answerAt: new Date(now).toISOString(), sessionId: 's-7' });
+      expect(JSON.parse(readFileSync(join(repo.home ?? '', 'waits', '7.json'), 'utf8')).answer).toBe('Which one? A');
+      expect(existsSync(join(repo.stateRoot, 'waits'))).toBe(false);
       expect(repo.slot(7)).toBeUndefined();
       expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--remove-label', 'asks']]);
       expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'owner answered', evidence: 'Which one? A' }]);
@@ -655,13 +674,33 @@ describe('ask', () => {
       waiting(repo);
       const { tracker } = recordingTracker(repo);
       actions.answer?.(['7', answerFile('A')], deps(repo, { tracker, now, dryRun: true }));
-      expect(findWait(repo.dir, 7)).not.toHaveProperty('answer');
+      expect(findWait(repo.home, 7)).not.toHaveProperty('answer');
       expect(repo.log()).toEqual([]);
     });
 
     it('answer fails with neither a slot record nor a wait record', () => {
       const repo = flowRepo();
       expect(() => actions.answer?.(['7', answerFile('A')], deps(repo, {}))).toThrow('slot of issue 7 is not held');
+    });
+
+    it('answer fails for a wait record under the git common dir and leaves it unchanged', () => {
+      const repo = flowRepo();
+      waiting(repo);
+      const old = join(repo.stateRoot, 'waits', '7.json');
+      mkdirSync(join(repo.stateRoot, 'waits'));
+      renameSync(join(repo.home ?? '', 'waits', '7.json'), old);
+      const stored = readFileSync(old, 'utf8');
+      expect(() => actions.answer?.(['7', answerFile('A')], deps(repo, {}))).toThrow('slot of issue 7 is not held');
+      expect(readFileSync(old, 'utf8')).toBe(stored);
+    });
+
+    it('answer finds no wait record without a state home', () => {
+      const repo = flowRepo();
+      waiting(repo);
+      expect(() => actions.answer?.(['7', answerFile('A')], deps(repo, { env: { CLAUDE_CODE_SESSION_ID: 'own' } }))).toThrow(
+        'slot of issue 7 is not held',
+      );
+      expect(findWait(repo.home, 7)).not.toHaveProperty('answer');
     });
 
     it('answered clears a stored answer with no tracker write and logs it as taken after a resume', () => {
@@ -1016,17 +1055,17 @@ describe('resume-claim', () => {
     const answered = { ...wait, answer: 'Take A', answerAt: '2026-12-02T11:40:00.000Z' };
 
     it('refuses an unanswered wait record and keeps it', () => {
-      const { dir, slot, start, run } = lostClaim();
-      writeWait(dir, wait);
+      const { dir, home, slot, start, run } = lostClaim();
+      writeWait(dir, home, wait);
       expect(run).toThrow('issue 12 waits for the owner answer');
       expect(start).not.toHaveBeenCalled();
       expect(slot(12)).toBeUndefined();
-      expect(findWait(dir, 12)).toEqual(wait);
+      expect(findWait(home, 12)).toEqual(wait);
     });
 
     it('resumes the recorded session with the answer in the start prompt', () => {
-      const { repo, dir, start, run } = lostClaim();
-      writeWait(dir, answered);
+      const { repo, dir, home, start, run } = lostClaim();
+      writeWait(dir, home, answered);
       run();
       expect(start.mock.calls).toEqual([
         [{ name: '12-a-b', folder: repo, prompt: '/flow:flow-resume 12 Owner answer to the stored question: Take A', args: [], resume: 's-12' }],
@@ -1034,8 +1073,8 @@ describe('resume-claim', () => {
     });
 
     it('writes a ready slot record with the restored fields and no group, and removes the wait record', () => {
-      const { dir, slot, log, writes, run } = lostClaim();
-      writeWait(dir, answered);
+      const { dir, home, slot, log, writes, run } = lostClaim();
+      writeWait(dir, home, answered);
       run();
       expect(slot(12)).toMatchObject({
         issue: 12,
@@ -1055,21 +1094,21 @@ describe('resume-claim', () => {
       for (const key of ['group', 'resumedClaim', 'question', 'questionAt', 'questionAskedAt', 'releasedAt', 'resumes', 'nudges'])
         expect(slot(12)).not.toHaveProperty(key);
       expect(slot(12)?.number).not.toBe(3);
-      expect(findWait(dir, 12)).toBeUndefined();
+      expect(findWait(home, 12)).toBeUndefined();
       expect(log()).toMatchObject([{ action: 'resume-claim', issue: 12, reason: 'feat/12-a-b', evidence: 't-12' }]);
       expect(writes).toEqual([]);
     });
 
     it('restores the resumedClaim mark of the wait record', () => {
-      const { dir, slot, run } = lostClaim();
-      writeWait(dir, { ...answered, resumedClaim: true });
+      const { dir, home, slot, run } = lostClaim();
+      writeWait(dir, home, { ...answered, resumedClaim: true });
       run();
       expect(slot(12)).toMatchObject({ resumedClaim: true });
     });
 
     it('refuses a live session of the recorded session id', () => {
-      const { dir, sessions, slot, start, run } = lostClaim();
-      writeWait(dir, answered);
+      const { dir, home, sessions, slot, start, run } = lostClaim();
+      writeWait(dir, home, answered);
       sessions.push({ pid: 107, cwd: '/elsewhere', sessionId: 's-12', status: 'idle' });
       expect(run).toThrow('issue 12 has a live session in');
       expect(start).not.toHaveBeenCalled();
@@ -1078,7 +1117,7 @@ describe('resume-claim', () => {
 
     it('leaves no slot record and keeps the wait record with its answer when the runner fails', () => {
       const repo = lostClaim();
-      writeWait(repo.dir, answered);
+      writeWait(repo.dir, repo.home, answered);
       const runner = fakeRunner({
         start: () => {
           throw new Error('no tab');
@@ -1088,8 +1127,20 @@ describe('resume-claim', () => {
       expect(run).toThrow(RunnerError);
       expect(run).toThrow('no tab');
       expect(repo.slot(12)).toBeUndefined();
-      expect(findWait(repo.dir, 12)).toEqual(answered);
+      expect(findWait(repo.home, 12)).toEqual(answered);
       expect(repo.log()).toEqual([]);
+    });
+
+    it('starts a plain resumed claim for an answered wait record under the git common dir and leaves that file', () => {
+      const { repo, stateRoot, slot, start, run } = lostClaim();
+      const old = join(stateRoot, 'waits', '12.json');
+      mkdirSync(join(stateRoot, 'waits'));
+      writeFileSync(old, JSON.stringify(answered));
+      run();
+      expect(start.mock.calls).toEqual([[{ name: '12-a-b', folder: repo, prompt: '/flow:flow-resume 12', args: [] }]]);
+      expect(slot(12)).toMatchObject({ resumedClaim: true });
+      expect(slot(12)).not.toHaveProperty('answer');
+      expect(JSON.parse(readFileSync(old, 'utf8'))).toEqual(answered);
     });
   });
 });
@@ -1148,7 +1199,7 @@ describe('ask of a resumed claim', () => {
     expect(log()).toEqual([]);
   });
 
-  it('defers beside a resumed claim wait record without an answer and stores beside an answered one', () => {
+  it('defers beside a resumed claim wait record without an answer and stores beside an answered one or one under the git common dir', () => {
     const record = {
       issue: 5,
       branch: 'chore/5-x',
@@ -1161,15 +1212,21 @@ describe('ask of a resumed claim', () => {
       releasedAt: '2026-12-02T11:30:00.000Z',
     };
     const waiting = asked();
-    writeWait(waiting.dir, record);
+    writeWait(waiting.dir, waiting.home, record);
     waiting.hold(7, { resumedClaim: true });
     expect(waiting.run()?.split('\n')[0]).toBe(deferred);
     expect(waiting.slot(7)).toBeUndefined();
     const answered = asked();
-    writeWait(answered.dir, { ...record, answer: 'Take A', answerAt: '2026-12-02T11:40:00.000Z' });
+    writeWait(answered.dir, answered.home, { ...record, answer: 'Take A', answerAt: '2026-12-02T11:40:00.000Z' });
     answered.hold(7, { resumedClaim: true });
     answered.run();
     expect(answered.slot(7)?.question).toBe(JSON.stringify(input));
+    const old = asked();
+    mkdirSync(join(old.stateRoot, 'waits'));
+    writeFileSync(join(old.stateRoot, 'waits', '5.json'), JSON.stringify(record));
+    old.hold(7, { resumedClaim: true });
+    old.run();
+    expect(old.slot(7)?.question).toBe(JSON.stringify(input));
   });
 
   it('stores the question when no other resumed claim stores one', () => {

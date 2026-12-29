@@ -36,12 +36,16 @@ while read -r _lref lsha rref rsha; do
 done
 
 if [ -n "$pushed" ]; then
-  state="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).stateDir" "$common/../flow.config.json" 2>/dev/null)"
-  gated=1
+  case "$XDG_STATE_HOME" in
+    /*) base=$XDG_STATE_HOME ;;
+    *) base=${HOME:+$HOME/.local/state} ;;
+  esac
+  gate="$base/flow$(cd "$common" && pwd -P)/gate"
+  gated=$base
   for sha in $shas; do
-    grep -qF '"result":"pass"' "$common/$state/gate/$sha.json" 2>/dev/null || gated=
+    grep -qF '"result":"pass"' "$gate/$sha.json" 2>/dev/null || gated=
   done
-  if [ -n "$state" ] && [ -n "$gated" ]; then
+  if [ -n "$gated" ]; then
     echo "pre-push: reused the gate pass of$shas"
     exit 0
   fi
