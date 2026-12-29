@@ -11,6 +11,7 @@ const NEXT_HEAD = 'b'.repeat(40);
 const PIN = '1'.repeat(40);
 const OTHER = '2'.repeat(40);
 const TAG_OBJECT = '3'.repeat(40);
+const DIGEST = '4'.repeat(64);
 const WORKFLOW = '.github/workflows/ci.yml';
 const BUILD_URL = 'https://github.com/acme/build';
 const BUILD_TAG = `${BUILD_URL} refs/tags/v1.2.3`;
@@ -109,23 +110,145 @@ describe('checkActionPins', () => {
         '+      - uses: acme/build@v1.2.3 # v1.2.3',
         `+      - uses: acme/build@${PIN.slice(0, 7)} # v1.2.3`,
         '+      - uses: acme/build # v1.2.3',
-        '+      - uses:',
       ]),
     });
     const { problems } = checkActionPins(REPO, PR, run);
-    expect(problems).toHaveLength(4);
+    expect(problems).toHaveLength(3);
     for (const problem of problems) expect(problem).toContain('no full commit');
     expect(tagReads(calls)).toEqual([]);
   });
 
   it('reports an added action with no version comment', () => {
     const { run, calls } = runner({
-      diff: fileDiff(WORKFLOW, [`+      - uses: acme/build@${PIN}`, `+      - uses: acme/build@${PIN} v1.2.3`]),
+      diff: fileDiff(WORKFLOW, [`+      - uses: acme/build@${PIN}`]),
+    });
+    const { problems } = checkActionPins(REPO, PR, run);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('no version comment');
+    expect(tagReads(calls)).toEqual([]);
+  });
+
+  it('reports an added line that holds the key outside the form `uses: <value> # <version>`', () => {
+    const lines = [
+      `+      - uses : acme/build@${PIN} # v1.2.3`,
+      `+      - "uses": acme/build@${PIN} # v1.2.3`,
+      `+      - 'uses' : acme/build@${PIN} # v1.2.3`,
+      `+      - { uses: acme/build@${PIN} } # v1.2.3`,
+      `+      # - uses: acme/build@${PIN} # v1.2.3`,
+      `+      - name: build uses: acme/build@${PIN} # v1.2.3`,
+      `+      - uses: "acme/build@${PIN}" # v1.2.3`,
+      "+      - uses: './.github/actions/setup'",
+      `+      - uses: acme/build@${PIN} v1.2.3`,
+      `+      - uses: acme/build@${PIN} # v1.2.3 more`,
+      '+      - uses:',
+    ];
+    const { run, calls } = runner({ diff: fileDiff(WORKFLOW, lines) });
+    const { count, problems } = checkActionPins(REPO, PR, run);
+    expect(count).toBe(0);
+    expect(problems).toHaveLength(lines.length);
+    for (const problem of problems) {
+      expect(problem).toContain(WORKFLOW);
+      expect(problem).toContain('not in the form');
+    }
+    expect(tagReads(calls)).toEqual([]);
+  });
+
+  it('reads an action line with a list dash, without one and with wider spacing', () => {
+    const { run } = runner({
+      diff: fileDiff(WORKFLOW, [
+        `+      - uses: acme/build@${PIN} # v1.2.3`,
+        `+    uses: acme/build@${PIN} # v1.2.3`,
+        `+      -   uses:  acme/build@${PIN}  #v1.2.3\r`,
+      ]),
+      tags: { [BUILD_TAG]: LIGHTWEIGHT },
+    });
+    expect(checkActionPins(REPO, PR, run)).toEqual({ head: HEAD, count: 3, problems: [] });
+  });
+
+  it('reports a file that is renamed or copied to a path it reads', () => {
+    const moved = (/** @type {string} */ kind, /** @type {string} */ from, /** @type {string} */ to) =>
+      `${[`diff --git a/${from} b/${to}`, 'similarity index 100%', `${kind} from ${from}`, `${kind} to ${to}`].join('\n')}\n`;
+    const { run } = runner({
+      diff:
+        moved('rename', 'docs/ci.yml', '.github/workflows/moved.yml') +
+        moved('copy', 'docs/ci.yml', '.github/workflows/copied.yml') +
+        moved('rename', 'docs/step.yml', 'tools/setup/action.yml') +
+        moved('rename', 'docs/old.md', 'docs/new.md') +
+        fileDiff('docs/notes.md', ['+rename to .github/workflows/text.yml']),
+    });
+    const { count, problems } = checkActionPins(REPO, PR, run);
+    expect(count).toBe(0);
+    expect(problems).toHaveLength(3);
+    expect(problems[0]).toContain('.github/workflows/moved.yml');
+    expect(problems[1]).toContain('.github/workflows/copied.yml');
+    expect(problems[2]).toContain('tools/setup/action.yml');
+    for (const problem of problems) expect(problem).toContain('renamed or copied');
+  });
+
+  it('reads the added lines of a renamed file', () => {
+    const { run } = runner({
+      diff: [
+        'diff --git a/.github/workflows/old.yml b/.github/workflows/new.yml',
+        'similarity index 90%',
+        'rename from .github/workflows/old.yml',
+        'rename to .github/workflows/new.yml',
+        '--- a/.github/workflows/old.yml',
+        '+++ b/.github/workflows/new.yml',
+        '@@ -1,3 +1,3 @@',
+        '+      - uses: acme/build@main',
+        '',
+      ].join('\n'),
     });
     const { problems } = checkActionPins(REPO, PR, run);
     expect(problems).toHaveLength(2);
-    for (const problem of problems) expect(problem).toContain('no version comment');
+    expect(problems[0]).toContain('renamed or copied');
+    expect(problems[1]).toContain('no full commit');
+  });
+
+  it('reports a local action outside `./.github/`', () => {
+    const lines = [
+      '+      - uses: ./tools/setup',
+      '+      - uses: ./',
+      '+      - uses: ./.github/../tools/setup',
+      '+      - uses: ./.github/actions/set%2fup',
+    ];
+    const { run, calls } = runner({ diff: fileDiff(WORKFLOW, lines) });
+    const { count, problems } = checkActionPins(REPO, PR, run);
+    expect(count).toBe(0);
+    expect(problems).toHaveLength(lines.length);
+    for (const problem of problems) expect(problem).toContain('local action');
     expect(tagReads(calls)).toEqual([]);
+  });
+
+  it('reports a docker action with no sha256 digest', () => {
+    const lines = [
+      '+      - uses: docker://alpine:3.20',
+      '+      - uses: docker://alpine',
+      `+      - uses: docker://alpine@sha256:${DIGEST.slice(1)}`,
+      `+      - uses: docker://alpine@sha256:${DIGEST}0`,
+      `+      - uses: docker://alpine@sha512:${DIGEST}`,
+    ];
+    const { run, calls } = runner({ diff: fileDiff(WORKFLOW, lines) });
+    const { count, problems } = checkActionPins(REPO, PR, run);
+    expect(count).toBe(0);
+    expect(problems).toHaveLength(lines.length);
+    for (const problem of problems) expect(problem).toContain('sha256 digest');
+    expect(tagReads(calls)).toEqual([]);
+  });
+
+  it('reads an action line of an action file in any folder', () => {
+    const { run } = runner({
+      diff:
+        fileDiff('action.yml', ['+      uses: acme/build@v1 # v1']) +
+        fileDiff('tools/setup/action.yaml', [`+      uses: acme/build@${PIN} # v1.2.3`]) +
+        fileDiff('tools/setup/transaction.yml', ['+      uses: acme/other@v1']) +
+        fileDiff('tools/setup/action.yml.md', ['+      uses: acme/other@v1']),
+      tags: { [BUILD_TAG]: LIGHTWEIGHT },
+    });
+    const { count, problems } = checkActionPins(REPO, PR, run);
+    expect(count).toBe(2);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^action\.yml: /);
   });
 
   it('reports an owner, name or version with a character outside letters, digits, dot, underscore and hyphen', () => {
@@ -159,8 +282,9 @@ describe('checkActionPins', () => {
     const { run, calls } = runner({
       diff: fileDiff(WORKFLOW, [
         '+      - uses: ./.github/actions/setup',
-        "+      - uses: './.github/actions/setup'",
-        '+      - uses: docker://alpine:3.20',
+        '+    uses: ./.github/workflows/build.yml',
+        `+      - uses: docker://alpine@sha256:${DIGEST}`,
+        `+      - uses: docker://ghcr.io/acme/tool:1.2@sha256:${DIGEST}`,
       ]),
     });
     expect(checkActionPins(REPO, PR, run)).toEqual({ head: HEAD, count: 0, problems: [] });
@@ -193,7 +317,7 @@ describe('checkActionPins', () => {
   it('reads an action line of every file under `.github/`', () => {
     const { run } = runner({
       diff:
-        fileDiff('.github/actions/setup/action.yml', [`+      uses: "acme/build@${PIN}" # v1.2.3`]) +
+        fileDiff('.github/actions/setup/action.yml', [`+      uses: acme/build@${PIN} # v1.2.3`]) +
         fileDiff('.github/workflows/new.yml', ['+    uses: acme/build@main']).replace('--- a/.github/workflows/new.yml', '--- /dev/null'),
       tags: { [BUILD_TAG]: LIGHTWEIGHT },
     });

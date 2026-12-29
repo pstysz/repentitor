@@ -6,7 +6,11 @@ const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 const COMMIT = /^[0-9a-f]{40}$/;
 const NAME = /^[A-Za-z0-9._-]+$/;
 const REPO = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
-const KEY = 'uses:';
+const KEY = /uses["']?\s*:/;
+const ACTION_LINE = /^\s*(?:-\s+)?uses:\s+([^\s"']+)(?:\s+#\s*(\S+))?\s*$/;
+const ACTION_FILE = /(?:^|\/)action\.ya?ml$/;
+const LOCAL_ACTION = /^\.\/\.github\/[A-Za-z0-9._/-]*$/;
+const DOCKER_ACTION = /^docker:\/\/[A-Za-z0-9._/:-]+@sha256:[0-9a-f]{64}$/;
 
 /**
  * @typedef {(command: string, args: string[]) => string} Run
@@ -35,11 +39,20 @@ function readHead(repo, pr, run) {
 }
 
 /**
- * @param {string} diff
- * @returns {{ file: string, text: string }[]} the text after `uses:` of each added line of a file under `.github/`
+ * @param {string} path
+ * @returns {boolean} whether the check reads the file: it is under `.github/` or is an action file
  */
-function addedActions(diff) {
-  const actions = [];
+function isRead(path) {
+  return path.startsWith('.github/') || ACTION_FILE.test(path);
+}
+
+/**
+ * @param {string} diff
+ * @returns {{ moved: string[], added: { file: string, line: string }[] }} the read files that are renamed or copied, and the added lines of read files that hold the key
+ */
+function readDiff(diff) {
+  const moved = [];
+  const added = [];
   let file = '';
   let inFileHeader = false;
   for (const line of diff.split('\n')) {
@@ -50,11 +63,13 @@ function addedActions(diff) {
       inFileHeader = false;
     } else if (inFileHeader) {
       file = /^\+\+\+ "?b\/(.*?)"?\s*$/.exec(line)?.[1] ?? file;
-    } else if (file.startsWith('.github/') && line.startsWith('+') && line.includes(KEY)) {
-      actions.push({ file, text: line.slice(line.indexOf(KEY) + KEY.length).trim() });
+      const target = /^(?:rename|copy) to "?(.*?)"?\s*$/.exec(line)?.[1] ?? '';
+      if (isRead(target)) moved.push(target);
+    } else if (isRead(file) && line.startsWith('+') && KEY.test(line)) {
+      added.push({ file, line: line.slice(1).trim() });
     }
   }
-  return actions;
+  return { moved, added };
 }
 
 /**
@@ -94,7 +109,25 @@ function pinProblem(value, version, run) {
 }
 
 /**
- * Checks each action that a PR adds under `.github/`: its commit is the one that its version comment names.
+ * @param {string} line an added line that holds the key
+ * @param {Run} run
+ * @returns {{ pin: boolean, problem: string | undefined }} whether the line names a commit of another repository, and its problem
+ */
+function checkLine(line, run) {
+  const [, value, version] = ACTION_LINE.exec(line) ?? [];
+  if (value === undefined) return { pin: false, problem: 'the line is not in the form "uses: <value> # <version>"' };
+  if (value.startsWith('./')) {
+    const local = LOCAL_ACTION.test(value) && !value.split('/').includes('..');
+    return { pin: false, problem: local ? undefined : 'the local action is not under ./.github/' };
+  }
+  if (value.startsWith('docker://')) {
+    return { pin: false, problem: DOCKER_ACTION.test(value) ? undefined : 'the docker action has no sha256 digest' };
+  }
+  return { pin: true, problem: pinProblem(value, version, run) };
+}
+
+/**
+ * Checks each action that a PR adds under `.github/` or in an action file: its commit is the one that its version comment names.
  * @param {string} repo
  * @param {string} pr
  * @param {Run} run
@@ -105,15 +138,13 @@ export function checkActionPins(repo, pr, run) {
   const diff = run('gh', ['pr', 'diff', pr, '-R', repo]);
   if (readHead(repo, pr, run) !== head) throw new Error(`the head of PR ${pr} of ${repo} changed during the check`);
 
-  const problems = [];
+  const { moved, added } = readDiff(diff);
+  const problems = moved.map((file) => `${file}: the file is renamed or copied`);
   let count = 0;
-  for (const { file, text } of addedActions(diff)) {
-    const [, quoted = '', version] = /** @type {RegExpExecArray} */ (/^(\S*)(?:\s+#\s*(\S+))?/.exec(text));
-    const value = quoted.replace(/^["']|["']$/g, '');
-    if (value.startsWith('./') || value.startsWith('docker://')) continue;
-    count += 1;
-    const problem = pinProblem(value, version, run);
-    if (problem !== undefined) problems.push(`${file}: ${text}: ${problem}`);
+  for (const { file, line } of added) {
+    const { pin, problem } = checkLine(line, run);
+    if (pin) count += 1;
+    if (problem !== undefined) problems.push(`${file}: ${line}: ${problem}`);
   }
   return { head, count, problems };
 }
