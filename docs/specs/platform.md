@@ -86,7 +86,7 @@ Every admin action writes one entry in `auditLog/{id}`, per [Data flow](../archi
 
 - An action whose change is one Firestore transaction writes its entry in that transaction.
 - An action with an effect outside Firestore, such as Firebase Auth or Cloud Scheduler, writes the entry with `pending` first. It sets `ok` or `failed` after the effect.
-- A deletion writes the entry of [Deletion audit entry](#deletion-audit-entry) instead, once, after its first pass. It holds no `subjectUid`, per [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps) of ADR 0011.
+- A deletion writes the entry of [Deletion audit entry](#deletion-audit-entry) instead, in the pass that section names. The entry holds no `subjectUid`, per [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps) of ADR 0011.
 - The Audit log tab reads the newest 50 entries ordered by `at`, with a cursor for older pages.
 
 ## Service state
@@ -382,7 +382,7 @@ The account list comes from Firebase Auth through an admin function, per [Admin 
 | Action | Effect |
 |---|---|
 | `blockAccount {uid}` | disables the Auth user, revokes its refresh tokens and sets `usage/{uid}.blocked` |
-| `unblockAccount {uid}` | enables the Auth user and removes `blocked` |
+| `unblockAccount {uid}` | enables the Auth user and removes `blocked`. For an Auth user with the deletion marker of [Account deletion](#account-deletion) it returns `failed-precondition`. The Auth user and `blocked` stay unchanged |
 | `unlinkSource {uid, sourceId}` | deletes the `docLinks` entry and that source, removes its entry from `platform/admin/syncFailures/{uid}` and releases the batch reservation, per [Doc link](claude-integration.md#doc-link). It deletes `grants/{uid}` when the account has no other linked source, per [Doc grant](claude-integration.md#doc-grant) |
 
 - A writer that finds no `usage/{uid}` creates it with the full shape of the guard's first transaction, with the end of week one from Firebase Auth. [Limit override](#limit-override) follows the same rule.
@@ -493,11 +493,13 @@ App Check moves from monitor mode to enforcement, per [App Check](app-mvp.md#app
 
 First pass:
 
-1. The function disables the Auth user and revokes its refresh tokens.
+1. The function disables the Auth user, revokes its refresh tokens and writes the deletion marker.
 2. It deletes the account's data in every location of ADR 0011.
 3. It deletes the Auth user.
 4. It writes an audit entry.
 
+- The deletion marker is one entry in the custom claims of the Auth user. It holds the actor, `self` or `admin` with the admin uid. The write keeps every other claim. A retry writes the marker with the actor of the retry. A missing Auth user gets no marker.
+- An account is in deletion when its Auth user is disabled and carries the deletion marker. No Firestore document holds the marker. It leaves with the Auth user.
 - The retry and admin alert rules of a failed run are in [Deletion](../adr/0011-privacy-and-data-rights.md#deletion) in ADR 0011.
 - Step 2 reads the locations from `ACCOUNT_LOCATIONS` of the [App complete stage spec](app-complete.md#data-export), which the export reads too.
 - A failed run logs an error, and that error raises the admin alert.
@@ -538,7 +540,10 @@ The app:
 - The function enqueues the second pass as a task delayed by that token bound. It is not a Cloud Scheduler job.
 - By then every ID token of the account has expired.
 - A failed second pass logs an error that alerts the admin.
-- The task function `deletionPass` runs the step 2 cleanup of the first pass with the uid of the task.
+- The task function `deletionPass` reads the Auth user of the task uid first. Its state decides the run:
+  - The Auth user is gone: the task runs the step 2 cleanup of the first pass and writes no audit entry.
+  - The account is in deletion, per [Account deletion](#account-deletion): the task runs the step 2 cleanup, deletes the Auth user and writes the audit entry.
+  - Any other state, a blocked account included: the task logs one ERROR line `accountDeletionRefused` with the uid, changes nothing and ends with no retry. That line raises the admin alert.
 - It runs in every service state. Cloud Tasks is not paused in `hardStop`. The PR answers the second pass row of [Risks and open questions](../architecture.md#risks-and-open-questions).
 
 ### Producers and devices
@@ -564,11 +569,16 @@ The audit entry of a deletion holds:
 - the actor kind, `self`, `admin` or `trigger`
 - the admin uid, only when an admin acted
 
+The first pass writes the entry as its step 4.
+The second pass writes it when it deletes the Auth user, with the actor of the deletion marker.
+The counts are those of the pass that writes the entry.
 [What deletion keeps](../adr/0011-privacy-and-data-rights.md#what-deletion-keeps) in ADR 0011 holds the rule on uids in this entry.
 
 ### Safety net trigger
 
 - The trigger and its purpose are in [Deletion outside the function](../adr/0011-privacy-and-data-rights.md#deletion-outside-the-function) in ADR 0011.
+- It reads the Auth user of the event uid first. It goes on only when the Auth user is gone.
+- For an existing Auth user it logs one ERROR line `accountDeletionRefused` with the uid, enqueues nothing and changes nothing.
 - It enqueues the second pass of [Second pass](#second-pass) for the uid before its cleanup. So a write with an ID token from before the deletion is removed.
 - For a deletion through the function it finds nothing. The task it enqueued finds nothing either.
 - When it finds data, it deletes it with the step 2 cleanup and writes an audit entry with the actor `trigger`.
@@ -648,7 +658,7 @@ Emulator tests prove the functions and the rules:
 - A limit override lets a call pass a limit that refuses it without the override.
 - After `setTaskModel`, the next call sends the new model to the stubbed client. `modelFeatures` `off` refuses a learner call and passes an admin call.
 - A blocked account has a disabled Auth user and a new `tokensValidAfterTime`. Its documents are unchanged and the guard refuses it with `blocked`.
-- Deletion: an account with a document in every location of `ACCOUNT_LOCATIONS` and an Auth user is deleted. A write after the first pass is removed by the second pass. Then no location holds a document of the uid, no `auditLog` entry holds it and the Auth user is gone. One deletion audit entry exists with its actor kind. `deleteAccount {uid}` without the claim returns `permission-denied`. A write after a trigger run is removed by the second pass that the trigger enqueued.
+- Deletion: an account with a document in every location of `ACCOUNT_LOCATIONS` and an Auth user is deleted. A write after the first pass is removed by the second pass. Then no location holds a document of the uid, no `auditLog` entry holds it and the Auth user is gone. One deletion audit entry exists with its actor kind. `deleteAccount {uid}` without the claim returns `permission-denied`. A write after a trigger run is removed by the second pass that the trigger enqueued. A first pass that fails in its cleanup leaves the Auth user disabled with the deletion marker and its other claims. The second pass then deletes the Auth user and writes the one deletion audit entry, with the actor of the first call. A second pass for an account without the deletion marker, enabled or disabled, changes nothing and logs `accountDeletionRefused`. A trigger run for an existing Auth user changes nothing, enqueues nothing and logs the same line. `unblockAccount` for an account in deletion returns `failed-precondition`, keeps the Auth user disabled with its marker and ends its audit entry `failed`.
 - A self-service deletion with an old `auth_time` is refused.
 - `regenerateLessons` marks only older lessons whose id a source holds, up to the size. A dry run counts the same lessons and writes nothing. A marked section is sent although its hash matches.
 - `syncSchedule` skips an account whose `lastRefreshTime` is older than the pause and enqueues the oldest deferred import.

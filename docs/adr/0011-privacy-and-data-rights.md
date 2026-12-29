@@ -186,3 +186,7 @@ The repository holds synthetic fixtures only.
 - 2026-12-10: [ADR 0024](0024-learner-grant-for-doc-reads.md) adds `grants/{uid}`. [Locations of account data](#locations-of-account-data) includes it. The export leaves out its `token` ciphertext.
 - 2026-12-28: The project setting for end-user deletion of the Auth user is off, per the operator step of the [Platform stage spec](../specs/platform.md#account-deletion). The trigger of [Deletion outside the function](#deletion-outside-the-function) also enqueues the second pass, per [Safety net trigger](../specs/platform.md#safety-net-trigger).
 - 2026-12-29: By default an account can delete its own Auth user through the Auth API, outside the deletion function. The setting of the entry of 2026-12-28 turns that off. The vendor page is in the [Sources](../specs/platform.md#sources) of the Platform stage spec.
+- 2026-12-29: The first pass of [Deletion](#deletion) marks the Auth user as in deletion after the disable.
+  - The second pass also deletes an Auth user that is in deletion, after the account's data, and then writes the audit entry.
+  - The second pass acts only when the Auth user is gone or in deletion, per [Second pass](../specs/platform.md#second-pass).
+  - The trigger of [Deletion outside the function](#deletion-outside-the-function) acts only when the Auth user is gone, per [Safety net trigger](../specs/platform.md#safety-net-trigger).
