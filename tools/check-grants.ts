@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { TASK_QUEUE_REGION } from '@repentitor/core/platform/client-error';
+import { applicationDefault } from 'firebase-admin/app';
 
 const USAGE = 'usage: node tools/check-grants.ts --project <id>';
 
@@ -9,6 +10,7 @@ const RUNTIME = 'functions-runtime';
 const DOC_SYNC = 'doc-sync';
 const AUTH_ROLE = 'runtimeAuthUsers';
 const AUTH_PERMISSIONS = ['firebaseauth.users.get', 'firebaseauth.users.update', 'firebaseauth.users.delete'];
+const AUTH_SETTING = 'client.permissions.disabledUserDeletion';
 const TASK_FUNCTIONS = [
   { name: 'deletionPass', accounts: [RUNTIME] },
   { name: 'syncSource', accounts: [RUNTIME, DOC_SYNC] },
@@ -16,6 +18,7 @@ const TASK_FUNCTIONS = [
 
 interface Deps {
   gcloud(args: string[]): Promise<string>;
+  get(url: string): Promise<string>;
   log(line: string): void;
   error(line: string): void;
 }
@@ -25,6 +28,7 @@ interface Answer {
   includedPermissions?: string[];
   deleted?: boolean;
   stage?: string;
+  client?: { permissions?: { disabledUserDeletion?: unknown } };
 }
 
 interface Line {
@@ -33,7 +37,7 @@ interface Line {
 }
 
 interface Check {
-  read: string[];
+  read: string[] | string;
   lines(answer: Answer): Line[];
 }
 
@@ -80,15 +84,19 @@ const checksOf = (project: string): Check[] => {
     ...[RUNTIME, DOC_SYNC].map((account) =>
       bindings(`serviceAccount/${account}`, ['iam', 'service-accounts', 'get-iam-policy', email(account)], 'roles/iam.serviceAccountUser', [account]),
     ),
+    {
+      read: `https://identitytoolkit.googleapis.com/admin/v2/projects/${project}/config`,
+      lines: (config) => [{ held: config.client?.permissions?.disabledUserDeletion === true, text: `setting/auth ${AUTH_SETTING}` }],
+    },
   ];
 };
 
-async function answerOf(args: string[], deps: Deps): Promise<Answer> {
+async function answerOf(read: string[] | string, deps: Deps): Promise<Answer> {
   try {
-    return JSON.parse(await deps.gcloud(args));
+    return JSON.parse(await (typeof read === 'string' ? deps.get(read) : deps.gcloud(read)));
   } catch (cause) {
     const code = cause instanceof Error && 'code' in cause ? ` (${String(cause.code)})` : '';
-    deps.error(`read failed${code}: gcloud ${args.join(' ')}`);
+    deps.error(`read failed${code}: ${typeof read === 'string' ? `GET ${read}` : `gcloud ${read.join(' ')}`}`);
     return {};
   }
 }
@@ -102,7 +110,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
   }
   let code = 0;
   for (const { read, lines } of checksOf(project)) {
-    const answer = await answerOf([...read, `--project=${project}`, '--format=json'], deps);
+    const answer = await answerOf(typeof read === 'string' ? read : [...read, `--project=${project}`, '--format=json'], deps);
     for (const { held, text } of lines(answer)) {
       if (!held) code = 1;
       deps.log(`${held ? 'ok' : 'missing'} ${text}`);
@@ -115,6 +123,12 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   const run = promisify(execFile);
   process.exitCode = await main(process.argv.slice(2), {
     gcloud: async (args) => (await run('gcloud', args)).stdout,
+    get: async (url) => {
+      const { access_token: token } = await applicationDefault().getAccessToken();
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw Object.assign(new Error('GET failed'), { code: response.status });
+      return response.text();
+    },
     log: console.log,
     error: console.error,
   });
