@@ -151,7 +151,16 @@ function writableHome(home) {
  * @returns {string}
  */
 function slotPath(dir, issue) {
+  if (!isIssue(issue)) throw new Error(`issue ${issue} is not a positive safe integer`);
   return join(dir, `${issue}.json`);
+}
+
+/**
+ * @param {number} issue
+ * @returns {boolean}
+ */
+function isIssue(issue) {
+  return Number.isSafeInteger(issue) && issue > 0;
 }
 
 /**
@@ -196,9 +205,19 @@ function readText(path) {
 
 /**
  * @param {string} dir
- * @returns {Slot[]}
+ * @param {number} issue
+ * @returns {any}
  */
-export function listSlots(dir) {
+function readRecord(dir, issue) {
+  const record = readJson(slotPath(dir, issue));
+  return record?.issue === issue ? record : undefined;
+}
+
+/**
+ * @param {string} dir
+ * @returns {any[]}
+ */
+function listRecords(dir) {
   /** @type {string[]} */
   let names;
   try {
@@ -207,13 +226,21 @@ export function listSlots(dir) {
     if (hasCode(error, 'ENOENT')) return [];
     throw error;
   }
-  /** @type {Slot[]} */
-  const slots = [];
-  for (const name of names.filter((candidate) => /^\d+\.json$/.test(candidate))) {
-    const slot = readJson(join(dir, name));
-    if (slot !== undefined) slots.push(slot);
-  }
-  return slots.sort((a, b) => a.issue - b.issue);
+  return names
+    .flatMap((name) => {
+      const issue = Number(name.slice(0, -'.json'.length));
+      const record = name === `${issue}.json` && isIssue(issue) ? readRecord(dir, issue) : undefined;
+      return record === undefined ? [] : [record];
+    })
+    .sort((a, b) => a.issue - b.issue);
+}
+
+/**
+ * @param {string} dir
+ * @returns {Slot[]}
+ */
+export function listSlots(dir) {
+  return listRecords(dir);
 }
 
 /**
@@ -427,7 +454,7 @@ export function withNamedLock(stateRoot, name, owner, fn, { waitMs = 420000, pol
  * @returns {Slot | undefined}
  */
 export function findSlot(dir, issue) {
-  return readJson(slotPath(dir, issue));
+  return readRecord(dir, issue);
 }
 
 /**
@@ -435,9 +462,10 @@ export function findSlot(dir, issue) {
  * @param {Slot} slot
  */
 function writeSlot(dir, slot) {
+  const path = slotPath(dir, slot.issue);
   const tmp = tempPath(dir, String(slot.issue));
   writeFileSync(tmp, JSON.stringify(slot));
-  renameSync(tmp, slotPath(dir, slot.issue));
+  renameSync(tmp, path);
 }
 
 /**
@@ -488,21 +516,7 @@ function waitsDir(home) {
  * @returns {WaitRecord[]}
  */
 export function listWaits(home) {
-  if (home === undefined) return [];
-  const folder = waitsDir(home);
-  /** @type {string[]} */
-  let names;
-  try {
-    names = readdirSync(folder);
-  } catch (error) {
-    if (hasCode(error, 'ENOENT')) return [];
-    throw error;
-  }
-  return names
-    .filter((name) => /^\d+\.json$/.test(name))
-    .map((name) => readJson(join(folder, name)))
-    .filter((wait) => wait !== undefined)
-    .sort((a, b) => a.issue - b.issue);
+  return home === undefined ? [] : listRecords(waitsDir(home));
 }
 
 /**
@@ -511,7 +525,7 @@ export function listWaits(home) {
  * @returns {WaitRecord | undefined}
  */
 export function findWait(home, issue) {
-  return home === undefined ? undefined : readJson(slotPath(waitsDir(home), issue));
+  return home === undefined ? undefined : readRecord(waitsDir(home), issue);
 }
 
 /**
@@ -520,10 +534,11 @@ export function findWait(home, issue) {
  */
 function putWait(home, wait) {
   const folder = waitsDir(writableHome(home));
+  const path = slotPath(folder, wait.issue);
   mkdirSync(folder, { recursive: true });
   const tmp = tempPath(folder, String(wait.issue));
   writeFileSync(tmp, JSON.stringify(wait));
-  renameSync(tmp, slotPath(folder, wait.issue));
+  renameSync(tmp, path);
 }
 
 /**
@@ -573,7 +588,7 @@ export function releaseWaiting(dir, home, issue, questionAt) {
     const slot = findSlot(dir, issue);
     if (!slot?.question || slot.questionAt !== questionAt) return false;
     /** @type {WaitRecord} */
-    const moved = { ...slot, releasedAt: new Date().toISOString() };
+    const moved = { ...slot, issue, releasedAt: new Date().toISOString() };
     const { answer: _answer, answerAt: _answerAt, ...wait } = moved;
     putWait(home, wait);
     recordTab(dir, slot);

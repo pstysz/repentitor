@@ -117,6 +117,14 @@ function freshHome() {
   return mkdtempSync(join(tmpdir(), 'flow-home-'));
 }
 
+/**
+ * @param {string} issue
+ * @returns {number}
+ */
+function wrongType(issue) {
+  return /** @type {number} */ (/** @type {unknown} */ (issue));
+}
+
 const NO_STATE_HOME = 'flow needs HOME or XDG_STATE_HOME for its state home';
 const ownEnv = { CLAUDE_CODE_SESSION_ID: 'own', XDG_STATE_HOME: process.env.XDG_STATE_HOME };
 
@@ -951,6 +959,25 @@ describe('listSlots', () => {
     for (const issue of [10, 9, 100]) claim(dir, issue, `chore/${issue}-x`, () => false, slotCap);
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([9, 10, 100]);
   });
+
+  it('lists and finds a record only under its own issue number', () => {
+    const dir = freshDir();
+    claim(dir, 1, 'chore/1-x', () => false, slotCap);
+    const record = findSlot(dir, 1);
+    const files = { '2.json': 3, '4.json': '4', '5.json': '../5', '0.json': 0, '007.json': 7 };
+    for (const [name, issue] of Object.entries(files)) writeFileSync(join(dir, name), JSON.stringify({ ...record, issue }));
+    writeFileSync(join(dir, '6.json'), 'null');
+    expect(listSlots(dir)).toEqual([record]);
+    for (const issue of [2, 4, 5, 6]) expect(findSlot(dir, issue)).toBeUndefined();
+    expect(updateSlot(dir, 1, { phase: 'planned' })).toMatchObject({ issue: 1, phase: 'planned' });
+    expect(() => updateSlot(dir, 2, { phase: 'planned' })).toThrow('slot of issue 2 is not held');
+  });
+
+  it('refuses a path for an issue that is no positive safe integer', () => {
+    const dir = freshDir();
+    for (const issue of [0, -1, 1.5, Number.NaN, 2 ** 53, wrongType('7'), wrongType('../7')])
+      expect(() => findSlot(dir, issue)).toThrow(`issue ${issue} is not a positive safe integer`);
+  });
 });
 
 describe('release', () => {
@@ -1134,6 +1161,57 @@ describe('wait records', () => {
     expect(findWait(undefined, 12)).toBeUndefined();
     expect(changeWait(dir, undefined, 12, (found) => found)).toBeUndefined();
     expect(removeWait(dir, undefined, 12)).toBe(false);
+  });
+
+  describe('own issue number', () => {
+    const other = wrongType('/../gate/abc');
+
+    /**
+     * @param {string} dir
+     * @returns {{ home: string, record: import('./flow.mjs').Slot }}
+     */
+    function otherIssue(dir) {
+      const home = freshHome();
+      mkdirSync(join(home, 'gate'));
+      claimAsking(dir, 12);
+      const record = { .../** @type {import('./flow.mjs').Slot} */ (findSlot(dir, 12)), issue: other };
+      writeFileSync(join(dir, '12.json'), JSON.stringify(record));
+      mkdirSync(join(dirname(dir), 'gate'));
+      writeFileSync(join(dirname(dir), 'gate', 'abc.json'), JSON.stringify(record));
+      return { home, record };
+    }
+
+    it('moves no slot record whose issue is not the number of its file name and writes nothing under the state home', () => {
+      const dir = freshDir();
+      const { home } = otherIssue(dir);
+      expect(releaseWaiting(dir, home, 12, questionAt)).toBe(false);
+      expect(() => releaseWaiting(dir, home, other, questionAt)).toThrow(`issue ${other} is not a positive safe integer`);
+      expect(readdirSync(home, { recursive: true })).toEqual(['gate']);
+      expect(existsSync(join(dir, '12.json'))).toBe(true);
+      expect(listTabs(join(dirname(dir), 'tabs'))).toEqual([]);
+    });
+
+    it('refuses to write a wait record whose issue is no positive safe integer and writes nothing under the state home', () => {
+      const dir = freshDir();
+      const { home, record } = otherIssue(dir);
+      for (const issue of [other, 0, -1, 1.5, wrongType('7')])
+        expect(() => writeWait(dir, home, { ...record, issue, releasedAt: questionAt })).toThrow(`issue ${issue} is not a positive safe integer`);
+      expect(readdirSync(home, { recursive: true })).toEqual(['gate']);
+    });
+
+    it('lists and finds a wait record only under its own issue number', () => {
+      const dir = freshDir();
+      const { home, record } = otherIssue(dir);
+      writeWait(dir, home, { ...record, issue: 12, releasedAt: questionAt });
+      const files = { '13.json': 14, '15.json': '15', '16.json': other, '012.json': 12 };
+      for (const [name, issue] of Object.entries(files)) writeFileSync(join(home, 'waits', name), JSON.stringify({ ...record, issue }));
+      writeFileSync(join(home, 'waits', '17.json'), 'null');
+      expect(listWaits(home).map((wait) => wait.issue)).toEqual([12]);
+      for (const issue of [13, 15, 16, 17]) {
+        expect(findWait(home, issue)).toBeUndefined();
+        expect(changeWait(dir, home, issue, (wait) => wait)).toBeUndefined();
+      }
+    });
   });
 });
 

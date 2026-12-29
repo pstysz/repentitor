@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -4184,6 +4184,24 @@ describe('cli tick', () => {
       at(32);
       expect(starting(flow().split('\n'), 'question')).toEqual(['question 7']);
       expect(JSON.parse(readFileSync(waitFile, 'utf8')).questionAskedAt).toBe(new Date(now + 32 * minute).toISOString());
+    });
+
+    it('gives back the due slot next to a record whose issue is not the number of its file name and writes only that wait record', () => {
+      const { stateRoot, home, dir, flow, waitFile } = waitRepo();
+      const other = { ...JSON.parse(readFileSync(join(dir, '7.json'), 'utf8')), issue: '/../gate/abc' };
+      writeFileSync(join(dir, '8.json'), JSON.stringify(other));
+      mkdirSync(join(stateRoot, 'gate'));
+      writeFileSync(join(stateRoot, 'gate', 'abc.json'), JSON.stringify(other));
+      mkdirSync(join(home, 'gate'), { recursive: true });
+      at(21);
+      const lines = flow().split('\n');
+      expect(readdirSync(home, { recursive: true }).sort()).toEqual(['gate', 'waits', join('waits', '7.json')]);
+      expect(JSON.parse(readFileSync(waitFile, 'utf8'))).toMatchObject({ issue: 7, branch: 'chore/7-x' });
+      expect(existsSync(join(dir, '7.json'))).toBe(false);
+      expect(existsSync(join(dir, '8.json'))).toBe(true);
+      expect(existsSync(join(stateRoot, 'gate', 'abc.json'))).toBe(true);
+      expect(lines).toContain('close-tab 7-x idle');
+      expect(JSON.parse(readFileSync(join(stateRoot, 'watch-facts.json'), 'utf8')).slots).toEqual([3, 4]);
     });
 
     it('keeps the slot of a question the tick has not printed yet and prints it', () => {
