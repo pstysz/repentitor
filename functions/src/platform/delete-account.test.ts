@@ -2,7 +2,7 @@ import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { HttpsError } from 'firebase-functions/v2/https';
 import { describe, expect, test, vi } from 'vitest';
-import { createDeleteAccount, createDeletionPass, deletionMarkerOf } from './delete-account.ts';
+import { createDeleteAccount, createDeletionPass, DELETION_RATE_LIMIT, deletionMarkerOf } from './delete-account.ts';
 
 type StoredUser = { disabled: boolean; customClaims?: Record<string, unknown> };
 
@@ -201,6 +201,40 @@ describe('the deleteAccount handler', () => {
     await expect(setup.handler(request)).rejects.toThrow('the database was touched');
     expect(setup.auth.updateUser).toHaveBeenCalledExactlyOnceWith('u2', { disabled: true });
     expect(setup.enqueue).toHaveBeenCalledExactlyOnceWith({ uid: 'u2' }, { scheduleDelaySeconds: 3600 });
+  });
+
+  test.each([[{}], [{ uid: 'u1' }]])(
+    'the self path %j past the rate limit is resource-exhausted DELETION_RATE and changes nothing more',
+    async (data) => {
+      const setup = deleteSetup();
+      const request = { auth: { uid: 'u1', token: { auth_time: FRESH } }, data };
+      for (let call = 0; call < DELETION_RATE_LIMIT; call += 1) {
+        await expect(setup.handler(request)).rejects.toThrow('the database was touched');
+      }
+      await expect(setup.handler(request)).rejects.toMatchObject({ code: 'resource-exhausted', message: 'DELETION_RATE' });
+      expect(setup.auth.updateUser).toHaveBeenCalledTimes(DELETION_RATE_LIMIT);
+      expect(setup.enqueue).toHaveBeenCalledTimes(DELETION_RATE_LIMIT);
+      expect(setup.log).toHaveBeenCalledTimes(DELETION_RATE_LIMIT);
+    },
+  );
+
+  test('a self call with an old auth_time does not count toward the rate limit', async () => {
+    const setup = deleteSetup();
+    const stale = { auth: { uid: 'u1', token: { auth_time: STALE } }, data: {} };
+    for (let call = 0; call < DELETION_RATE_LIMIT; call += 1) {
+      expect(await codeOf(setup.handler(stale))).toBe('failed-precondition');
+    }
+    await expect(setup.handler(SELF)).rejects.toThrow('the database was touched');
+    expect(setup.auth.updateUser).toHaveBeenCalledExactlyOnceWith('u1', { disabled: true });
+  });
+
+  test('the admin path has no rate limit', async () => {
+    const setup = deleteSetup();
+    const request = { auth: { uid: 'admin-1', token: { admin: true, auth_time: STALE } }, data: { uid: 'u2' } };
+    for (let call = 0; call <= DELETION_RATE_LIMIT; call += 1) {
+      expect(await codeOf(setup.handler(request))).not.toBe('resource-exhausted');
+    }
+    expect(setup.auth.updateUser).toHaveBeenCalledTimes(DELETION_RATE_LIMIT + 1);
   });
 
   test('a failing first pass logs accountDeletionFailed with the uid and the pass, then rethrows', async () => {

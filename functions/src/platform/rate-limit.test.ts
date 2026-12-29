@@ -5,6 +5,7 @@ import { LINK_RATE_LIMIT } from '../doc-link.ts';
 import { EXPORT_RATE_LIMIT } from '../export-data.ts';
 import { GRANT_RATE_LIMIT } from '../grant/store-grant.ts';
 import { REFRESH_RATE_LIMIT } from '../sync/refresh.ts';
+import { DELETION_RATE_LIMIT } from './delete-account.ts';
 import { createLimiter, rateLimitOf } from './rate-limit.ts';
 
 vi.mock('firebase-functions/logger', () => ({ write: vi.fn() }));
@@ -22,6 +23,10 @@ describe('rateLimitOf', () => {
 
   test.each(['Doc link rate limit', 'Doc grant rate limit', 'Refresh rate limit'])('reads the %s from the table', (name) => {
     expect(rateLimitOf(parameters, name)).toBe(20);
+  });
+
+  test('reads the account deletion limit from the table', () => {
+    expect(rateLimitOf(parameters, 'Account deletion rate limit')).toBe(3);
   });
 
   test('reads the number of a row in the expected format', () => {
@@ -82,5 +87,9 @@ describe('limits of the callables', () => {
 
   test('refreshSync uses its row of docs/parameters.md', () => {
     expect(REFRESH_RATE_LIMIT).toBe(rateLimitOf(parameters, 'Refresh rate limit'));
+  });
+
+  test('deleteAccount uses its row of docs/parameters.md', () => {
+    expect(DELETION_RATE_LIMIT).toBe(rateLimitOf(parameters, 'Account deletion rate limit'));
   });
 });

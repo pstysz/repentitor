@@ -194,6 +194,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | `dailySum` limits | timeout 300 s, at most 1 instance | 2026-12-10 | [Platform stage spec](specs/platform.md#daily-sum) | [Platform stage spec](specs/platform.md#daily-sum) | table edit |
 | `budgetHandler` limits | timeout 60 s, at most 1 instance | 2026-12-15 | [Platform stage spec](specs/platform.md#budget-handler) | [Platform stage spec](specs/platform.md#budget-handler) | table edit |
 | `deleteAccount` limits | timeout 60 s, at most 2 instances | 2026-12-15 | [Platform stage spec](specs/platform.md#account-deletion) | [Platform stage spec](specs/platform.md#account-deletion) | table edit |
+| Account deletion rate limit | 3 calls per account per hour in each instance | 2026-12-29 | [Platform stage spec](specs/platform.md#account-deletion) | [Platform stage spec](specs/platform.md#account-deletion) | table edit |
 | `deletionPass` limits | timeout 60 s, at most 1 instance, 3 attempts per task | 2026-12-15 | [Platform stage spec](specs/platform.md#account-deletion) | [Platform stage spec](specs/platform.md#account-deletion) | table edit |
 | `deletionSafetyNet` limits | timeout 60 s, at most 1 instance | 2026-12-15 | [Platform stage spec](specs/platform.md#account-deletion) | [Platform stage spec](specs/platform.md#account-deletion) | table edit |
 | Firestore scheduled backups | daily, each kept 30 days | 2026-11-05 | [0011](adr/0011-privacy-and-data-rights.md) | [0007](adr/0007-data-model.md), [0011](adr/0011-privacy-and-data-rights.md) | new ADR |

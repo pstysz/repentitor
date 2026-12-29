@@ -8,7 +8,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { firestoreGuard } from '../model/guard.ts';
-import { cleanupAccount, createDeleteAccount, createDeletionPass } from './delete-account.ts';
+import { cleanupAccount, createDeleteAccount, createDeletionPass, DELETION_RATE_LIMIT } from './delete-account.ts';
 
 const LIMITS: Limits = {
   dailyRequests: 200,
@@ -338,6 +338,18 @@ describe('deleteAccount on the emulator', () => {
         result: 'ok',
       },
     ]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  test('the self call past the rate limit returns resource-exhausted, enqueues no further task and writes no further entry', async () => {
+    await getAuth(app).createUser({ uid: A });
+    const { enqueue, log, handler } = deleteSetup();
+
+    for (let call = 0; call < DELETION_RATE_LIMIT; call += 1) await handler(self(FRESH));
+
+    await expect(handler(self(FRESH))).rejects.toMatchObject({ code: 'resource-exhausted', message: 'DELETION_RATE' });
+    expect(enqueue).toHaveBeenCalledTimes(DELETION_RATE_LIMIT);
+    expect(await deletionEntries()).toHaveLength(DELETION_RATE_LIMIT);
     expect(log).not.toHaveBeenCalled();
   });
 });
