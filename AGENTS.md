@@ -90,6 +90,7 @@ Read a file when the task touches its subject.
   - The Production line adds the counts of the last run: `ok` lines, `missing` lines of the reads that passed, and failed reads.
   - A refused step or read follows [Owner questions](.claude/skills/flow/skills/start-issue/SKILL.md#owner-questions). No issue, PR or comment quotes a `missing` or `read failed` line.
 - The PR text check: `gitleaks stdin --ignore-gitleaks-allow --config <cfg> < pr-body.md` passes. `<cfg>` is `<main>/private/gitleaks.toml` when it exists, else `.gitleaks.toml`.
+- The check of a dependency update PR in the [Dependabot](.claude/skills/flow/skills/land-branch/SKILL.md#dependabot) section of `flow:land-branch`: `node tools/check-action-pins.mjs <repo> <PR>`. It passes when it exits 0. It then prints `checked <n> pins at <head>` with the head it read.
 - A stage spec, the issue drafts of a stage and the mockups a stage spec names stay owner approvals. A flow planning session drafts them and asks only for the approval.
 - The skills of the [Stage planning](.claude/skills/flow/skills/start-issue/SKILL.md#stage-planning) of `flow:start-issue`, by step:
   - `spec` drafts the stage spec of the [Stage rules](docs/roadmap.md#stage-rules). It lands with a line `Status: Approved by the owner on <date>.` that links the stage heading as `roadmap.md#stage-<N>-<name>`. It lands with an `## Order of work` section whose numbered list names each section that holds work by its heading, as in `docs/specs/app-mvp.md`. Without both, the order command prints the `spec` step again.
