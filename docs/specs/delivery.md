@@ -189,8 +189,8 @@ Workflow `deploy` runs on every push to `main` and on a manual run.
   - `roles/run.invoker` on the service of each event-triggered function. The deploy leaves that service without an invoker.
     The operator grants it after the deploy:
     `gcloud run services add-iam-policy-binding <function name in lower case> --region=<region> --member=serviceAccount:functions-runtime@<project id>.iam.gserviceaccount.com --role=roles/run.invoker --project <project id>`.
-- `npm run grants:check -- --project <project id>` checks the grants of `functions-runtime` and `doc-sync` that the task queues and the changes of Auth users need.
-  It reads the IAM policy of the project, of each task queue with its service and of both service accounts, and the custom role `runtimeAuthUsers`. It changes nothing.
+- `npm run grants:check -- --project <project id>` checks the grants of `functions-runtime` and `doc-sync` that the task queues, the changes of Auth users and the pause of the scheduled jobs need.
+  It reads the IAM policy of the project, of each task queue with its service and of both service accounts, and the custom roles `runtimeAuthUsers` and `runtimeSchedulerJobs`. It changes nothing.
   It also reads the Auth setting of [Account deletion](platform.md#account-deletion).
   It reads the Auth config with the Application Default Credentials of [Admin claim script](app-mvp.md#admin-claim-script).
   It prints one line per grant or setting, `ok` or `missing`, and exits 1 on a missing one.
