@@ -452,6 +452,19 @@ describe('owner steps issue', () => {
   });
 });
 
+describe('dependency update PR checks', () => {
+  it('land-branch runs the checks that the project names in its Dependabot section', () => {
+    const text = readFileSync(join(root, '.claude/skills/flow/skills/land-branch/SKILL.md'), 'utf8');
+    expect(section(text, '## Dependabot')).toContain('each check that the project instructions name for a dependency update PR');
+  });
+
+  it('AGENTS.md names the action pin check in Flow steps and the script exists', () => {
+    const text = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+    expect(section(text, '## Flow steps')).toContain('node tools/check-action-pins.mjs <repo> <PR>');
+    expect(existsSync(join(root, 'tools/check-action-pins.mjs'))).toBe(true);
+  });
+});
+
 describe('start-issue freshness', () => {
   const text = readFileSync(join(root, '.claude/skills/flow/skills/start-issue/SKILL.md'), 'utf8');
   const freshness = section(text, '## Freshness');
