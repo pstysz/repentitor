@@ -6,11 +6,12 @@ Accepted
 Date: 2026-12-29
 
 ## Context
-This ADR supersedes, for an account deletion only, two parts of [ADR 0015](0015-batch-api-for-unattended-syncs.md#decision):
+This ADR supersedes, for an account deletion only, three parts of [ADR 0015](0015-batch-api-for-unattended-syncs.md#decision):
 - the Decision sentence 'Deleting a source releases the reservation of its batch and records no cost, as a stale release does in ADR 0008.'
 - the Consequence 'a deleted source whose batch has run records no cost for it.'
+- the Decision sentence 'The first import pool still covers 2 first imports a day.', on a day with the deletion of an account with a first import batch.
 
-The rest of ADR 0015 stays in force. An admin unlink of a source still follows both parts.
+The rest of ADR 0015 stays in force. An admin unlink of a source changes none of the three parts.
 
 Facts as of 2026-12-29:
 - A batch reserves the maximum cost of all its sections before it is submitted. The reservation settles when a sync run collects the batch.

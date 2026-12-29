@@ -505,7 +505,7 @@ Sources: https://firebase.google.com/docs/app-check/cloud-functions (enforcement
 | [0024. Learner grant for Doc reads](adr/0024-learner-grant-for-doc-reads.md) | Proposed | sync reads the Doc with the learner's own drive.file grant, a refresh token encrypted with a Cloud KMS key that only doc-sync uses, no share with a service account |
 | [0025. Consent to the Firebase heartbeat database](adr/0025-heartbeat-database-consent.md) | Accepted | a banner before Firebase starts, a refusal starts nothing, a withdrawal deletes the database. It supersedes two sentences of ADR 0010 |
 | [0026. Task queue function region](adr/0026-task-queue-region.md) | Accepted | every task queue function and its Cloud Tasks queue run in `europe-west1`. It supersedes two parts of ADR 0002 for them |
-| [0027. Batch cost at account deletion](adr/0027-batch-cost-at-account-deletion.md) | Accepted | an account deletion settles the reservation of each batch of the account at its reserved maximum. It supersedes two parts of ADR 0015 for it |
+| [0027. Batch cost at account deletion](adr/0027-batch-cost-at-account-deletion.md) | Accepted | an account deletion settles the reservation of each batch of the account at its reserved maximum. It supersedes three parts of ADR 0015 for it |
 
 ## Work plan
 

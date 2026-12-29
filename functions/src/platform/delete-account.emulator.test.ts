@@ -169,6 +169,25 @@ describe('cleanupAccount on the emulator', () => {
     expect(usage.get('current.reservations')).toStrictEqual({});
   });
 
+  test('a source that gains a pending batch before its delete transaction has the reservation booked and is deleted', async () => {
+    const first = sourcePath(A, '0'.repeat(64));
+    await db.doc(first).set({ docId: 'doc-0' });
+    await reserveBatch('run-2-s1', 'sync', 0.5);
+    expect(Object.keys((await db.doc(platformUsagePath()).get()).get('current.reservations'))).toHaveLength(2);
+    const real = db.runTransaction.bind(db);
+    vi.spyOn(db, 'runTransaction').mockImplementationOnce((async (update: Parameters<typeof real>[0]) => {
+      await db.doc(first).update({ batch: batchOf('run-2') });
+      return real(update);
+    }) as typeof real);
+
+    await cleanupAccount(db, A);
+
+    const usage = await db.doc(platformUsagePath()).get();
+    expect(usage.get('current.cost')).toBe(0.75);
+    expect(usage.get('current.reservations')).toStrictEqual({});
+    expect((await db.doc(first).get()).exists).toBe(false);
+  });
+
   test('leaves another account untouched', async () => {
     await cleanupAccount(db, A);
 
