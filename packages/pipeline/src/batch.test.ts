@@ -647,7 +647,7 @@ describe('runBatch', () => {
   test.each([
     ['a pending record', recordOf()],
     ['an open record', recordOf({ batchId: 'msgbatch_0' })],
-  ])('deleting a source releases the reservation of its batch and records no cost: %s', async (_name, record) => {
+  ])('a release settles each section of the batch at 0 and removes the record: %s', async (_name, record) => {
     const { guard, settles } = harness();
     const state: SourceState = { sections: { L01: { hash: 'h1' } }, batch: record };
     const released = await releaseBatch(state, guard, 'learner1');

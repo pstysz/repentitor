@@ -3,7 +3,7 @@ import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/
 import { auditEntrySchema, MAX_ID_LENGTH } from '@repentitor/core/store/audit-log';
 import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
 import { modelSettingsOf } from '@repentitor/core/store/platform-config';
-import { releaseBatch } from '@repentitor/pipeline/batch';
+import { reservationIds } from '@repentitor/pipeline/batch';
 import type { BatchRecord } from '@repentitor/pipeline/run';
 import { type Auth, getAuth, type UserRecord } from 'firebase-admin/auth';
 import { type BulkWriter, type DocumentReference, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
@@ -47,20 +47,30 @@ const bulk = async (db: Firestore, refs: readonly DocumentReference[], op: (writ
 
 const removeAll = (db: Firestore, refs: readonly DocumentReference[]): Promise<number> => bulk(db, refs, (writer, ref) => writer.delete(ref));
 
-const releaseSource = async (db: Firestore, uid: string, ref: DocumentReference): Promise<void> => {
+const settleBatch = async (db: Firestore, uid: string, ref: DocumentReference): Promise<BatchRecord | undefined> => {
   const stored = (await ref.get()).get('batch') as unknown;
-  if (isRecord(stored)) {
-    const { limits } = modelSettingsOf((await db.doc(platformConfigPath()).get()).data());
-    await releaseBatch({ sections: {}, batch: stored as BatchRecord }, firestoreGuard({ db, limits }), uid);
-  }
-  await db.runTransaction(async (tx) => {
+  if (!isRecord(stored)) return undefined;
+  const batch = stored as BatchRecord;
+  const { limits } = modelSettingsOf((await db.doc(platformConfigPath()).get()).data());
+  await firestoreGuard({ db, limits }).settleReserved({ learner: uid, ids: reservationIds(batch) });
+  return batch;
+};
+
+const deleteSource = (db: Firestore, ref: DocumentReference, batch: BatchRecord | undefined): Promise<boolean> =>
+  db.runTransaction(async (tx) => {
     const source = await tx.get(ref);
-    if (!source.exists) return;
+    if (!source.exists) return true;
+    if (source.get('batch.runId') !== batch?.runId) return false;
     tx.delete(ref);
     if (source.get('sync.deferredAt') !== undefined) {
       tx.update(db.doc(platformUsagePath()), 'current.importPool.waiting', FieldValue.increment(-1));
     }
+    return true;
   });
+
+const releaseSource = async (db: Firestore, uid: string, ref: DocumentReference): Promise<void> => {
+  let deleted = false;
+  while (!deleted) deleted = await deleteSource(db, ref, await settleBatch(db, uid, ref));
 };
 
 const releaseSources = async (db: Firestore, uid: string, refs: readonly DocumentReference[]): Promise<number> => {

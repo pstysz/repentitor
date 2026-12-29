@@ -89,10 +89,12 @@ const buildReport = (results: BatchResult[], expired: string[], batch: { created
   };
 };
 
+export const reservationIds = (batch: BatchRecord): string[] => Object.keys(batch.sections).map((sectionId) => `${batch.runId}-${sectionId}`);
+
 export const releaseBatch = async (state: SourceState, guard: CostGuard, learner: string): Promise<SourceState> => {
   const { batch, ...rest } = state;
   if (batch === undefined) return state;
-  await guard.settle({ learner, costs: Object.keys(batch.sections).map((sectionId) => ({ id: `${batch.runId}-${sectionId}`, actual: 0 })) });
+  await guard.settle({ learner, costs: reservationIds(batch).map((id) => ({ id, actual: 0 })) });
   return rest;
 };
 

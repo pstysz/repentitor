@@ -133,7 +133,7 @@ One run handles one source of one learner.
 - The CLI writes the ledger to a temporary file and renames it. A run holds a lock file in the ledger folder until it ends. A second run on that folder exits with code 1. A lock left by a stopped run stays until the operator removes it.
 - [Stage 7](../roadmap.md#stage-7-claude-integration) implements the port in Firestore, per the [cost guard](claude-integration.md#cost-guard). One reserve or one settle is one transaction.
 - A Batch reservation stays open until its batch is collected, per [ADR 0015](../adr/0015-batch-api-for-unattended-syncs.md#decision), or until it is as old as the [Message Batch result retention](../parameters.md#vendor-limits) plus the [model call timeout](../parameters.md#project-limits). The guard check and the daily sum release it at that age, per the [cost guard](claude-integration.md#cost-guard). The model call timeout alone never makes it stale.
-- An account deletion or an admin unlink deletes the source. It releases the reservation of the source's open or pending batch and records no cost.
+- An account deletion or an admin unlink deletes the source. An admin unlink releases the reservation of the source's open or pending batch and records no cost. An account deletion settles that reservation at its reserved maximum, per [ADR 0027](../adr/0027-batch-cost-at-account-deletion.md#decision). That settle is an operation of the Firestore guard and not of the port, per [Account deletion](platform.md#account-deletion) of the Platform stage spec.
 - A batch older than the [Message Batch result retention](../parameters.md#vendor-limits) is dropped with its reservation.
 - The port gives the [model call timeout](../parameters.md#project-limits). A single call settles before it, as in [Single calls](#single-calls).
 
@@ -226,7 +226,7 @@ Unit tests prove the mechanisms of the stage:
 - A 4xx create error releases the reservation and removes the pending batch. Any other create error keeps both.
 - A run that dies after the create call leaves a pending batch, and the next run submits nothing.
 - The submitting run collects a batch that ends before the [run deadline](automation.md#sync-run).
-- Deleting a source releases the reservation of its batch and records no cost.
+- A release of an open or pending batch settles each section of the batch at 0 and removes the batch.
 - A batch older than the result retention is dropped with its reservation.
 - A sync run that ends with a failed Doc read, an unhandled error or the paused exit settles an ended open batch at its cost and keeps the open batch.
 - A batch reservation is released at the result retention plus the model call timeout and kept 1 ms earlier.
