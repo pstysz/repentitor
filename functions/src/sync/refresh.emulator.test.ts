@@ -6,7 +6,7 @@ import type { LogEntry } from 'firebase-functions/logger';
 import type { Expression } from 'firebase-functions/params';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
-import { createRefreshSync, refreshSync } from './refresh.ts';
+import { createRefreshSync, REFRESH_RATE_LIMIT, refreshSync } from './refresh.ts';
 
 const A = 'sync-refresh-a';
 const B = 'sync-refresh-b';
@@ -252,6 +252,20 @@ describe('the refreshSync callable on the emulator', () => {
     await expect(refreshWith(true, breakRemoval)(CALLER, INPUT)).rejects.toThrow('enqueue refused');
     expect((await sourceOf())?.sync).toMatchObject({ requestedAt: expect.any(Timestamp) });
     expect(lines).toStrictEqual([{ severity: 'WARNING', message: 'refreshMarkNotRemoved', uid: A, sourceId: KEY, errorName: 'TypeError' }]);
+  });
+
+  test('the call past the rate limit returns resource-exhausted and enqueues nothing', async () => {
+    await seedSource(linked());
+    const handler = refreshWith();
+    await handler(CALLER, INPUT);
+    for (let call = 1; call < REFRESH_RATE_LIMIT; call += 1) {
+      await expect(handler(CALLER, INPUT)).rejects.toMatchObject({ message: 'SYNC_IN_PROGRESS' });
+    }
+    await db.doc(sourcePath(A, KEY)).update({ 'sync.lastRunAt': FieldValue.serverTimestamp() });
+    const admitted = await sourceOf();
+    await expect(handler(CALLER, INPUT)).rejects.toMatchObject({ code: 'resource-exhausted', message: 'REFRESH_RATE' });
+    expect(tasks).toStrictEqual([{ uid: A, sourceId: KEY, trigger: 'refresh' }]);
+    expect(await sourceOf()).toStrictEqual(admitted);
   });
 
   test('a call without a caller returns UNAUTHENTICATED', async () => {

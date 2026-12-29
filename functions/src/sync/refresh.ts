@@ -6,12 +6,16 @@ import { sourcePath } from '@repentitor/core/store/paths';
 import { serviceStateOf } from '@repentitor/core/store/platform-config';
 import { FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import parameters from '../../../docs/parameters.md?raw';
 import type { LogWrite } from '../model/log.ts';
 import { readConfig } from '../platform/config.ts';
+import { createLimiter, rateLimitOf } from '../platform/rate-limit.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 import { type Enqueue, syncQueue } from './enqueue.ts';
 import { logRefreshMarkNotRemoved } from './log.ts';
 import { TIMEOUT_SECONDS } from './source.ts';
+
+export const REFRESH_RATE_LIMIT = rateLimitOf(parameters, 'Refresh rate limit');
 
 type Caller = { uid: string };
 
@@ -64,10 +68,12 @@ export const requestRun = async (
   return 'requested';
 };
 
-export const createRefreshSync =
-  (deps: RunDeps): ((caller: Caller | undefined, data: unknown) => Promise<void>) =>
-  async (caller, data) => {
+export const createRefreshSync = (deps: RunDeps): ((caller: Caller | undefined, data: unknown) => Promise<void>) => {
+  const admits = createLimiter(REFRESH_RATE_LIMIT, deps.now);
+
+  return async (caller, data) => {
     if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
+    if (!admits(caller.uid)) throw new HttpsError('resource-exhausted', 'REFRESH_RATE');
     const sourceId = sourceIdOf(data);
     if (sourceId === undefined) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
     if (serviceStateOf(await readConfig(deps.db)) !== 'normal') throw unavailable();
@@ -76,6 +82,7 @@ export const createRefreshSync =
     if (outcome === 'noSource') throw new HttpsError('failed-precondition', 'NO_SOURCE');
     if (outcome === 'inProgress') throw new HttpsError('already-exists', 'SYNC_IN_PROGRESS');
   };
+};
 
 let handler: ReturnType<typeof createRefreshSync> | undefined;
 

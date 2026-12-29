@@ -3,8 +3,8 @@ import { docLinkKey } from '@repentitor/core/store/ids';
 import { docLinkPath, learnerPath, platformConfigPath, sourcePath } from '@repentitor/core/store/paths';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import { createLinkDoc, SOURCES_PER_ACCOUNT, writeDocLink } from './doc-link.ts';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { createLinkDoc, LINK_RATE_LIMIT, SOURCES_PER_ACCOUNT, writeDocLink } from './doc-link.ts';
 import type { Enqueue } from './sync/enqueue.ts';
 import { createRefreshSync } from './sync/refresh.ts';
 
@@ -25,6 +25,7 @@ const LINKED_AT = expect.any(Timestamp);
 const REQUESTED_AT = expect.any(Timestamp);
 const MINUTE = 60_000;
 const TIMEOUT = 1_800_000;
+const NOW = Date.parse('2026-12-08T10:00:00+01:00');
 
 type Permission = { type?: string; role?: string; emailAddress?: string };
 type Stub = {
@@ -397,6 +398,30 @@ describe('the linkDoc callable on the emulator', () => {
     await linkDocWith()(CALLER, INPUT);
     const stored = JSON.stringify([await dataOf(docLinkPath(key)), await dataOf(sourcePath(A, key)), await dataOf(learnerPath(A))]);
     expect(stored).not.toContain(TOKEN);
+  });
+
+  test('the call past the rate limit returns resource-exhausted and makes no Drive call', async () => {
+    const drive = {
+      fileOf: vi.fn(async () => ({ mimeType: DOC_MIME, name: TITLE })),
+      permissionsOf: vi.fn(async () => [EDITOR]),
+    };
+    const { enqueue, seen } = recorder();
+    const linkDoc = createLinkDoc({ db, enqueue, drive, now: () => NOW, timeoutMs: TIMEOUT });
+    const other = { docId: OTHER_DOC_ID, token: TOKEN };
+    for (let call = 0; call < LINK_RATE_LIMIT; call += 1) await linkDoc(CALLER, INPUT);
+    const doc = vi.spyOn(db, 'doc');
+    const collection = vi.spyOn(db, 'collection');
+    const runTransaction = vi.spyOn(db, 'runTransaction');
+    await expect(linkDoc(CALLER, other)).rejects.toMatchObject({ code: 'resource-exhausted', message: 'LINK_RATE' });
+    expect(doc).not.toHaveBeenCalled();
+    expect(collection).not.toHaveBeenCalled();
+    expect(runTransaction).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    expect(drive.fileOf).toHaveBeenCalledTimes(LINK_RATE_LIMIT);
+    expect(drive.permissionsOf).toHaveBeenCalledTimes(LINK_RATE_LIMIT);
+    expect(seen).toStrictEqual([{ task: { uid: A, sourceId: key, trigger: 'link' }, linked: true }]);
+    expect(await sourceIdsOf(A)).toStrictEqual([key]);
+    await expect(linkDoc({ ...CALLER, uid: B }, other)).resolves.toStrictEqual({ sourceId: otherKey, relinked: false });
   });
 
   test('refuses a call without a uid with UNAUTHENTICATED', async () => {

@@ -7,6 +7,7 @@ import { FieldValue, type Firestore, getFirestore } from 'firebase-admin/firesto
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import parameters from '../../docs/parameters.md?raw';
 import { readConfig } from './platform/config.ts';
+import { createLimiter, rateLimitOf } from './platform/rate-limit.ts';
 import { DOC_SYNC_ACCOUNT } from './service-accounts.ts';
 import { type Enqueue, syncQueue } from './sync/enqueue.ts';
 import { requestRun } from './sync/refresh.ts';
@@ -33,6 +34,7 @@ const sourcesPerAccount = (markdown: string): number => {
 };
 
 export const SOURCES_PER_ACCOUNT = sourcesPerAccount(parameters);
+export const LINK_RATE_LIMIT = rateLimitOf(parameters, 'Doc link rate limit');
 
 export const editorOf = (permissions: readonly Permission[], email: string): boolean =>
   permissions.some(
@@ -127,22 +129,24 @@ const editableTitle = async (drive: Drive, docId: string, token: string, email: 
   return file.name;
 };
 
-export const createLinkDoc =
-  ({
-    db,
-    drive,
-    enqueue,
-    now,
-    timeoutMs,
-  }: {
-    db: Firestore;
-    drive: Drive;
-    enqueue: Enqueue;
-    now: () => number;
-    timeoutMs: number;
-  }): ((caller: Caller | undefined, data: unknown) => Promise<LinkResult>) =>
-  async (caller, data) => {
+export const createLinkDoc = ({
+  db,
+  drive,
+  enqueue,
+  now,
+  timeoutMs,
+}: {
+  db: Firestore;
+  drive: Drive;
+  enqueue: Enqueue;
+  now: () => number;
+  timeoutMs: number;
+}): ((caller: Caller | undefined, data: unknown) => Promise<LinkResult>) => {
+  const admits = createLimiter(LINK_RATE_LIMIT, now);
+
+  return async (caller, data) => {
     if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
+    if (!admits(caller.uid)) throw new HttpsError('resource-exhausted', 'LINK_RATE');
     const input = inputOf(data);
     if (input === undefined) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
     const email = emailOf(caller);
@@ -156,6 +160,7 @@ export const createLinkDoc =
     }
     return result;
   };
+};
 
 let handler: ReturnType<typeof createLinkDoc> | undefined;
 
