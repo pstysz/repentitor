@@ -225,13 +225,14 @@ The client sends the code to the callable `storeGrant`, per [Doc grant](#doc-gra
 - A refused `permissions.list` refuses the link with `NOT_EDITOR`.
 - An admin unlink deletes the `docLinks` entry and the source. It releases the reservation of the source's batch, per the [Lesson pipeline stage spec](lesson-pipeline.md#cost-guard-port). It removes the source's entry from the mirror of [Run failures](automation.md#run-failures), and the document when no entry is left. It deletes `grants/{uid}` only when the account has no other linked source.
 - In `maintenance` the link is written and no sync starts. The first sync check after the state returns to `normal` imports the source.
+- In `normal` the link requests a sync run of the source with a `link` task, as steps 4 and 5 of [Refresh](automation.md#refresh) do. While a run of that source is in progress, the link enqueues nothing and returns the link result. A failed queue call removes the `sync.requestedAt` that the link wrote, and the link stays.
 - The link button sits at the end of the sync view, per [Sync view](automation.md#sync-view). It reads "Link Google Doc" without a linked Doc and "Link another Google Doc" once a linked Doc exists. A source with no Doc link does not count.
 - Operator steps: enable the Google Picker API, create the OAuth client and the Picker API key, and restrict the key to `<APP_DOMAIN>` and the review site.
   Then set the variables `PICKER_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_PROJECT_NUMBER` of [Workload Identity Federation](delivery.md#workload-identity-federation).
 - Operator steps for the grant: enable the Cloud KMS API and create the key ring `doc-grants` in `europe-west4`. Create the key `refresh-token` in it, with software protection and no automatic rotation.
   Grant `doc-sync` `roles/cloudkms.cryptoKeyEncrypterDecrypter` on that key only.
   Create the secret `GOOGLE_OAUTH_CLIENT` with the OAuth client JSON, which holds `web.client_id` and `web.client_secret`. Grant `doc-sync` `roles/secretmanager.secretAccessor` on it.
-- `linkDoc` has the limits of [Project limits](../parameters.md#project-limits).
+- `linkDoc` has the limits of [Project limits](../parameters.md#project-limits). A call past the Doc link rate limit of that table is refused with `resource-exhausted` before any Drive call.
 
 ### Doc grant
 
@@ -243,7 +244,7 @@ The client sends the code to the callable `storeGrant`, per [Doc grant](#doc-gra
 - The function encrypts the refresh token with the Cloud KMS key `refresh-token` of the key ring `doc-grants`. It stores `{token, createdAt}` at `grants/{uid}`, where `token` is the ciphertext.
 - A new grant replaces the old one. A cancelled Picker leaves the stored grant.
 - A response without a refresh token keeps a stored grant and returns the access token. Without a stored grant, the function revokes the access token and refuses with `failed-precondition` and `NO_GRANT`. The app asks the learner to press the link button again.
-- In `hardStop` `storeGrant` returns `unavailable`. It has the limits of [Project limits](../parameters.md#project-limits).
+- In `hardStop` `storeGrant` returns `unavailable`. It has the limits of [Project limits](../parameters.md#project-limits). A call past the Doc grant rate limit of that table is refused with `resource-exhausted` before the code exchange.
 - Clients never read or write `grants`. Only `doc-sync` holds the key rights and the OAuth client secret.
 - The read of a grant returns an access token, `none` without a grant, or `refused` after Google refuses the refresh token. A refused grant is deleted, per [Lost grant](../adr/0024-learner-grant-for-doc-reads.md#lost-grant).
 - The unlink of the last linked source of an account deletes the grant. An unlink that leaves another linked source keeps it, because one grant serves every source of the account.
@@ -309,6 +310,7 @@ Emulator tests with a stubbed model client prove the callables:
 - The Doc link fallback writes a pending link, and the script approves or rejects it.
 - `storeGrant` stores a grant that holds only ciphertext and `createdAt`, and a second grant replaces the first.
 - `storeGrant` refuses an unauthenticated call, an invalid payload and `hardStop`. It refuses a response without `drive.file` and a response without a refresh token when no grant exists.
+- `linkDoc` and `storeGrant` refuse a call past their rate limit with `resource-exhausted`. The refused call makes no Drive call and no code exchange.
 - No document outside `grants` holds a token after `storeGrant`.
 - A grant that Google refuses is deleted, and a missing grant reads as `none`.
 - The export of a grant holds `createdAt` and no `token`.

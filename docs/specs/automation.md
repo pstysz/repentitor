@@ -57,7 +57,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 |---|---|---|---|
 | sync check schedule | `syncSchedule`, scheduled | runtime | lists `docLinks` and enqueues one `schedule` task per entry. It skips an account under the [inactive learner pause](platform.md#inactive-learners). In `maintenance` it enqueues nothing. |
 | "Refresh" | `refreshSync`, callable | runtime | enqueues one `refresh` task, per [Refresh](#refresh) |
-| Doc link | the Doc link callable of the [Claude integration stage spec](claude-integration.md#doc-link) | `doc-sync` | enqueues one `link` task after its transaction. In `maintenance` it enqueues nothing, as that spec sets out. |
+| Doc link | the Doc link callable of the [Claude integration stage spec](claude-integration.md#doc-link) | `doc-sync` | enqueues one `link` task after its transaction, unless a run of that source is in progress. In `maintenance` it enqueues nothing. That spec sets out both cases. |
 
 - `docLinks` is a top-level collection, so the schedule needs no collection-group index. A source without a Doc link gets no task.
 - A task holds `uid`, `sourceId` and `trigger`. `syncSource` parses it with a zod schema. An invalid payload writes one `syncError` line and ends the task.
@@ -72,7 +72,7 @@ Every run goes through one Cloud Tasks queue and the task function `syncSource`.
 
 ### Refresh
 
-1. Firebase Auth must hold the caller. App Check follows [Functions](../architecture.md#functions). The call carries a `sourceId`.
+1. Firebase Auth must hold the caller. App Check follows [Functions](../architecture.md#functions). A call past the Refresh rate limit of [Project limits](../parameters.md#project-limits) returns `resource-exhausted`. The call carries a `sourceId`.
 2. In `maintenance` or `hardStop` the callable returns `unavailable`.
 3. It reads the source of that `sourceId`. Without that source or its Doc link it returns `failed-precondition`.
 4. A run of that source in progress returns `already-exists`. A run is in progress while the lease of that source is younger than the `syncSource` timeout, or while its `sync.requestedAt` is newer than its `sync.lastRunAt` and younger than that timeout.
@@ -203,7 +203,7 @@ The source document gains a function-written map `sync`. The [Data stage spec](d
 | Field | Holds |
 |---|---|
 | `title` | the Doc title of the last read |
-| `requestedAt` | the time of the last "Refresh" |
+| `requestedAt` | the time of the last "Refresh" or Doc link that requested a run |
 | `lastRunAt` | the end time of the last run that was not skipped |
 | `result` | the value of [Run failures](#run-failures) |
 | `cause` | the failure cause of a `failed` run |
@@ -375,8 +375,9 @@ Emulator tests with a stubbed Docs client and model client prove the functions:
 - A probe that fails with a 503 frees nothing and restarts the hold.
 - The final transaction writes nothing when the source is gone, or when the lease is absent or holds another `runId`.
 - 3 failed runs write the mirror and pause the source. The next `schedule` task of that source exits at step 4. A `refresh` run that succeeds removes the mirror and the pause.
-- `refreshSync` returns `unavailable`, `failed-precondition` and `already-exists` in their cases, and enqueues otherwise.
+- `refreshSync` returns `unavailable`, `failed-precondition`, `already-exists` and `resource-exhausted` in their cases, and enqueues otherwise.
 - `refreshSync` returns `failed-precondition` for a `sourceId` without a source.
+- A Doc link enqueues one `link` task, and none while a run of its source is requested or leased. A failed queue call leaves no `sync.requestedAt`, and the next "Refresh" starts a run.
 - The final transaction marks a section that another source took meanwhile with `inOtherSource`.
 - Two failing sources share one mirror document. The last removal deletes it.
 - A first import writes the lessons and `levelSuggestion`, and leaves `level` unchanged. A refused reservation skips the suggestion.
