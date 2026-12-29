@@ -2,7 +2,7 @@ import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanupAccount, createDeletionPass, type DeletionEnqueue, SECOND_PASS_DELAY_SECONDS } from './delete-account.ts';
 import { createDeletionSafetyNet } from './deletion-safety-net.ts';
 
@@ -50,7 +50,7 @@ beforeAll(() => {
   db = getFirestore(app);
 });
 
-afterEach(clean);
+beforeEach(clean);
 
 afterAll(async () => {
   await clean();
