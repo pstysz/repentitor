@@ -4,7 +4,7 @@ import { type DocumentReference, type Firestore, getFirestore } from 'firebase-a
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Kms } from './kms.ts';
 import type { CodeExchange, OAuth } from './oauth.ts';
-import { createStoreGrant } from './store-grant.ts';
+import { createStoreGrant, GRANT_RATE_LIMIT } from './store-grant.ts';
 
 const UID = 'store-grant-a';
 const OTHER_UID = 'store-grant-b';
@@ -15,6 +15,7 @@ const REFRESH = 'refresh-token-store-grant';
 const OLD_CIPHER = 'cipher:old-grant';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const CALLER = { uid: UID };
+const NOW = Date.parse('2026-12-08T10:00:00+01:00');
 
 let app: App;
 let db: Firestore;
@@ -30,7 +31,7 @@ const exchanged = (exchange: CodeExchange | 'refused' = { accessToken: ACCESS, r
     refresh: vi.fn<OAuth['refresh']>(async () => 'refused'),
     revoke: vi.fn<OAuth['revoke']>(async () => undefined),
   };
-  return { oauth, storeGrant: createStoreGrant({ db, kms, oauth }) };
+  return { oauth, storeGrant: createStoreGrant({ db, kms, oauth, now: () => NOW }) };
 };
 
 const dataOf = async (path: string): Promise<Record<string, unknown> | undefined> => (await db.doc(path).get()).data();
@@ -143,6 +144,17 @@ describe('the storeGrant callable on the emulator', () => {
     await expect(storeGrant(CALLER, { code: CODE }, ORIGIN)).rejects.toMatchObject({ code: 'unavailable', message: 'SERVICE_UNAVAILABLE' });
     expect(oauth.exchange).not.toHaveBeenCalled();
     expect(await dataOf(grantPath(UID))).toBeUndefined();
+  });
+
+  test('the call past the rate limit returns resource-exhausted and exchanges no code', async () => {
+    const { oauth, storeGrant } = exchanged();
+    for (let call = 0; call < GRANT_RATE_LIMIT; call += 1) await storeGrant(CALLER, { code: CODE }, ORIGIN);
+    const doc = vi.spyOn(db, 'doc');
+    await expect(storeGrant(CALLER, { code: CODE }, ORIGIN)).rejects.toMatchObject({ code: 'resource-exhausted', message: 'GRANT_RATE' });
+    expect(doc).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    expect(oauth.exchange).toHaveBeenCalledTimes(GRANT_RATE_LIMIT);
+    await expect(storeGrant({ uid: OTHER_UID }, { code: CODE }, ORIGIN)).resolves.toStrictEqual({ token: ACCESS });
   });
 
   test('refuses a call without a uid with UNAUTHENTICATED', async () => {

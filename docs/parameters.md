@@ -174,6 +174,7 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | Sync queue | at most 10 runs at a time, 1 attempt per task | 2026-11-30 | [Automation stage spec](specs/automation.md#sync-queue) | [Automation stage spec](specs/automation.md#sync-queue) | table edit |
 | `syncSchedule` limits | timeout 60 s, at most 1 instance | 2026-11-30 | [Automation stage spec](specs/automation.md#sync-queue) | [Automation stage spec](specs/automation.md#sync-queue) | table edit |
 | `refreshSync` limits | timeout 10 s, at most 2 instances | 2026-11-30 | [Automation stage spec](specs/automation.md#refresh) | [Automation stage spec](specs/automation.md#refresh) | table edit |
+| Refresh rate limit | 20 calls per account per hour in each instance | 2026-12-29 | [Automation stage spec](specs/automation.md#refresh) | [Automation stage spec](specs/automation.md#refresh) | table edit |
 | Sync run deadline | 60 s before the `syncSource` timeout | 2026-11-30 | [Automation stage spec](specs/automation.md#sync-run) | [Automation stage spec](specs/automation.md#sync-run) | table edit |
 | Short section threshold | a changed section under 300 characters waits, as in the legacy sync job | 2026-11-30 | [Automation stage spec](specs/automation.md#short-sections) | [Lesson split](specs/core-logic.md#lesson-split) | table edit |
 | Sync failure limit | 3 failed runs in a row | 2026-11-30 | [Sync runs](architecture.md#sync-runs) | [Automation stage spec](specs/automation.md#run-failures) | table edit |
@@ -216,7 +217,9 @@ Estimates of the deciding ADR. The reference learners are defined in the [bounds
 | `recordConsent` limits | timeout 10 s, at most 2 instances | 2026-12-07 | [Public launch stage spec](specs/public-launch.md#consent-callable) | [Public launch stage spec](specs/public-launch.md#consent-callable) | table edit |
 | Admin callable limits | timeout 60 s, at most 2 instances each | 2026-12-10 | [Platform stage spec](specs/platform.md#admin-actions) | [Platform stage spec](specs/platform.md#admin-actions) | table edit |
 | `linkDoc` limits | timeout 30 s, at most 2 instances | 2026-12-07 | [Claude integration](specs/claude-integration.md#doc-link) | [Claude integration](specs/claude-integration.md#doc-link) | table edit |
+| Doc link rate limit | 20 calls per account per hour in each instance | 2026-12-29 | [Claude integration](specs/claude-integration.md#doc-link) | [Claude integration](specs/claude-integration.md#doc-link) | table edit |
 | `storeGrant` limits | timeout 30 s, at most 2 instances | 2026-12-10 | [Claude integration](specs/claude-integration.md#doc-grant) | [Claude integration](specs/claude-integration.md#doc-grant) | table edit |
+| Doc grant rate limit | 20 calls per account per hour in each instance | 2026-12-29 | [Claude integration](specs/claude-integration.md#doc-grant) | [Claude integration](specs/claude-integration.md#doc-grant) | table edit |
 | `reportTrigger` limits | timeout 360 s, at most 2 instances | 2026-12-08 | [Error reports](specs/error-reports.md#report-patch) | [Error reports](specs/error-reports.md#report-patch) | table edit |
 | `reportRetry` limits | timeout 60 s, at most 1 instance | 2026-12-08 | [Error reports](specs/error-reports.md#daily-retry) | [Error reports](specs/error-reports.md#daily-retry) | table edit |
 | Report recheck step | at most 1 minute per production deploy | 2026-12-22 | [Production deploy](specs/delivery.md#production-deploy) | [Production deploy](specs/delivery.md#production-deploy) | table edit |

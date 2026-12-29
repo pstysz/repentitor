@@ -1,7 +1,10 @@
 import { describe, expect, test, vi } from 'vitest';
 import parameters from '../../../docs/parameters.md?raw';
 import { CLIENT_ERROR_RATE_LIMIT } from '../client-error.ts';
+import { LINK_RATE_LIMIT } from '../doc-link.ts';
 import { EXPORT_RATE_LIMIT } from '../export-data.ts';
+import { GRANT_RATE_LIMIT } from '../grant/store-grant.ts';
+import { REFRESH_RATE_LIMIT } from '../sync/refresh.ts';
 import { createLimiter, rateLimitOf } from './rate-limit.ts';
 
 vi.mock('firebase-functions/logger', () => ({ write: vi.fn() }));
@@ -15,6 +18,10 @@ describe('rateLimitOf', () => {
 
   test('reads the export limit from the table', () => {
     expect(rateLimitOf(parameters, 'Export rate limit')).toBe(5);
+  });
+
+  test.each(['Doc link rate limit', 'Doc grant rate limit', 'Refresh rate limit'])('reads the %s from the table', (name) => {
+    expect(rateLimitOf(parameters, name)).toBe(20);
   });
 
   test('reads the number of a row in the expected format', () => {
@@ -63,5 +70,17 @@ describe('limits of the callables', () => {
 
   test('exportData uses its row of docs/parameters.md', () => {
     expect(EXPORT_RATE_LIMIT).toBe(rateLimitOf(parameters, 'Export rate limit'));
+  });
+
+  test('linkDoc uses its row of docs/parameters.md', () => {
+    expect(LINK_RATE_LIMIT).toBe(rateLimitOf(parameters, 'Doc link rate limit'));
+  });
+
+  test('storeGrant uses its row of docs/parameters.md', () => {
+    expect(GRANT_RATE_LIMIT).toBe(rateLimitOf(parameters, 'Doc grant rate limit'));
+  });
+
+  test('refreshSync uses its row of docs/parameters.md', () => {
+    expect(REFRESH_RATE_LIMIT).toBe(rateLimitOf(parameters, 'Refresh rate limit'));
   });
 });

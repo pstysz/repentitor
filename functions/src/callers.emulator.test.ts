@@ -166,6 +166,8 @@ const OBJECT_CASES: Record<string, ObjectCase> = {
       createLinkDoc({
         db,
         enqueue: async () => undefined,
+        now: () => NOW,
+        timeoutMs: 1_800_000,
         drive: {
           fileOf: async () => ({ mimeType: 'application/vnd.google-apps.document', name: 'Notes' }),
           permissionsOf: async () => [{ type: 'user', role: 'writer', emailAddress: 'callers-b@example.com' }],

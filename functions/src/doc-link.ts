@@ -7,8 +7,11 @@ import { FieldValue, type Firestore, getFirestore } from 'firebase-admin/firesto
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import parameters from '../../docs/parameters.md?raw';
 import { readConfig } from './platform/config.ts';
+import { createLimiter, rateLimitOf } from './platform/rate-limit.ts';
 import { DOC_SYNC_ACCOUNT } from './service-accounts.ts';
 import { type Enqueue, syncQueue } from './sync/enqueue.ts';
+import { requestRun } from './sync/refresh.ts';
+import { TIMEOUT_SECONDS } from './sync/source.ts';
 
 type Permission = { type?: string; role?: string; emailAddress?: string };
 type PermissionPage = { nextPageToken?: string; permissions?: Permission[] };
@@ -31,6 +34,7 @@ const sourcesPerAccount = (markdown: string): number => {
 };
 
 export const SOURCES_PER_ACCOUNT = sourcesPerAccount(parameters);
+export const LINK_RATE_LIMIT = rateLimitOf(parameters, 'Doc link rate limit');
 
 export const editorOf = (permissions: readonly Permission[], email: string): boolean =>
   permissions.some(
@@ -125,10 +129,24 @@ const editableTitle = async (drive: Drive, docId: string, token: string, email: 
   return file.name;
 };
 
-export const createLinkDoc =
-  ({ db, drive, enqueue }: { db: Firestore; drive: Drive; enqueue: Enqueue }): ((caller: Caller | undefined, data: unknown) => Promise<LinkResult>) =>
-  async (caller, data) => {
+export const createLinkDoc = ({
+  db,
+  drive,
+  enqueue,
+  now,
+  timeoutMs,
+}: {
+  db: Firestore;
+  drive: Drive;
+  enqueue: Enqueue;
+  now: () => number;
+  timeoutMs: number;
+}): ((caller: Caller | undefined, data: unknown) => Promise<LinkResult>) => {
+  const admits = createLimiter(LINK_RATE_LIMIT, now);
+
+  return async (caller, data) => {
     if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
+    if (!admits(caller.uid)) throw new HttpsError('resource-exhausted', 'LINK_RATE');
     const input = inputOf(data);
     if (input === undefined) throw new HttpsError('invalid-argument', 'INVALID_PAYLOAD');
     const email = emailOf(caller);
@@ -137,9 +155,12 @@ export const createLinkDoc =
     const { docId, token } = input;
     const title = await editableTitle(drive, docId, token, email);
     const result = await writeDocLink(db, caller.uid, docId, title);
-    if (state === 'normal') await enqueue({ uid: caller.uid, sourceId: result.sourceId, trigger: 'link' }).catch(() => undefined);
+    if (state === 'normal') {
+      await requestRun({ db, enqueue, now, timeoutMs }, { uid: caller.uid, sourceId: result.sourceId, trigger: 'link' }).catch(() => undefined);
+    }
     return result;
   };
+};
 
 let handler: ReturnType<typeof createLinkDoc> | undefined;
 
@@ -152,7 +173,13 @@ export const linkDoc = onCall(
     enforceAppCheck: true,
   },
   (request) => {
-    handler ??= createLinkDoc({ db: getFirestore(), drive: createDrive(fetch), enqueue: syncQueue() });
+    handler ??= createLinkDoc({
+      db: getFirestore(),
+      drive: createDrive(fetch),
+      enqueue: syncQueue(),
+      now: Date.now,
+      timeoutMs: TIMEOUT_SECONDS * 1000,
+    });
     return handler(request.auth, request.data);
   },
 );
