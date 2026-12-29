@@ -399,6 +399,7 @@ Each row names a threat, the control that limits it and the risk that remains.
 | Secret leak | The model key and the GitHub App key in Secret Manager, per [Containers](#containers). CI deploys with no JSON key, and gitleaks runs in git hooks and CI, per [Repository and delivery](#repository-and-delivery). Secret scanning and push protection in [Stage 12](roadmap.md#stage-12-publish-the-repository). | No written response steps after a leak, see [Risks and open questions](#risks-and-open-questions). |
 | Personal data in logs | The [logging rule](adr/0011-privacy-and-data-rights.md#other-rules) and the EU log bucket of [ADR 0011](adr/0011-privacy-and-data-rights.md#retention). | Operator audit data stays in the `_Required` bucket in `global` for 400 days, per [ADR 0016](adr/0016-required-log-bucket-location.md#bounds). |
 | Public PR preview URLs | Previews run on the production project under its security rules, per [Environments](#environments). | See [Risks and open questions](#risks-and-open-questions). |
+| Script from another origin and framing by another site | The content policy of each page and the response headers of each Hosting target, per the [Delivery stage spec](specs/delivery.md#placeholder-shell). | Inline styles stay allowed. The policy is part of the page, so it does not cover the `/__/` paths of Hosting. |
 
 ## Repository and delivery
 
