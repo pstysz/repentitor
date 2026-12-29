@@ -11,6 +11,7 @@ import { type LearnerUsage, learnerUsageSchema, newLearnerUsage, usageFigures } 
 import { type Auth, getAuth, type UserRecord } from 'firebase-admin/auth';
 import { FieldValue, type Firestore, getFirestore, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { deletionMarkerOf } from '../platform/delete-account.ts';
 import { ADMIN_CALLABLE_OPTIONS, type AdminActionDefinition, type AdminRequest, adminAction } from './action.ts';
 
 const DAY_MS = 86_400_000;
@@ -112,6 +113,12 @@ export const unblockAccountDefinition = (auth: () => Auth): AdminActionDefinitio
   input: accountInput,
   run: async ({ db, input: { uid }, audit }) => {
     const settle = await audit.pending({ subjectUid: uid, details: {} });
+    const user = await auth()
+      .getUser(uid)
+      .catch((error: unknown) => {
+        throw userNotFound(error);
+      });
+    if (deletionMarkerOf(user) !== undefined) throw new HttpsError('failed-precondition', 'DELETION_STARTED');
     await setDisabled(auth(), uid, false);
     await db.runTransaction(async (tx) => {
       const ref = db.doc(usagePath(uid));

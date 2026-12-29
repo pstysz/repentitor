@@ -364,4 +364,19 @@ describe('unblockAccount', () => {
   test('returns not-found for an unknown user', async () => {
     await expect(unblock('nobody')).rejects.toMatchObject({ code: 'not-found' });
   });
+
+  test('refuses an account in deletion and keeps it disabled with its marker', async () => {
+    const uid = 'u-block';
+    const claims = { plan: 'p1', deletion: { actor: 'self' } };
+    await auth.createUser({ uid, disabled: true });
+    await auth.setCustomUserClaims(uid, claims);
+
+    await expect(unblock(uid)).rejects.toMatchObject({ code: 'failed-precondition', message: 'DELETION_STARTED' });
+
+    const user = await auth.getUser(uid);
+    expect(user.disabled).toBe(true);
+    expect(user.customClaims).toStrictEqual(claims);
+    expect(await entries()).toMatchObject([{ action: 'unblockAccount', subjectUid: uid, result: { failed: 'failed-precondition' } }]);
+    expect(await entries()).toHaveLength(1);
+  });
 });
