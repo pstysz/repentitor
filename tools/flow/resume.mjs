@@ -48,6 +48,19 @@ export function liveSession(sessionId, branch, worktree, list) {
 }
 
 /**
+ * @param {{ runner: Pick<import('./adapters/index.mjs').Runner, 'foreground'>, read: (command: string[]) => string }} deps
+ * @param {string} terminal
+ * @param {{ pid: number }[]} sessions
+ * @returns {number | undefined}
+ */
+export function sessionForeground({ runner, read }, terminal, sessions) {
+  const foreground = runner.foreground(terminal);
+  if (foreground === undefined) return undefined;
+  const runs = sessions.some(({ pid }) => foreground === pid || foreground === Number(read(['ps', '-o', 'ppid=', '-p', String(pid)])));
+  return runs ? foreground : undefined;
+}
+
+/**
  * @param {Slot} slot
  * @param {string} worktree
  * @param {Session[] | undefined} list

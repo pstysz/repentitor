@@ -237,6 +237,23 @@ function fakeRunner(fields = {}) {
   };
 }
 
+const REFUSED = 'issue 7: terminal t-7 does not run its session';
+
+/**
+ * @param {number | undefined} foreground
+ * @param {boolean} [worktree]
+ */
+function workerTab(foreground, worktree = true) {
+  const repo = flowRepo({ 'ps -o ppid= -p 106': '   1', 'ps -o ppid= -p 107': '   55', 'ps -o ppid= -p 109': '   1' });
+  const path = worktreePath(repo.repo, 'chore/7-x');
+  if (worktree) repo.table['git worktree list --porcelain'] = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/7-x\n`;
+  repo.sessions.push({ pid: 107, cwd: worktree ? path : repo.repo, name: '7-x', status: 'idle' });
+  /** @type {string[][]} */
+  const sent = [];
+  const runner = fakeRunner({ foreground: () => foreground, send: (terminal, text) => sent.push([terminal, text]) });
+  return { repo, path, sent, runner };
+}
+
 describe('start', () => {
   it('starts the worker with the model of workerModel', () => {
     const repo = flowRepo();
@@ -490,13 +507,99 @@ describe('nudge', () => {
     expect(() => flow(['nudge', '7'])).toThrow('issue 7 has no terminal');
   });
 
-  it('sends the resume prompt and counts the nudge', () => {
-    const { flow, hold, slot, log } = flowRepo();
-    hold(7, { terminal: 't-7' });
+  it('sends the resume prompt and counts the nudge when the foreground of the terminal is the session of the worktree or its parent', () => {
+    for (const foreground of [107, 55]) {
+      const { repo, sent, runner } = workerTab(foreground);
+      repo.hold(7, { terminal: 't-7' });
+      actions.nudge?.(['7'], deps(repo, { runner }));
+      expect(sent).toEqual([['t-7', 'Continue issue 7: run /flow:flow-resume 7.']]);
+      expect(repo.slot(7)).toMatchObject({ nudges: 1, nudgedAt: expect.any(String) });
+      expect(repo.log()).toMatchObject([{ action: 'nudge', issue: 7, reason: 'nudge 1', evidence: 't-7' }]);
+    }
+  });
+
+  it('sends when a second session of the worktree is the foreground', () => {
+    const { repo, path, sent, runner } = workerTab(107);
+    repo.sessions.splice(1, 0, { pid: 106, cwd: path, status: 'idle' });
+    repo.hold(7, { terminal: 't-7' });
+    actions.nudge?.(['7'], deps(repo, { runner }));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('sends nothing, counts the nudge and logs nudge-refused when the foreground is another process or missing', () => {
+    for (const foreground of [99, undefined]) {
+      const { repo, sent, runner } = workerTab(foreground);
+      repo.hold(7, { terminal: 't-7' });
+      const now = Date.parse('2026-12-02T13:00:00+01:00');
+      expect(actions.nudge?.(['7'], deps(repo, { runner, now }))).toContain('nudge-refused #7');
+      expect(sent).toEqual([]);
+      expect(repo.slot(7)).toMatchObject({ nudges: 1, nudgedAt: new Date(now).toISOString() });
+      expect(repo.log()).toMatchObject([{ action: 'nudge-refused', issue: 7, reason: 'terminal t-7 does not run its session', evidence: 'nudge 1' }]);
+    }
+  });
+
+  it('takes the worktree of the issue from git, so a slot record that names another live session sends nothing', () => {
+    const { repo, sent, runner } = workerTab(109);
+    repo.sessions.push({ pid: 109, cwd: worktreePath(repo.repo, 'chore/9-y'), sessionId: 's-9', name: '9-y', status: 'idle' });
+    repo.hold(7, { terminal: 't-7', sessionId: 's-9', branch: 'chore/9-y' });
+    actions.nudge?.(['7'], deps(repo, { runner }));
+    expect(sent).toEqual([]);
+    expect(repo.log().map((entry) => entry.action)).toEqual(['nudge-refused']);
+  });
+
+  it('matches an issue with no worktree by the tab name of the slot branch', () => {
+    const { repo, sent, runner } = workerTab(107, false);
+    repo.hold(7, { terminal: 't-7' });
+    actions.nudge?.(['7'], deps(repo, { runner }));
+    expect(sent).toHaveLength(1);
+    repo.hold(7, { terminal: 't-7', branch: 'chore/7-other' });
+    actions.nudge?.(['7'], deps(repo, { runner }));
+    expect(sent).toHaveLength(1);
+    expect(repo.log().map((entry) => entry.action)).toEqual(['nudge', 'nudge-refused']);
+  });
+
+  it('fails and counts nothing while the session state is unknown', () => {
+    const { repo, sent, runner } = workerTab(107);
+    repo.hold(7, { terminal: 't-7' });
+    expect(() => actions.nudge?.(['7'], deps(repo, { runner, sessions: { list: () => [], loginExpiresAt: () => undefined } }))).toThrow(
+      'session state unknown: run outside the sandbox',
+    );
+    expect(sent).toEqual([]);
+    expect(repo.slot(7)).not.toHaveProperty('nudges');
+  });
+
+  it('a dry run of a refused nudge changes no slot record', () => {
+    const { repo, sent, runner } = workerTab(99);
+    repo.hold(7, { terminal: 't-7' });
+    expect(actions.nudge?.(['7'], deps(repo, { runner, dryRun: true }))).toContain('would log:');
+    expect(sent).toEqual([]);
+    expect(repo.slot(7)).not.toHaveProperty('nudges');
+  });
+
+  it('the tick prints no second nudge line after a refused nudge', () => {
+    const { repo, sessions, table, flow, hold, slot, log } = flowRepo({
+      'claude auth status --json': JSON.stringify({}),
+      'make order --json': JSON.stringify({ issues: [], closable: [] }),
+      'gh issue list -R o/r --state open --limit 500 --json number,title,subIssuesSummary,subIssues': '[]',
+      'gh issue list -R o/r --state open --limit 500 --json number,title,body,comments,assignees,labels,parent,blockedBy,projectItems': '[]',
+      'git branch --format=%(refname:short)': '',
+      'git branch -r --format=%(refname:short)': '',
+    });
+    const path = worktreePath(repo, 'chore/7-x');
+    table['git worktree list --porcelain'] = `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/7-x\n`;
+    sessions.push({ pid: 107, cwd: path, name: '7-x', status: 'idle' });
+    const old = new Date(Date.now() - 40 * minute).toISOString();
+    hold(7, { terminal: 't-7', phase: 'planned', claimedAt: old, phaseAt: old, heartbeat: old });
+    const nudges = () =>
+      flow(['tick'])
+        .split('\n')
+        .filter((line) => line.startsWith('nudge '));
+    expect(nudges()).toEqual(['nudge 7 idle 40m']);
     flow(['nudge', '7']);
-    expect(lines()).toEqual(["send t-7 'Continue issue 7: run /flow:flow-resume 7.'"]);
-    expect(slot(7)).toMatchObject({ nudges: 1, nudgedAt: expect.any(String) });
-    expect(log().map((entry) => entry.action)).toEqual(['nudge']);
+    expect(lines()).toEqual([]);
+    expect(slot(7)).toMatchObject({ nudges: 1 });
+    expect(log().map((entry) => entry.action)).toContain('nudge-refused');
+    expect(nudges()).toEqual([]);
   });
 });
 
@@ -570,25 +673,62 @@ describe('ask', () => {
     expect(repo.log()).toMatchObject([{ action: 'question', issue: 7, evidence: 'label failed: no network' }]);
   });
 
+  const asked = {
+    terminal: 't-7',
+    question: JSON.stringify(input),
+    questionAt: '2026-12-02T11:00:00.000Z',
+    questionAskedAt: '2026-12-02T11:01:00.000Z',
+  };
+
   it('answer sends the text to the worker, clears the question, removes the label and logs the answer', () => {
-    const repo = flowRepo();
-    repo.hold(7, {
-      terminal: 't-7',
-      question: JSON.stringify(input),
-      questionAt: '2026-12-02T11:00:00.000Z',
-      questionAskedAt: '2026-12-02T11:01:00.000Z',
-    });
+    for (const foreground of [107, 55]) {
+      const { repo, sent, runner } = workerTab(foreground);
+      repo.hold(7, asked);
+      const { tracker, writes } = recordingTracker(repo);
+      actions.answer?.(['7', answerFile('Which one?\nA')], deps(repo, { tracker, runner }));
+      expect(sent).toEqual([['t-7', 'Which one? A']]);
+      expect(repo.slot(7)).not.toHaveProperty('question');
+      expect(repo.slot(7)).not.toHaveProperty('questionAt');
+      expect(repo.slot(7)).not.toHaveProperty('questionAskedAt');
+      expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--remove-label', 'asks']]);
+      expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'owner answered', evidence: 'Which one? A' }]);
+    }
+  });
+
+  it('answer sends when a second session of the worktree is the foreground', () => {
+    const { repo, path, sent, runner } = workerTab(107);
+    repo.sessions.splice(1, 0, { pid: 106, cwd: path, status: 'idle' });
+    repo.hold(7, asked);
+    actions.answer?.(['7', answerFile('A')], deps(repo, { runner }));
+    expect(sent).toEqual([['t-7', 'A']]);
+  });
+
+  /**
+   * @param {ReturnType<typeof workerTab>} tab
+   * @param {Partial<Slot>} [fields]
+   */
+  function refusedAnswer({ repo, sent, runner }, fields = {}) {
+    repo.hold(7, { ...asked, ...fields });
     const { tracker, writes } = recordingTracker(repo);
-    /** @type {string[][]} */
-    const sent = [];
-    const runner = fakeRunner({ send: (terminal, text) => sent.push([terminal, text]) });
-    actions.answer?.(['7', answerFile('Which one?\nA')], deps(repo, { tracker, runner }));
-    expect(sent).toEqual([['t-7', 'Which one? A']]);
-    expect(repo.slot(7)).not.toHaveProperty('question');
-    expect(repo.slot(7)).not.toHaveProperty('questionAt');
-    expect(repo.slot(7)).not.toHaveProperty('questionAskedAt');
-    expect(writes).toEqual([['gh', 'issue', 'edit', '-R', 'o/r', '7', '--remove-label', 'asks']]);
-    expect(repo.log()).toMatchObject([{ action: 'answer', issue: 7, reason: 'owner answered', evidence: 'Which one? A' }]);
+    expect(() => actions.answer?.(['7', answerFile('A')], deps(repo, { tracker, runner }))).toThrow(REFUSED);
+    expect(sent).toEqual([]);
+    expect(repo.slot(7)).toMatchObject(asked);
+    expect(writes).toEqual([]);
+    expect(repo.log()).toEqual([]);
+  }
+
+  it('answer fails, sends nothing and keeps the question and the label when the foreground is another process or missing', () => {
+    for (const foreground of [99, undefined]) refusedAnswer(workerTab(foreground));
+  });
+
+  it('answer takes the worktree of the issue from git, so a slot record that names another live session fails', () => {
+    const tab = workerTab(109);
+    tab.repo.sessions.push({ pid: 109, cwd: worktreePath(tab.repo.repo, 'chore/9-y'), sessionId: 's-9', name: '9-y', status: 'idle' });
+    refusedAnswer(tab, { sessionId: 's-9', branch: 'chore/9-y' });
+  });
+
+  it('answer fails for an issue with no worktree', () => {
+    refusedAnswer(workerTab(107, false));
   });
 
   it('answer fails without a terminal or without a text', () => {

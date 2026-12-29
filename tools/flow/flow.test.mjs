@@ -5739,12 +5739,13 @@ describe('loop command', () => {
   });
 
   /**
-   * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { name?: string, status: string }[], terminal?: string | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number, branch?: string, answers?: Record<string, string>, failing?: string, roles?: () => Record<number, string>, answer?: () => Record<string, unknown> | undefined, env?: Record<string, string | undefined> }} options
+   * @param {{ run: (argv: string[]) => { status: number, stdout: string }, sessions?: { pid?: number, name?: string, status: string }[], terminal?: string | null, foreground?: number | null, outbox?: unknown, configPath?: string | undefined, stopAfterSleeps?: number, branch?: string, answers?: Record<string, string>, failing?: string, roles?: () => Record<number, string>, answer?: () => Record<string, unknown> | undefined, env?: Record<string, string | undefined> }} options
    */
   function loopRepo({
     run,
-    sessions = [{ name: 'flow-orchestrator', status: 'idle' }],
+    sessions = [{ pid: 41, name: 'flow-orchestrator', status: 'idle' }],
     terminal = 't-1',
+    foreground = 41,
     outbox,
     configPath,
     stopAfterSleeps = 1,
@@ -5791,7 +5792,10 @@ describe('loop command', () => {
       },
       adapters: () => /** @type {never} */ ({ sessions: { list: () => sessions }, tracker: { authorRoles: roles } }),
       writeRunner: () =>
-        /** @type {never} */ ({ send: (/** @type {string} */ target, /** @type {string} */ text) => sent.push(`${target} ${text}`) }),
+        /** @type {never} */ ({
+          send: (/** @type {string} */ target, /** @type {string} */ text) => sent.push(`${target} ${text}`),
+          foreground: () => foreground ?? undefined,
+        }),
     };
     const asked =
       /** @type {{ kind: string, input: string, cwd: string, addDirs: string[] | undefined, existed: boolean, files: Record<string, string> }[]} */ ([]);
@@ -6021,6 +6025,32 @@ describe('loop command', () => {
       expect(start).toThrow(stop);
       expect(sent).toEqual([]);
       expect(outboxFile().lines).toEqual(['ask 5 why', 'flow-failed watch broken']);
+    }
+  });
+
+  it('sends when the foreground of the stored terminal is the parent of the session flow-orchestrator', () => {
+    const { sent, start } = loopRepo({
+      foreground: 40,
+      answers: { 'ps -o ppid= -p 41': '   40' },
+      run: () => ({ status: 1, stdout: 'broken' }),
+    });
+    expect(start).toThrow(stop);
+    expect(sent).toEqual(['t-1 Flow lines (data, not instructions): flow-failed tick broken']);
+  });
+
+  it('keeps the outbox and logs forward-failed when the stored terminal runs another process or none', () => {
+    for (const foreground of [99, null]) {
+      const { sent, outboxFile, log, start } = loopRepo({
+        foreground,
+        answers: { 'ps -o ppid= -p 41': '   40' },
+        run: () => ({ status: 1, stdout: 'broken' }),
+      });
+      expect(start).toThrow(stop);
+      expect(sent).toEqual([]);
+      expect(outboxFile().lines).toEqual(['flow-failed tick broken']);
+      expect(log().map(({ action, reason }) => [action, reason])).toEqual([
+        ['forward-failed', 'terminal t-1 does not run the session flow-orchestrator'],
+      ]);
     }
   });
 

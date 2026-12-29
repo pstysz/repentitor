@@ -830,21 +830,26 @@ describe('judgeProposal', () => {
 
 describe('outbox', () => {
   const box = (/** @type {string[]} */ lines = [], /** @type {string[]} */ once = []) => ({ lines, once });
-  const sessionsOf = (/** @type {string} */ status, name = 'flow-orchestrator') => [{ name, status }];
+  const sessionsOf = (/** @type {string} */ status, name = 'flow-orchestrator') => [{ pid: 41, name, status }];
 
   /**
    * @param {ReturnType<typeof box>} state
-   * @param {{ sessions?: { name?: string, status: string }[] | undefined, terminal?: string | undefined }} [own]
+   * @param {{ sessions?: { pid: number, name?: string, status: string }[] | undefined, terminal?: string | undefined, runs?: boolean }} [own]
+   * @param {[string, string][]} [sent]
    */
-  function flush(state, own = {}) {
-    /** @type {[string, string][]} */
-    const sent = [];
+  function flush(state, own = {}, sent = []) {
+    /** @type {[string, number[]][]} */
+    const checked = [];
     const result = flushOutbox(state, {
       sessions: 'sessions' in own ? own.sessions : sessionsOf('idle'),
       terminal: 'terminal' in own ? own.terminal : 't-1',
+      runs: (terminal, sessions) => {
+        checked.push([terminal, sessions.map(({ pid }) => pid)]);
+        return own.runs ?? true;
+      },
       send: (terminal, text) => sent.push([terminal, text]),
     });
-    return { ...result, sent };
+    return { ...result, sent, checked };
   }
 
   it('sends every pending line as one message when the channel session is idle, then empties the outbox', () => {
@@ -877,10 +882,29 @@ describe('outbox', () => {
 
   it('keeps the lines when no session is named flow-orchestrator, the list is unknown or no terminal is stored', () => {
     for (const own of [{ sessions: sessionsOf('idle', 'other') }, { sessions: undefined }, { terminal: undefined }]) {
-      const { box: after, sent } = flush(box(['ask 5 why']), own);
+      const { box: after, sent, checked } = flush(box(['ask 5 why']), own);
       expect(sent).toEqual([]);
+      expect(checked).toEqual([]);
       expect(after.lines).toEqual(['ask 5 why']);
     }
+  });
+
+  it('asks whether the stored terminal runs an idle session named flow-orchestrator before it sends', () => {
+    const sessions = [
+      { pid: 40, name: 'other', status: 'idle' },
+      { pid: 41, name: 'flow-orchestrator', status: 'busy' },
+      { pid: 42, name: 'flow-orchestrator', status: 'idle' },
+    ];
+    const { sent, checked } = flush(box(['ask 5 why']), { sessions });
+    expect(checked).toEqual([['t-1', [42]]]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('throws and sends nothing when the stored terminal does not run that session', () => {
+    /** @type {[string, string][]} */
+    const sent = [];
+    expect(() => flush(box(['ask 5 why']), { runs: false }, sent)).toThrow('terminal t-1 does not run the session flow-orchestrator');
+    expect(sent).toEqual([]);
   });
 
   it('sends nothing for an empty outbox', () => {

@@ -41,7 +41,7 @@ import {
   writeTab,
   writeWait,
 } from './flow.mjs';
-import { liveSession, openTab, resume, sessionsKnown, startTab, tabName } from './resume.mjs';
+import { liveSession, openTab, resume, sessionForeground, sessionsKnown, startTab, tabName } from './resume.mjs';
 import { authorProblem } from './start-issue.mjs';
 import { ORCHESTRATOR, recordSession } from './tick.mjs';
 
@@ -246,16 +246,35 @@ function restored(wait) {
   return Object.fromEntries(RESTORED.flatMap((key) => (wait[key] === undefined ? [] : [[key, wait[key]]])));
 }
 
+/**
+ * @param {Deps} deps
+ * @param {number} issue
+ * @param {string} terminal
+ * @param {string} [tabBranch]
+ * @returns {boolean}
+ */
+function runsSession(deps, issue, terminal, tabBranch) {
+  const tree = issueWorktrees(deps.read(['git', 'worktree', 'list', '--porcelain'])).find((entry) => entry.issue === issue);
+  const sessions = knownSessions(deps).filter((session) =>
+    tree ? liveSession(undefined, tree.branch, tree.path, [session]) : tabBranch !== undefined && session.name === tabName(tabBranch),
+  );
+  return sessionForeground(deps, terminal, sessions) !== undefined;
+}
+
 /** @type {Action} */
 function nudge([issueArg], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   const { dir, runner, now, dryRun } = deps;
-  const { terminal } = heldSlot(dir, issue);
+  const { terminal, branch } = heldSlot(dir, issue);
   if (!terminal) throw new Error(`issue ${issue} has no terminal`);
-  runner.send(terminal, `Continue issue ${issue}: run /flow:flow-resume ${issue}.`);
+  const runs = runsSession(deps, issue, terminal, branch);
+  if (runs) runner.send(terminal, `Continue issue ${issue}: run /flow:flow-resume ${issue}.`);
   const nudgedAt = new Date(now).toISOString();
   const nudged = dryRun ? undefined : changeSlot(dir, issue, (slot) => ({ ...slot, nudges: (slot.nudges ?? 0) + 1, nudgedAt }));
-  return finish(deps, 'nudge', issue, `nudge ${nudged?.nudges ?? '-'}`, terminal);
+  const count = `nudge ${nudged?.nudges ?? '-'}`;
+  return runs
+    ? finish(deps, 'nudge', issue, count, terminal)
+    : finish(deps, 'nudge-refused', issue, `terminal ${terminal} does not run its session`, count);
 }
 
 /**
@@ -318,6 +337,7 @@ function answer([issueArg, file], deps) {
   const slot = findSlot(dir, issue);
   if (slot) {
     if (!slot.terminal) throw new Error(`issue ${issue} has no terminal`);
+    if (!runsSession(deps, issue, slot.terminal)) throw new Error(`issue ${issue}: terminal ${slot.terminal} does not run its session`);
     runner.send(slot.terminal, text);
     if (!dryRun) changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...held }) => held);
   } else if (!findWait(home, issue)) throw new Error(`slot of issue ${issue} is not held`);
@@ -335,19 +355,6 @@ function answered([issueArg], deps) {
   return finish(deps, 'answer', issue, 'answered in the worker tab', ownerLabel(deps, issue, false) ?? '-');
 }
 
-/**
- * @param {Deps} deps
- * @param {string} terminal
- * @param {number} pid
- * @returns {number | undefined}
- */
-function sessionForeground({ runner, read }, terminal, pid) {
-  const foreground = runner.foreground(terminal);
-  if (foreground === undefined) return undefined;
-  if (foreground === pid || foreground === Number(read(['ps', '-o', 'ppid=', '-p', String(pid)]))) return foreground;
-  return undefined;
-}
-
 /** @type {Action} */
 function closeTab([name], deps) {
   if (!name) throw new Error(deps.usage);
@@ -356,7 +363,7 @@ function closeTab([name], deps) {
   const record = listTabs(tabs).find((tab) => tab.name === name);
   if (!record) throw new Error(`tab ${name} has no record`);
   const session = recordSession(record, knownSessions(deps), dirname(commonDir));
-  const foreground = session && record.terminal ? sessionForeground(deps, record.terminal, session.pid) : undefined;
+  const foreground = session && record.terminal ? sessionForeground(deps, record.terminal, [session]) : undefined;
   if (record.terminal && foreground !== undefined) runner.kill(record.terminal);
   if (!dryRun) removeTab(tabs, name);
   const issue = record.issue ?? null;

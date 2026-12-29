@@ -43,7 +43,7 @@ import {
   withConfig,
 } from './loop.mjs';
 import { ownerWatch } from './owner.mjs';
-import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
+import { collectFacts, formatRow, nextStep, sessionForeground, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
 import { dueWaits, openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
 import {
@@ -2633,6 +2633,7 @@ export function loopCommand({ config, commonDir, configPath, read, env, adapters
       stateRoot,
       home,
       sessions: () => readSessions(adapters().sessions),
+      runs: (terminal, sessions) => sessionForeground({ runner: writeRunner(), read }, terminal, sessions) !== undefined,
       send: (target, text) => writeRunner().send(target, text),
     });
     first = unknown || failure !== undefined;
@@ -2699,16 +2700,16 @@ function loopTools(read, config, adapters) {
 
 /**
  * @param {import('./loop.mjs').Outbox} box
- * @param {{ stateRoot: string, home: string, sessions: () => ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined, send: (terminal: string, text: string) => void }} channel
+ * @param {{ stateRoot: string, home: string, sessions: () => ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined, runs: (terminal: string, sessions: { pid: number }[]) => boolean, send: (terminal: string, text: string) => void }} channel
  * @returns {import('./loop.mjs').Outbox}
  */
-function deliverOutbox(box, { stateRoot, home, sessions, send }) {
+function deliverOutbox(box, { stateRoot, home, sessions, runs, send }) {
   const log = (/** @type {string} */ action, /** @type {string} */ reason) =>
     appendLog(stateRoot, { time: new Date().toISOString(), action, issue: null, reason, evidence: '' });
   let next = box;
   try {
     const terminal = readJson(join(stateRoot, `${CHANNEL}.json`))?.terminal;
-    const sent = flushOutbox(box, { sessions: sessions(), terminal, send });
+    const sent = flushOutbox(box, { sessions: sessions(), terminal, runs, send });
     next = sent.box;
     if (sent.message !== undefined) log('forward', sent.message);
   } catch (error) {
