@@ -254,6 +254,15 @@ function workerTab(foreground, worktree = true) {
   return { repo, path, sent, runner };
 }
 
+/** @param {number | undefined} foreground */
+function secondWorktreeTab(foreground) {
+  const tab = workerTab(foreground);
+  tab.repo.table['git worktree list --porcelain'] = ['chore/7-a', 'chore/7-x']
+    .map((branch) => `worktree ${worktreePath(tab.repo.repo, branch)}\nHEAD abc\nbranch refs/heads/${branch}\n`)
+    .join('\n');
+  return tab;
+}
+
 describe('start', () => {
   it('starts the worker with the model of workerModel', () => {
     const repo = flowRepo();
@@ -526,6 +535,14 @@ describe('nudge', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('sends when the session works in the second of two worktrees of the issue', () => {
+    const { repo, sent, runner } = secondWorktreeTab(107);
+    repo.hold(7, { terminal: 't-7' });
+    actions.nudge?.(['7'], deps(repo, { runner }));
+    expect(sent).toHaveLength(1);
+    expect(repo.log().map((entry) => entry.action)).toEqual(['nudge']);
+  });
+
   it('sends nothing, counts the nudge and logs nudge-refused when the foreground is another process or missing', () => {
     for (const foreground of [99, undefined]) {
       const { repo, sent, runner } = workerTab(foreground);
@@ -701,6 +718,14 @@ describe('ask', () => {
     repo.hold(7, asked);
     actions.answer?.(['7', answerFile('A')], deps(repo, { runner }));
     expect(sent).toEqual([['t-7', 'A']]);
+  });
+
+  it('answer sends when the session works in the second of two worktrees of the issue', () => {
+    const { repo, sent, runner } = secondWorktreeTab(107);
+    repo.hold(7, asked);
+    actions.answer?.(['7', answerFile('A')], deps(repo, { runner }));
+    expect(sent).toEqual([['t-7', 'A']]);
+    expect(repo.slot(7)).not.toHaveProperty('question');
   });
 
   /**

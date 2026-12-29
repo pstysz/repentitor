@@ -254,9 +254,11 @@ function restored(wait) {
  * @returns {boolean}
  */
 function runsSession(deps, issue, terminal, tabBranch) {
-  const tree = issueWorktrees(deps.read(['git', 'worktree', 'list', '--porcelain'])).find((entry) => entry.issue === issue);
+  const trees = issueWorktrees(deps.read(['git', 'worktree', 'list', '--porcelain'])).filter((entry) => entry.issue === issue);
   const sessions = knownSessions(deps).filter((session) =>
-    tree ? liveSession(undefined, tree.branch, tree.path, [session]) : tabBranch !== undefined && session.name === tabName(tabBranch),
+    trees.length > 0
+      ? trees.some((tree) => liveSession(undefined, tree.branch, tree.path, [session]))
+      : tabBranch !== undefined && session.name === tabName(tabBranch),
   );
   return sessionForeground(deps, terminal, sessions) !== undefined;
 }
