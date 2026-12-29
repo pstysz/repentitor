@@ -1161,7 +1161,8 @@ function mergeTurn(file, before, after) {
  * @returns {string}
  */
 export function worktreeFolder(branch) {
-  return branch.replace('/', '+');
+  const folder = branch.replaceAll('/', '+');
+  return ['', '.', '..'].includes(folder) ? `+${folder}` : folder;
 }
 
 /**

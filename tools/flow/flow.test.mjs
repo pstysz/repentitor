@@ -74,6 +74,7 @@ import {
   updateSlot,
   usageText,
   withNamedLock,
+  worktreePath,
   writeHold,
   writePause,
   writeStop,
@@ -294,6 +295,21 @@ describe('issueWorktrees', () => {
     ].join('\n');
     expect(issueWorktrees(porcelain)).toEqual([{ issue: 417, branch: 'feat/417-a-b', path: '/repo/.claude/worktrees/feat+417-a-b' }]);
   });
+});
+
+describe('worktreePath', () => {
+  const folder = '/repo/.claude/worktrees';
+
+  it('gives the folder of a branch with one slash', () => {
+    expect(worktreePath('/repo', 'chore/7-x')).toBe(`${folder}/chore+7-x`);
+  });
+
+  it.each(['feat/../x', 'feat/../../../x', 'feat//x', 'a/b/c', '/x', '../x', '..', '.', ''])(
+    'gives one segment inside the worktrees folder for the branch %j',
+    (branch) => {
+      expect(dirname(worktreePath('/repo', branch))).toBe(folder);
+    },
+  );
 });
 
 describe('slotsDir', () => {
