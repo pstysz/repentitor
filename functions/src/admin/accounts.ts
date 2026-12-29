@@ -27,6 +27,11 @@ const setDisabled = (auth: Auth, uid: string, disabled: boolean): Promise<UserRe
     throw userNotFound(error);
   });
 
+const getUser = (auth: Auth, uid: string): Promise<UserRecord> =>
+  auth.getUser(uid).catch((error: unknown) => {
+    throw userNotFound(error);
+  });
+
 const newUsage = async (db: Firestore, tx: Transaction, user: UserRecord): Promise<LearnerUsage> => {
   const { limits } = modelSettingsOf((await tx.get(db.doc(platformConfigPath()))).data());
   return newLearnerUsage(Date.now(), Date.parse(user.metadata.creationTime) + limits.weekOneDays * DAY_MS);
@@ -97,11 +102,7 @@ export const setLimitOverrideDefinition = (auth: () => Auth): AdminActionDefinit
       const ref = db.doc(usagePath(uid));
       if ((await tx.get(ref)).exists) tx.update(ref, { override: override ?? FieldValue.delete() });
       else if (override !== null) {
-        const user = await auth()
-          .getUser(uid)
-          .catch((error: unknown) => {
-            throw userNotFound(error);
-          });
+        const user = await getUser(auth(), uid);
         tx.set(ref, { ...(await newUsage(db, tx, user)), override });
       }
       audit.inTransaction(tx, { subjectUid: uid, details: override ?? {} });
@@ -113,11 +114,7 @@ export const unblockAccountDefinition = (auth: () => Auth): AdminActionDefinitio
   input: accountInput,
   run: async ({ db, input: { uid }, audit }) => {
     const settle = await audit.pending({ subjectUid: uid, details: {} });
-    const user = await auth()
-      .getUser(uid)
-      .catch((error: unknown) => {
-        throw userNotFound(error);
-      });
+    const user = await getUser(auth(), uid);
     if (deletionMarkerOf(user) !== undefined) throw new HttpsError('failed-precondition', 'DELETION_STARTED');
     await setDisabled(auth(), uid, false);
     await db.runTransaction(async (tx) => {

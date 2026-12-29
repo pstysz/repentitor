@@ -4,7 +4,7 @@ import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { type LogEntry, write } from 'firebase-functions/logger';
 import { onUserDeleted } from 'firebase-functions/v2/identity';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
-import { cleanupAccount, type DeletionEnqueue, enqueueDeletionPass, SECOND_PASS_DELAY_SECONDS, writeAudit } from './delete-account.ts';
+import { cleanupAccount, type DeletionEnqueue, enqueueDeletionPass, SECOND_PASS_DELAY_SECONDS, unlessMissing, writeAudit } from './delete-account.ts';
 
 type SafetyNetDeps = {
   db: Firestore;
@@ -14,20 +14,11 @@ type SafetyNetDeps = {
   log: (entry: LogEntry) => void;
 };
 
-const userExists = (auth: SafetyNetDeps['auth'], uid: string): Promise<boolean> =>
-  auth.getUser(uid).then(
-    () => true,
-    (error: unknown) => {
-      if ((error as { code?: unknown }).code !== 'auth/user-not-found') throw error;
-      return false;
-    },
-  );
-
 export const createDeletionSafetyNet =
   ({ db, auth, enqueue, cleanup, log }: SafetyNetDeps) =>
   async (uid: string): Promise<void> => {
     try {
-      if (await userExists(auth, uid)) {
+      if ((await unlessMissing(auth.getUser(uid))) !== undefined) {
         log({ severity: 'ERROR', message: 'accountDeletionRefused', uid, pass: 'trigger' });
         return;
       }

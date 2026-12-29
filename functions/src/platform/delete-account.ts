@@ -143,7 +143,7 @@ const targetOf = (data: unknown): { uid?: string } | undefined => {
 
 const isRecent = (authTime: unknown, nowMs: number): boolean => typeof authTime === 'number' && nowMs / 1000 - authTime <= RECENT_SIGN_IN_SECONDS;
 
-const unlessMissing = <T>(call: Promise<T>): Promise<T | undefined> =>
+export const unlessMissing = <T>(call: Promise<T>): Promise<T | undefined> =>
   call.catch((error: unknown) => {
     if ((error as { code?: unknown }).code !== 'auth/user-not-found') throw error;
     return undefined;
