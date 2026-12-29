@@ -11,11 +11,13 @@ import { getFunctions } from 'firebase-admin/functions';
 import { type LogEntry, write } from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
+import parameters from '../../../docs/parameters.md?raw';
 import { ADMIN_CALLABLE_OPTIONS, type AdminRequest } from '../admin/action.ts';
 import { firestoreGuard } from '../model/guard.ts';
 import { RUNTIME_ACCOUNT } from '../service-accounts.ts';
 import { numberOf } from '../sync/source.ts';
 import { isRecord } from '../sync/write.ts';
+import { createLimiter, rateLimitOf } from './rate-limit.ts';
 
 const FIRST_KEYS: readonly string[] = ['learners', 'docLinks', 'sources'];
 const KIND_ORDER = { query: 0, collection: 1, path: 2 } as const;
@@ -121,6 +123,7 @@ export const createDeletionPass =
 
 const RECENT_SIGN_IN_SECONDS = numberOf('Recent sign-in for self-service deletion', /^within the last (\d+) minutes$/) * 60;
 export const SECOND_PASS_DELAY_SECONDS = numberOf('Firebase ID token validity', /^up to (\d+) hours?$/) * 3600;
+export const DELETION_RATE_LIMIT = rateLimitOf(parameters, 'Account deletion rate limit');
 
 export type DeletionEnqueue = (task: { uid: string }, options: { scheduleDelaySeconds: number }) => Promise<void>;
 
@@ -187,9 +190,13 @@ export const writeAudit = (
       }),
     );
 
-export const createDeleteAccount =
-  ({ db, auth, enqueue, now, log }: DeleteAccountDeps) =>
-  async (request: AdminRequest): Promise<void> => {
+export const createDeleteAccount = ({ db, auth, enqueue, now, log }: DeleteAccountDeps): ((request: AdminRequest) => Promise<void>) => {
+  const admits = createLimiter(DELETION_RATE_LIMIT, now);
+  const limit = (isSelf: boolean, uid: string): void => {
+    if (isSelf && !admits(uid)) throw new HttpsError('resource-exhausted', 'DELETION_RATE');
+  };
+
+  return async (request) => {
     const caller = request.auth;
     if (caller === undefined) throw new HttpsError('unauthenticated', 'UNAUTHENTICATED');
     const target = targetOf(request.data);
@@ -198,6 +205,7 @@ export const createDeleteAccount =
     const isSelf = uid === caller.uid;
     if (!isSelf && caller.token.admin !== true) throw new HttpsError('permission-denied', 'PERMISSION_DENIED');
     if (isSelf && !isRecent(caller.token.auth_time, now())) throw new HttpsError('failed-precondition', 'RECENT_SIGN_IN');
+    limit(isSelf, uid);
     const marker: DeletionMarker = isSelf ? { actor: 'self' } : { actor: 'admin', actorUid: caller.uid };
     try {
       await startDeletion(auth, uid, marker);
@@ -210,6 +218,7 @@ export const createDeleteAccount =
       throw error;
     }
   };
+};
 
 let handler: ReturnType<typeof createDeletionPass> | undefined;
 let deleteHandler: ReturnType<typeof createDeleteAccount> | undefined;
