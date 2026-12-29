@@ -80,7 +80,7 @@ export const COMMANDS = [
     args: '<issue>',
     flags: [],
     audience: ['worker', 'orchestrator'],
-    does: 'Print the step a resumed worker continues at, and the stored owner answer, else the stored owner question, of its slot or wait record.',
+    does: 'Print the step a resumed worker continues at, and the stored owner answer of its wait record, else the stored owner question of its slot or wait record.',
     example: 'flow next 12',
   },
   {
@@ -344,7 +344,7 @@ export const COMMANDS = [
     args: '<issue>',
     flags: [],
     audience: ['worker'],
-    does: 'Clear the stored owner question and the stored owner answer after the answer reached the worker.',
+    does: 'Clear the stored owner question after the answer reached the worker.',
     example: 'flow answered 12',
   },
   {

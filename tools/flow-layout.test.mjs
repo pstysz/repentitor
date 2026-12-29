@@ -514,10 +514,11 @@ describe('flow-resume stored question file', () => {
     );
   });
 
-  it('asks the question file again only with the owner label and no recorded answer', () => {
+  it('asks the question file again with no recorded answer, also without the owner label', () => {
     expect(text).toContain(
-      'When none exists, the issue carries `labels.question` of the config, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.',
+      'When none exists, `<planDir>/<N>-question.json` exists in the worktree and no comment records an answer to that question: run `flow ask <N> <planDir>/<N>-question.json` and end the turn.',
     );
+    expect(text).not.toContain('labels.question');
   });
 });
 

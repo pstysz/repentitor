@@ -595,12 +595,13 @@ export function endSpell(box) {
 
 /**
  * @param {Outbox} box
- * @param {{ sessions: { name?: string | undefined, status: string }[] | undefined, terminal: string | undefined, send: (terminal: string, text: string) => void }} channel
+ * @param {{ sessions: { pid: number, name?: string | undefined, status: string }[] | undefined, terminal: string | undefined, runs: (terminal: string, sessions: { pid: number }[]) => boolean, send: (terminal: string, text: string) => void }} channel
  * @returns {{ box: Outbox, message: string | undefined }}
  */
-export function flushOutbox(box, { sessions, terminal, send }) {
-  const idle = sessions?.some(({ name, status }) => name === ORCHESTRATOR && status === 'idle') === true;
-  if (box.lines.length === 0 || !idle || terminal === undefined) return { box, message: undefined };
+export function flushOutbox(box, { sessions, terminal, runs, send }) {
+  const idle = sessions?.filter(({ name, status }) => name === ORCHESTRATOR && status === 'idle') ?? [];
+  if (box.lines.length === 0 || idle.length === 0 || terminal === undefined) return { box, message: undefined };
+  if (!runs(terminal, idle)) throw new Error(`terminal ${terminal} does not run the session ${ORCHESTRATOR}`);
   const clean = box.lines.map((line) =>
     line
       .replace(/[\p{C}\s]+/gu, ' ')

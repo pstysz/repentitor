@@ -34,13 +34,14 @@ import {
   removeTab,
   removeWait,
   staleLookup,
+  stateHome,
   stopPath,
   tabsDir,
   writeState,
   writeTab,
   writeWait,
 } from './flow.mjs';
-import { liveSession, openTab, resume, sessionsKnown, startTab, tabName } from './resume.mjs';
+import { liveSession, openTab, resume, sessionForeground, sessionsKnown, startTab, tabName } from './resume.mjs';
 import { authorProblem } from './start-issue.mjs';
 import { ORCHESTRATOR, recordSession } from './tick.mjs';
 
@@ -202,7 +203,7 @@ function resumeClaim([issueArg], deps) {
   const { branch, path } = tree;
   if (!existsSync(path)) throw new Error(`worktree ${path} of issue ${issue} is missing`);
   if (findSlot(dir, issue)) throw new Error(`issue ${issue} holds a slot record`);
-  const wait = findWait(dir, issue);
+  const wait = findWait(stateHome(commonDir, env), issue);
   if (wait && wait.answer === undefined) throw new Error(`issue ${issue} waits for the owner answer`);
   if (liveSession(wait?.sessionId, branch, path, knownSessions(deps))) throw new Error(`issue ${issue} has a live session in ${path}`);
   const result = dryRun
@@ -221,20 +222,21 @@ function resumeClaim([issueArg], deps) {
  * @param {number} issue
  * @param {import('./flow.mjs').WaitRecord | undefined} wait
  */
-function openClaim({ config, commonDir, dir, runner, now }, issue, wait) {
+function openClaim({ config, commonDir, dir, env, runner, now }, issue, wait) {
+  const home = stateHome(commonDir, env);
   markReady(dir, issue, wait ? restored(wait) : { resumedClaim: true });
   try {
-    openTab({ dir, mainRoot: dirname(commonDir), runner, now, args: workerArgs(config) }, heldSlot(dir, issue));
+    openTab({ dir, mainRoot: dirname(commonDir), runner, now, args: workerArgs(config) }, heldSlot(dir, issue), wait?.answer);
   } catch (error) {
     release(dir, issue, false);
-    if (wait) writeWait(dir, wait);
+    if (wait) writeWait(dir, home, wait);
     throw error;
   }
-  if (wait) removeWait(dir, issue);
+  if (wait) removeWait(dir, home, issue);
 }
 
 /** @type {(keyof import('./flow.mjs').Slot)[]} */
-const RESTORED = ['phase', 'passed', 'head', 'phaseAt', 'turns', 'queued', 'resumedClaim', 'answer', 'answerAt'];
+const RESTORED = ['phase', 'passed', 'head', 'phaseAt', 'turns', 'queued', 'resumedClaim'];
 
 /**
  * @param {import('./flow.mjs').WaitRecord} wait
@@ -244,16 +246,37 @@ function restored(wait) {
   return Object.fromEntries(RESTORED.flatMap((key) => (wait[key] === undefined ? [] : [[key, wait[key]]])));
 }
 
+/**
+ * @param {Deps} deps
+ * @param {number} issue
+ * @param {string} terminal
+ * @param {string} [tabBranch]
+ * @returns {boolean}
+ */
+function runsSession(deps, issue, terminal, tabBranch) {
+  const trees = issueWorktrees(deps.read(['git', 'worktree', 'list', '--porcelain'])).filter((entry) => entry.issue === issue);
+  const sessions = knownSessions(deps).filter((session) =>
+    trees.length > 0
+      ? trees.some((tree) => liveSession(undefined, tree.branch, tree.path, [session]))
+      : tabBranch !== undefined && session.name === tabName(tabBranch),
+  );
+  return sessionForeground(deps, terminal, sessions) !== undefined;
+}
+
 /** @type {Action} */
 function nudge([issueArg], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   const { dir, runner, now, dryRun } = deps;
-  const { terminal } = heldSlot(dir, issue);
+  const { terminal, branch } = heldSlot(dir, issue);
   if (!terminal) throw new Error(`issue ${issue} has no terminal`);
-  runner.send(terminal, `Continue issue ${issue}: run /flow:flow-resume ${issue}.`);
+  const runs = runsSession(deps, issue, terminal, branch);
+  if (runs) runner.send(terminal, `Continue issue ${issue}: run /flow:flow-resume ${issue}.`);
   const nudgedAt = new Date(now).toISOString();
   const nudged = dryRun ? undefined : changeSlot(dir, issue, (slot) => ({ ...slot, nudges: (slot.nudges ?? 0) + 1, nudgedAt }));
-  return finish(deps, 'nudge', issue, `nudge ${nudged?.nudges ?? '-'}`, terminal);
+  const count = `nudge ${nudged?.nudges ?? '-'}`;
+  return runs
+    ? finish(deps, 'nudge', issue, count, terminal)
+    : finish(deps, 'nudge-refused', issue, `terminal ${terminal} does not run its session`, count);
 }
 
 /**
@@ -276,7 +299,7 @@ function ownerLabel({ config, tracker }, issue, add) {
 function ask([issueArg, file], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   if (!file) throw new Error(deps.usage);
-  const { dir, now, dryRun } = deps;
+  const { commonDir, dir, env, now, dryRun } = deps;
   const held = heldSlot(dir, issue);
   const input = JSON.parse(readFileSync(resolve(file), 'utf8'));
   if (!Array.isArray(input?.questions) || input.questions.length === 0) throw new Error(`${file} holds no questions`);
@@ -284,13 +307,13 @@ function ask([issueArg, file], deps) {
   const questionAt = new Date(now).toISOString();
   const asking = (/** @type {import('./flow.mjs').Slot} */ slot) =>
     slot.resumedClaim === true
-      ? [...listSlots(dir), ...listWaits(dir).filter((wait) => wait.answer === undefined)].find(
+      ? [...listSlots(dir), ...listWaits(stateHome(commonDir, env)).filter((wait) => wait.answer === undefined)].find(
           (other) => other.issue !== issue && other.resumedClaim === true && other.question !== undefined,
         )?.issue
       : undefined;
   let deferredBy = dryRun ? asking(held) : undefined;
   if (!dryRun)
-    changeSlot(dir, issue, ({ questionAskedAt: _asked, answer: _answer, answerAt: _answerAt, ...slot }) => {
+    changeSlot(dir, issue, ({ questionAskedAt: _asked, ...slot }) => {
       deferredBy = asking(slot);
       return deferredBy === undefined ? { ...slot, question, questionAt } : undefined;
     });
@@ -311,14 +334,16 @@ function answer([issueArg, file], deps) {
     .replace(/\s*\n\s*/g, ' ')
     .trim();
   if (text === '') throw new Error(deps.usage);
-  const { dir, runner, now, dryRun } = deps;
+  const { commonDir, dir, env, runner, now, dryRun } = deps;
+  const home = stateHome(commonDir, env);
   const slot = findSlot(dir, issue);
   if (slot) {
     if (!slot.terminal) throw new Error(`issue ${issue} has no terminal`);
+    if (!runsSession(deps, issue, slot.terminal)) throw new Error(`issue ${issue}: terminal ${slot.terminal} does not run its session`);
     runner.send(slot.terminal, text);
     if (!dryRun) changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...held }) => held);
-  } else if (!findWait(dir, issue)) throw new Error(`slot of issue ${issue} is not held`);
-  else if (!dryRun) changeWait(dir, issue, (wait) => ({ ...wait, answer: text, answerAt: new Date(now).toISOString() }));
+  } else if (!findWait(home, issue)) throw new Error(`slot of issue ${issue} is not held`);
+  else if (!dryRun) changeWait(dir, home, issue, (wait) => ({ ...wait, answer: text, answerAt: new Date(now).toISOString() }));
   return finish(deps, 'answer', issue, 'owner answered', ownerLabel(deps, issue, false) ?? text);
 }
 
@@ -327,23 +352,9 @@ function answered([issueArg], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   const { dir } = deps;
   const held = heldSlot(dir, issue);
-  if (!held.question && held.answer === undefined) return `no stored question #${issue}`;
-  changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, answer: _answer, answerAt: _answerAt, ...slot }) => slot);
-  if (!held.question) return finish(deps, 'answer', issue, 'taken after a resume', '-');
+  if (!held.question) return `no stored question #${issue}`;
+  changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...slot }) => slot);
   return finish(deps, 'answer', issue, 'answered in the worker tab', ownerLabel(deps, issue, false) ?? '-');
-}
-
-/**
- * @param {Deps} deps
- * @param {string} terminal
- * @param {number} pid
- * @returns {number | undefined}
- */
-function sessionForeground({ runner, read }, terminal, pid) {
-  const foreground = runner.foreground(terminal);
-  if (foreground === undefined) return undefined;
-  if (foreground === pid || foreground === Number(read(['ps', '-o', 'ppid=', '-p', String(pid)]))) return foreground;
-  return undefined;
 }
 
 /** @type {Action} */
@@ -354,7 +365,7 @@ function closeTab([name], deps) {
   const record = listTabs(tabs).find((tab) => tab.name === name);
   if (!record) throw new Error(`tab ${name} has no record`);
   const session = recordSession(record, knownSessions(deps), dirname(commonDir));
-  const foreground = session && record.terminal ? sessionForeground(deps, record.terminal, session.pid) : undefined;
+  const foreground = session && record.terminal ? sessionForeground(deps, record.terminal, [session]) : undefined;
   if (record.terminal && foreground !== undefined) runner.kill(record.terminal);
   if (!dryRun) removeTab(tabs, name);
   const issue = record.issue ?? null;

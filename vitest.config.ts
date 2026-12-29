@@ -8,6 +8,8 @@ const runTemp = mkdtempSync(join(tmpdir(), 'vitest-run-'));
 process.env.TMPDIR = runTemp;
 process.once('exit', () => rmSync(runTemp, { recursive: true, force: true }));
 const userConfigHome = mkdtempSync(join(runTemp, 'flow-user-config-'));
+const userStateHome = mkdtempSync(join(runTemp, 'flow-user-state-'));
+const userHomes = { XDG_CONFIG_HOME: userConfigHome, XDG_STATE_HOME: userStateHome };
 const noLimits = { testTimeout: 0, hookTimeout: 0 };
 
 export default defineConfig({
@@ -39,7 +41,7 @@ export default defineConfig({
           include: ['test/**/*.test.ts', 'tools/**/*.test.mjs', '.claude/skills/flow/**/*.test.mjs'],
           exclude: [...configDefaults.exclude, 'test/rules/**', '**/*.emulator.test.*'],
           ...noLimits,
-          env: { XDG_CONFIG_HOME: userConfigHome },
+          env: userHomes,
         },
       },
       {
@@ -66,7 +68,7 @@ export default defineConfig({
           include: ['tools/**/*.test.ts'],
           ...noLimits,
           exclude: [...configDefaults.exclude, 'tools/**/*.emulator.test.ts'],
-          env: { XDG_CONFIG_HOME: userConfigHome },
+          env: userHomes,
         },
       },
       ...(process.env.FIRESTORE_EMULATOR_HOST

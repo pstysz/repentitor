@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
 import { collaboratorRoles, repositoryOf } from './adapters/github.mjs';
@@ -43,7 +43,7 @@ import {
   withConfig,
 } from './loop.mjs';
 import { ownerWatch } from './owner.mjs';
-import { collectFacts, formatRow, nextStep, sessionsKnown, slotState, tabName } from './resume.mjs';
+import { collectFacts, formatRow, nextStep, sessionForeground, sessionsKnown, slotState, tabName } from './resume.mjs';
 import { authorProblem, blockerProblem, boardProblem, branchProblem, claimProblem, parseBranch, startProblem } from './start-issue.mjs';
 import { dueWaits, openBlock, ownerLine, planTick, quiet, stalledSince } from './tick.mjs';
 import {
@@ -97,10 +97,8 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   askedFor?: string | undefined,
  *   queued?: boolean,
  *   resumedClaim?: boolean,
- *   answer?: string,
- *   answerAt?: string,
  * }} Slot
- * @typedef {Slot & { releasedAt: string }} WaitRecord
+ * @typedef {Slot & { releasedAt: string, answer?: string, answerAt?: string }} WaitRecord
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
@@ -129,12 +127,40 @@ export function tabsDir(gitCommonDir, stateDir) {
 }
 
 /**
+ * @param {string} gitCommonDir
+ * @param {Record<string, string | undefined>} env
+ * @returns {string | undefined}
+ */
+export function stateHome(gitCommonDir, { XDG_STATE_HOME: xdg = '', HOME: home }) {
+  const base = isAbsolute(xdg) ? xdg : home && join(home, '.local', 'state');
+  return base ? join(base, 'flow', realpathSync(gitCommonDir)) : undefined;
+}
+
+/**
+ * @param {string | undefined} home
+ * @returns {string}
+ */
+function writableHome(home) {
+  if (home === undefined) throw new Error('flow needs HOME or XDG_STATE_HOME for its state home');
+  return home;
+}
+
+/**
  * @param {string} dir
  * @param {number} issue
  * @returns {string}
  */
 function slotPath(dir, issue) {
+  if (!isIssue(issue)) throw new Error(`issue ${issue} is not a positive safe integer`);
   return join(dir, `${issue}.json`);
+}
+
+/**
+ * @param {number} issue
+ * @returns {boolean}
+ */
+function isIssue(issue) {
+  return Number.isSafeInteger(issue) && issue > 0;
 }
 
 /**
@@ -179,9 +205,19 @@ function readText(path) {
 
 /**
  * @param {string} dir
- * @returns {Slot[]}
+ * @param {number} issue
+ * @returns {any}
  */
-export function listSlots(dir) {
+function readRecord(dir, issue) {
+  const record = readJson(slotPath(dir, issue));
+  return record?.issue === issue ? record : undefined;
+}
+
+/**
+ * @param {string} dir
+ * @returns {any[]}
+ */
+function listRecords(dir) {
   /** @type {string[]} */
   let names;
   try {
@@ -190,13 +226,21 @@ export function listSlots(dir) {
     if (hasCode(error, 'ENOENT')) return [];
     throw error;
   }
-  /** @type {Slot[]} */
-  const slots = [];
-  for (const name of names.filter((candidate) => /^\d+\.json$/.test(candidate))) {
-    const slot = readJson(join(dir, name));
-    if (slot !== undefined) slots.push(slot);
-  }
-  return slots.sort((a, b) => a.issue - b.issue);
+  return names
+    .flatMap((name) => {
+      const issue = Number(name.slice(0, -'.json'.length));
+      const record = name === `${issue}.json` && isIssue(issue) ? readRecord(dir, issue) : undefined;
+      return record === undefined ? [] : [record];
+    })
+    .sort((a, b) => a.issue - b.issue);
+}
+
+/**
+ * @param {string} dir
+ * @returns {Slot[]}
+ */
+export function listSlots(dir) {
+  return listRecords(dir);
 }
 
 /**
@@ -216,7 +260,25 @@ export function listTabs(dir) {
     .filter((name) => name.endsWith('.json'))
     .sort()
     .map((name) => readJson(join(dir, name)))
-    .filter((tab) => tab !== undefined);
+    .filter((tab) => isTabName(tab?.name));
+}
+
+/**
+ * @param {unknown} name
+ * @returns {name is string}
+ */
+function isTabName(name) {
+  return typeof name === 'string' && name !== '' && name !== '.' && name !== '..' && basename(name) === name && !name.includes('\0');
+}
+
+/**
+ * @param {string} dir
+ * @param {string} name
+ * @returns {string}
+ */
+function tabPath(dir, name) {
+  if (!isTabName(name)) throw new Error(`tab name ${name} is not a single path segment`);
+  return join(dir, `${name}.json`);
 }
 
 /**
@@ -410,7 +472,7 @@ export function withNamedLock(stateRoot, name, owner, fn, { waitMs = 420000, pol
  * @returns {Slot | undefined}
  */
 export function findSlot(dir, issue) {
-  return readJson(slotPath(dir, issue));
+  return readRecord(dir, issue);
 }
 
 /**
@@ -418,9 +480,10 @@ export function findSlot(dir, issue) {
  * @param {Slot} slot
  */
 function writeSlot(dir, slot) {
+  const path = slotPath(dir, slot.issue);
   const tmp = tempPath(dir, String(slot.issue));
   writeFileSync(tmp, JSON.stringify(slot));
-  renameSync(tmp, slotPath(dir, slot.issue));
+  renameSync(tmp, path);
 }
 
 /**
@@ -428,10 +491,11 @@ function writeSlot(dir, slot) {
  * @param {TabRecord} record
  */
 export function writeTab(dir, record) {
+  const path = tabPath(dir, record.name);
   mkdirSync(dir, { recursive: true });
   const tmp = tempPath(dir, record.name);
   writeFileSync(tmp, JSON.stringify(record));
-  renameSync(tmp, join(dir, `${record.name}.json`));
+  renameSync(tmp, path);
 }
 
 /**
@@ -440,7 +504,7 @@ export function writeTab(dir, record) {
  * @returns {boolean}
  */
 export function removeTab(dir, name) {
-  return remove(join(dir, `${name}.json`));
+  return remove(tabPath(dir, name));
 }
 
 /**
@@ -448,8 +512,10 @@ export function removeTab(dir, name) {
  * @param {Slot} slot
  */
 function recordTab(dir, { branch, issue, terminal, sessionId }) {
+  const name = typeof branch === 'string' ? tabName(branch) : undefined;
+  if (!isTabName(name)) return;
   writeTab(join(dirname(dir), 'tabs'), {
-    name: tabName(branch),
+    name,
     ...(terminal && { terminal }),
     ...(sessionId && { sessionId }),
     branch,
@@ -459,99 +525,94 @@ function recordTab(dir, { branch, issue, terminal, sessionId }) {
 }
 
 /**
- * @param {string} dir
+ * @param {string} home
  * @returns {string}
  */
-function waitsDir(dir) {
-  return join(dirname(dir), 'waits');
+function waitsDir(home) {
+  return join(home, 'waits');
 }
 
 /**
- * @param {string} dir
+ * @param {string | undefined} home
  * @returns {WaitRecord[]}
  */
-export function listWaits(dir) {
-  const folder = waitsDir(dir);
-  /** @type {string[]} */
-  let names;
-  try {
-    names = readdirSync(folder);
-  } catch (error) {
-    if (hasCode(error, 'ENOENT')) return [];
-    throw error;
-  }
-  return names
-    .filter((name) => /^\d+\.json$/.test(name))
-    .map((name) => readJson(join(folder, name)))
-    .filter((wait) => wait !== undefined)
-    .sort((a, b) => a.issue - b.issue);
+export function listWaits(home) {
+  return home === undefined ? [] : listRecords(waitsDir(home));
 }
 
 /**
- * @param {string} dir
+ * @param {string | undefined} home
  * @param {number} issue
  * @returns {WaitRecord | undefined}
  */
-export function findWait(dir, issue) {
-  return readJson(slotPath(waitsDir(dir), issue));
+export function findWait(home, issue) {
+  return home === undefined ? undefined : readRecord(waitsDir(home), issue);
 }
 
 /**
- * @param {string} dir
+ * @param {string | undefined} home
  * @param {WaitRecord} wait
  */
-function putWait(dir, wait) {
-  const folder = waitsDir(dir);
+function putWait(home, wait) {
+  const folder = waitsDir(writableHome(home));
+  const path = slotPath(folder, wait.issue);
   mkdirSync(folder, { recursive: true });
   const tmp = tempPath(folder, String(wait.issue));
   writeFileSync(tmp, JSON.stringify(wait));
-  renameSync(tmp, slotPath(folder, wait.issue));
+  renameSync(tmp, path);
 }
 
 /**
  * @param {string} dir
+ * @param {string | undefined} home
  * @param {WaitRecord} wait
  */
-export function writeWait(dir, wait) {
-  withLock(dir, () => putWait(dir, wait));
+export function writeWait(dir, home, wait) {
+  withLock(dir, () => putWait(home, wait));
 }
 
 /**
  * @param {string} dir
+ * @param {string | undefined} home
  * @param {number} issue
  * @param {(wait: WaitRecord) => WaitRecord | undefined} change
  * @returns {WaitRecord | undefined}
  */
-export function changeWait(dir, issue, change) {
+export function changeWait(dir, home, issue, change) {
   return withLock(dir, () => {
-    const wait = findWait(dir, issue);
+    const wait = findWait(home, issue);
     const changed = wait && change(wait);
-    if (changed) putWait(dir, changed);
+    if (changed) putWait(home, changed);
     return changed;
   });
 }
 
 /**
  * @param {string} dir
+ * @param {string | undefined} home
  * @param {number} issue
  * @returns {boolean}
  */
-export function removeWait(dir, issue) {
-  return withLock(dir, () => remove(slotPath(waitsDir(dir), issue)));
+export function removeWait(dir, home, issue) {
+  return withLock(dir, () => home !== undefined && remove(slotPath(waitsDir(home), issue)));
 }
 
 /**
  * @param {string} dir
+ * @param {string | undefined} home
  * @param {number} issue
  * @param {string} questionAt
  * @returns {boolean}
  */
-export function releaseWaiting(dir, issue, questionAt) {
+export function releaseWaiting(dir, home, issue, questionAt) {
   return withLock(dir, () => {
     const slot = findSlot(dir, issue);
     if (!slot?.question || slot.questionAt !== questionAt) return false;
+    /** @type {WaitRecord} */
+    const moved = { ...slot, issue, releasedAt: new Date().toISOString() };
+    const { answer: _answer, answerAt: _answerAt, ...wait } = moved;
+    putWait(home, wait);
     recordTab(dir, slot);
-    putWait(dir, { ...slot, releasedAt: new Date().toISOString() });
     remove(slotPath(dir, issue));
     if (slot.group !== undefined) startWait(dir, slot.group);
     return true;
@@ -1100,7 +1161,8 @@ function mergeTurn(file, before, after) {
  * @returns {string}
  */
 export function worktreeFolder(branch) {
-  return branch.replace('/', '+');
+  const folder = branch.replaceAll('/', '+');
+  return ['', '.', '..'].includes(folder) ? `+${folder}` : folder;
 }
 
 /**
@@ -1562,8 +1624,10 @@ function firstQuestion(question) {
  * @param {number} issue
  * @returns {string}
  */
-function next({ commonDir, dir, read, adapters, config }, issue) {
-  const slot = findSlot(dir, issue) ?? findWait(dir, issue);
+function next({ commonDir, dir, read, env, adapters, config }, issue) {
+  const held = findSlot(dir, issue);
+  const wait = held ? undefined : findWait(stateHome(commonDir, env), issue);
+  const slot = held ?? wait;
   if (!slot) throw new Error(`slot of issue ${issue} is not held`);
   const worktree = worktreePath(dirname(commonDir), slot.branch);
   const facts = collectFacts(slot, worktree, read, adapters().tracker);
@@ -1573,7 +1637,7 @@ function next({ commonDir, dir, read, adapters, config }, issue) {
     `worktree ${facts.worktree ? worktree : '-'}`,
     `branch ${slot.branch}`,
     `pr ${facts.pr}`,
-    ...(slot.answer ? [`answer ${slot.answer}`] : slot.question ? [`question ${slot.question}`] : []),
+    ...(wait?.answer ? [`answer ${wait.answer}`] : slot.question ? [`question ${slot.question}`] : []),
   ].join('\n');
 }
 
@@ -2465,28 +2529,30 @@ export function ownerWatchCommand({ config, commonDir, env, pollMs, writeRunner 
 
 /**
  * @param {string} dir
+ * @param {string | undefined} home
  * @param {string} stateRoot
  * @param {{ issue: number, questionAt: string }[]} due
  * @param {string} time
  */
-function moveWaits(dir, stateRoot, due, time) {
+function moveWaits(dir, home, stateRoot, due, time) {
   for (const { issue, questionAt } of due)
-    if (releaseWaiting(dir, issue, questionAt))
+    if (releaseWaiting(dir, home, issue, questionAt))
       appendLog(stateRoot, { time, action: 'owner-wait', issue, reason: 'slot given back', evidence: `question at ${questionAt}` });
 }
 
 /**
  * @param {string} dir
+ * @param {string | undefined} home
  * @param {string} stateRoot
  * @param {Pick<import('./tick.mjs').TickPlan, 'marks' | 'waitDrops'>} plan
  * @param {Slot[]} slots
  * @param {string} time
  */
-function applyMarks(dir, stateRoot, { marks, waitDrops }, slots, time) {
+function applyMarks(dir, home, stateRoot, { marks, waitDrops }, slots, time) {
   for (const { issue, fields } of marks)
-    if (!changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }))) changeWait(dir, issue, (wait) => ({ ...wait, ...fields }));
+    if (!changeSlot(dir, issue, (slot) => ({ ...slot, ...fields }))) changeWait(dir, home, issue, (wait) => ({ ...wait, ...fields }));
   for (const issue of waitDrops)
-    if (removeWait(dir, issue))
+    if (removeWait(dir, home, issue))
       appendLog(stateRoot, {
         time,
         action: 'owner-wait',
@@ -2533,11 +2599,12 @@ function loopIo({ config, root }) {
 }
 
 /**
- * @param {Pick<Context, 'config' | 'commonDir' | 'configPath' | 'read' | 'adapters' | 'writeRunner'>} context
+ * @param {Pick<Context, 'config' | 'commonDir' | 'configPath' | 'read' | 'env' | 'adapters' | 'writeRunner'>} context
  * @param {LoopIo} io
  * @returns {never}
  */
-export function loopCommand({ config, commonDir, configPath, read, adapters, writeRunner }, { run, ask, sleep: wait }) {
+export function loopCommand({ config, commonDir, configPath, read, env, adapters, writeRunner }, { run, ask, sleep: wait }) {
+  const home = writableHome(stateHome(commonDir, env));
   const stateRoot = join(commonDir, config.stateDir);
   const running = readJson(join(stateRoot, `${LOOP}.json`));
   if (running && isRunning(running.pid)) throw new Error(`loop already runs ${running.pid}`);
@@ -2546,7 +2613,7 @@ export function loopCommand({ config, commonDir, configPath, read, adapters, wri
   const tabs = runnerWatch(run);
   const call = withConfig(tabs.run, file);
   const { sh, repo, roles } = loopTools(read, config, adapters);
-  let box = readOutbox(readText(join(stateRoot, `${OUTBOX}.json`)));
+  let box = readOutbox(readText(join(home, `${OUTBOX}.json`)));
   let unknown = false;
   const forward = (/** @type {string} */ line) => {
     if (line === 'unknown') unknown = true;
@@ -2601,7 +2668,9 @@ export function loopCommand({ config, commonDir, configPath, read, adapters, wri
     box = addLine(box, tabs.endWake());
     box = deliverOutbox(box, {
       stateRoot,
+      home,
       sessions: () => readSessions(adapters().sessions),
+      runs: (terminal, sessions) => sessionForeground({ runner: writeRunner(), read }, terminal, sessions) !== undefined,
       send: (target, text) => writeRunner().send(target, text),
     });
     first = unknown || failure !== undefined;
@@ -2668,22 +2737,22 @@ function loopTools(read, config, adapters) {
 
 /**
  * @param {import('./loop.mjs').Outbox} box
- * @param {{ stateRoot: string, sessions: () => ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined, send: (terminal: string, text: string) => void }} channel
+ * @param {{ stateRoot: string, home: string, sessions: () => ReturnType<import('./adapters/index.mjs').Sessions['list']> | undefined, runs: (terminal: string, sessions: { pid: number }[]) => boolean, send: (terminal: string, text: string) => void }} channel
  * @returns {import('./loop.mjs').Outbox}
  */
-function deliverOutbox(box, { stateRoot, sessions, send }) {
+function deliverOutbox(box, { stateRoot, home, sessions, runs, send }) {
   const log = (/** @type {string} */ action, /** @type {string} */ reason) =>
     appendLog(stateRoot, { time: new Date().toISOString(), action, issue: null, reason, evidence: '' });
   let next = box;
   try {
     const terminal = readJson(join(stateRoot, `${CHANNEL}.json`))?.terminal;
-    const sent = flushOutbox(box, { sessions: sessions(), terminal, send });
+    const sent = flushOutbox(box, { sessions: sessions(), terminal, runs, send });
     next = sent.box;
     if (sent.message !== undefined) log('forward', sent.message);
   } catch (error) {
     log('forward-failed', error instanceof Error ? error.message : String(error));
   }
-  writeState(stateRoot, OUTBOX, next);
+  writeState(home, OUTBOX, next);
   return next;
 }
 
@@ -2703,9 +2772,10 @@ function tick(context) {
   const mainRoot = dirname(commonDir);
   const now = Date.now();
   const time = new Date(now).toISOString();
-  moveWaits(dir, stateRoot, dueWaits({ slots: listSlots(dir), sessions, stop, log, ownId, mainRoot }, config, now), time);
+  const home = stateHome(commonDir, env);
+  moveWaits(dir, home, stateRoot, dueWaits({ slots: listSlots(dir), sessions, stop, log, ownId, mainRoot }, config, now), time);
   const slots = listSlots(dir);
-  const waits = listWaits(dir);
+  const waits = listWaits(home);
   const known = sessionsKnown(sessions, ownId);
   const notices = readJson(join(stateRoot, 'notices.json')) ?? {};
   const tabs = listTabs(tabsDir(commonDir, config.stateDir));
@@ -2739,7 +2809,7 @@ function tick(context) {
   const upkeep = runUpkeep(context, stateRoot, { known, log, issues, roles, slots: [...slots, ...waits], now, reader: adapters.tracker });
   const lifted = plan.lift && hold !== undefined && withLock(dir, () => clearHold(holdFile, hold));
   if (plan.lift && !lifted) return '';
-  applyMarks(dir, stateRoot, plan, slots, time);
+  applyMarks(dir, home, stateRoot, plan, slots, time);
   if (plan.groups !== undefined) writeTurns(dir, groups, plan.groups);
   for (const entry of plan.log) appendLog(stateRoot, entry);
   const queued = dropQueued(context, facts.queued, plan.dequeue);
@@ -3076,12 +3146,13 @@ function lockedCommand(command, { config, root, commonDir, read }, args, usage) 
  * @param {Context} context
  * @returns {string | undefined}
  */
-function gate(command, { config, root, commonDir, read }) {
+function gate(command, { config, root, commonDir, env, read }) {
   if (command !== 'gate') return undefined;
   if (read(['git', 'status', '--porcelain']) !== '') throw new Error('gate needs a clean tree: commit first');
   const sha = read(['git', 'rev-parse', 'HEAD']);
-  const stateRoot = join(commonDir, config.stateDir, 'gate');
-  if (readJson(join(stateRoot, `${sha}.json`))?.result === 'pass') return `gate pass ${sha} reused`;
+  const passes = join(writableHome(stateHome(commonDir, env)), 'gate');
+  if (readJson(join(passes, `${sha}.json`))?.result === 'pass') return `gate pass ${sha} reused`;
+  mkdirSync(passes, { recursive: true });
   const branch = read(['git', 'branch', '--show-current']);
   withNamedLock(
     join(commonDir, config.stateDir),
@@ -3093,7 +3164,7 @@ function gate(command, { config, root, commonDir, read }) {
     },
     { waitMs: (config.stallMinutes * 60000) / 2 },
   );
-  writeState(stateRoot, sha, { result: 'pass', at: new Date().toISOString(), branch });
+  writeState(passes, sha, { result: 'pass', at: new Date().toISOString(), branch });
   return `gate pass ${sha}`;
 }
 

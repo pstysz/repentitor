@@ -1,7 +1,13 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { itGitleaks, makeRepo, plumbCommit, removeRepos, scripts, type TestRepo } from './helpers.ts';
+
+type Flow = { stateHome: (gitCommonDir: string, env: NodeJS.ProcessEnv) => string | undefined };
+
+const flow = resolve(dirname(fileURLToPath(import.meta.url)), '../../tools/flow/flow.mjs');
+const { stateHome } = (await import(flow)) as Flow;
 
 describe('pre-push hook', () => {
   let repo: TestRepo;
@@ -68,21 +74,59 @@ describe('pre-push hook', () => {
     expect(result.stderr).toContain('npm run check failed');
   });
 
-  async function breakCheckAndRecordPass(rev: string): Promise<void> {
+  function passDir(env: NodeJS.ProcessEnv = process.env): string {
+    const home = stateHome(join(repo.mainDir, '.git'), env);
+    if (home === undefined) throw new Error('the test environment sets no state home');
+    return join(home, 'gate');
+  }
+
+  async function breakCheckAndRecordPass(rev: string, gateDir = passDir()): Promise<void> {
     await repo.stage('package.json', scripts({ check: 'exit 1' }));
     expect((await repo.git('commit', '-q', '-m', 'chore: break check')).code).toBe(0);
     const sha = (await repo.git('rev-parse', rev)).stdout.trim();
-    await writeFile(join(repo.mainDir, 'flow.config.json'), '{"stateDir":"state"}\n');
-    const gateDir = join(repo.mainDir, '.git', 'state', 'gate');
     await mkdir(gateDir, { recursive: true });
     await writeFile(join(gateDir, `${sha}.json`), '{"result":"pass"}\n');
   }
 
-  itGitleaks('skips the check for a pushed tip with a gate pass record', async () => {
+  itGitleaks('skips the check for a pushed tip with a gate pass record under the state home', async () => {
     await breakCheckAndRecordPass('HEAD');
     const result = await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x');
     expect(result.code).toBe(0);
     expect(result.stdout + result.stderr).toContain('reused the gate pass');
+  });
+
+  itGitleaks('runs the check when only the git common dir holds a pass record', async () => {
+    await writeFile(join(repo.mainDir, 'flow.config.json'), '{"stateDir":"state"}\n');
+    await breakCheckAndRecordPass('HEAD', join(repo.mainDir, '.git', 'state', 'gate'));
+    const result = await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x');
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('npm run check failed');
+  });
+
+  itGitleaks('finds the pass record when the checkout is reached through a symlink', async () => {
+    await breakCheckAndRecordPass('HEAD');
+    const link = join(dirname(repo.dir), 'link');
+    await symlink(repo.dir, link);
+    const result = await repo.git('-C', link, 'push', 'origin', 'feat/x:refs/heads/feat/x');
+    expect(result.code).toBe(0);
+    expect(result.stdout + result.stderr).toContain('reused the gate pass');
+  });
+
+  describe('with a relative XDG_STATE_HOME', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    itGitleaks('reads the pass record under the state folder of HOME', async () => {
+      const home = join(dirname(repo.mainDir), 'home');
+      vi.stubEnv('XDG_STATE_HOME', 'state');
+      vi.stubEnv('HOME', home);
+      repo = await makeRepo();
+      await breakCheckAndRecordPass('HEAD', passDir({ HOME: home }));
+      const result = await repo.git('push', 'origin', 'feat/x:refs/heads/feat/x');
+      expect(result.code).toBe(0);
+      expect(result.stdout + result.stderr).toContain('reused the gate pass');
+    });
   });
 
   itGitleaks('runs the check when the pushed tip lacks a pass record', async () => {

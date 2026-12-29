@@ -115,7 +115,7 @@ A `question <N>` line is an owner question that the worker of issue `<N>` stored
 2. Send one PushNotification `#<N> needs you: <header of the first question>` of under 200 characters.
 3. Call AskUserQuestion with that input as stored. Change no question, header or option.
 4. Write the answer to a file in the scratchpad with Write. The answer names each question and the picked option or the owner's text.
-5. Run `flow answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself. For a wait record it stores the answer instead. The tick then prints `candidate <N> resume` for the issue.
+5. Run `flow answer <N> <file>`. It reaches the worker as its next message on one line, clears the stored question and logs itself. For a wait record it stores the answer instead. The tick then prints `candidate <N> resume` for the issue. When `flow answer` fails, keep the answer file and ask one owner question that shows the output.
 6. After the last owner answer, end the turn.
 
 A declined question gets no `flow answer`. The tick prints its `question` line again `stallMinutes` after it was asked.
