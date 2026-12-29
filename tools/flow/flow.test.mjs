@@ -1016,7 +1016,7 @@ describe('wait records', () => {
     updateSlot(dir, issue, { phase: 'planned', passed: ['plan'], question: 'Which name?', questionAt, ...fields });
   }
 
-  it('moves the whole slot record to a wait record with releasedAt and writes the tab record', () => {
+  it('moves the slot record to a wait record with releasedAt and writes the tab record', () => {
     const dir = freshDir();
     const home = freshHome();
     claimAsking(dir, 12, { terminal: 't1' });
