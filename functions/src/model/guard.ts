@@ -103,6 +103,15 @@ const settleCosts = (learner: LearnerUsage, platform: PlatformUsage, costs: read
   return settled;
 };
 
+const reservedCosts = (learner: LearnerUsage, platform: PlatformUsage, ids: readonly string[]): ActualCost[] =>
+  ids.flatMap((id) => {
+    const reservation = Object.hasOwn(learner.current.reservations, id) ? learner.current.reservations[id] : undefined;
+    if (reservation === undefined) return [];
+    return [{ id, actual: Object.hasOwn(platform.current.reservations, reservation.key) ? reservation.maxCost : 0 }];
+  });
+
+type FirestoreGuard = CostGuard & { settleReserved(call: { learner: string; ids: readonly string[] }): Promise<void> };
+
 export const firestoreGuard = ({
   db,
   limits,
@@ -119,7 +128,7 @@ export const firestoreGuard = ({
   newKey?: () => string;
   admin?: boolean;
   modelFeatures?: ModelFeatures;
-}): CostGuard => {
+}): FirestoreGuard => {
   const platformRef = db.doc(platformUsagePath());
 
   const load = async (tx: Transaction, uid: string) => {
@@ -249,6 +258,18 @@ export const firestoreGuard = ({
     }
   };
 
+  const settleWith = (uid: string, costsOf: (learner: LearnerUsage, platform: PlatformUsage) => readonly ActualCost[]): Promise<void> =>
+    db.runTransaction(async (tx) => {
+      const at = now();
+      const { learnerRef, learner, platform = newPlatformUsage(at) } = await load(tx, uid);
+      if (learner === undefined) return;
+      const learnerRolled = rollMonth(tx, learner.current, monthKey(at), (month) => usageMonthPath(uid, month));
+      const platformRolled = rollMonth(tx, platform.current, monthKey(at), platformUsageMonthPath);
+      const settled = settleCosts(learner, platform, costsOf(learner, platform), admin, at);
+      if (learnerRolled || settled) tx.set(learnerRef, learner);
+      if (platformRolled || settled) tx.set(platformRef, platform);
+    });
+
   return {
     callTimeoutMs: limits.callTimeoutMs,
 
@@ -274,16 +295,8 @@ export const firestoreGuard = ({
       });
     },
 
-    settle: ({ learner: uid, costs }) =>
-      db.runTransaction(async (tx) => {
-        const at = now();
-        const { learnerRef, learner, platform = newPlatformUsage(at) } = await load(tx, uid);
-        if (learner === undefined) return;
-        const learnerRolled = rollMonth(tx, learner.current, monthKey(at), (month) => usageMonthPath(uid, month));
-        const platformRolled = rollMonth(tx, platform.current, monthKey(at), platformUsageMonthPath);
-        const settled = settleCosts(learner, platform, costs, admin, at);
-        if (learnerRolled || settled) tx.set(learnerRef, learner);
-        if (platformRolled || settled) tx.set(platformRef, platform);
-      }),
+    settle: ({ learner, costs }) => settleWith(learner, () => costs),
+
+    settleReserved: ({ learner, ids }) => settleWith(learner, (usage, platform) => reservedCosts(usage, platform, ids)),
   };
 };

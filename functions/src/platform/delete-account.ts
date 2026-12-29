@@ -3,7 +3,7 @@ import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/
 import { auditEntrySchema, MAX_ID_LENGTH } from '@repentitor/core/store/audit-log';
 import { platformConfigPath, platformUsagePath } from '@repentitor/core/store/paths';
 import { modelSettingsOf } from '@repentitor/core/store/platform-config';
-import { releaseBatch } from '@repentitor/pipeline/batch';
+import { reservationIds } from '@repentitor/pipeline/batch';
 import type { BatchRecord } from '@repentitor/pipeline/run';
 import { type Auth, getAuth, type UserRecord } from 'firebase-admin/auth';
 import { type BulkWriter, type DocumentReference, FieldValue, type Firestore, getFirestore } from 'firebase-admin/firestore';
@@ -51,7 +51,7 @@ const releaseSource = async (db: Firestore, uid: string, ref: DocumentReference)
   const stored = (await ref.get()).get('batch') as unknown;
   if (isRecord(stored)) {
     const { limits } = modelSettingsOf((await db.doc(platformConfigPath()).get()).data());
-    await releaseBatch({ sections: {}, batch: stored as BatchRecord }, firestoreGuard({ db, limits }), uid);
+    await firestoreGuard({ db, limits }).settleReserved({ learner: uid, ids: reservationIds(stored as BatchRecord) });
   }
   await db.runTransaction(async (tx) => {
     const source = await tx.get(ref);

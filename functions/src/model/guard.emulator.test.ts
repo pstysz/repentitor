@@ -639,6 +639,75 @@ describe('firestoreGuard on the emulator', () => {
     });
   });
 
+  describe('settleReserved', () => {
+    const batch = (id: string): ReserveCall => ({ learner: UID, budget: 'sync', entries: [entry(id, 0.25, true)], counts: { daily: 1, burst: 0 } });
+    const stored = async () => [await learner(), await platform(), await updateTime(usagePath(UID)), await updateTime(platformUsagePath())];
+
+    test('books the reserved maximum of a sync batch reservation', async () => {
+      const costGuard = guard();
+      await costGuard.reserve(batch('batch-1'));
+      await costGuard.settleReserved({ learner: UID, ids: ['batch-1'] });
+      expect((await learner())?.current).toMatchObject({ cost: 0.25, reservations: {} });
+      expect((await platform())?.current).toEqual({
+        month: '2026-11',
+        cost: 0.25,
+        hours: { [HOUR]: { cost: 0.25, adminCost: 0, requests: 0, failed: {} } },
+        reservations: {},
+      });
+    });
+
+    test('adds the reserved maximum of a pool reservation to the pool cost', async () => {
+      const costGuard = guard(undefined, false, POOL_LIMITS);
+      await costGuard.reserve(firstImport('import-1', 0.5, 'link'));
+      await costGuard.settleReserved({ learner: UID, ids: ['import-1'] });
+      expect((await platform())?.current).toMatchObject({ cost: 0.5, importPool: { day: TODAY, cost: 0.5, waiting: 0 }, reservations: {} });
+      expect(await costGuard.reserve(firstImport('import-2', 0.75, 'link', 'learner-2'))).toEqual({
+        ok: false,
+        remaining: 0.5,
+        limit: 'importPool',
+      });
+    });
+
+    test('of an unknown id and of an already settled id changes neither document', async () => {
+      const costGuard = guard();
+      await costGuard.reserve(batch('batch-1'));
+      await costGuard.reserve(batch('batch-2'));
+      await costGuard.settleReserved({ learner: UID, ids: ['batch-1'] });
+      const before = await stored();
+      const set = vi.spyOn(Transaction.prototype, 'set');
+      await costGuard.settleReserved({ learner: UID, ids: ['batch-1', 'batch-9'] });
+      expect(set).not.toHaveBeenCalled();
+      expect(await stored()).toEqual(before);
+      expect(Object.keys((await learner())?.current.reservations ?? {})).toEqual(['batch-2']);
+    });
+
+    test('without usage of the learner writes nothing', async () => {
+      await db.doc(platformUsagePath()).set(platformDoc());
+      const before = await stored();
+      const set = vi.spyOn(Transaction.prototype, 'set');
+      await guard().settleReserved({ learner: UID, ids: ['batch-1'] });
+      expect(set).not.toHaveBeenCalled();
+      expect(await stored()).toEqual(before);
+      expect(await learner()).toBeUndefined();
+    });
+
+    test.each([
+      ['made by an admin guard', () => guard(undefined, true).reserve(batch('batch-1'))],
+      [
+        'whose entry in platform/usage was removed',
+        async () => {
+          await guard().reserve(batch('batch-1'));
+          await db.doc(platformUsagePath()).update({ 'current.reservations': {} });
+        },
+      ],
+    ])('removes a reservation %s and books nothing', async (_name, reserve) => {
+      await reserve();
+      await guard().settleReserved({ learner: UID, ids: ['batch-1'] });
+      expect((await learner())?.current).toMatchObject({ cost: 0, reservations: {} });
+      expect((await platform())?.current).toEqual({ month: '2026-11', cost: 0, reservations: {} });
+    });
+  });
+
   test('platform/usage holds no uid', async () => {
     const costGuard = guard();
     await costGuard.reserve(single('call-1', 0.25));

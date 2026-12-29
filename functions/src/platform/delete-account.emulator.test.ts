@@ -2,7 +2,7 @@ import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/
 import { platformConfigPath, platformUsagePath, sourcePath, usagePath } from '@repentitor/core/store/paths';
 import { type Limits, type ModelSettings, TASK_CLASSES } from '@repentitor/core/store/platform-config';
 import { utcDay } from '@repentitor/core/store/usage';
-import type { ReserveCall } from '@repentitor/pipeline/guard';
+import { type Budget, type ReserveCall, requestCounts } from '@repentitor/pipeline/guard';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -61,13 +61,9 @@ const batchOf = (runId: string) => ({
   sections: { s1: { hash: 'h1', fields: {}, change: 'new' } },
 });
 
-const reserveBatch = () => {
-  const call: ReserveCall = {
-    learner: A,
-    budget: 'sync',
-    entries: [{ id: 'run-1-s1', model: 'model-a', batch: true, maxCost: 0.25 }],
-    counts: { daily: 1, burst: 0 },
-  };
+const reserveBatch = (id = 'run-1-s1', budget: Budget = 'sync', maxCost = 0.25) => {
+  const entries = [{ id, model: 'model-a', batch: true, maxCost }];
+  const call: ReserveCall = { learner: A, budget, entries, counts: requestCounts(budget, entries) };
   return firestoreGuard({ db, limits: LIMITS, creationTime: async () => Date.now() }).reserve(call);
 };
 
@@ -98,6 +94,7 @@ const holds = async (location: AccountLocation, uid: string): Promise<number> =>
 };
 
 const waiting = async (): Promise<unknown> => (await db.doc(platformUsagePath()).get()).get('current.importPool.waiting');
+const cost = async (): Promise<unknown> => (await db.doc(platformUsagePath()).get()).get('current.cost');
 
 const zero = Object.fromEntries(ACCOUNT_LOCATIONS.map(({ key }) => [key, 0]));
 
@@ -139,14 +136,37 @@ describe('cleanupAccount on the emulator', () => {
     expect(scan).not.toContain(A);
   });
 
-  test('releases the batch reservation and lowers waiting for the deferred source only', async () => {
+  test('books the reservation of a pending batch and lowers waiting for the deferred source only', async () => {
     expect(Object.keys((await db.doc(platformUsagePath()).get()).get('current.reservations'))).toHaveLength(1);
     expect(await waiting()).toBe(2);
 
     await cleanupAccount(db, A);
 
     expect((await db.doc(platformUsagePath()).get()).get('current.reservations')).toStrictEqual({});
+    expect(await cost()).toBe(0.25);
     expect(await waiting()).toBe(1);
+  });
+
+  test('a deletion with a created batch books the reserved cost and leaves no reservation', async () => {
+    await db.doc(sourcePath(A, KEY_BATCH)).update('batch.batchId', 'batch-1');
+    expect(Object.keys((await db.doc(platformUsagePath()).get()).get('current.reservations'))).toHaveLength(1);
+
+    await cleanupAccount(db, A);
+
+    const usage = await db.doc(platformUsagePath()).get();
+    expect(usage.get('current.reservations')).toStrictEqual({});
+    expect(usage.get('current.cost')).toBe(0.25);
+  });
+
+  test('a deletion books the reserved cost of a first import batch in the first import pool', async () => {
+    await db.doc(sourcePath(A, 'c'.repeat(64))).set({ docId: 'doc-c', batch: { ...batchOf('run-2'), batchId: 'batch-2' } });
+    await reserveBatch('run-2-s1', 'firstImport', 0.5);
+
+    await cleanupAccount(db, A);
+
+    const usage = await db.doc(platformUsagePath()).get();
+    expect(usage.get('current.importPool.cost')).toBe(0.5);
+    expect(usage.get('current.reservations')).toStrictEqual({});
   });
 
   test('leaves another account untouched', async () => {
@@ -155,10 +175,12 @@ describe('cleanupAccount on the emulator', () => {
     for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, B), location.key).toBe(1);
   });
 
-  test('a second call finds nothing and lowers waiting no further', async () => {
+  test('a second call finds nothing, lowers waiting no further and books no further cost', async () => {
     await cleanupAccount(db, A);
+    const booked = await cost();
     expect(await cleanupAccount(db, A)).toStrictEqual(zero);
     expect(await waiting()).toBe(1);
+    expect(await cost()).toBe(booked);
   });
 });
 
