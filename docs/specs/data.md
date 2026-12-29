@@ -49,7 +49,7 @@ Neither check needs a lookup read.
 | `progress/{lessonId}` | review state of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}` | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops |
 | `removed/{lessonId}` | removal marks of one lesson: `schemaVersion`, `updatedAt`, `items.{id}`, `exercises.{id}`, each the removal time | `items`, `exercises`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. A restore removes a mark with `deleteField()`. See [ADR 0017](../adr/0017-removal-marks.md#decision) |
 | `words/{pageId}` | own words of one month: `schemaVersion`, `updatedAt`, `words.{id}`, `items.{id}`, `explanations.{id}` | `words`, `items`, `schemaVersion`, `updatedAt` | `updatedAt` equals `request.time`. `schemaVersion` never drops. `explanations` follow [Own word removal](#own-word-removal) |
-| `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters, `days.{DD}.approx` of a day the legacy import rebuilt | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops |
+| `stats/{YYYY-MM}` | `schemaVersion`, `activeDays`, `days.{DD}` counters, `days.{DD}.approx` of a day the legacy import rebuilt | `schemaVersion`, `activeDays`, `days` | increments and `arrayUnion()`. `schemaVersion` never drops. The id is a month key. `activeDays` is a list of at most 31 day keys of that month. `days` is a map |
 | `stats/summary` | cache: `schemaVersion`, `at`, `streak`, `lastDay`, `due` and `hard` counts, the optional 7-day `forecast` | all | last write wins. `schemaVersion` never drops |
 | `reviewLog/{YYYY-MM-DD}` | answers of one learner-local day: `schemaVersion`, `r.{reviewId}` records | `schemaVersion`, `r` | field-path updates. The diff of `r` has added keys only. `schemaVersion` never drops |
 | `reports/r{reportSeq}` | `key`, `lessonId` or `pageId`, `kind`, `targetId`, `reason`, `comment`, `userAnswer`, `verdict`, `snapshot`, `createdAt`, `status`, `claudeVerdict`, `resolution`, `handling` | all but `claudeVerdict`, `resolution` and `handling` | create only, with status `open`, the id `r{new reportSeq}` and `createdAt` equal to `request.time`. Statuses follow [Report statuses](#report-statuses). The function fields follow [Function fields](error-reports.md#function-fields) |
@@ -92,8 +92,9 @@ A list such as `{{progress:learner}}` holds the learner fields of a document. `{
 `{{schemaVersions}}` holds `ACCEPTED_SCHEMA_VERSIONS` from core.
 The scalar `{{openReportCap}}` holds `OPEN_REPORT_CAP` from core.
 `{{cefrLevels}}` holds the CEFR levels of `cefrLevel`. The scalars `{{nativeLanguageMax}}`, `{{interestCap}}` and `{{interestMax}}` hold the learner profile caps from core.
+The pattern `{{monthKey}}` holds the source of `MONTH_KEY` from core, as a quoted string.
 `tools/generate-rules.mjs` fills the placeholders. `npm run rules:generate` writes `firestore.rules`.
-A field without a writer tag, a missing field, an unknown placeholder, an unused list or scalar stops the generation.
+A field without a writer tag, a missing field, an unknown placeholder, an unused list, scalar or pattern stops the generation.
 `npm run rules:check` writes nothing. It fails when the committed `firestore.rules` differs from a fresh generation.
 `npm run check` runs it.
 
@@ -365,7 +366,7 @@ Review log inputs:
 - It reads `stats/summary` only for the due `forecast`, the `due` count as its fallback and the `hard` count, per the [App complete stage spec](app-complete.md#reminder-function).
 - `platform/stats/days/{YYYY-MM-DD}` sums the learner-local days with that key.
 - The sum runs daily at 12:00 UTC, when every timezone has closed the previous day.
-- One `array-contains-any` query on `activeDays` finds the learners of the last 7 days.
+- One `array-contains-any` query on `activeDays` finds the learners of the last 7 days. The sum reads it in pages.
 - `activeDays` holds full day keys `YYYY-MM-DD`, because those 7 days can span two months.
 - The sum rewrites those 7 days and caps each learner's day at plausible bounds.
 
@@ -449,6 +450,7 @@ Emulator rule tests prove the rules of the [Data stage](../roadmap.md#stage-3-da
 - The `admin` claim reads a single document of any account by path. Its list query of a learner collection is rejected.
 - A client read of `docLinks` or `grants` is rejected.
 - A `schemaVersion` other than the current or the previous value is rejected.
+- A stats write with an id other than `summary` or a month key, with an active day outside its month, with more than 31 active days or with `days` that is no map is rejected.
 - A progress, removal or word page write with `updatedAt` other than `request.time`, a report create with a status other than `open` and a learner update or delete of a report are rejected.
 
 ## Sources

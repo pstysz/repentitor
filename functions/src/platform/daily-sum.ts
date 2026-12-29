@@ -17,7 +17,15 @@ import { type StatsMonth, statsMonthSchema } from '@repentitor/core/store/stats'
 import { platformUsageSchema } from '@repentitor/core/store/usage';
 import { parameterCell } from '@repentitor/pipeline/models';
 import { type Auth, getAuth, type UserRecord } from 'firebase-admin/auth';
-import { type DocumentSnapshot, FieldPath, FieldValue, type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import {
+  type DocumentSnapshot,
+  FieldPath,
+  FieldValue,
+  type Firestore,
+  getFirestore,
+  type QueryDocumentSnapshot,
+  Timestamp,
+} from 'firebase-admin/firestore';
 import { write } from 'firebase-functions/logger';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import parameters from '../../../docs/parameters.md?raw';
@@ -30,6 +38,7 @@ const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 7;
 const FUNNEL_DAYS = 30;
 const USERS_PER_PAGE = 1000;
+export const STATS_PAGE = 10;
 const HOUR_KEY_LENGTH = 13;
 
 const dayCap = (markdown: string): number => {
@@ -134,12 +143,21 @@ export const createDailySum = ({ db, auth, now, log }: { db: Firestore; auth: Au
     return funnel;
   };
 
+  const matchesOf = async function* (days: string[]) {
+    const matched = db.collectionGroup('stats').where('activeDays', 'array-contains-any', days).limit(STATS_PAGE);
+    for (let last: QueryDocumentSnapshot | undefined, size = STATS_PAGE; size === STATS_PAGE; ) {
+      const page = await (last === undefined ? matched : matched.startAfter(last)).get();
+      yield* page.docs;
+      last = page.docs.at(-1);
+      size = page.size;
+    }
+  };
+
   const windowOf = async (days: string[], counts: Counts) => {
     const totals = days.map(() => ({ active: 0, telemetry: {} as Telemetry }));
     const week = new Set<string>();
     const found = new Set<string>();
-    const matched = await db.collectionGroup('stats').where('activeDays', 'array-contains-any', days).get();
-    for (const snapshot of matched.docs) {
+    for await (const snapshot of matchesOf(days)) {
       const stats = statsOf(snapshot);
       if (stats === undefined || !MONTH_KEY.test(snapshot.id)) {
         counts.invalid += 1;

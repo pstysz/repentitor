@@ -16,12 +16,15 @@ const constants = {
   fields: { a: ['schemaVersion', 'items'], b: ['schemaVersion', 'r'] },
   lists: { 'a:learner': ['items', 'schemaVersion'], versions: [1, 2] },
   scalars: {},
+  patterns: {},
 };
 
 const withCap = { ...constants, scalars: { cap: 5 } };
 
+const withPattern = { ...constants, patterns: { id: String.raw`^\d{2}$` } };
+
 /** @param {import('@repentitor/core/store/rules').RuleConstants} ruleSet */
-const constantNames = (ruleSet) => [...Object.keys(ruleSet.lists), ...Object.keys(ruleSet.scalars)];
+const constantNames = (ruleSet) => [...Object.keys(ruleSet.lists), ...Object.keys(ruleSet.scalars), ...Object.keys(ruleSet.patterns)];
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'generate-rules-'));
@@ -97,6 +100,19 @@ describe('render', () => {
     expect(() => render('{{a:learner}} {{versions}} {{nope*: #}}', constants)).toThrow('unknown placeholder nope*: #');
   });
 
+  it('renders a pattern as a quoted string with each backslash doubled', () => {
+    const output = render('{{a:learner}} {{versions}} {{id}}', withPattern);
+    expect(output).toBe(`${HEADER}\n['items', 'schemaVersion'] [1, 2] ${String.raw`'^\\d{2}$'`}`);
+  });
+
+  it('throws on an unused pattern with its name', () => {
+    expect(() => render('{{a:learner}} {{versions}}', withPattern)).toThrow('unused constant id');
+  });
+
+  it('throws on an unknown placeholder next to a pattern with its name', () => {
+    expect(() => render('{{a:learner}} {{versions}} {{id}} {{nope}}', withPattern)).toThrow('unknown placeholder nope');
+  });
+
   it('renders the required list of a document and the report cap from core', () => {
     const template = constantNames(ruleConstants())
       .map((name) => `${name} {{${name}}}\n`)
@@ -105,6 +121,7 @@ describe('render', () => {
     expect(output).toContain("progress:required ['schemaVersion', 'updatedAt']\n");
     expect(output).toContain("statsSummary:required ['schemaVersion', 'at', 'streak', 'lastDay', 'due', 'hard']\n");
     expect(output).toContain('openReportCap 30\n');
+    expect(output).toContain(String.raw`monthKey '^\\d{4}-(?:0[1-9]|1[0-2])$'`);
   });
 });
 
