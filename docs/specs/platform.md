@@ -140,7 +140,7 @@ Operator steps, on production and on the scratch project below:
 The exit check of the budget message and [Spend cap evaluation](#spend-cap-evaluation) run on a scratch project, per [Environments](../architecture.md#environments).
 
 1. Create the scratch project on Blaze. Its Scheduler jobs count on the billing account, per the Cloud Scheduler row of [Prices](../parameters.md#prices).
-2. Repeat steps 1 to 3 of [Sign-in and registration](app-mvp.md#sign-in-and-registration), steps 1 to 3 of [Admin claim script](app-mvp.md#admin-claim-script), the service accounts and grants of [Sync queue](automation.md#sync-queue) and [Model calls](claude-integration.md#model-calls), and the grants of this stage.
+2. Repeat steps 1 to 3 of [Sign-in and registration](app-mvp.md#sign-in-and-registration), steps 1 to 3 of [Admin claim script](app-mvp.md#admin-claim-script), the service accounts and grants of [Sync queue](automation.md#sync-queue) and [Model calls](claude-integration.md#model-calls), and the grants and the Auth setting of this stage.
 3. Register one web app. Dummy values for the model key, `GOOGLE_OAUTH_CLIENT` and `GITHUB_ISSUES_APP` let the deploy pass. No model call runs there.
 4. Deploy the rules and the functions with `--project` of the scratch project. Run the operator steps above with a 1 USD budget.
 5. Create one Auth account there with the Admin SDK and set its `admin` claim with `tools/set-admin.ts`.
@@ -521,6 +521,7 @@ The callable:
 - The Accounts tab gains the delete action for `deleteAccount {uid}`.
 - The PR sets the timeout and `maxInstances` and adds them to [Project limits](../parameters.md#project-limits).
 - Operator steps: grant `functions-runtime` `roles/cloudtasks.enqueuer` on the queue `deletionPass` and the invoker role on the service `deletionpass`. The grants of [Sync queue](automation.md#sync-queue) are per queue and per service. The account holds Service Account User on itself from that section.
+- Operator step: turn off end-user deletion of the Auth user. Over the API it is `client.permissions.disabledUserDeletion` set to `true` in the Identity Platform project config. In the Firebase console it is the user actions setting of the Authentication settings page. Sign-up stays on.
 
 The app:
 
@@ -567,7 +568,8 @@ The audit entry of a deletion holds:
 ### Safety net trigger
 
 - The trigger and its purpose are in [Deletion outside the function](../adr/0011-privacy-and-data-rights.md#deletion-outside-the-function) in ADR 0011.
-- For a deletion through the function it finds nothing.
+- It enqueues the second pass of [Second pass](#second-pass) for the uid before its cleanup. So a write with an ID token from before the deletion is removed.
+- For a deletion through the function it finds nothing. The task it enqueued finds nothing either.
 - When it finds data, it deletes it with the step 2 cleanup and writes an audit entry with the actor `trigger`.
 
 ## Spend cap evaluation
@@ -645,7 +647,7 @@ Emulator tests prove the functions and the rules:
 - A limit override lets a call pass a limit that refuses it without the override.
 - After `setTaskModel`, the next call sends the new model to the stubbed client. `modelFeatures` `off` refuses a learner call and passes an admin call.
 - A blocked account has a disabled Auth user and a new `tokensValidAfterTime`. Its documents are unchanged and the guard refuses it with `blocked`.
-- Deletion: an account with a document in every location of `ACCOUNT_LOCATIONS` and an Auth user is deleted. A write after the first pass is removed by the second pass. Then no location holds a document of the uid, no `auditLog` entry holds it and the Auth user is gone. One deletion audit entry exists with its actor kind. `deleteAccount {uid}` without the claim returns `permission-denied`.
+- Deletion: an account with a document in every location of `ACCOUNT_LOCATIONS` and an Auth user is deleted. A write after the first pass is removed by the second pass. Then no location holds a document of the uid, no `auditLog` entry holds it and the Auth user is gone. One deletion audit entry exists with its actor kind. `deleteAccount {uid}` without the claim returns `permission-denied`. A write after a trigger run is removed by the second pass that the trigger enqueued.
 - A self-service deletion with an old `auth_time` is refused.
 - `regenerateLessons` marks only older lessons whose id a source holds, up to the size. A dry run counts the same lessons and writes nothing. A marked section is sent although its hash matches.
 - `syncSchedule` skips an account whose `lastRefreshTime` is older than the pause and enqueues the oldest deferred import.
@@ -721,3 +723,5 @@ Read on 2026-12-06.
 - https://cloud.google.com/stackdriver/pricing (uptime check executions: 1 million free per project, each regional execution counts)
 - https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps (spend caps per project and service, Cloud Run functions supported, manual lift, persistent resources keep running)
 - https://firebase.google.com/docs/app-check/enable-enforcement (enforcement per product in the console, up to 15 minutes, check the metrics first)
+- https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/Config (`client.permissions` holds `disabledUserSignup` and `disabledUserDeletion`), read on 2026-12-29
+- https://firebase.google.com/docs/auth/users (the user actions setting is on the Authentication settings page of the Firebase console), read on 2026-12-29
