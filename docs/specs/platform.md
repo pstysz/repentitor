@@ -210,7 +210,7 @@ The Statistics tab needs cost and requests per day. The settle transaction of th
 
 The daily sum is the third of the 4 [scheduled jobs](../parameters.md#project-limits). It runs at the time of [Day boundary](data.md#day-boundary) and is paused in `hardStop`.
 
-- It runs the query of [Day boundary](data.md#day-boundary) on `activeDays` over the last 7 learner-local days.
+- It runs the query of [Day boundary](data.md#day-boundary) on `activeDays` over the last 7 learner-local days. It reads the matches in pages and sums each page.
 - It rewrites `platform/stats/days/{YYYY-MM-DD}` for those 7 days with the capped day sums of [Day boundary](data.md#day-boundary).
 - Each day document holds `active`, the learners with `n` above 0 on that day.
 - It holds the sums of the [telemetry counters](app-mvp.md#telemetry-counters) of that day.
@@ -651,7 +651,7 @@ Emulator tests prove the functions and the rules:
 - A self-service deletion with an old `auth_time` is refused.
 - `regenerateLessons` marks only older lessons whose id a source holds, up to the size. A dry run counts the same lessons and writes nothing. A marked section is sent although its hash matches.
 - `syncSchedule` skips an account whose `lastRefreshTime` is older than the pause and enqueues the oldest deferred import.
-- The daily sum releases a stale reservation and writes `active` and `weekActive`. It releases a batch reservation at the result retention plus the model call timeout and keeps a younger one.
+- The daily sum releases a stale reservation and writes `active` and `weekActive`. It adds up the learners of more than one page. It releases a batch reservation at the result retention plus the model call timeout and keeps a younger one.
 - The [Automatic issue](#automatic-issue) step, against a fake GitHub client:
   - A `needs-code` report becomes `issued` with the issue number, and the counter rises by 1.
   - A second report with the same key and reason links to the first issue and creates nothing.

@@ -14,10 +14,10 @@ import { SCHEMA_VERSION } from '@repentitor/core/store/version';
 import { readPipelineSettings } from '@repentitor/pipeline/models';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
 import { type Auth, getAuth } from 'firebase-admin/auth';
-import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { type Firestore, getFirestore, Query, type QuerySnapshot, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CALL_TIMEOUT_MS } from '../model/call.ts';
-import { createDailySum, DAY_CAP, dailySum } from './daily-sum.ts';
+import { createDailySum, DAY_CAP, dailySum, STATS_PAGE } from './daily-sum.ts';
 
 const DAY = 86_400_000;
 const { resultRetentionMs: RETENTION_MS } = readPipelineSettings();
@@ -35,6 +35,11 @@ const reservationsOf = async () => (await db.doc(platformUsagePath()).get()).get
 
 const month = (uid: string, key: string, days: Record<string, unknown>, activeDays?: string[]) =>
   db.doc(statsMonthPath(uid, key)).set({ schemaVersion: SCHEMA_VERSION, days, ...(activeDays && { activeDays }) });
+
+const seedActive = (count: number, day: string) =>
+  Promise.all(
+    Array.from({ length: count }, (_, index) => month(`L${String(index).padStart(4, '0')}`, day.slice(0, 7), { [day.slice(8)]: { n: 1 } }, [day])),
+  );
 
 const account = (uid: string, createdAt: number) =>
   auth.importUsers([{ uid, email: `${uid}@example.com`, metadata: { creationTime: new Date(createdAt).toUTCString() } }]);
@@ -176,6 +181,45 @@ describe('the daily sum', () => {
     expect(await dayOf('2026-12-01')).toStrictEqual({ active: 1, telemetry: {} });
     expect(await dayOf('2026-11-26')).toStrictEqual({ active: 0, telemetry: {} });
     expect(await dayOf('2026-12-02')).toMatchObject({ active: 1, weekActive: 1 });
+  });
+
+  test('the learners of more than one page of stats months add up', async () => {
+    await seedActive(STATS_PAGE + 1, '2026-12-09');
+    await run();
+    expect(await dayOf('2026-12-09')).toMatchObject({ active: STATS_PAGE + 1, weekActive: STATS_PAGE + 1 });
+    expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 0, learners: STATS_PAGE + 1, invalid: 0 });
+  });
+
+  test('each read of stats months holds at most one page', async () => {
+    await seedActive(STATS_PAGE + 1, '2026-12-09');
+    const spy = vi.spyOn(Query.prototype, 'get');
+    try {
+      await run();
+      const reads = await Promise.all(spy.mock.results.map(({ value }) => value as Promise<QuerySnapshot>));
+      const sizes = reads.filter(({ docs }) => docs.some(({ ref }) => ref.parent.id === 'stats')).map(({ size }) => size);
+      expect(sizes).toStrictEqual([STATS_PAGE, 1]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('the learners of exactly one page of stats months add up', async () => {
+    await seedActive(STATS_PAGE, '2026-12-09');
+    await run();
+    expect(await dayOf('2026-12-09')).toMatchObject({ active: STATS_PAGE, weekActive: STATS_PAGE });
+    expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 0, learners: STATS_PAGE, invalid: 0 });
+  });
+
+  test('a learner whose two months end one page and start the next counts once in weekActive and each day reads its own month', async () => {
+    const early = Date.parse('2026-12-03T13:00:00+01:00');
+    await seedActive(STATS_PAGE - 1, '2026-12-02');
+    await month('M', '2026-11', { '01': { n: 5, telemetry: { ask: 4 } }, '30': { n: 1 } }, ['2026-11-30']);
+    await month('M', '2026-12', { '01': { n: 1 } }, ['2026-12-01']);
+    await run(early);
+    expect(await dayOf('2026-11-30')).toStrictEqual({ active: 1, telemetry: {} });
+    expect(await dayOf('2026-12-01')).toStrictEqual({ active: 1, telemetry: {} });
+    expect(await dayOf('2026-12-02')).toMatchObject({ active: STATS_PAGE - 1, weekActive: STATS_PAGE });
+    expect(log).toHaveBeenCalledWith({ severity: 'INFO', message: 'dailySum', released: 0, learners: STATS_PAGE, invalid: 0 });
   });
 
   test('modelLearners counts the UTC month of the run when the newest day is in the month before', async () => {
