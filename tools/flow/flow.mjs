@@ -97,10 +97,8 @@ export const PHASES = ['started', 'planned', 'implemented', 'reviewed', 'pr-open
  *   askedFor?: string | undefined,
  *   queued?: boolean,
  *   resumedClaim?: boolean,
- *   answer?: string,
- *   answerAt?: string,
  * }} Slot
- * @typedef {Slot & { releasedAt: string }} WaitRecord
+ * @typedef {Slot & { releasedAt: string, answer?: string, answerAt?: string }} WaitRecord
  * @typedef {{ name: string, terminal?: string, sessionId?: string, branch?: string, issue?: number, milestone?: string, at: string }} TabRecord
  * @typedef {{ at: string, reason: string, allow?: number }} Pause
  * @typedef {{ at: string, issues: number[] }} Hold
@@ -574,7 +572,10 @@ export function releaseWaiting(dir, home, issue, questionAt) {
   return withLock(dir, () => {
     const slot = findSlot(dir, issue);
     if (!slot?.question || slot.questionAt !== questionAt) return false;
-    putWait(home, { ...slot, releasedAt: new Date().toISOString() });
+    /** @type {WaitRecord} */
+    const moved = { ...slot, releasedAt: new Date().toISOString() };
+    const { answer: _answer, answerAt: _answerAt, ...wait } = moved;
+    putWait(home, wait);
     recordTab(dir, slot);
     remove(slotPath(dir, issue));
     if (slot.group !== undefined) startWait(dir, slot.group);
@@ -1587,7 +1588,9 @@ function firstQuestion(question) {
  * @returns {string}
  */
 function next({ commonDir, dir, read, env, adapters, config }, issue) {
-  const slot = findSlot(dir, issue) ?? findWait(stateHome(commonDir, env), issue);
+  const held = findSlot(dir, issue);
+  const wait = held ? undefined : findWait(stateHome(commonDir, env), issue);
+  const slot = held ?? wait;
   if (!slot) throw new Error(`slot of issue ${issue} is not held`);
   const worktree = worktreePath(dirname(commonDir), slot.branch);
   const facts = collectFacts(slot, worktree, read, adapters().tracker);
@@ -1597,7 +1600,7 @@ function next({ commonDir, dir, read, env, adapters, config }, issue) {
     `worktree ${facts.worktree ? worktree : '-'}`,
     `branch ${slot.branch}`,
     `pr ${facts.pr}`,
-    ...(slot.answer ? [`answer ${slot.answer}`] : slot.question ? [`question ${slot.question}`] : []),
+    ...(wait?.answer ? [`answer ${wait.answer}`] : slot.question ? [`question ${slot.question}`] : []),
   ].join('\n');
 }
 

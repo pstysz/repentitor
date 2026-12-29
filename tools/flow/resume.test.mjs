@@ -354,15 +354,26 @@ describe('openTab', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ args: ['--model', 'm-1'] }));
   });
 
-  it('starts the tab with the stored answer after the issue number', () => {
-    const { mainRoot, dir } = resumeRepo([{ issue: 7, sessionId: 's7', answer: 'Take "A" {x} $HOME' }]);
+  it('starts the tab with a passed answer after the issue number', () => {
+    const { mainRoot, dir } = resumeRepo([{ issue: 7, sessionId: 's7' }]);
     const start = vi.fn();
     const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {}, rename() {} };
     const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
-    openTab({ dir, mainRoot, runner, now }, held);
+    openTab({ dir, mainRoot, runner, now }, held, 'Take "A" {x} $HOME');
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({ resume: 's7', prompt: '/flow:flow-resume 7 Owner answer to the stored question: Take "A" {x} $HOME' }),
     );
+  });
+
+  it('starts the tab of a slot record with an answer field with no answer in the prompt', () => {
+    const fields = { answer: 'Take A', answerAt: iso(now - minutes(20)) };
+    const { mainRoot, dir } = resumeRepo([{ issue: 7, sessionId: 's7', ...fields }]);
+    const start = vi.fn();
+    const runner = { start, send() {}, kill() {}, foreground: () => undefined, self: () => undefined, disableRevive() {}, rename() {} };
+    const held = /** @type {import('./flow.mjs').Slot} */ (listSlots(dir)[0]);
+    expect(held).toMatchObject(fields);
+    openTab({ dir, mainRoot, runner, now }, held);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ resume: 's7', prompt: '/flow:flow-resume 7' }));
   });
 
   it('passes no group for a slot without one', () => {

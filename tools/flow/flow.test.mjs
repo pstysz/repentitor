@@ -1032,6 +1032,19 @@ describe('wait records', () => {
     expect(listTabs(join(dirname(dir), 'tabs'))).toMatchObject([{ name: '12-x', issue: 12, branch: 'chore/12-x', terminal: 't1', sessionId: 's12' }]);
   });
 
+  it('moves no answer and no answerAt of the slot record to the wait record', () => {
+    const dir = freshDir();
+    const home = freshHome();
+    const fields = { answer: 'Rename it', answerAt: questionAt };
+    claimAsking(dir, 12, { terminal: 't1', ...fields });
+    expect(findSlot(dir, 12)).toMatchObject(fields);
+    expect(releaseWaiting(dir, home, 12, questionAt)).toBe(true);
+    const wait = findWait(home, 12);
+    expect(wait).toMatchObject({ issue: 12, terminal: 't1', question: 'Which name?', questionAt });
+    expect(wait).not.toHaveProperty('answer');
+    expect(wait).not.toHaveProperty('answerAt');
+  });
+
   it('keeps no slot of the group and starts the group wait like a release', () => {
     const dir = freshDir();
     const home = freshHome();
@@ -4769,12 +4782,20 @@ describe('cli', () => {
         ]);
       });
 
-      it('prints the answer of a slot record that stores one', () => {
+      it('prints the question and no answer line for a slot record with an answer field', () => {
         const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]' });
-        updateSlot(repo.dir, 7, { answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' });
+        const fields = { answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' };
+        updateSlot(repo.dir, 7, { question: 'Which name?', ...fields });
         const lines = repo.flow(['next', '7']).split('\n');
-        expect(lines).toContain('answer Call it Rename');
-        expect(lines.some((line) => line.startsWith('question '))).toBe(false);
+        expect(lines).toContain('question Which name?');
+        expect(lines.some((line) => line.startsWith('answer '))).toBe(false);
+      });
+
+      it('prints no answer line for a slot record with an answer field and no question', () => {
+        const repo = statusRepo({ 'gh pr list -R acme/widgets --head chore/7-x --state all --json state,isCrossRepository --limit 100': '[]' });
+        const { question: _question, ...held } = JSON.parse(readFileSync(join(repo.dir, '7.json'), 'utf8'));
+        writeFileSync(join(repo.dir, '7.json'), JSON.stringify({ ...held, answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' }));
+        expect(repo.flow(['next', '7']).split('\n')).toEqual(['step review', `worktree ${repo.worktree}`, 'branch chore/7-x', 'pr none']);
       });
 
       it('fails with neither a slot record nor a wait record', () => {

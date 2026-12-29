@@ -226,7 +226,7 @@ function openClaim({ config, commonDir, dir, env, runner, now }, issue, wait) {
   const home = stateHome(commonDir, env);
   markReady(dir, issue, wait ? restored(wait) : { resumedClaim: true });
   try {
-    openTab({ dir, mainRoot: dirname(commonDir), runner, now, args: workerArgs(config) }, heldSlot(dir, issue));
+    openTab({ dir, mainRoot: dirname(commonDir), runner, now, args: workerArgs(config) }, heldSlot(dir, issue), wait?.answer);
   } catch (error) {
     release(dir, issue, false);
     if (wait) writeWait(dir, home, wait);
@@ -236,7 +236,7 @@ function openClaim({ config, commonDir, dir, env, runner, now }, issue, wait) {
 }
 
 /** @type {(keyof import('./flow.mjs').Slot)[]} */
-const RESTORED = ['phase', 'passed', 'head', 'phaseAt', 'turns', 'queued', 'resumedClaim', 'answer', 'answerAt'];
+const RESTORED = ['phase', 'passed', 'head', 'phaseAt', 'turns', 'queued', 'resumedClaim'];
 
 /**
  * @param {import('./flow.mjs').WaitRecord} wait
@@ -292,7 +292,7 @@ function ask([issueArg, file], deps) {
       : undefined;
   let deferredBy = dryRun ? asking(held) : undefined;
   if (!dryRun)
-    changeSlot(dir, issue, ({ questionAskedAt: _asked, answer: _answer, answerAt: _answerAt, ...slot }) => {
+    changeSlot(dir, issue, ({ questionAskedAt: _asked, ...slot }) => {
       deferredBy = asking(slot);
       return deferredBy === undefined ? { ...slot, question, questionAt } : undefined;
     });
@@ -330,9 +330,8 @@ function answered([issueArg], deps) {
   const issue = issueNumber(issueArg, deps.usage);
   const { dir } = deps;
   const held = heldSlot(dir, issue);
-  if (!held.question && held.answer === undefined) return `no stored question #${issue}`;
-  changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, answer: _answer, answerAt: _answerAt, ...slot }) => slot);
-  if (!held.question) return finish(deps, 'answer', issue, 'taken after a resume', '-');
+  if (!held.question) return `no stored question #${issue}`;
+  changeSlot(dir, issue, ({ question: _question, questionAt: _at, questionAskedAt: _asked, ...slot }) => slot);
   return finish(deps, 'answer', issue, 'answered in the worker tab', ownerLabel(deps, issue, false) ?? '-');
 }
 

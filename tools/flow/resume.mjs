@@ -171,9 +171,10 @@ export function startTab(runner, worker) {
 /**
  * @param {{ dir: string, mainRoot: string, runner: import('./adapters/index.mjs').Runner, now: number, args?: string[] }} options
  * @param {Slot} slot
+ * @param {string} [answer]
  * @returns {boolean}
  */
-export function openTab({ dir, mainRoot, runner, now, args }, slot) {
+export function openTab({ dir, mainRoot, runner, now, args }, slot, answer) {
   if (!claimResume(dir, slot.issue, now)) return false;
   const name = tabName(slot.branch);
   /** @type {string | undefined} */
@@ -182,7 +183,7 @@ export function openTab({ dir, mainRoot, runner, now, args }, slot) {
     terminal = startTab(runner, {
       name,
       folder: mainRoot,
-      prompt: `/flow:flow-resume ${slot.issue}${slot.answer === undefined ? '' : ` Owner answer to the stored question: ${slot.answer}`}`,
+      prompt: `/flow:flow-resume ${slot.issue}${answer === undefined ? '' : ` Owner answer to the stored question: ${answer}`}`,
       ...(args && { args }),
       ...(slot.sessionId && { resume: slot.sessionId }),
       ...(slot.group && { group: { key: slot.group, name: readGroups(dir)[slot.group]?.name ?? slot.group } }),
