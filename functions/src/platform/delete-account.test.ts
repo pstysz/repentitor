@@ -2,7 +2,7 @@ import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { HttpsError } from 'firebase-functions/v2/https';
 import { describe, expect, test, vi } from 'vitest';
-import { createDeleteAccount, createDeletionPass } from './delete-account.ts';
+import { createDeleteAccount, createDeletionPass, deletionMarkerOf } from './delete-account.ts';
 
 const setup = (cleanup = vi.fn(async () => ({}))) => {
   const log = vi.fn();
@@ -38,12 +38,14 @@ describe('the deletionPass handler', () => {
 const NOW = Date.parse('2026-12-15T10:00:00+01:00');
 const FRESH = NOW / 1000 - 60;
 const STALE = NOW / 1000 - 6 * 60;
+const SELF = { auth: { uid: 'u1', token: { auth_time: FRESH } }, data: {} };
 
 const deleteSetup = () => {
   const touched = new Proxy({}, { get: () => assertUntouched() }) as unknown as Firestore;
   const auth = {
-    updateUser: vi.fn(async () => ({})),
+    updateUser: vi.fn(async (): Promise<{ customClaims?: Record<string, unknown> }> => ({})),
     revokeRefreshTokens: vi.fn(async () => undefined),
+    setCustomUserClaims: vi.fn(async () => undefined),
     deleteUser: vi.fn(async () => undefined),
   };
   const enqueue = vi.fn(async () => undefined);
@@ -65,6 +67,7 @@ const codeOf = async (promise: Promise<unknown>): Promise<unknown> =>
 const nothingChanged = ({ auth, enqueue }: ReturnType<typeof deleteSetup>) => {
   expect(auth.updateUser).not.toHaveBeenCalled();
   expect(auth.revokeRefreshTokens).not.toHaveBeenCalled();
+  expect(auth.setCustomUserClaims).not.toHaveBeenCalled();
   expect(auth.deleteUser).not.toHaveBeenCalled();
   expect(enqueue).not.toHaveBeenCalled();
 };
@@ -120,5 +123,85 @@ describe('the deleteAccount handler', () => {
     await expect(setup.handler(request)).rejects.toBe(failure);
     expect(setup.log).toHaveBeenCalledExactlyOnceWith({ severity: 'ERROR', message: 'accountDeletionFailed', uid: 'u1', pass: 'first' });
     expect(setup.enqueue).not.toHaveBeenCalled();
+  });
+
+  test('the first pass disables, revokes, writes the marker and enqueues in that order', async () => {
+    const setup = deleteSetup();
+    await expect(setup.handler(SELF)).rejects.toThrow('the database was touched');
+    const order = [setup.auth.updateUser, setup.auth.revokeRefreshTokens, setup.auth.setCustomUserClaims, setup.enqueue].map(
+      (step) => step.mock.invocationCallOrder,
+    );
+    expect(order.map((calls) => calls.length)).toStrictEqual([1, 1, 1, 1]);
+    expect(order.flat()).toStrictEqual(order.flat().toSorted((a, b) => a - b));
+  });
+
+  test('the self path writes the claims of the disabled user plus the marker with the actor self', async () => {
+    const setup = deleteSetup();
+    setup.auth.updateUser.mockResolvedValue({ customClaims: { admin: true, plan: 'p1' } });
+    await expect(setup.handler(SELF)).rejects.toThrow('the database was touched');
+    expect(setup.auth.setCustomUserClaims).toHaveBeenCalledExactlyOnceWith('u1', { admin: true, plan: 'p1', deletion: { actor: 'self' } });
+  });
+
+  test('the admin path writes the marker with the actor admin and the admin uid', async () => {
+    const setup = deleteSetup();
+    const request = { auth: { uid: 'admin-1', token: { admin: true, auth_time: STALE } }, data: { uid: 'u2' } };
+    await expect(setup.handler(request)).rejects.toThrow('the database was touched');
+    expect(setup.auth.setCustomUserClaims).toHaveBeenCalledExactlyOnceWith('u2', { deletion: { actor: 'admin', actorUid: 'admin-1' } });
+  });
+
+  test('a missing Auth user gets no marker write and the pass goes on', async () => {
+    const setup = deleteSetup();
+    setup.auth.updateUser.mockRejectedValue({ code: 'auth/user-not-found' });
+    await expect(setup.handler(SELF)).rejects.toThrow('the database was touched');
+    expect(setup.auth.setCustomUserClaims).not.toHaveBeenCalled();
+    expect(setup.enqueue).toHaveBeenCalledExactlyOnceWith({ uid: 'u1' }, { scheduleDelaySeconds: 3600 });
+  });
+
+  test('an Auth user that is gone at the marker write lets the pass go on', async () => {
+    const setup = deleteSetup();
+    setup.auth.setCustomUserClaims.mockRejectedValue({ code: 'auth/user-not-found' });
+    await expect(setup.handler(SELF)).rejects.toThrow('the database was touched');
+    expect(setup.enqueue).toHaveBeenCalledExactlyOnceWith({ uid: 'u1' }, { scheduleDelaySeconds: 3600 });
+  });
+
+  test('a failing marker write logs accountDeletionFailed with the pass and enqueues nothing', async () => {
+    const setup = deleteSetup();
+    const failure = new Error('boom');
+    setup.auth.setCustomUserClaims.mockRejectedValue(failure);
+    await expect(setup.handler(SELF)).rejects.toBe(failure);
+    expect(setup.log).toHaveBeenCalledExactlyOnceWith({ severity: 'ERROR', message: 'accountDeletionFailed', uid: 'u1', pass: 'first' });
+    expect(setup.enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe('deletionMarkerOf', () => {
+  test.each([[{ actor: 'self' }], [{ actor: 'admin', actorUid: 'admin-1' }], [{ actor: 'admin', actorUid: 'x'.repeat(128) }]])(
+    'returns the marker %j of a user record',
+    (marker) => {
+      expect(deletionMarkerOf({ customClaims: { admin: true, deletion: marker } })).toStrictEqual(marker);
+    },
+  );
+
+  test('returns nothing for a user record without claims', () => {
+    expect(deletionMarkerOf({})).toBeUndefined();
+  });
+
+  test.each([
+    [{}],
+    [{ admin: true }],
+    [{ deletion: true }],
+    [{ deletion: 'self' }],
+    [{ deletion: null }],
+    [{ deletion: {} }],
+    [{ deletion: { actor: 'trigger' } }],
+    [{ deletion: { actor: 'self', actorUid: 'u1' } }],
+    [{ deletion: { actor: 'self', extra: 1 } }],
+    [{ deletion: { actor: 'admin' } }],
+    [{ deletion: { actor: 'admin', actorUid: '' } }],
+    [{ deletion: { actor: 'admin', actorUid: 5 } }],
+    [{ deletion: { actor: 'admin', actorUid: 'x'.repeat(129) } }],
+    [{ deletion: { actor: 'admin', actorUid: 'admin-1', extra: 1 } }],
+  ])('returns nothing for the claims %j', (customClaims) => {
+    expect(deletionMarkerOf({ customClaims })).toBeUndefined();
   });
 });

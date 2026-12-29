@@ -148,7 +148,12 @@ const OBJECT_CASES: Record<string, ObjectCase> = {
     call: () =>
       createDeleteAccount({
         db,
-        auth: { updateUser: async () => ({}) as never, revokeRefreshTokens: async () => undefined, deleteUser: async () => undefined },
+        auth: {
+          updateUser: async () => ({}) as never,
+          revokeRefreshTokens: async () => undefined,
+          setCustomUserClaims: async () => undefined,
+          deleteUser: async () => undefined,
+        },
         enqueue: async () => undefined,
         now: () => NOW,
         log: () => undefined,

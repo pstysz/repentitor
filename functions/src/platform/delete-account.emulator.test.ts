@@ -278,4 +278,20 @@ describe('deleteAccount on the emulator', () => {
     for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, A), location.key).toBe(0);
     expect(await deletionEntries()).toHaveLength(1);
   });
+
+  test('a first pass that fails in its cleanup leaves the Auth user disabled with the marker and its other claims', async () => {
+    await getAuth(app).createUser({ uid: A });
+    await getAuth(app).setCustomUserClaims(A, { plan: 'p1' });
+    await db.doc(platformConfigPath()).delete();
+    const { enqueue, log, handler } = deleteSetup();
+
+    await expect(handler(self(FRESH))).rejects.toThrow();
+
+    const user = await getAuth(app).getUser(A);
+    expect(user.disabled).toBe(true);
+    expect(user.customClaims).toStrictEqual({ plan: 'p1', deletion: { actor: 'self' } });
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith({ uid: A }, { scheduleDelaySeconds: 3600 });
+    expect(log).toHaveBeenCalledExactlyOnceWith({ severity: 'ERROR', message: 'accountDeletionFailed', uid: A, pass: 'first' });
+    expect(await deletionEntries()).toStrictEqual([]);
+  });
 });
