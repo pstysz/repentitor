@@ -4,24 +4,46 @@ import type { HttpsError } from 'firebase-functions/v2/https';
 import { describe, expect, test, vi } from 'vitest';
 import { createDeleteAccount, createDeletionPass, deletionMarkerOf } from './delete-account.ts';
 
-const setup = (cleanup = vi.fn(async () => ({}))) => {
+type StoredUser = { disabled: boolean; customClaims?: Record<string, unknown> };
+
+const COUNTS = { accounts: 1, progress: 2 };
+const GONE = { code: 'auth/user-not-found' };
+const SELF_MARKER = { actor: 'self' };
+const ADMIN_MARKER = { actor: 'admin', actorUid: 'admin-1' };
+const REFUSED = { severity: 'ERROR', message: 'accountDeletionRefused', uid: 'u1', pass: 'second' };
+const FAILED = { severity: 'ERROR', message: 'accountDeletionFailed', uid: 'u1', pass: 'second' };
+
+const inDeletion = (marker: Record<string, unknown> = SELF_MARKER): StoredUser => ({ disabled: true, customClaims: { deletion: marker } });
+
+const setup = (user?: StoredUser) => {
+  const cleanup = vi.fn(async (): Promise<Record<string, number>> => COUNTS);
   const log = vi.fn();
-  return { cleanup, log, handler: createDeletionPass({ cleanup, log }) };
+  const create = vi.fn(async () => undefined);
+  const getUser = vi.fn<() => Promise<StoredUser>>();
+  if (user === undefined) getUser.mockRejectedValue(GONE);
+  else getUser.mockResolvedValue(user);
+  const auth = { getUser, deleteUser: vi.fn(async () => undefined) };
+  const db = { collection: () => ({ doc: () => ({ create }) }) } as unknown as Firestore;
+  return { cleanup, log, create, auth, handler: createDeletionPass({ db, auth: auth as unknown as Auth, cleanup, log }) };
 };
 
 describe('the deletionPass handler', () => {
-  test('a valid payload runs the cleanup for the uid', async () => {
-    const { cleanup, log, handler } = setup();
+  test('a missing Auth user runs the cleanup for the uid and writes no entry', async () => {
+    const { cleanup, log, create, auth, handler } = setup();
     await handler({ uid: 'u1' });
+    expect(auth.getUser).toHaveBeenCalledExactlyOnceWith('u1');
     expect(cleanup).toHaveBeenCalledExactlyOnceWith('u1');
+    expect(auth.deleteUser).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
   });
 
   test.each([[undefined], [null], [{}], [{ uid: '' }], [{ uid: 5 }], ['u1']])(
     'an invalid payload %j logs one ERROR line and ends',
     async (payload) => {
-      const { cleanup, log, handler } = setup();
+      const { cleanup, log, auth, handler } = setup();
       await expect(handler(payload)).resolves.toBeUndefined();
+      expect(auth.getUser).not.toHaveBeenCalled();
       expect(cleanup).not.toHaveBeenCalled();
       expect(log).toHaveBeenCalledExactlyOnceWith({ severity: 'ERROR', message: 'accountDeletionTaskInvalid' });
     },
@@ -29,9 +51,75 @@ describe('the deletionPass handler', () => {
 
   test('a throwing cleanup logs accountDeletionFailed with the uid and the pass, then rethrows', async () => {
     const failure = new Error('boom');
-    const { log, handler } = setup(vi.fn().mockRejectedValue(failure));
+    const { cleanup, log, handler } = setup();
+    cleanup.mockRejectedValue(failure);
     await expect(handler({ uid: 'u1' })).rejects.toBe(failure);
-    expect(log).toHaveBeenCalledExactlyOnceWith({ severity: 'ERROR', message: 'accountDeletionFailed', uid: 'u1', pass: 'second' });
+    expect(log).toHaveBeenCalledExactlyOnceWith(FAILED);
+  });
+
+  test.each([[SELF_MARKER], [ADMIN_MARKER]])(
+    'an account in deletion with the marker %j gets the cleanup, the Auth delete and the entry in that order',
+    async (marker) => {
+      const { cleanup, log, create, auth, handler } = setup(inDeletion(marker));
+      await handler({ uid: 'u1' });
+      expect(cleanup).toHaveBeenCalledExactlyOnceWith('u1');
+      expect(auth.deleteUser).toHaveBeenCalledExactlyOnceWith('u1');
+      expect(create).toHaveBeenCalledExactlyOnceWith({ at: expect.anything(), action: 'deleteAccount', ...marker, details: COUNTS, result: 'ok' });
+      const order = [cleanup, auth.deleteUser, create].flatMap((step) => step.mock.invocationCallOrder);
+      expect(order).toStrictEqual(order.toSorted((a, b) => a - b));
+      expect(log).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each<[string, StoredUser]>([
+    ['an enabled Auth user without the marker', { disabled: false }],
+    ['an enabled Auth user with the marker', { ...inDeletion(), disabled: false }],
+    ['a disabled Auth user without claims', { disabled: true }],
+    ['a disabled Auth user with other claims only', { disabled: true, customClaims: { admin: true } }],
+    ['a disabled Auth user with a marker without a valid actor', inDeletion({ actor: 'trigger' })],
+    ['a disabled Auth user with an admin marker without the admin uid', inDeletion({ actor: 'admin' })],
+  ])('%s is left unchanged and logs accountDeletionRefused', async (_name, user) => {
+    const { cleanup, log, create, auth, handler } = setup(user);
+    await expect(handler({ uid: 'u1' })).resolves.toBeUndefined();
+    expect(cleanup).not.toHaveBeenCalled();
+    expect(auth.deleteUser).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledExactlyOnceWith(REFUSED);
+  });
+
+  test('an Auth user that is gone at the Auth delete gets no entry', async () => {
+    const { cleanup, log, create, auth, handler } = setup(inDeletion());
+    auth.deleteUser.mockRejectedValue(GONE);
+    await expect(handler({ uid: 'u1' })).resolves.toBeUndefined();
+    expect(cleanup).toHaveBeenCalledExactlyOnceWith('u1');
+    expect(create).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  test('a failing lookup logs accountDeletionFailed with the uid and the pass, then rethrows', async () => {
+    const failure = new Error('boom');
+    const { cleanup, log, auth, handler } = setup();
+    auth.getUser.mockRejectedValue(failure);
+    await expect(handler({ uid: 'u1' })).rejects.toBe(failure);
+    expect(cleanup).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledExactlyOnceWith(FAILED);
+  });
+
+  test('a failing Auth delete logs accountDeletionFailed, rethrows and writes no entry', async () => {
+    const failure = new Error('boom');
+    const { log, create, auth, handler } = setup(inDeletion());
+    auth.deleteUser.mockRejectedValue(failure);
+    await expect(handler({ uid: 'u1' })).rejects.toBe(failure);
+    expect(create).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledExactlyOnceWith(FAILED);
+  });
+
+  test('a failing entry write logs accountDeletionFailed and rethrows', async () => {
+    const failure = new Error('boom');
+    const { log, create, handler } = setup(inDeletion());
+    create.mockRejectedValue(failure);
+    await expect(handler({ uid: 'u1' })).rejects.toBe(failure);
+    expect(log).toHaveBeenCalledExactlyOnceWith(FAILED);
   });
 });
 

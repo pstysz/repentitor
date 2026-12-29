@@ -175,6 +175,8 @@ const deleteSetup = () => {
   return { enqueue, log, handler };
 };
 
+const secondPass = (log: (entry: unknown) => void) => createDeletionPass({ db, auth: getAuth(app), cleanup: (uid) => cleanupAccount(db, uid), log });
+
 const self = (auth_time: number, data: unknown = {}) => ({ auth: { uid: A, token: { auth_time } }, data });
 
 const deletionEntries = async () => (await db.collection('auditLog').where('action', '==', 'deleteAccount').get()).docs.map((doc) => doc.data());
@@ -197,7 +199,7 @@ describe('deleteAccount on the emulator', () => {
     expect(enqueue).toHaveBeenCalledExactlyOnceWith({ uid: A }, { scheduleDelaySeconds: 3600 });
     await db.doc(`learners/${A}/progress/L01`).set({ owner: A });
     const [[task]] = enqueue.mock.calls as unknown as [[{ uid: string }, unknown]];
-    await createDeletionPass({ cleanup: (uid) => cleanupAccount(db, uid), log })(task);
+    await secondPass(log)(task);
 
     for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, A), location.key).toBe(0);
     expect((await db.collection('auditLog').get()).docs.map((doc) => JSON.stringify(doc.data())).join()).not.toContain(A);
@@ -231,7 +233,7 @@ describe('deleteAccount on the emulator', () => {
 
     await handler({ auth: { uid: ADMIN, token: { auth_time: FRESH } }, data: {} });
     const [, [task]] = enqueue.mock.calls as unknown as [unknown, [{ uid: string }, unknown]];
-    await createDeletionPass({ cleanup: (uid) => cleanupAccount(db, uid), log })(task);
+    await secondPass(log)(task);
 
     const after = await db.collection('auditLog').get();
     expect(after.docs.map((doc) => doc.id)).toEqual(expect.arrayContaining(before));
@@ -293,5 +295,49 @@ describe('deleteAccount on the emulator', () => {
     expect(enqueue).toHaveBeenCalledExactlyOnceWith({ uid: A }, { scheduleDelaySeconds: 3600 });
     expect(log).toHaveBeenCalledExactlyOnceWith({ severity: 'ERROR', message: 'accountDeletionFailed', uid: A, pass: 'first' });
     expect(await deletionEntries()).toStrictEqual([]);
+  });
+
+  test.each([
+    ['an enabled', false],
+    ['a disabled', true],
+  ])('a second pass for %s account without the marker keeps the account and logs accountDeletionRefused', async (_name, disabled) => {
+    await getAuth(app).createUser({ uid: A, disabled });
+    await getAuth(app).setCustomUserClaims(A, { plan: 'p1' });
+    const log = vi.fn();
+
+    await secondPass(log)({ uid: A });
+
+    for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, A), location.key).toBeGreaterThan(0);
+    const user = await getAuth(app).getUser(A);
+    expect(user.disabled).toBe(disabled);
+    expect(user.customClaims).toStrictEqual({ plan: 'p1' });
+    expect(await deletionEntries()).toStrictEqual([]);
+    expect(log).toHaveBeenCalledExactlyOnceWith({ severity: 'ERROR', message: 'accountDeletionRefused', uid: A, pass: 'second' });
+  });
+
+  test('a second pass after a first pass that failed in its cleanup deletes the Auth user and writes the one entry', async () => {
+    await getAuth(app).createUser({ uid: A });
+    await db.doc(platformConfigPath()).delete();
+    const { enqueue, handler } = deleteSetup();
+    await expect(handler({ auth: { uid: ADMIN, token: { admin: true, auth_time: STALE } }, data: { uid: A } })).rejects.toThrow();
+    await db.doc(platformConfigPath()).set(SETTINGS);
+    const [[task]] = enqueue.mock.calls as unknown as [[{ uid: string }, unknown]];
+    const log = vi.fn();
+
+    await secondPass(log)(task);
+
+    await expect(getAuth(app).getUser(A)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, A), location.key).toBe(0);
+    expect(await deletionEntries()).toStrictEqual([
+      {
+        at: expect.any(Timestamp),
+        action: 'deleteAccount',
+        actor: 'admin',
+        actorUid: ADMIN,
+        details: { ...FIRST_PASS, learners: 0, docLinks: 0 },
+        result: 'ok',
+      },
+    ]);
+    expect(log).not.toHaveBeenCalled();
   });
 });

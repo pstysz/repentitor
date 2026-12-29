@@ -84,8 +84,15 @@ export const cleanupAccount = async (db: Firestore, uid: string): Promise<Record
 
 const uidOf = (data: unknown): string | undefined => (isRecord(data) && typeof data.uid === 'string' && data.uid !== '' ? data.uid : undefined);
 
+type DeletionPassDeps = {
+  db: Firestore;
+  auth: Pick<Auth, 'getUser' | 'deleteUser'>;
+  cleanup: (uid: string) => Promise<Record<string, number>>;
+  log: (entry: LogEntry) => void;
+};
+
 export const createDeletionPass =
-  ({ cleanup, log }: { cleanup: (uid: string) => Promise<unknown>; log: (entry: LogEntry) => void }) =>
+  ({ db, auth, cleanup, log }: DeletionPassDeps) =>
   async (data: unknown): Promise<void> => {
     const uid = uidOf(data);
     if (uid === undefined) {
@@ -93,7 +100,19 @@ export const createDeletionPass =
       return;
     }
     try {
-      await cleanup(uid);
+      const user = await unlessMissing(auth.getUser(uid));
+      if (user === undefined) {
+        await cleanup(uid);
+        return;
+      }
+      const marker = user.disabled ? deletionMarkerOf(user) : undefined;
+      if (marker === undefined) {
+        log({ severity: 'ERROR', message: 'accountDeletionRefused', uid, pass: 'second' });
+        return;
+      }
+      const counts = await cleanup(uid);
+      const deleted = await unlessMissing(auth.deleteUser(uid).then(() => true));
+      if (deleted === true) await writeAudit(db, { ...marker, counts });
     } catch (error) {
       log({ severity: 'ERROR', message: 'accountDeletionFailed', uid, pass: 'second' });
       throw error;
@@ -204,7 +223,12 @@ export const deletionPass = onTaskDispatched(
     retryConfig: { maxAttempts: 3 },
   },
   (request) => {
-    handler ??= createDeletionPass({ cleanup: (uid) => cleanupAccount(getFirestore(), uid), log: write });
+    handler ??= createDeletionPass({
+      db: getFirestore(),
+      auth: getAuth(),
+      cleanup: (uid) => cleanupAccount(getFirestore(), uid),
+      log: write,
+    });
     return handler(request.data);
   },
 );

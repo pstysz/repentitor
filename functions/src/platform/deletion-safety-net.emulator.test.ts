@@ -1,5 +1,6 @@
 import { ACCOUNT_LOCATIONS, type AccountLocation } from '@repentitor/core/store/account-locations';
 import { type App, deleteApp, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { cleanupAccount, createDeletionPass, type DeletionEnqueue, SECOND_PASS_DELAY_SECONDS } from './delete-account.ts';
@@ -96,7 +97,7 @@ describe('deletionSafetyNet on the emulator', () => {
 
     await handler(UID);
     await db.doc(`learners/${UID}/progress/L01`).set({ done: true });
-    await createDeletionPass({ cleanup: (uid) => cleanupAccount(db, uid), log })(enqueue.mock.calls[0]?.[0]);
+    await createDeletionPass({ db, auth: getAuth(app), cleanup: (uid) => cleanupAccount(db, uid), log })(enqueue.mock.calls[0]?.[0]);
 
     for (const location of ACCOUNT_LOCATIONS) expect(await holds(location, UID), location.key).toBe(0);
     expect(log).not.toHaveBeenCalled();
