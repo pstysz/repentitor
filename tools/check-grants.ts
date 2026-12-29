@@ -7,8 +7,10 @@ const USAGE = 'usage: node tools/check-grants.ts --project <id>';
 
 const RUNTIME = 'functions-runtime';
 const DOC_SYNC = 'doc-sync';
-const AUTH_ROLE = 'runtimeAuthUsers';
-const AUTH_PERMISSIONS = ['firebaseauth.users.get', 'firebaseauth.users.update', 'firebaseauth.users.delete'];
+const CUSTOM_ROLES = [
+  { name: 'runtimeAuthUsers', permissions: ['firebaseauth.users.get', 'firebaseauth.users.update', 'firebaseauth.users.delete'] },
+  { name: 'runtimeSchedulerJobs', permissions: ['cloudscheduler.jobs.get', 'cloudscheduler.jobs.pause', 'cloudscheduler.jobs.enable'] },
+];
 const TASK_FUNCTIONS = [
   { name: 'deletionPass', accounts: [RUNTIME] },
   { name: 'syncSource', accounts: [RUNTIME, DOC_SYNC] },
@@ -39,46 +41,60 @@ interface Check {
 
 const checksOf = (project: string): Check[] => {
   const email = (account: string) => `${account}@${project}.iam.gserviceaccount.com`;
-  const bindings = (resource: string, read: string[], role: string, accounts: string[]): Check => ({
+  const bindings = (resource: string, read: string[], roles: string[], accounts: string[]): Check => ({
     read,
     lines: (policy) =>
-      accounts.map((account) => ({
-        held: (policy.bindings ?? []).some(
-          (binding) =>
-            binding.role === role && binding.condition === undefined && (binding.members ?? []).includes(`serviceAccount:${email(account)}`),
-        ),
-        text: `${resource} ${role} ${account}`,
-      })),
+      roles.flatMap((role) =>
+        accounts.map((account) => ({
+          held: (policy.bindings ?? []).some(
+            (binding) =>
+              binding.role === role && binding.condition === undefined && (binding.members ?? []).includes(`serviceAccount:${email(account)}`),
+          ),
+          text: `${resource} ${role} ${account}`,
+        })),
+      ),
   });
   return [
-    bindings('project', ['projects', 'get-iam-policy', project], `projects/${project}/roles/${AUTH_ROLE}`, [RUNTIME]),
-    {
-      read: ['iam', 'roles', 'describe', AUTH_ROLE],
-      lines: (role) =>
-        AUTH_PERMISSIONS.map((permission) => ({
-          held: role.deleted !== true && role.stage !== 'DISABLED' && (role.includedPermissions ?? []).includes(permission),
-          text: `role/${AUTH_ROLE} ${permission}`,
-        })),
-    },
+    bindings(
+      'project',
+      ['projects', 'get-iam-policy', project],
+      CUSTOM_ROLES.map(({ name }) => `projects/${project}/roles/${name}`),
+      [RUNTIME],
+    ),
+    ...CUSTOM_ROLES.map(
+      ({ name, permissions }): Check => ({
+        read: ['iam', 'roles', 'describe', name],
+        lines: (role) =>
+          permissions.map((permission) => ({
+            held: role.deleted !== true && role.stage !== 'DISABLED' && (role.includedPermissions ?? []).includes(permission),
+            text: `role/${name} ${permission}`,
+          })),
+      }),
+    ),
     ...TASK_FUNCTIONS.flatMap(({ name, accounts }) => {
       const service = name.toLowerCase();
       return [
         bindings(
           `queue/${name}`,
           ['tasks', 'queues', 'get-iam-policy', name, `--location=${TASK_QUEUE_REGION}`],
-          'roles/cloudtasks.enqueuer',
+          ['roles/cloudtasks.enqueuer'],
           accounts,
         ),
         bindings(
           `service/${service}`,
           ['run', 'services', 'get-iam-policy', service, `--region=${TASK_QUEUE_REGION}`],
-          'roles/run.invoker',
+          ['roles/run.invoker'],
           accounts,
         ),
       ];
     }),
     ...[RUNTIME, DOC_SYNC].map((account) =>
-      bindings(`serviceAccount/${account}`, ['iam', 'service-accounts', 'get-iam-policy', email(account)], 'roles/iam.serviceAccountUser', [account]),
+      bindings(
+        `serviceAccount/${account}`,
+        ['iam', 'service-accounts', 'get-iam-policy', email(account)],
+        ['roles/iam.serviceAccountUser'],
+        [account],
+      ),
     ),
   ];
 };

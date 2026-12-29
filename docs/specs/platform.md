@@ -101,7 +101,7 @@ The states, their order and their rules by function class are in [Service state]
 - It reads each job first. It pauses only an `ENABLED` job and resumes only a `PAUSED` one, because the API pauses only an `ENABLED` job.
 - A failed pause or resume writes `failed` and one ERROR line. The Function errors alert of [Alerts](automation.md#alerts) sends an email.
 - Every scheduled function also exits at its start in `hardStop`. So a job that a deploy re-enables still runs no work.
-- Operator step: grant `functions-runtime` the role `roles/cloudscheduler.admin`.
+- Operator step: create the custom role `runtimeSchedulerJobs` with `cloudscheduler.jobs.get`, `cloudscheduler.jobs.pause` and `cloudscheduler.jobs.enable`. Grant it to `functions-runtime` on the project. The API checks `cloudscheduler.jobs.enable` for a resume. The wider role `roles/cloudscheduler.admin` also creates, changes and deletes jobs.
 
 The app shows the state from its listener on `platform/config`, per [Delta loading](data.md#delta-loading).
 
@@ -717,6 +717,7 @@ Read on 2026-12-06.
 
 - https://docs.cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications (payload fields, attributes, several messages a day, at-least-once delivery, roles to connect a topic)
 - https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/pause (pause needs an `ENABLED` job, `cloudscheduler.jobs.pause`)
+- https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/resume, read on 2026-12-29 (resume needs a `PAUSED` job, `cloudscheduler.jobs.enable`)
 - https://docs.cloud.google.com/monitoring/uptime-checks (`gcloud monitoring uptime create`, at least three checkers)
 - https://cloud.google.com/stackdriver/pricing (uptime check executions: 1 million free per project, each regional execution counts)
 - https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps (spend caps per project and service, Cloud Run functions supported, manual lift, persistent resources keep running)
