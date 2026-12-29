@@ -1407,6 +1407,66 @@ describe('tab records', () => {
     expect(listSlots(dir).map((slot) => slot.issue)).toEqual([4]);
     expect(listTabs(tabs(dir))).toMatchObject([{ name: '3-a', terminal: 't3', issue: 3 }]);
   });
+
+  describe('single path segment', () => {
+    const at = '2026-12-01T12:00:00.000Z';
+    const names = ['/../x', '../x', 'a/b', '.', '..', '', 'a\u0000b'];
+
+    /**
+     * @param {unknown} value
+     * @returns {string}
+     */
+    function asText(value) {
+      return /** @type {string} */ (value);
+    }
+
+    /** @param {string} dir */
+    function stateFiles(dir) {
+      return readdirSync(dirname(dir), { recursive: true }).sort();
+    }
+
+    it('writes and removes a record only under a name that is a single path segment', () => {
+      const dir = tabs(freshDir());
+      mkdirSync(dirname(dir), { recursive: true });
+      writeFileSync(join(dirname(dir), 'x.json'), 'kept');
+      for (const name of [...names, asText(7), asText(undefined)]) {
+        expect(() => writeTab(dir, { name, at })).toThrow(`tab name ${name} is not a single path segment`);
+        expect(() => removeTab(dir, name)).toThrow(`tab name ${name} is not a single path segment`);
+      }
+      expect(stateFiles(dir)).toEqual(['x.json']);
+      expect(readFileSync(join(dirname(dir), 'x.json'), 'utf8')).toBe('kept');
+    });
+
+    it('lists a record only when its name is a single path segment', () => {
+      const dir = tabs(freshDir());
+      writeTab(dir, { name: '3-a', at });
+      for (const [index, name] of [...names, 7, undefined].entries()) writeFileSync(join(dir, `other-${index}.json`), JSON.stringify({ name, at }));
+      writeFileSync(join(dir, 'empty.json'), 'null');
+      expect(listTabs(dir)).toEqual([{ name: '3-a', at }]);
+    });
+
+    it.each([
+      ['feat//../x', 3],
+      ['feat/../x', 4],
+      ['feat/', 5],
+      ['feat/a\u0000b', 7],
+      [asText(7), 6],
+    ])('a release, a move to a wait record and a reap of a slot record with the branch %s finish and write no tab record', (branch, issue) => {
+      const dir = freshDir();
+      const home = freshHome();
+      const questionAt = '2026-12-21T10:00:00.000Z';
+      for (const held of [issue, issue + 10, issue + 20]) {
+        claim(dir, held, `feat/${held}-a`, () => false, slotCap);
+        updateSlot(dir, held, { branch, question: 'Which name?', questionAt });
+      }
+      expect(release(dir, issue)).toBe(true);
+      expect(releaseWaiting(dir, home, issue + 10, questionAt)).toBe(true);
+      claim(dir, 99, 'feat/99-a', (slot) => slot.issue === issue + 20, slotCap);
+      expect(listSlots(dir).map((slot) => slot.issue)).toEqual([99]);
+      expect(findWait(home, issue + 10)).toMatchObject({ issue: issue + 10, question: 'Which name?' });
+      expect(stateFiles(tabs(dir))).toEqual(['slots', join('slots', '99.json')]);
+    });
+  });
 });
 
 describe('cli', () => {

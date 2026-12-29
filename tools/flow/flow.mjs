@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actions } from './actions.mjs';
 import { collaboratorRoles, repositoryOf } from './adapters/github.mjs';
@@ -260,7 +260,25 @@ export function listTabs(dir) {
     .filter((name) => name.endsWith('.json'))
     .sort()
     .map((name) => readJson(join(dir, name)))
-    .filter((tab) => tab !== undefined);
+    .filter((tab) => isTabName(tab?.name));
+}
+
+/**
+ * @param {unknown} name
+ * @returns {name is string}
+ */
+function isTabName(name) {
+  return typeof name === 'string' && name !== '' && name !== '.' && name !== '..' && basename(name) === name && !name.includes('\0');
+}
+
+/**
+ * @param {string} dir
+ * @param {string} name
+ * @returns {string}
+ */
+function tabPath(dir, name) {
+  if (!isTabName(name)) throw new Error(`tab name ${name} is not a single path segment`);
+  return join(dir, `${name}.json`);
 }
 
 /**
@@ -473,10 +491,11 @@ function writeSlot(dir, slot) {
  * @param {TabRecord} record
  */
 export function writeTab(dir, record) {
+  const path = tabPath(dir, record.name);
   mkdirSync(dir, { recursive: true });
   const tmp = tempPath(dir, record.name);
   writeFileSync(tmp, JSON.stringify(record));
-  renameSync(tmp, join(dir, `${record.name}.json`));
+  renameSync(tmp, path);
 }
 
 /**
@@ -485,7 +504,7 @@ export function writeTab(dir, record) {
  * @returns {boolean}
  */
 export function removeTab(dir, name) {
-  return remove(join(dir, `${name}.json`));
+  return remove(tabPath(dir, name));
 }
 
 /**
@@ -493,8 +512,10 @@ export function removeTab(dir, name) {
  * @param {Slot} slot
  */
 function recordTab(dir, { branch, issue, terminal, sessionId }) {
+  const name = typeof branch === 'string' ? tabName(branch) : undefined;
+  if (!isTabName(name)) return;
   writeTab(join(dirname(dir), 'tabs'), {
-    name: tabName(branch),
+    name,
     ...(terminal && { terminal }),
     ...(sessionId && { sessionId }),
     branch,

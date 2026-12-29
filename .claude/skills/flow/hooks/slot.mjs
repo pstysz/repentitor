@@ -105,6 +105,16 @@ export function readInput() {
 }
 
 /**
+ * @param {string} dir
+ * @param {number} issue
+ * @returns {Slot | undefined}
+ */
+function readSlot(dir, issue) {
+  const slot = Number.isSafeInteger(issue) && issue > 0 ? readJson(join(dir, `${issue}.json`)) : undefined;
+  return slot?.issue === issue ? slot : undefined;
+}
+
+/**
  * @param {string} root
  * @param {string | undefined} sessionId
  * @param {string | undefined} branch
@@ -121,10 +131,11 @@ export function findSlot(root, sessionId, branch) {
     throw error;
   }
   /** @type {Slot[]} */
-  const slots = names
-    .filter((name) => /^\d+\.json$/.test(name))
-    .map((name) => readJson(join(dir, name)))
-    .filter((slot) => slot !== undefined);
+  const slots = names.flatMap((name) => {
+    const issue = Number(name.slice(0, -'.json'.length));
+    const slot = name === `${issue}.json` ? readSlot(dir, issue) : undefined;
+    return slot === undefined ? [] : [slot];
+  });
   return (
     (sessionId === undefined ? undefined : slots.find((slot) => slot.sessionId === sessionId)) ??
     (branch === undefined ? undefined : slots.find((slot) => slot.branch === branch))
@@ -171,13 +182,12 @@ export function changeSlot(root, issue, change, waitMs) {
     Atomics.wait(pause, 0, 0, 20);
   }
   try {
-    const path = join(dir, `${issue}.json`);
-    const slot = readJson(path);
+    const slot = readSlot(dir, issue);
     const changed = slot && change(slot);
     if (!changed) return false;
     const tmp = tempPath(dir, String(issue));
     writeFileSync(tmp, JSON.stringify(changed));
-    renameSync(tmp, path);
+    renameSync(tmp, join(dir, `${issue}.json`));
     return true;
   } finally {
     unlinkSync(join(dir, '.lock'));

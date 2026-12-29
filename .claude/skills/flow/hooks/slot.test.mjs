@@ -100,6 +100,17 @@ describe('findSlot', () => {
   it('returns undefined without a slots folder', () => {
     expect(findSlot(join(freshRoot(), 'missing'), 'mine', 'feat/4-b')).toBeUndefined();
   });
+
+  it('finds a slot record only under the issue number of its file name', () => {
+    const root = freshRoot();
+    const files = { '3.json': 4, '5.json': '5', '6.json': '/../x', '0.json': 0, '007.json': 7 };
+    for (const [name, issue] of Object.entries(files))
+      writeFileSync(join(root, 'slots', name), JSON.stringify({ issue, branch: 'feat/3-a', sessionId: 'mine' }));
+    writeFileSync(join(root, 'slots', '8.json'), 'null');
+    expect(findSlot(root, 'mine', 'feat/3-a')).toBeUndefined();
+    writeSlot(root, { issue: 9, branch: 'feat/3-a', sessionId: 'mine' });
+    expect(findSlot(root, 'mine', 'feat/3-a')?.issue).toBe(9);
+  });
 });
 
 describe('changeSlot', () => {
@@ -128,6 +139,18 @@ describe('changeSlot', () => {
     expect(changeSlot(root, 8, (slot) => slot, 1000)).toBe(false);
     expect(changeSlot(root, 7, () => undefined, 1000)).toBe(false);
     expect(changeSlot(join(root, 'missing'), 7, (slot) => slot, 1000)).toBe(false);
+    expect(readdirSync(join(root, 'slots'))).toEqual(['7.json']);
+  });
+
+  it('changes a slot record only under the issue number of its file name', () => {
+    const root = freshRoot();
+    const other = /** @type {number} */ (/** @type {unknown} */ ('/../x'));
+    const outside = { issue: other, branch: 'feat/7-a' };
+    writeFileSync(join(root, 'x.json'), JSON.stringify(outside));
+    writeFileSync(join(root, 'slots', '7.json'), JSON.stringify({ issue: 8, branch: 'feat/7-a' }));
+    for (const issue of [other, 7, 0, 1.5]) expect(changeSlot(root, issue, (slot) => ({ ...slot, question: 'Which one?' }), 1000)).toBe(false);
+    expect(JSON.parse(readFileSync(join(root, 'x.json'), 'utf8'))).toEqual(outside);
+    expect(readSlot(root, 7)).toEqual({ issue: 8, branch: 'feat/7-a' });
     expect(readdirSync(join(root, 'slots'))).toEqual(['7.json']);
   });
 });

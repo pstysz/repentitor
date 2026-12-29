@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -914,6 +914,26 @@ describe('close-tab', () => {
 
   it('leaves a tab whose terminal has no foreground', () => {
     expect(closeTab(undefined)).toMatchObject({ killed: [], tabs: [] });
+  });
+
+  it('closes a tab next to records whose name is no single path segment and finds no record under such a name', () => {
+    const repo = flowRepo({ 'ps -o ppid= -p 107': '   55' });
+    repo.sessions.push({ pid: 107, cwd: worktreePath(repo.repo, 'chore/7-x'), status: 'idle' });
+    const tabs = tabsDir(repo.commonDir, fixture.stateDir);
+    const at = new Date().toISOString();
+    writeTab(tabs, { name: '7-x', terminal: 't-7', branch: 'chore/7-x', issue: 7, at });
+    const outside = join(repo.commonDir, fixture.stateDir, 'x.json');
+    writeFileSync(outside, 'kept');
+    writeFileSync(join(tabs, 'other.json'), JSON.stringify({ name: '/../x', terminal: 't-9', at }));
+    writeFileSync(join(tabs, 'empty.json'), 'null');
+    /** @type {string[]} */
+    const killed = [];
+    const runner = fakeRunner({ foreground: () => 107, kill: (terminal) => killed.push(terminal) });
+    expect(() => actions['close-tab']?.(['/../x'], deps(repo, { runner }))).toThrow('tab /../x has no record');
+    actions['close-tab']?.(['7-x'], deps(repo, { runner }));
+    expect(killed).toEqual(['t-7']);
+    expect(readFileSync(outside, 'utf8')).toBe('kept');
+    expect(readdirSync(tabs).sort()).toEqual(['empty.json', 'other.json']);
   });
 });
 
