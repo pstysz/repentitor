@@ -184,3 +184,4 @@ The repository holds synthetic fixtures only.
   - It also sends the reported lesson or own word.
   - Prompts still never carry the email or the uid.
 - 2026-12-10: [ADR 0024](0024-learner-grant-for-doc-reads.md) adds `grants/{uid}`. [Locations of account data](#locations-of-account-data) includes it. The export leaves out its `token` ciphertext.
+- 2026-12-28: The project setting for end-user deletion of the Auth user is off, per the operator step of the [Platform stage spec](../specs/platform.md#account-deletion). The trigger of [Deletion outside the function](#deletion-outside-the-function) also enqueues the second pass, per [Safety net trigger](../specs/platform.md#safety-net-trigger).
