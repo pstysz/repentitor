@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { TASK_QUEUE_REGION } from '@repentitor/core/platform/client-error';
+import { FUNCTIONS_REGION, TASK_QUEUE_REGION } from '@repentitor/core/platform/client-error';
 import { applicationDefault } from 'firebase-admin/app';
 
 const USAGE = 'usage: node tools/check-grants.ts --project <id>';
@@ -17,6 +17,7 @@ const TASK_FUNCTIONS = [
   { name: 'deletionPass', accounts: [RUNTIME] },
   { name: 'syncSource', accounts: [RUNTIME, DOC_SYNC] },
 ];
+const DELETION_TRIGGER = 'deletionSafetyNet';
 
 interface Deps {
   gcloud(args: string[]): Promise<string>;
@@ -45,6 +46,7 @@ interface Check {
 
 const checksOf = (project: string): Check[] => {
   const email = (account: string) => `${account}@${project}.iam.gserviceaccount.com`;
+  const trigger = DELETION_TRIGGER.toLowerCase();
   const bindings = (resource: string, read: string[], roles: string[], accounts: string[]): Check => ({
     read,
     lines: (policy) =>
@@ -92,6 +94,7 @@ const checksOf = (project: string): Check[] => {
         ),
       ];
     }),
+    bindings(`service/${trigger}`, ['run', 'services', 'get-iam-policy', trigger, `--region=${FUNCTIONS_REGION}`], ['roles/run.invoker'], [RUNTIME]),
     ...[RUNTIME, DOC_SYNC].map((account) =>
       bindings(
         `serviceAccount/${account}`,

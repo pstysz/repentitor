@@ -17,6 +17,7 @@ const DELETION_QUEUE = 'tasks queues get-iam-policy deletionPass';
 const DELETION_SERVICE = 'run services get-iam-policy deletionpass';
 const SYNC_QUEUE = 'tasks queues get-iam-policy syncSource';
 const SYNC_SERVICE = 'run services get-iam-policy syncsource';
+const TRIGGER_SERVICE = 'run services get-iam-policy deletionsafetynet';
 const RUNTIME_ACCOUNT = `iam service-accounts get-iam-policy ${address('functions-runtime')}`;
 const DOC_SYNC_ACCOUNT = `iam service-accounts get-iam-policy ${address('doc-sync')}`;
 const CONFIG = 'https://identitytoolkit.googleapis.com/admin/v2/projects/demo/config';
@@ -45,6 +46,7 @@ const held = (): Record<string, object> => ({
   [DELETION_SERVICE]: policy('roles/run.invoker', [RT]),
   [SYNC_QUEUE]: policy('roles/cloudtasks.enqueuer', [DS, RT]),
   [SYNC_SERVICE]: policy('roles/run.invoker', [DS, RT]),
+  [TRIGGER_SERVICE]: policy('roles/run.invoker', [RT]),
   [RUNTIME_ACCOUNT]: policy('roles/iam.serviceAccountUser', [RT]),
   [DOC_SYNC_ACCOUNT]: policy('roles/iam.serviceAccountUser', [DS]),
   [CONFIG]: { client: { permissions: { disabledUserDeletion: true } } },
@@ -65,6 +67,7 @@ const OK_LINES = [
   'ok queue/syncSource roles/cloudtasks.enqueuer doc-sync',
   'ok service/syncsource roles/run.invoker functions-runtime',
   'ok service/syncsource roles/run.invoker doc-sync',
+  'ok service/deletionsafetynet roles/run.invoker functions-runtime',
   'ok serviceAccount/functions-runtime roles/iam.serviceAccountUser functions-runtime',
   'ok serviceAccount/doc-sync roles/iam.serviceAccountUser doc-sync',
   `ok ${SETTING}`,
@@ -114,10 +117,10 @@ describe('check grants', () => {
     const { deps, lines } = setup();
     expect(await main(ARGS, deps)).toBe(0);
     expect(lines).toEqual(OK_LINES);
-    expect(lines).toHaveLength(17);
+    expect(lines).toHaveLength(18);
   });
 
-  test('each resource is read once as JSON, and a queue and a service in the task queue region', async () => {
+  test('each resource is read once as JSON, a queue and its service in the task queue region and the trigger service in the functions region', async () => {
     const { deps, calls } = setup();
     await main(ARGS, deps);
     expect(calls).toEqual([
@@ -128,6 +131,7 @@ describe('check grants', () => {
       ['run', 'services', 'get-iam-policy', 'deletionpass', '--region=europe-west1', '--project=demo', '--format=json'],
       ['tasks', 'queues', 'get-iam-policy', 'syncSource', '--location=europe-west1', '--project=demo', '--format=json'],
       ['run', 'services', 'get-iam-policy', 'syncsource', '--region=europe-west1', '--project=demo', '--format=json'],
+      ['run', 'services', 'get-iam-policy', 'deletionsafetynet', '--region=europe-west4', '--project=demo', '--format=json'],
       ['iam', 'service-accounts', 'get-iam-policy', address('functions-runtime'), '--project=demo', '--format=json'],
       ['iam', 'service-accounts', 'get-iam-policy', address('doc-sync'), '--project=demo', '--format=json'],
     ]);
@@ -152,6 +156,13 @@ describe('check grants', () => {
     ['a service with an empty policy', DELETION_SERVICE, EMPTY_POLICY, 'service/deletionpass roles/run.invoker functions-runtime'],
     ['a queue with one of two members', SYNC_QUEUE, policy('roles/cloudtasks.enqueuer', [RT]), 'queue/syncSource roles/cloudtasks.enqueuer doc-sync'],
     ['a service with one of two members', SYNC_SERVICE, policy('roles/run.invoker', [DS]), 'service/syncsource roles/run.invoker functions-runtime'],
+    ['the trigger service with an empty policy', TRIGGER_SERVICE, EMPTY_POLICY, 'service/deletionsafetynet roles/run.invoker functions-runtime'],
+    [
+      'the trigger service with another member',
+      TRIGGER_SERVICE,
+      policy('roles/run.invoker', [DS]),
+      'service/deletionsafetynet roles/run.invoker functions-runtime',
+    ],
     ['a service account', RUNTIME_ACCOUNT, EMPTY_POLICY, 'serviceAccount/functions-runtime roles/iam.serviceAccountUser functions-runtime'],
     [
       'a service account with another member',
@@ -204,7 +215,7 @@ describe('check grants', () => {
     const { deps, calls, lines, errors } = setup({ [SYNC_QUEUE]: failure });
     expect(await main(ARGS, deps)).toBe(1);
     expect(lines).toEqual(OK_LINES.map((line) => (line.startsWith('ok queue/syncSource ') ? line.replace('ok ', 'missing ') : line)));
-    expect(calls).toHaveLength(9);
+    expect(calls).toHaveLength(10);
     expect(errors).toEqual(['read failed (1): gcloud tasks queues get-iam-policy syncSource --location=europe-west1 --project=demo --format=json']);
     expect([...lines, ...errors].join('\n')).not.toContain('someone');
   });
@@ -228,6 +239,7 @@ describe('check grants', () => {
   test.each([
     ['a queue', DELETION_QUEUE, 'roles/cloudtasks.enqueuer', 'queue/deletionPass roles/cloudtasks.enqueuer functions-runtime'],
     ['a service', DELETION_SERVICE, 'roles/run.invoker', 'service/deletionpass roles/run.invoker functions-runtime'],
+    ['the trigger service', TRIGGER_SERVICE, 'roles/run.invoker', 'service/deletionsafetynet roles/run.invoker functions-runtime'],
     [
       'a service account',
       RUNTIME_ACCOUNT,
@@ -276,7 +288,7 @@ describe('check grants', () => {
     expect(await main(ARGS, deps)).toBe(1);
     expect(lines).toEqual(withLine(SETTING));
     expect(errors).toEqual([`read failed (403): GET ${CONFIG}`]);
-    expect(calls).toHaveLength(9);
+    expect(calls).toHaveLength(10);
     expect(gets).toEqual([CONFIG]);
   });
 
