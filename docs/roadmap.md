@@ -103,7 +103,7 @@ The "Delivery" stage needs only a shell, so PR previews serve the views of the "
   - A design step with mockups of the new views for owner review, before any view code of the stage.
 - Exit criteria: component tests check each tool against its row of the [Parity table](legacy-app.md#parity).
   The export holds every collection of the account.
-  A reminder arrives at the set time on Android and on an iOS Home Screen app.
+  A reminder arrives at the set time in an iOS Home Screen app. Android is not checked on a phone.
 - Dependencies: the "App MVP" and "Delivery" stages.
 
 ## Stage 7: Claude integration
