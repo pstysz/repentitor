@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.14.3](https://github.com/pstysz/repentitor/compare/v0.14.2...v0.14.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **functions:** book the reserved cost of a batch at account deletion ([#1294](https://github.com/pstysz/repentitor/issues/1294)) ([260edac](https://github.com/pstysz/repentitor/commit/260edac1f8b30967cde5e6d36d14a1b26a6851f5)), refs [#1264](https://github.com/pstysz/repentitor/issues/1264)
+* **functions:** finish an account deletion in the second pass ([#1291](https://github.com/pstysz/repentitor/issues/1291)) ([f281505](https://github.com/pstysz/repentitor/commit/f281505968682338920014845b89d1067bbf9eb7)), refs [#1264](https://github.com/pstysz/repentitor/issues/1264)
+* **functions:** rate limit the doc callables and check the link run ([#1286](https://github.com/pstysz/repentitor/issues/1286)) ([e3e9008](https://github.com/pstysz/repentitor/commit/e3e9008f4fb888c724295e692c46ba22ac654630)), refs [#1271](https://github.com/pstysz/repentitor/issues/1271)
+* **functions:** rate limit the self-service account deletion ([#1293](https://github.com/pstysz/repentitor/issues/1293)) ([e2bf288](https://github.com/pstysz/repentitor/commit/e2bf28864348bcfa0f28d7a31e82f7a137949d6a)), refs [#1264](https://github.com/pstysz/repentitor/issues/1264)
+* **rules:** check a stats month and page the daily sum ([#1282](https://github.com/pstysz/repentitor/issues/1282)) ([5dda673](https://github.com/pstysz/repentitor/commit/5dda67315e10838c990422b1be10b9f08ebe6053)), refs [#1271](https://github.com/pstysz/repentitor/issues/1271)
+
 ## [0.14.2](https://github.com/pstysz/repentitor/compare/v0.14.1...v0.14.2) (2026-12-29)
 
 
