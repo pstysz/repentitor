@@ -294,7 +294,7 @@ Each [exit criterion](../roadmap.md#stage-6-app-complete) has one check.
 |---|---|
 | Component tests per Parity row | The exit issue lists each view row of [Tests](#tests) with its component test file. The two rows of the reminder function list their emulator tests. Each component test file passes in `npm run check`. Each emulator test file passes in `npm run test:emulator`. |
 | The export holds every collection | The `exportData` emulator test and the `ACCOUNT_LOCATIONS` unit test of [Tests](#tests) pass. |
-| A reminder on Android and on an iOS Home Screen app | The operator turns reminders on in production on an Android phone and in an iPhone Home Screen app. The time is 10 minutes ahead on a day without answers. Each push arrives within one run of the check. The exit issue records the device, the system version and the times. |
+| A reminder in an iOS Home Screen app | The operator turns reminders on in production in an iPhone Home Screen app, and the push arrives. The owner reported it on 2026-12-23 on #459. The report holds no system version and no times. The check does not need them, per the owner's decision on #459. Android is not checked on a phone, per the same decision. |
 
 ## Open checks
 
