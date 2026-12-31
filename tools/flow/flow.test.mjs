@@ -4980,9 +4980,9 @@ describe('cli', () => {
             ...factsAnswers({ scopes: [{ number: 7, title: 'Seven' }] }),
             'claude agents --json': JSON.stringify([{ pid: 12, cwd: '/elsewhere', sessionId: 'own', status: 'busy' }]),
             'git worktree list --porcelain': () => `worktree ${made.worktree}\nHEAD abc\nbranch refs/heads/chore/7-x\n`,
-            'git --no-optional-locks -C <worktree> rev-parse HEAD': 'abc',
-            'git --no-optional-locks -C <worktree> status --porcelain': '',
-            'git --no-optional-locks -C <worktree> diff-index -p HEAD': '',
+            'git -c core.fsmonitor=false --no-optional-locks -C <worktree> rev-parse HEAD': 'abc',
+            'git -c core.fsmonitor=false --no-optional-locks -C <worktree> status --porcelain --ignore-submodules=all': '',
+            'git -c core.fsmonitor=false --no-optional-locks -C <worktree> diff-index -p --ignore-submodules=all HEAD': '',
           });
           made.worktree = repo.worktree;
           moveToWait(repo, { answer: 'Call it Rename', answerAt: '2026-12-21T10:05:00.000Z' });

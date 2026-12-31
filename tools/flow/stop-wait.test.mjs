@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,7 +79,61 @@ function waitRepo(slots, gitAnswers, sessions, ownListed = () => true) {
   const flow = (/** @type {number | undefined} */ minutes, /** @type {Record<string, string>} */ env = { CLAUDE_CODE_SESSION_ID: 'own' }) =>
     cli(['stop', '--wait', '--root', repo], env, read, 10, undefined, minutes);
   const log = () => readLog(stateRoot).map(({ action, reason }) => `${action} ${reason}`.replace(/since .*/, 'since'));
-  return { flow, reads, log, stop: () => readStop(stopPath(commonDir, stateDir)) };
+  return { repo, read, flow, reads, log, stop: () => readStop(stopPath(commonDir, stateDir)) };
+}
+
+/**
+ * @param {string} outer
+ */
+function nestedTree(outer) {
+  const base = mkdtempSync(join(tmpdir(), 'flow-nested-'));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const nested = join(outer, 'nested');
+  const calls = join(base, 'calls');
+  mkdirSync(calls);
+  const git = (/** @type {string[]} */ ...args) => {
+    const { status, stdout } = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], {
+      encoding: 'utf8',
+      env,
+    });
+    expect(status).toBe(0);
+    return stdout.trim();
+  };
+  git('init', '--quiet', '--template=', '--separate-git-dir', join(base, 'outer.git'), outer);
+  git('-C', outer, 'commit', '--quiet', '--allow-empty', '-m', 'one');
+  git('init', '--quiet', '--template=', '--separate-git-dir', join(base, 'nested.git'), nested);
+  writeFileSync(join(nested, '.gitattributes'), 'a.txt filter=own\n');
+  writeFileSync(join(nested, 'a.txt'), 'a\n');
+  git('-C', nested, 'add', '.');
+  git('-C', nested, 'commit', '--quiet', '-m', 'one');
+  git('-C', outer, 'add', 'nested');
+  const monitor = join(base, 'monitor');
+  const filter = join(base, 'filter');
+  writeFileSync(monitor, `#!/bin/sh\n: > '${join(calls, 'monitor')}'\nexit 1\n`, { mode: 0o755 });
+  writeFileSync(filter, `#!/bin/sh\n: > '${join(calls, 'filter')}'\ncat\n`, { mode: 0o755 });
+  git('-C', nested, 'config', 'core.fsmonitor', monitor);
+  git('-C', nested, 'config', 'filter.own.clean', filter);
+  expect(readdirSync(calls)).toEqual([]);
+  let stamp = 1_000_000_000;
+  /** @type {{ command: string, status: number | null, calls: string[] }[]} */
+  const runs = [];
+  return {
+    runs,
+    read: (/** @type {string[]} */ command) => {
+      stamp += 1;
+      utimesSync(join(nested, 'a.txt'), stamp, stamp);
+      const { status, stdout } = spawnSync(/** @type {string} */ (command[0]), command.slice(1), { encoding: 'utf8', env });
+      runs.push({ command: command.join(' '), status, calls: readdirSync(calls) });
+      for (const name of readdirSync(calls)) rmSync(join(calls, name));
+      return stdout.trim();
+    },
+    holds: () => ({
+      entry: git('-C', outer, 'ls-files', '-s').startsWith('160000 '),
+      monitor: git('-C', nested, 'config', '--get', 'core.fsmonitor') === monitor,
+      filter: git('-C', nested, 'config', '--get', 'filter.own.clean') === filter,
+    }),
+    remove: () => rmSync(base, { recursive: true, force: true }),
+  };
 }
 
 /**
@@ -96,7 +150,10 @@ function printed(run) {
   throw new Error('no error thrown');
 }
 
-const wt = (/** @type {number} */ issue) => `git -C <wt>/.claude/worktrees/chore+${issue}-x`;
+const folder = (/** @type {number} */ issue) => `<wt>/.claude/worktrees/chore+${issue}-x`;
+const wt = (/** @type {number} */ issue) => `git -C ${folder(issue)}`;
+const statusOf = (/** @type {number} */ issue) =>
+  `git -c core.fsmonitor=false -C ${folder(issue)} status --porcelain --untracked-files=no --ignore-submodules=all`;
 
 describe('stop --wait', () => {
   it('times out with a working line per working slot and exit code 2', () => {
@@ -110,10 +167,10 @@ describe('stop --wait', () => {
         { issue: 5, ready: false, reserved: true, claimedAt: now, worktree: false },
       ],
       {
-        [`${wt(2)} status --porcelain --untracked-files=no`]: ' M a.txt',
-        [`${wt(3)} status --porcelain --untracked-files=no`]: '',
+        [statusOf(2)]: ' M a.txt',
+        [statusOf(3)]: '',
         [`${wt(3)} rev-parse HEAD`]: 'h3-later',
-        [`${wt(4)} status --porcelain --untracked-files=no`]: '',
+        [statusOf(4)]: '',
         [`${wt(4)} rev-list --count trunk..HEAD`]: '1',
       },
       () => [
@@ -152,12 +209,24 @@ describe('stop --wait', () => {
   });
 
   it('settles a clean idle slot whose HEAD equals the slot head', () => {
-    const { flow } = waitRepo(
-      [{ issue: 1, head: 'h1' }],
-      { [`${wt(1)} status --porcelain --untracked-files=no`]: '', [`${wt(1)} rev-parse HEAD`]: 'h1' },
-      () => [{ issue: 1, status: 'idle' }],
-    );
+    const { flow } = waitRepo([{ issue: 1, head: 'h1' }], { [statusOf(1)]: '', [`${wt(1)} rev-parse HEAD`]: 'h1' }, () => [
+      { issue: 1, status: 'idle' },
+    ]);
     expect(flow(0)).toBe('safe to shut down\nslot - #1 - idle');
+  });
+
+  it('reads the status of a worktree with a nested repository entry only in its own repository', () => {
+    const { repo, read } = waitRepo([{ issue: 1, head: 'h1' }], { [`${wt(1)} rev-parse HEAD`]: 'h1-later' }, () => [{ issue: 1, status: 'idle' }]);
+    const tree = nestedTree(worktreePath(repo, 'chore/1-x'));
+    try {
+      const own = (/** @type {string[]} */ command) => (command.includes('status') ? tree.read(command) : read(command));
+      printed(() => cli(['stop', '--wait', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, own, 10, undefined, 0));
+      expect(tree.runs.filter(({ status, calls }) => status !== 0 || calls.length > 0)).toEqual([]);
+      expect(tree.runs).toHaveLength(1);
+      expect(tree.holds()).toEqual({ entry: true, monitor: true, filter: true });
+    } finally {
+      tree.remove();
+    }
   });
 
   it('keeps a resuming slot with a stored question working', () => {

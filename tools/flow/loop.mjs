@@ -279,7 +279,7 @@ function worktreeFiles({ sh, write, config }) {
     write('worktrees.txt', listing),
     ...trees.map(({ path, branch }) => {
       const merged = sh('git', ['diff', `${config.baseRef}...${branch}`]).stdout;
-      const open = sh('git', ['-C', path, 'diff', 'HEAD']).stdout;
+      const open = sh('git', ['-c', 'core.fsmonitor=false', '-C', path, 'diff', '--ignore-submodules=all', 'HEAD']).stdout;
       return write(`diff-${branch.replaceAll('/', '-')}.diff`, `${merged}\n${open}`);
     }),
   ];
