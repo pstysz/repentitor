@@ -153,6 +153,7 @@ The exit check of the budget message and [Spend cap evaluation](#spend-cap-evalu
 - It reads the web API key of `--app` from the Firebase Management API with the same credentials.
 - It prints no token and no key.
 - It runs with the impersonated `admin-tools` credentials of [Admin claim script](app-mvp.md#admin-claim-script).
+- On the scratch project, `admin-tools` also needs `roles/iam.serviceAccountTokenCreator` on itself. The script signs the custom token and the App Check token as `admin-tools`. Without the grant, both signatures are denied for the missing permission `iam.serviceAccounts.signBlob`. Production does not need this grant.
 - When the Application Default Credentials name a quota project other than `--project`, the operator sets `GOOGLE_CLOUD_QUOTA_PROJECT` to `--project` for the run. Otherwise `createToken()` fails with "Invalid API key for project ID".
 
 The scratch project also needs `roles/eventarc.eventReceiver` and `roles/run.invoker` for the function, per [Production deploy](delivery.md#production-deploy).
@@ -713,15 +714,6 @@ Scratch project steps:
 3. Publish a ratio of 1.0. `serviceState` becomes `hardStop`, and `gcloud scheduler jobs list` shows every job `PAUSED`.
 4. Run `tools/admin-call.ts` with `setServiceState` and the state `normal`. The jobs show `ENABLED`, and the audit log holds the three entries.
 5. Run [Spend cap evaluation](#spend-cap-evaluation), then delete the scratch project.
-
-## Open checks
-
-Each fact below is unconfirmed. The PR or check that first depends on it runs the check.
-
-| Fact | Check | Fallback |
-|---|---|---|
-| Firebase names the job of a scheduled function `firebase-schedule-{function}-{region}` | The code builds the name `firebase-schedule-{function}-europe-west4`. An owner step confirms it with `gcloud scheduler jobs list` on production | The code lists the jobs and matches the function name |
-| `createCustomToken()` and `createToken()` sign with the impersonated `admin-tools` credentials | #976, on the scratch project. The record names the credentials of the run | Grant `admin-tools` Service Account Token Creator on itself. Otherwise an owner question |
 
 ## Handoffs
 
