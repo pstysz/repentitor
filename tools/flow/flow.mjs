@@ -1550,7 +1550,8 @@ function shutdownRow(slot, state, facts) {
  */
 function shutdownFacts(slot, worktree, read, baseRef) {
   if (!existsSync(worktree)) return { worktree: false };
-  if (read(['git', '-C', worktree, 'status', '--porcelain', '--untracked-files=no']) !== '') return { worktree: true, dirty: true };
+  const tracked = ['status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all'];
+  if (read(['git', '-c', 'core.fsmonitor=false', '-C', worktree, ...tracked]) !== '') return { worktree: true, dirty: true };
   if (slot.head !== undefined) return { worktree: true, head: read(['git', '-C', worktree, 'rev-parse', 'HEAD']) };
   return { worktree: true, ahead: Number(read(['git', '-C', worktree, 'rev-list', '--count', `${baseRef}..HEAD`])) };
 }
@@ -1948,9 +1949,9 @@ function worktreeTrees(read, porcelain) {
       if (!existsSync(path)) return [path, '-'];
       const parts = [
         ['rev-parse', 'HEAD'],
-        ['status', '--porcelain'],
-        ['diff-index', '-p', 'HEAD'],
-      ].map((args) => read(['git', '--no-optional-locks', '-C', path, ...args], TREE_READ_BUFFER));
+        ['status', '--porcelain', '--ignore-submodules=all'],
+        ['diff-index', '-p', '--ignore-submodules=all', 'HEAD'],
+      ].map((args) => read(['git', '-c', 'core.fsmonitor=false', '--no-optional-locks', '-C', path, ...args], TREE_READ_BUFFER));
       return [path, createHash('sha256').update(parts.join('\0')).digest('hex')];
     }),
   );

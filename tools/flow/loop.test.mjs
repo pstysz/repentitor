@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { TICK_WORDS } from './commands.mjs';
 import {
@@ -266,6 +270,59 @@ function judging({ flow = {}, sh = {}, answers = [], slotCap = 3, roles = {} } =
   return { deps, calls, shells, asked, files, forwarded };
 }
 
+function nestedTree() {
+  const base = mkdtempSync(join(tmpdir(), 'flow-nested-'));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const outer = join(base, 'outer');
+  const nested = join(outer, 'nested');
+  const calls = join(base, 'calls');
+  mkdirSync(calls);
+  const git = (/** @type {string[]} */ ...args) => {
+    const { status, stdout } = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], {
+      encoding: 'utf8',
+      env,
+    });
+    expect(status).toBe(0);
+    return stdout.trim();
+  };
+  git('init', '--quiet', '--template=', '--separate-git-dir', join(base, 'outer.git'), outer);
+  git('-C', outer, 'commit', '--quiet', '--allow-empty', '-m', 'one');
+  git('init', '--quiet', '--template=', '--separate-git-dir', join(base, 'nested.git'), nested);
+  writeFileSync(join(nested, '.gitattributes'), 'a.txt filter=own\n');
+  writeFileSync(join(nested, 'a.txt'), 'a\n');
+  git('-C', nested, 'add', '.');
+  git('-C', nested, 'commit', '--quiet', '-m', 'one');
+  git('-C', outer, 'add', 'nested');
+  const monitor = join(base, 'monitor');
+  const filter = join(base, 'filter');
+  writeFileSync(monitor, `#!/bin/sh\n: > '${join(calls, 'monitor')}'\nexit 1\n`, { mode: 0o755 });
+  writeFileSync(filter, `#!/bin/sh\n: > '${join(calls, 'filter')}'\ncat\n`, { mode: 0o755 });
+  git('-C', nested, 'config', 'core.fsmonitor', monitor);
+  git('-C', nested, 'config', 'filter.own.clean', filter);
+  expect(readdirSync(calls)).toEqual([]);
+  let stamp = 1_000_000_000;
+  /** @type {{ command: string, status: number | null, calls: string[] }[]} */
+  const runs = [];
+  return {
+    outer,
+    runs,
+    sh: (/** @type {string} */ command, /** @type {string[]} */ args) => {
+      stamp += 1;
+      utimesSync(join(nested, 'a.txt'), stamp, stamp);
+      const { status, stdout } = spawnSync(command, args, { encoding: 'utf8', env });
+      runs.push({ command: [command, ...args].join(' '), status, calls: readdirSync(calls) });
+      for (const name of readdirSync(calls)) rmSync(join(calls, name));
+      return { status: status ?? 1, stdout };
+    },
+    holds: () => ({
+      entry: git('-C', outer, 'ls-files', '-s').startsWith('160000 '),
+      monitor: git('-C', nested, 'config', '--get', 'core.fsmonitor') === monitor,
+      filter: git('-C', nested, 'config', '--get', 'filter.own.clean') === filter,
+    }),
+    remove: () => rmSync(base, { recursive: true, force: true }),
+  };
+}
+
 /**
  * @param {number} issue
  * @param {string} verdict
@@ -280,7 +337,7 @@ describe('judgeCandidates', () => {
     expect(shells).toEqual([
       'git worktree list --porcelain',
       'git diff origin/trunk...feat/8-search',
-      'git -C /wt/eight diff HEAD',
+      'git -c core.fsmonitor=false -C /wt/eight diff --ignore-submodules=all --no-ext-diff --no-textconv HEAD',
       'gh issue view -R o/r 9 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
       'gh issue view -R o/r 8 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
     ]);
@@ -292,6 +349,25 @@ describe('judgeCandidates', () => {
     expect(asked[0]?.input).toContain('work #8 queued x');
     expect(asked[0]?.input).toContain('/state/judge/diff-feat-8-search.diff');
     expect(asked[0]?.input).toContain('/state/judge/issue-9.json');
+  });
+
+  it('reads the open diff of a worktree with a nested repository entry only in its own repository', () => {
+    const tree = nestedTree();
+    try {
+      const listing = ['worktree /main\nHEAD aaa\nbranch refs/heads/main', `worktree ${tree.outer}\nHEAD bbb\nbranch refs/heads/feat/8-search`].join(
+        '\n\n',
+      );
+      const { deps, files } = judging({ sh: { 'git worktree list --porcelain': { stdout: listing } }, answers: [{ verdicts: [] }] });
+      const sh = (/** @type {string} */ command, /** @type {string[]} */ args) =>
+        args.includes(tree.outer) ? tree.sh(command, args) : deps.sh(command, args);
+      judgeCandidates({ ...deps, sh }, ['candidate 9 [] Nine'], ['candidate 9 [] Nine']);
+      expect(tree.runs.filter(({ status, calls }) => status !== 0 || calls.length > 0)).toEqual([]);
+      expect(tree.runs).toHaveLength(1);
+      expect(tree.holds()).toEqual({ entry: true, monitor: true, filter: true });
+      expect(Object.keys(files)).toContain('diff-feat-8-search.diff');
+    } finally {
+      tree.remove();
+    }
   });
 
   it('starts a free candidate with the branch of its verdict', () => {

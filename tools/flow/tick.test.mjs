@@ -1,5 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -3778,6 +3779,59 @@ function standInOf(parsed, index, used, skipped) {
   return number !== undefined && !skipped.includes(number) ? number : undefined;
 }
 
+function nestedTree() {
+  const base = mkdtempSync(join(tmpdir(), 'flow-nested-'));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const outer = join(base, 'outer');
+  const nested = join(outer, 'nested');
+  const calls = join(base, 'calls');
+  mkdirSync(calls);
+  const git = (/** @type {string[]} */ ...args) => {
+    const { status, stdout } = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], {
+      encoding: 'utf8',
+      env,
+    });
+    expect(status).toBe(0);
+    return stdout.trim();
+  };
+  git('init', '--quiet', '--template=', '--separate-git-dir', join(base, 'outer.git'), outer);
+  git('-C', outer, 'commit', '--quiet', '--allow-empty', '-m', 'one');
+  git('init', '--quiet', '--template=', '--separate-git-dir', join(base, 'nested.git'), nested);
+  writeFileSync(join(nested, '.gitattributes'), 'a.txt filter=own\n');
+  writeFileSync(join(nested, 'a.txt'), 'a\n');
+  git('-C', nested, 'add', '.');
+  git('-C', nested, 'commit', '--quiet', '-m', 'one');
+  git('-C', outer, 'add', 'nested');
+  const monitor = join(base, 'monitor');
+  const filter = join(base, 'filter');
+  writeFileSync(monitor, `#!/bin/sh\n: > '${join(calls, 'monitor')}'\nexit 1\n`, { mode: 0o755 });
+  writeFileSync(filter, `#!/bin/sh\n: > '${join(calls, 'filter')}'\ncat\n`, { mode: 0o755 });
+  git('-C', nested, 'config', 'core.fsmonitor', monitor);
+  git('-C', nested, 'config', 'filter.own.clean', filter);
+  expect(readdirSync(calls)).toEqual([]);
+  let stamp = 1_000_000_000;
+  /** @type {{ command: string, status: number | null, calls: string[] }[]} */
+  const runs = [];
+  return {
+    outer,
+    runs,
+    read: (/** @type {string[]} */ command) => {
+      stamp += 1;
+      utimesSync(join(nested, 'a.txt'), stamp, stamp);
+      const { status, stdout } = spawnSync(/** @type {string} */ (command[0]), command.slice(1), { encoding: 'utf8', env });
+      runs.push({ command: command.join(' '), status, calls: readdirSync(calls) });
+      for (const name of readdirSync(calls)) rmSync(join(calls, name));
+      return stdout.trim();
+    },
+    holds: () => ({
+      entry: git('-C', outer, 'ls-files', '-s').startsWith('160000 '),
+      monitor: git('-C', nested, 'config', '--get', 'core.fsmonitor') === monitor,
+      filter: git('-C', nested, 'config', '--get', 'filter.own.clean') === filter,
+    }),
+    remove: () => rmSync(base, { recursive: true, force: true }),
+  };
+}
+
 describe('cli tick', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -3848,9 +3902,9 @@ describe('cli tick', () => {
         'detached',
         '',
       ].join('\n'),
-      [`git --no-optional-locks -C ${repo} rev-parse HEAD`]: 'abc',
-      [`git --no-optional-locks -C ${repo} status --porcelain`]: ' M a.txt',
-      [`git --no-optional-locks -C ${repo} diff-index -p HEAD`]: 'diff a.txt',
+      [`git -c core.fsmonitor=false --no-optional-locks -C ${repo} rev-parse HEAD`]: 'abc',
+      [`git -c core.fsmonitor=false --no-optional-locks -C ${repo} status --porcelain --ignore-submodules=all`]: ' M a.txt',
+      [`git -c core.fsmonitor=false --no-optional-locks -C ${repo} diff-index -p --ignore-submodules=all HEAD`]: 'diff a.txt',
     };
     /** @type {Record<string, number | undefined>} */
     const buffers = {};
@@ -3877,9 +3931,9 @@ describe('cli tick', () => {
     expect(stored.parts.trees[repo]).toMatch(/^[0-9a-f]{64}$/);
     expect(reads).toEqual(
       expect.arrayContaining([
-        `git --no-optional-locks -C ${repo} rev-parse HEAD`,
-        `git --no-optional-locks -C ${repo} status --porcelain`,
-        `git --no-optional-locks -C ${repo} diff-index -p HEAD`,
+        `git -c core.fsmonitor=false --no-optional-locks -C ${repo} rev-parse HEAD`,
+        `git -c core.fsmonitor=false --no-optional-locks -C ${repo} status --porcelain --ignore-submodules=all`,
+        `git -c core.fsmonitor=false --no-optional-locks -C ${repo} diff-index -p --ignore-submodules=all HEAD`,
       ]),
     );
     expect(reads.filter((key) => key.startsWith(`git -C ${loose}`))).toEqual([]);
@@ -3899,13 +3953,13 @@ describe('cli tick', () => {
     const { repo, table, read, flow } = tickRepo();
     flow();
     cli(['note', 'skip', '9', 'same config file as #3', 'chore/3-x', '--root', repo], { CLAUDE_CODE_SESSION_ID: 'own' }, read);
-    table[`git --no-optional-locks -C ${repo} diff-index -p HEAD`] = 'diff a.txt b.txt';
+    table[`git -c core.fsmonitor=false --no-optional-locks -C ${repo} diff-index -p --ignore-submodules=all HEAD`] = 'diff a.txt b.txt';
     expect(starting(flow().split('\n'), 'candidate')).toEqual(['candidate 9 home #9 [] Nine']);
   });
 
   it('fails the tick when a tree read of a listed path fails', () => {
     const { repo, table, stateRoot, flow } = tickRepo();
-    table[`git --no-optional-locks -C ${repo} diff-index -p HEAD`] = () => {
+    table[`git -c core.fsmonitor=false --no-optional-locks -C ${repo} diff-index -p --ignore-submodules=all HEAD`] = () => {
       throw new Error('diff failed');
     };
     expect(flow).toThrow('diff failed');
@@ -3915,14 +3969,40 @@ describe('cli tick', () => {
   it('reads a diff larger than the default buffer of a command read', () => {
     const { repo, buffers, flow } = tickRepo();
     flow();
-    const maxBuffer = buffers[`git --no-optional-locks -C ${repo} diff-index -p HEAD`];
-    expect([`rev-parse HEAD`, 'status --porcelain'].map((args) => buffers[`git --no-optional-locks -C ${repo} ${args}`])).toEqual([
-      maxBuffer,
-      maxBuffer,
-    ]);
+    const maxBuffer = buffers[`git -c core.fsmonitor=false --no-optional-locks -C ${repo} diff-index -p --ignore-submodules=all HEAD`];
+    expect(
+      [`rev-parse HEAD`, 'status --porcelain --ignore-submodules=all'].map(
+        (args) => buffers[`git -c core.fsmonitor=false --no-optional-locks -C ${repo} ${args}`],
+      ),
+    ).toEqual([maxBuffer, maxBuffer]);
     const size = 2 * 1024 * 1024;
     expect(readCommand([process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`], undefined, maxBuffer)).toHaveLength(size);
     expect(() => readCommand([process.execPath, '-e', `process.stdout.write('x'.repeat(${size}))`])).toThrow();
+  });
+
+  it('reads the trees of a listed path with a nested repository entry only in its own repository', () => {
+    const { repo, stateRoot, table, read } = tickRepo();
+    const tree = nestedTree();
+    try {
+      table['git worktree list --porcelain'] = [
+        `worktree ${repo}`,
+        'HEAD abc',
+        'branch refs/heads/trunk',
+        '',
+        `worktree ${tree.outer}`,
+        'HEAD def',
+        'detached',
+        '',
+      ].join('\n');
+      const env = { CLAUDE_CODE_SESSION_ID: 'own', XDG_STATE_HOME: process.env.XDG_STATE_HOME };
+      cli(['tick', '--root', repo], env, (command, maxBuffer) => (command.includes(tree.outer) ? tree.read(command) : read(command, maxBuffer)));
+      expect(tree.runs.filter(({ status, calls }) => status !== 0 || calls.length > 0)).toEqual([]);
+      expect(tree.runs).toHaveLength(3);
+      expect(tree.holds()).toEqual({ entry: true, monitor: true, filter: true });
+      expect(JSON.parse(readFileSync(join(stateRoot, 'pick.json'), 'utf8')).parts.trees[tree.outer]).toMatch(/^[0-9a-f]{64}$/);
+    } finally {
+      tree.remove();
+    }
   });
 
   it('prints the lines and writes the marks, the log and the notices', () => {
@@ -4032,9 +4112,9 @@ describe('cli tick', () => {
     const missing = join(repo, '.claude/worktrees/chore+7-x');
     for (const path of [claimed, unassigned]) {
       mkdirSync(path, { recursive: true });
-      table[`git --no-optional-locks -C ${path} rev-parse HEAD`] = 'abc';
-      table[`git --no-optional-locks -C ${path} status --porcelain`] = '';
-      table[`git --no-optional-locks -C ${path} diff-index -p HEAD`] = '';
+      table[`git -c core.fsmonitor=false --no-optional-locks -C ${path} rev-parse HEAD`] = 'abc';
+      table[`git -c core.fsmonitor=false --no-optional-locks -C ${path} status --porcelain --ignore-submodules=all`] = '';
+      table[`git -c core.fsmonitor=false --no-optional-locks -C ${path} diff-index -p --ignore-submodules=all HEAD`] = '';
     }
     table['git worktree list --porcelain'] = [
       `worktree ${repo}`,
@@ -4099,9 +4179,9 @@ describe('cli tick', () => {
       writeFileSync(join(repo, 'flow.config.json'), JSON.stringify({ ...fixture, slotCap: 3 }));
       const tree = join(repo, '.claude/worktrees/chore+7-x');
       mkdirSync(tree, { recursive: true });
-      table[`git --no-optional-locks -C ${tree} rev-parse HEAD`] = 'abc';
-      table[`git --no-optional-locks -C ${tree} status --porcelain`] = '';
-      table[`git --no-optional-locks -C ${tree} diff-index -p HEAD`] = '';
+      table[`git -c core.fsmonitor=false --no-optional-locks -C ${tree} rev-parse HEAD`] = 'abc';
+      table[`git -c core.fsmonitor=false --no-optional-locks -C ${tree} status --porcelain --ignore-submodules=all`] = '';
+      table[`git -c core.fsmonitor=false --no-optional-locks -C ${tree} diff-index -p --ignore-submodules=all HEAD`] = '';
       table['git worktree list --porcelain'] = [
         `worktree ${repo}`,
         'HEAD abc',
