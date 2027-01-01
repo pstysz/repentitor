@@ -337,7 +337,7 @@ describe('judgeCandidates', () => {
     expect(shells).toEqual([
       'git worktree list --porcelain',
       'git diff origin/trunk...feat/8-search',
-      'git -c core.fsmonitor=false -C /wt/eight diff --ignore-submodules=all HEAD',
+      'git -c core.fsmonitor=false -C /wt/eight diff --ignore-submodules=all --no-ext-diff --no-textconv HEAD',
       'gh issue view -R o/r 9 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
       'gh issue view -R o/r 8 --json title,body,labels,comments --jq .comments |= map(select(.authorAssociation | IN("OWNER", "COLLABORATOR")))',
     ]);
