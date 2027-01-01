@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "firebase-admin": "14.5.1",
-    "intl-messageformat": "12.2.1",
+    "firebase-admin": "14.7.0",
+    "intl-messageformat": "13.0.0",
     "zod": "4.6.7"
   }
 }
